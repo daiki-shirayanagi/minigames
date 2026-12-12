@@ -200,7 +200,7 @@ const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'cryst
 const flvOf = (S) => 1 + (S.built.furnace || 0);
 // ダイナマイト
 const DYN_CH = 7, DYN_MAX = 5, DYN_COST = { iron: 10, gear: 4, star: 2 }, DYN_PAD = { x: 13.6, z: 7.8 };
-const DYN_R = 5, DYN_FUSE = 1.5, DYN_RANGE = 8, DYN_AIM = 10, DYN_BOSS = 0.3, DYN_SELF = 2.5, DYN_CD = 1;
+const DYN_R = 12, DYN_FUSE = 1.5, DYN_RANGE = 10, DYN_AIM = 10, DYN_BOSS = 0.3, DYN_SELF = 2.5, DYN_CD = 1;
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
   P('tent1', 'tent', -4.5, 4.5, [{ wood: 8 }], (s) => s.q >= 2),
@@ -3126,6 +3126,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     fm.position.set(x, 0.5, z); scene.add(fm);
     tween(0.45, (k) => { fm.scale.setScalar(0.5 + k * DYN_R); fm.material.opacity = 0.85 * (1 - k); fm.material.color.setRGB(1, 0.7 - k * 0.4, 0.25 - k * 0.2); }, () => { scene.remove(fm); fm.material.dispose(); });
     burst(x, z, 0xffd060, 18, 0.5); burst(x, z, 0xff6a2a, 14, 1.0); burst(x, z, 0x6a6470, 14, 1.4);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + R() * 0.5, r = DYN_R * (0.45 + R() * 0.3); burst(x + Math.cos(a) * r, z + Math.sin(a) * r, i % 2 ? 0xff8a3a : 0x8a8490, 6, 0.8); }
     // 敵: ふつうのオオカミは1発、ボス（白い大狼・地方のボス）は最大体力の30%
     for (const o of [...wolves]) {
       if (!wolves.includes(o)) continue;
