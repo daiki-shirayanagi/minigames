@@ -194,6 +194,7 @@ const KIND = {
   up: { name: '', icon: '', r: 0 },
   dyn: { name: '火薬小屋', icon: '🧨', r: 0 },
   vtool: { name: '', icon: '', r: 0 },
+  trade: { name: '交易所', icon: '🔄', r: 0 },
 };
 const JOBS = ['stoker', 'lumber', 'mine', 'ironmine', 'quarry', 'obsmine', 'gearworks', 'starhut', 'hunter', 'watch'];
 const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'crystal', obsmine: 'obsidian', gearworks: 'gear', starhut: 'star' }; // 働き手を割り当てる優先順
@@ -226,6 +227,8 @@ const VTOOLS = {
 const MANOR_WARM = 10;
 // ダイナマイト
 const DYN_CH = 7, DYN_MAX = 5, DYN_COST = { iron: 10, gear: 4, star: 2 }, DYN_PAD = { x: 13.6, z: 7.8 };
+// 交易所: 鉄を置き切るたびに木・石炭が資材置き場に入る（キャラバンが来たら）
+const TRADE = { wood: { iron: 20, get: 12, x: 1.2, z: 4.0 }, coal: { iron: 20, get: 10, x: 1.2, z: 6.8 } };
 const DYN_R = 12, DYN_FUSE = 1.5, DYN_RANGE = 10, DYN_AIM = 10, DYN_BOSS = 0.3, DYN_SELF = 2.5, DYN_CD = 1;
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
@@ -250,6 +253,8 @@ const PADS = [
   P('vt_pick', 'vtool', 19, 2.2, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
   P('vt_shoes', 'vtool', 19, 5.0, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
   P('dynamite', 'dyn', DYN_PAD.x, DYN_PAD.z, null, (s) => s.built.workshop > 0 && chOf(s.q) >= DYN_CH),
+  P('trade_wood', 'trade', TRADE.wood.x, TRADE.wood.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'wood' }),
+  P('trade_coal', 'trade', TRADE.coal.x, TRADE.coal.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'coal' }),
   P('tent4', 'tent', -5, -8, [{ wood: 45, coal: 10 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('tent5', 'tent', 2.5, 10.5, [{ wood: 55, coal: 15 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('heater2', 'heater', -21, 16, [{ wood: 30, coal: 15 }], (s) => flvOf(s) >= 3),
@@ -353,7 +358,7 @@ const LANDMARKS = {
   add('beacon4', 'beacon', W(REG.tower, 10, -16), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
 }
 // 地形（岩・氷晶・木など）の配置で避ける建設マス。後から足したマスは入れない（遊んでいる世界が変わらないように）
-const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'dyn' && p.kind !== 'vtool'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
+const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'dyn' && p.kind !== 'vtool' && p.kind !== 'trade'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
 const BOSS_Q = CH2 + 12, BEAR_Q = CH3 + 10;
 const CARAVAN = { x: -127, z: 20 }; // 遭難したキャラバン（湖の向こう）
 const PILE = {
@@ -1826,6 +1831,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const lv = padLevel(p);
     if (p.kind === 'up') return lv >= upMax(p.up) ? null : UPS[p.up].cost(lv + 1);
     if (p.kind === 'dyn') return (S.dyn || 0) >= DYN_MAX ? null : DYN_COST;
+    if (p.kind === 'trade') return { iron: TRADE[p.get].iron };
     if (p.kind === 'vtool') return VTOOLS[p.vt].cost[lv] || null;
     return p.levels[lv] || null;
   }
@@ -1908,6 +1914,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
     if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
     if (p.kind === 'dyn') return `🧨 ダイナマイトを作る（${S.dyn || 0}/${DYN_MAX}本）`;
+    if (p.kind === 'trade') return `🔄 交易所：鉄${TRADE[p.get].iron} → ${ICON[p.get]}${TRADE[p.get].get}`;
     if (p.kind === 'kennel') return lv ? `🛷 犬ぞり Lv${lv + 1}（犬 ${Math.min(dogCount(), lv + 1)}/${lv + 1}）` : '🛷 犬ぞりを作る';
     if (p.kind === 'furnace') return `🔥 かまど強化 Lv${flv() + 1}`;
     if (p.kind === 'pass') return `🏔️ ${PASSES[p.pass].name}の雪をどかす`;
@@ -1929,6 +1936,20 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       say(S.dyn === 1 && !S.dynHelp ? '🧨 ダイナマイトができた！村の外で「投げる」ボタン（F キー）を押すと投げられる' : `🧨 ダイナマイトができた！（${S.dyn}/${DYN_MAX}本）`, 4);
       S.dynHelp = 1;
       snd.play('level'); burst(p.x, p.z, 0xff6a3a, 16);
+      save();
+      return;
+    }
+    if (p.kind === 'trade') {
+      // レベルは上がらず、鉄を置き切るたびに資材置き場へ木・石炭が入って台は空に戻る
+      delete S.paid[p.id];
+      const t = p.get, n = TRADE[t].get;
+      for (let i = 0; i < n; i++) {
+        const m = makeItem(t); scene.add(m);
+        fly(m, new V3(p.x, 0.3, p.z), pileTop(t), 0.3 + i * 0.03, () => { scene.remove(m); S.stock[t]++; });
+      }
+      if (!S.tradeHelp) say(`🔄 鉄を${ICON[t]}${n}個と交換した！台に立っているあいだ交換を続ける`, 3.5);
+      S.tradeHelp = 1;
+      sAt('put', p.x, p.z);
       save();
       return;
     }
