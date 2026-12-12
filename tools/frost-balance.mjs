@@ -1,5 +1,6 @@
 // 極寒キャンプ: 資材の収支（章ごとの必要量と、働き場の産出量）を数える
 //   npm run build && node tools/frost-balance.mjs [秒数=600]
+//   VT=4 node tools/frost-balance.mjs … で村の道具（かご・道具・かんじき）を Lv4 にして測る
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
@@ -8,6 +9,7 @@ const { chromium } = require('playwright');
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SECS = +process.argv[2] || 600;
 const PORT = 4181;
+const VT = +process.env.VT || 0;
 const CH = [0, 0, 20, 37, 53, 66, 79, 92, 105, 118, 131, 144];
 const FMAX = (c) => (c === 1 ? 6 : c === 2 ? 10 : c === 3 ? 12 : 2 * c + 6);
 const POP = { 1: 20, 2: 40, 3: 65, 4: 70, 5: 80, 6: 90, 7: 100, 8: 110, 9: 125, 10: 140 };
@@ -62,14 +64,15 @@ for (let c = 1; c <= 10; c++) {
 async function run(ch) {
   const pg = await browser.newPage();
   await pg.goto(url); await pg.waitForFunction(() => window.__frost);
-  const save = await pg.evaluate(({ ch, CH, pop, fmax }) => {
+  const save = await pg.evaluate(({ ch, CH, pop, fmax, vt }) => {
     const d = window.__frost.debug;
     const s = { v: 1, q: Math.min(CH[11] - 1, CH[ch] + 6), chSeen: ch, ch2: true, ch3: true, day: 30, time: 0, fuel: 400, everLit: true, built: {}, stock: {}, pop };
     for (let k = 0; k < 3; k++) for (const p of d.pads) { let ok = false; try { ok = !p.gate || p.gate(s); } catch {} if (ok) s.built[p.id] = p.kind === 'up' ? 1 : (p.levels || []).length; }
     s.built.furnace = fmax - 1;
+    for (const k of ['basket', 'pick', 'shoes']) s.built['vt_' + k] = vt;
     for (const t of ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star']) s.stock[t] = 5000;
     return JSON.stringify(s);
-  }, { ch, CH, pop: POP[ch], fmax: FMAX(ch) });
+  }, { ch, CH, pop: POP[ch], fmax: FMAX(ch), vt: VT });
   await pg.addInitScript((v) => localStorage.setItem('frost-camp-v1', v), save);
   await pg.reload(); await pg.waitForFunction(() => window.__frost);
   const r = await pg.evaluate(({ secs }) => {
