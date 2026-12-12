@@ -193,6 +193,8 @@ const KIND = {
   kennel: { name: '犬ぞり', icon: '🛷', r: 1.4 },
   up: { name: '', icon: '', r: 0 },
   dyn: { name: '火薬小屋', icon: '🧨', r: 0 },
+  trade: { name: '交易所', icon: '🔄', r: 0 },
+  tools: { name: '仲間の道具', icon: '🧰', r: 0 },
 };
 const JOBS = ['stoker', 'lumber', 'mine', 'ironmine', 'quarry', 'obsmine', 'gearworks', 'starhut', 'hunter', 'watch'];
 const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'crystal', obsmine: 'obsidian', gearworks: 'gear', starhut: 'star' }; // 働き手を割り当てる優先順
@@ -200,6 +202,17 @@ const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'cryst
 const flvOf = (S) => 1 + (S.built.furnace || 0);
 // ダイナマイト
 const DYN_CH = 7, DYN_MAX = 5, DYN_COST = { iron: 10, gear: 4, star: 2 }, DYN_PAD = { x: 13.6, z: 7.8 };
+// 交易所: 鉄を置き切るたびに木・石炭が資材置き場に入る（キャラバンが来たら）
+const TRADE = { wood: { iron: 20, get: 12, x: 1.2, z: 4.0 }, coal: { iron: 20, get: 10, x: 1.2, z: 6.8 } };
+// 仲間の道具（工房）: Lv ごとに木こり・炭鉱の仲間の作業が速くなる
+const TOOLS_COST = [
+  { iron: 300, wood: 60, flv: 8 },
+  { iron: 500, wood: 80, crystal: 20, flv: 10 },
+  { iron: 800, wood: 100, crystal: 30, obsidian: 20, flv: 13 },
+  { iron: 1200, wood: 120, crystal: 40, obsidian: 30, gear: 20, flv: 16 },
+  { iron: 1600, wood: 150, crystal: 50, gear: 30, star: 10, flv: 19 },
+];
+const TOOLS_SWING = 0.3, TOOLS_WALK = 0.12; // 1Lv あたり: 振る速さ +30%、歩く速さ +12%（Lv5 で木・石炭の産出が約1.5倍）
 const DYN_R = 12, DYN_FUSE = 1.5, DYN_RANGE = 10, DYN_AIM = 10, DYN_BOSS = 0.3, DYN_SELF = 2.5, DYN_CD = 1;
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
@@ -221,6 +234,9 @@ const PADS = [
   P('up_armor', 'up', 13.6, 5.0, null, (s) => s.built.workshop > 0 && (s.built.up_coat || 0) >= UPS.coat.max, { up: 'armor' }),
   // 火薬小屋: 材料を置き切るたびにダイナマイトが1本できる（第7章〜）
   P('dynamite', 'dyn', DYN_PAD.x, DYN_PAD.z, null, (s) => s.built.workshop > 0 && chOf(s.q) >= DYN_CH),
+  P('up_tools', 'tools', 13.6, 10.6, TOOLS_COST, (s) => s.built.workshop > 0 && s.q >= CH2 + 4),
+  P('trade_wood', 'trade', TRADE.wood.x, TRADE.wood.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'wood' }),
+  P('trade_coal', 'trade', TRADE.coal.x, TRADE.coal.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'coal' }),
   P('tent4', 'tent', -5, -8, [{ wood: 45, coal: 10 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('tent5', 'tent', 2.5, 10.5, [{ wood: 55, coal: 15 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('heater2', 'heater', -21, 16, [{ wood: 30, coal: 15 }], (s) => flvOf(s) >= 3),
@@ -324,7 +340,7 @@ const LANDMARKS = {
   add('beacon4', 'beacon', W(REG.tower, 10, -16), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
 }
 // 地形（岩・氷晶・木など）の配置で避ける建設マス。後から足したマスは入れない（遊んでいる世界が変わらないように）
-const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'dyn'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
+const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'dyn' && p.kind !== 'trade' && p.kind !== 'tools'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
 const BOSS_Q = CH2 + 12, BEAR_Q = CH3 + 10;
 const CARAVAN = { x: -127, z: 20 }; // 遭難したキャラバン（湖の向こう）
 const PILE = {
@@ -1795,6 +1811,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const lv = padLevel(p);
     if (p.kind === 'up') return lv >= upMax(p.up) ? null : UPS[p.up].cost(lv + 1);
     if (p.kind === 'dyn') return (S.dyn || 0) >= DYN_MAX ? null : DYN_COST;
+    if (p.kind === 'trade') return { iron: TRADE[p.get].iron };
     return p.levels[lv] || null;
   }
   function padActive(p) {
@@ -1805,7 +1822,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   function padPos(p) {
     // 建った後の強化マスは建物の手前
-    if (padLevel(p) > 0 && p.kind !== 'up' && p.kind !== 'furnace' && p.kind !== 'cart') return { x: p.x, z: p.z + 2.5 };
+    if (padLevel(p) > 0 && p.kind !== 'up' && p.kind !== 'tools' && p.kind !== 'furnace' && p.kind !== 'cart') return { x: p.x, z: p.z + 2.5 };
     return { x: p.x, z: p.z };
   }
   const paidOf = (p) => (S.paid[p.id] ||= {});
@@ -1875,6 +1892,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' && lv ? ` Lv${lv + 1}` : ''}`;
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
     if (p.kind === 'dyn') return `🧨 ダイナマイトを作る（${S.dyn || 0}/${DYN_MAX}本）`;
+    if (p.kind === 'trade') return `🔄 交易所：鉄${TRADE[p.get].iron} → ${ICON[p.get]}${TRADE[p.get].get}`;
+    if (p.kind === 'tools') return `🧰 仲間の道具 ${lv ? `Lv${lv}→${lv + 1}` : 'Lv1'}`;
     if (p.kind === 'kennel') return lv ? `🛷 犬ぞり Lv${lv + 1}（犬 ${Math.min(dogCount(), lv + 1)}/${lv + 1}）` : '🛷 犬ぞりを作る';
     if (p.kind === 'furnace') return `🔥 かまど強化 Lv${flv() + 1}`;
     if (p.kind === 'pass') return `🏔️ ${PASSES[p.pass].name}の雪をどかす`;
@@ -1899,6 +1918,20 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       save();
       return;
     }
+    if (p.kind === 'trade') {
+      // レベルは上がらず、鉄を置き切るたびに資材置き場へ木・石炭が入って台は空に戻る
+      delete S.paid[p.id];
+      const t = p.get, n = TRADE[t].get;
+      for (let i = 0; i < n; i++) {
+        const m = makeItem(t); scene.add(m);
+        fly(m, new V3(p.x, 0.3, p.z), pileTop(t), 0.3 + i * 0.03, () => { scene.remove(m); S.stock[t]++; });
+      }
+      if (!S.tradeHelp) say(`🔄 鉄を${ICON[t]}${n}個と交換した！台に立っているあいだ交換を続ける`, 3.5);
+      S.tradeHelp = 1;
+      sAt('put', p.x, p.z);
+      save();
+      return;
+    }
     const lv = padLevel(p) + 1;
     S.built[p.id] = lv;
     delete S.paid[p.id];
@@ -1908,6 +1941,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       tween(0.55, (k) => setFurnScale(Math.max(0.01, backOut(k))));
       S.fuel = Math.min(maxFuel(), S.fuel + 40);
       burst(0, 0, 0xffb060, 24, 2);
+    } else if (p.kind === 'tools') {
+      say(`🧰 仲間の道具が Lv${lv} に！木こりと炭鉱の仲間の作業が速くなった${lv >= TOOLS_COST.length ? '（最大）' : ''}`, 3.5); snd.play('level');
+      burst(p.x, p.z, 0xffe27a, 16);
     } else if (p.kind === 'up') {
       const top = lv >= upMax(p.up);
       if (p.up === 'armor') player.hp = Math.min(hpMax(), player.hp + 1);
@@ -2870,10 +2906,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const k = o.job.kind;
     if (JOB_RES[k]) {
       const type = JOB_RES[k], far = !o.job.pad.inner;
+      // 仲間の道具: 木こり・炭鉱は振る・歩くのが速くなる
+      const tl = k === 'lumber' || k === 'mine' ? S.built.up_tools || 0 : 0, wk = 1 + TOOLS_WALK * tl;
       // トロッコが直っていれば、採鉄所の仲間は鉄を積み場に降ろす
       const viaCart = k === 'ironmine' && cartLv() > 0;
       if (o.task === 'return') {
-        const ok = viaCart ? go(o, CART_DROP.x, CART_DROP.z, 3.6, dt, 0.5) : go(o, PILE[type].x, PILE[type].z + 1.3, far ? (k === 'ironmine' ? 4.4 : 5.2) : 3.6, dt, 0.3);
+        const ok = viaCart ? go(o, CART_DROP.x, CART_DROP.z, 3.6, dt, 0.5) : go(o, PILE[type].x, PILE[type].z + 1.3, (far ? (k === 'ironmine' ? 4.4 : 5.2) : 3.6) * wk, dt, 0.3);
         if (ok) { o.task = 'drop'; o.t = 0; }
       } else if (o.task === 'drop') {
         o.t -= dt;
@@ -2884,15 +2922,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (!n || n.amt <= 0) {
           if (n) n.res = null;
           n = o.node = pickNode(type, o);
-          if (!n) { if (o.carrier.n) o.task = 'return'; else go(o, o.job.pad.x, o.job.pad.z + 2.5, 2.5, dt, 0.5); return; }
+          if (!n) { if (o.carrier.n) o.task = 'return'; else go(o, o.job.pad.x, o.job.pad.z + 2.5, 2.5 * wk, dt, 0.5); return; }
           n.res = o;
         }
-        if (Math.hypot(n.x - o.x, n.z - o.z) > n.r * n.s + 0.85) { go(o, n.x, n.z, far ? (k === 'ironmine' ? 4.4 : 5.2) : 3.6, dt, n.r * n.s + 0.8); o.t = 0.6; }
+        if (Math.hypot(n.x - o.x, n.z - o.z) > n.r * n.s + 0.85) { go(o, n.x, n.z, (far ? (k === 'ironmine' ? 4.4 : 5.2) : 3.6) * wk, dt, n.r * n.s + 0.8); o.t = 0.6 / (1 + TOOLS_SWING * tl); }
         else {
           o.moving = false; faceTo(o, n.x, n.z, dt);
           o.t -= dt;
           if (o.t <= 0) {
-            o.t = 1.1; o.p.swing = 0.28;
+            o.t = 1.1 / (1 + TOOLS_SWING * tl); o.p.swing = 0.28;
             hitNode(n, o.carrier);
             if (n.amt <= 0) { n.res = null; o.node = null; }
             if (o.carrier.space() <= 0) { o.task = 'return'; if (o.node) { o.node.res = null; o.node = null; } }

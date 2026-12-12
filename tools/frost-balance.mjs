@@ -62,14 +62,17 @@ for (let c = 1; c <= 10; c++) {
 async function run(ch) {
   const pg = await browser.newPage();
   await pg.goto(url); await pg.waitForFunction(() => window.__frost);
-  const save = await pg.evaluate(({ ch, CH, pop, fmax }) => {
+  const save = await pg.evaluate(({ ch, CH, pop, fmax, tools }) => {
     const d = window.__frost.debug;
     const s = { v: 1, q: Math.min(CH[11] - 1, CH[ch] + 6), chSeen: ch, ch2: true, ch3: true, day: 30, time: 0, fuel: 400, everLit: true, built: {}, stock: {}, pop };
     for (let k = 0; k < 3; k++) for (const p of d.pads) { let ok = false; try { ok = !p.gate || p.gate(s); } catch {} if (ok) s.built[p.id] = p.kind === 'up' ? 1 : (p.levels || []).length; }
     s.built.furnace = fmax - 1;
+    // 仲間の道具はかまど Lv で上げられる所まで（TOOLS=数 で上書き）
+    const tp = d.pads.find((p) => p.id === 'up_tools');
+    if (tp) s.built.up_tools = tools >= 0 ? tools : tp.levels.filter((L) => !L.flv || L.flv <= fmax).length;
     for (const t of ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star']) s.stock[t] = 5000;
     return JSON.stringify(s);
-  }, { ch, CH, pop: POP[ch], fmax: FMAX(ch) });
+  }, { ch, CH, pop: POP[ch], fmax: FMAX(ch), tools: process.env.TOOLS != null ? +process.env.TOOLS : -1 });
   await pg.addInitScript((v) => localStorage.setItem('frost-camp-v1', v), save);
   await pg.reload(); await pg.waitForFunction(() => window.__frost);
   const r = await pg.evaluate(({ secs }) => {
