@@ -295,6 +295,10 @@ for (const [id, lv] of [['lumber', { wood: 200, coal: 80, iron: 15, flv: 7 }], [
 // 木と石炭が足りなくなりやすいので、木こり小屋と炭鉱は第3章・第5章でさらに上げられる（Lv = 働き手の数。余りがちな鉄を多めに使う）
 PADS.find((p) => p.id === 'lumber').levels.push({ wood: 300, coal: 120, iron: 80, crystal: 10, flv: 11 }, { wood: 400, coal: 160, iron: 150, crystal: 20, obsidian: 20, flv: 15 });
 PADS.find((p) => p.id === 'mine').levels.push({ wood: 320, coal: 100, iron: 80, crystal: 10, flv: 11 }, { wood: 420, coal: 140, iron: 150, crystal: 20, obsidian: 20, flv: 15 });
+// さらに第7章・第9章で Lv7・8。氷晶採掘場も第5章・第7章で Lv4・5（余りがちな鉄・黒曜石・歯車を使う）
+PADS.find((p) => p.id === 'lumber').levels.push({ wood: 500, coal: 200, iron: 220, crystal: 30, obsidian: 30, gear: 15, flv: 19 }, { wood: 600, coal: 240, iron: 300, crystal: 40, gear: 30, star: 10, flv: 23 });
+PADS.find((p) => p.id === 'mine').levels.push({ wood: 520, coal: 170, iron: 220, crystal: 30, obsidian: 30, gear: 15, flv: 19 }, { wood: 620, coal: 210, iron: 300, crystal: 40, gear: 30, star: 10, flv: 23 });
+PADS.find((p) => p.id === 'quarry').levels.push({ wood: 450, coal: 180, iron: 120, crystal: 40, obsidian: 20, flv: 15 }, { wood: 550, coal: 220, iron: 160, crystal: 50, gear: 20, flv: 19 });
 // ---- 第4章〜第10章: 地方ごとに 道・キャンプ・働き手の建物・名所の建物、村に大きな館 ----
 // 章の主な資源と、その章のかまど Lv
 const CH_RES = { 4: 'obsidian', 5: 'obsidian', 6: 'gear', 7: 'star', 8: 'star', 9: 'gear', 10: 'star' };
@@ -2895,6 +2899,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     let best = null, bd = 1e9;
     for (const n of nodes) {
       if (n.give !== type || n.amt <= 0 || (n.res && n.res !== o) || n.inner !== o.job.pad.inner) continue;
+      // まだ道がひらいていない地方の資源は取りに行かない（近くを掘りつくすと、行けない所へ向かってしまう）
+      if (n.rg === undefined) n.rg = regAt(n.x, n.z);
+      if (n.rg && !regOpen(n.rg)) continue;
       const d = Math.hypot(n.x - o.x, n.z - o.z) + Math.hypot(n.x - o.job.pad.x, n.z - o.job.pad.z) * 0.5;
       if (d < bd) { bd = d; best = n; }
     }
