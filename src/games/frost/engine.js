@@ -198,6 +198,11 @@ const JOBS = ['stoker', 'lumber', 'mine', 'ironmine', 'quarry', 'obsmine', 'gear
 const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'crystal', obsmine: 'obsidian', gearworks: 'gear', starhut: 'star' }; // 働き手を割り当てる優先順
 
 const flvOf = (S) => 1 + (S.built.furnace || 0);
+// 住人の手伝い: 住人 POP_STEP 人ごとに、働き手が一度に背負える数が +1（4個から、上限 CARRY_MAX 個）
+const POP_STEP = 25, CARRY_BASE = 4, CARRY_MAX = 9;
+const carryOf = (pop) => Math.min(CARRY_MAX, CARRY_BASE + Math.floor(pop / POP_STEP));
+// 館の暖炉: 館1つにつき、かまどの燃料を早く減らす住人から MANOR_WARM 人ぶんを外す
+const MANOR_WARM = 10;
 // ダイナマイト
 const DYN_CH = 7, DYN_MAX = 5, DYN_COST = { iron: 10, gear: 4, star: 2 }, DYN_PAD = { x: 13.6, z: 7.8 };
 const DYN_R = 12, DYN_FUSE = 1.5, DYN_RANGE = 10, DYN_AIM = 10, DYN_BOSS = 0.3, DYN_SELF = 2.5, DYN_CD = 1;
@@ -1924,7 +1929,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         ironmine: '⚒️ 採鉄所！仲間が鉄を掘って村まで運ぶ', pass: `🏔️ ${PASSES[p.pass]?.name}がひらけた！`,
         gap: REG[p.rg || 'coast'].gapMsg, beacon: '🔥 のろし台に火が灯った！そばは暖かい',
         quarry: '💎 氷晶採掘場！仲間が氷晶を掘って村まで運ぶ', lighthouse: '🏮 灯台の土台ができた！',
-        manor: '🏛️ 大きな館が建った！寝床が20増えた', obsmine: '⚫ 黒曜石の採掘場！仲間が黒曜石を村まで運ぶ',
+        manor: '🏛️ 大きな館が建った！寝床が20増えて、館の暖炉でかまどの火が長もちする', obsmine: '⚫ 黒曜石の採掘場！仲間が黒曜石を村まで運ぶ',
         gearworks: '⚙️ 歯車工房！仲間ががらくたから歯車を集めて運ぶ', starhut: '🌟 星見小屋！夜になると仲間が星のかけらを拾ってくる',
         landmark: p.lm && LANDMARKS[p.lm].msgs[0],
       }[p.kind];
@@ -2288,6 +2293,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (G.msg && running) { say(G.msg, 4.5); snd.play('found'); }
     }
   }
+  const fuelPop = () => Math.max(0, S.pop - MANOR_WARM * PADS.filter((p) => p.kind === 'manor' && S.built[p.id]).length);
   const freeBeds = () => beds() - S.pop - people.filter((o) => o.state === 'follow').length;
   const groupReserve = () => {
     const g = QUESTS[S.q]?.grp;
@@ -2866,6 +2872,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const k = o.job.kind;
     if (JOB_RES[k]) {
       const type = JOB_RES[k], far = !o.job.pad.inner;
+      o.carrier.cap = carryOf(S.pop);
       // トロッコが直っていれば、採鉄所の仲間は鉄を積み場に降ろす
       const viaCart = k === 'ironmine' && cartLv() > 0;
       if (o.task === 'return') {
@@ -3542,7 +3549,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     }
     // ---- かまど ----
     if (S.fuel > 0) {
-      S.fuel -= dt * 0.7 * (1 + S.pop * 0.03) * (blizz ? 2 : 1) * (night ? 1.25 : 1);
+      S.fuel -= dt * 0.7 * (1 + fuelPop() * 0.03) * (blizz ? 2 : 1) * (night ? 1.25 : 1);
       if (S.fuel <= 0) { S.fuel = 0; say('⚠️ かまどの火が消えた！みんな凍えている', 4); snd.play('out'); }
     }
     const targetR = lit() ? heatR() : 0;
@@ -4118,7 +4125,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.bag = player.carrier.n; ui.cap = player.carrier.cap;
     { const c = {}; for (const it of player.carrier.items) c[it.type] = (c[it.type] || 0) + 1; let ch = Object.keys(c).length !== Object.keys(ui.carry || {}).length; if (!ch) for (const k in c) if (ui.carry[k] !== c[k]) { ch = true; break; } if (ch) ui.carry = c; }
     ui.canUnload = player.carrier.n > 0 && !player.dump && (!!nearPileArea(player.x, player.z) || nearCart(player.x, player.z));
-    ui.pop = S.pop; ui.beds = beds();
+    ui.pop = S.pop; ui.beds = beds(); ui.wcap = carryOf(S.pop); ui.wnext = ui.wcap < CARRY_MAX ? POP_STEP * (ui.wcap - CARRY_BASE + 1) - S.pop : 0;
     ui.quest = q ? q.t : `${S.day}日目を生きのびよう（最高 ${S.best}日）`;
     const pr = q?.prog?.();
     ui.qprog = pr ? `${pr[0]}/${pr[1]}` : '';
@@ -4211,7 +4218,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     toggleSled,
     throwDyn,
     audio: snd,
-    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, bombs, inCamp, throwDyn, pushOut: (q) => pushOut(q, 0.35) },
+    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), carryOf, fuelPop: () => fuelPop(), ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, bombs, inCamp, throwDyn, pushOut: (q) => pushOut(q, 0.35) },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
       cancelAnimationFrame(raf);
