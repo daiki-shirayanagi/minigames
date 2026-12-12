@@ -193,14 +193,35 @@ const KIND = {
   kennel: { name: '犬ぞり', icon: '🛷', r: 1.4 },
   up: { name: '', icon: '', r: 0 },
   dyn: { name: '火薬小屋', icon: '🧨', r: 0 },
+  vtool: { name: '', icon: '', r: 0 },
 };
 const JOBS = ['stoker', 'lumber', 'mine', 'ironmine', 'quarry', 'obsmine', 'gearworks', 'starhut', 'hunter', 'watch'];
 const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'crystal', obsmine: 'obsidian', gearworks: 'gear', starhut: 'star' }; // 働き手を割り当てる優先順
 
 const flvOf = (S) => 1 + (S.built.furnace || 0);
-// 住人の手伝い: 住人 POP_STEP 人ごとに、働き手が一度に背負える数が +1（4個から、上限 CARRY_MAX 個）
-const POP_STEP = 25, CARRY_BASE = 4, CARRY_MAX = 9;
-const carryOf = (pop) => Math.min(CARRY_MAX, CARRY_BASE + Math.floor(pop / POP_STEP));
+// 生存者は村が POP_MAX 人になったら現れなくなる（課題で迎える団体は別）。その先は工房の「村の道具」で働き手を強くする
+const POP_MAX = 140;
+// 村の道具（工房の右の列）: 段ごとに働き手みんなが強くなる。材料が解放される章ごとに上げられる（Lv2 第3章、Lv3 第4章、Lv4 第7章）
+const VTOOLS = {
+  basket: { name: '背負いかご', icon: '🧺', eff: '働き手が一度に運べる数', at: (n) => `${4 + n}個`, cost: [
+    { wood: 150, meat: 40, iron: 30 },
+    { wood: 250, meat: 80, iron: 60, crystal: 15 },
+    { wood: 350, meat: 120, iron: 100, crystal: 30, obsidian: 20 },
+    { wood: 450, meat: 160, iron: 150, crystal: 45, obsidian: 35, gear: 15, star: 8 },
+  ] },
+  pick: { name: '働き手の道具', icon: '⛏️', eff: '働き手の掘る・切る速さ', at: (n) => `+${15 * n}%`, cost: [
+    { wood: 120, coal: 80, iron: 40 },
+    { wood: 200, coal: 140, iron: 80, crystal: 15 },
+    { wood: 300, coal: 200, iron: 120, crystal: 30, obsidian: 20 },
+    { wood: 400, coal: 260, iron: 170, crystal: 45, obsidian: 35, gear: 15, star: 8 },
+  ] },
+  shoes: { name: 'かんじき', icon: '🎿', eff: '働き手の歩く速さ', at: (n) => `+${10 * n}%`, cost: [
+    { wood: 100, meat: 60, iron: 25 },
+    { wood: 180, meat: 100, iron: 50, crystal: 10 },
+    { wood: 260, meat: 140, iron: 90, crystal: 25, obsidian: 15 },
+    { wood: 360, meat: 180, iron: 130, crystal: 40, obsidian: 30, gear: 12, star: 6 },
+  ] },
+};
 // 館の暖炉: 館1つにつき、かまどの燃料を早く減らす住人から MANOR_WARM 人ぶんを外す
 const MANOR_WARM = 10;
 // ダイナマイト
@@ -225,6 +246,9 @@ const PADS = [
   P('up_boots', 'up', 13.6, -3.4, null, (s) => s.built.workshop > 0, { up: 'boots' }),
   P('up_armor', 'up', 13.6, 5.0, null, (s) => s.built.workshop > 0 && (s.built.up_coat || 0) >= UPS.coat.max, { up: 'armor' }),
   // 火薬小屋: 材料を置き切るたびにダイナマイトが1本できる（第7章〜）
+  P('vt_basket', 'vtool', 19, -0.6, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'basket' }),
+  P('vt_pick', 'vtool', 19, 2.2, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
+  P('vt_shoes', 'vtool', 19, 5.0, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
   P('dynamite', 'dyn', DYN_PAD.x, DYN_PAD.z, null, (s) => s.built.workshop > 0 && chOf(s.q) >= DYN_CH),
   P('tent4', 'tent', -5, -8, [{ wood: 45, coal: 10 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('tent5', 'tent', 2.5, 10.5, [{ wood: 55, coal: 15 }], (s) => s.q >= 12 && flvOf(s) >= 3),
@@ -325,7 +349,7 @@ const LANDMARKS = {
   add('beacon4', 'beacon', W(REG.tower, 10, -16), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
 }
 // 地形（岩・氷晶・木など）の配置で避ける建設マス。後から足したマスは入れない（遊んでいる世界が変わらないように）
-const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'dyn'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
+const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'dyn' && p.kind !== 'vtool'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
 const BOSS_Q = CH2 + 12, BEAR_Q = CH3 + 10;
 const CARAVAN = { x: -127, z: 20 }; // 遭難したキャラバン（湖の向こう）
 const PILE = {
@@ -1723,6 +1747,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const WATCH_SCARE = [0, 45, 75, 120]; // 見張り小屋 Lv ごとの、ボスが働き場に近づかない秒数
   const STUCK_T = 25, STUCK_WALK = 90, stuckLog = [], delivered = {}; // delivered: 働き場ごとに運んだ数（確認用）
   function go(o, tx, tz, speed, dt, stop = 0.15) {
+    if (o.job && JOB_RES[o.job.kind]) speed *= 1 + 0.1 * vtLv('shoes'); // かんじき
     const s = southWay(o, tx, tz);
     const w = waypoint(o, s ? s.x : tx, s ? s.z : tz) || s;
     const ox = o.x, oz = o.z;
@@ -1792,10 +1817,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const padById = Object.fromEntries(pads.map((p) => [p.id, p]));
   const warmPads = pads.filter((p) => p.kind === 'outpost' || p.kind === 'beacon' || p.kind === 'lighthouse' || p.kind === 'landmark');
   const padLevel = (p) => S.built[p.id] || 0;
+  const vtLv = (k) => S.built['vt_' + k] || 0;
   function padCost(p) {
     const lv = padLevel(p);
     if (p.kind === 'up') return lv >= upMax(p.up) ? null : UPS[p.up].cost(lv + 1);
     if (p.kind === 'dyn') return (S.dyn || 0) >= DYN_MAX ? null : DYN_COST;
+    if (p.kind === 'vtool') return VTOOLS[p.vt].cost[lv] || null;
     return p.levels[lv] || null;
   }
   function padActive(p) {
@@ -1806,7 +1833,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   function padPos(p) {
     // 建った後の強化マスは建物の手前
-    if (padLevel(p) > 0 && p.kind !== 'up' && p.kind !== 'furnace' && p.kind !== 'cart') return { x: p.x, z: p.z + 2.5 };
+    if (padLevel(p) > 0 && p.kind !== 'up' && p.kind !== 'vtool' && p.kind !== 'furnace' && p.kind !== 'cart') return { x: p.x, z: p.z + 2.5 };
     return { x: p.x, z: p.z };
   }
   const paidOf = (p) => (S.paid[p.id] ||= {});
@@ -1875,6 +1902,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (p.kind === 'lighthouse') return ['', '🏮 灯台の土台', '🏮 灯台の塔', '🏮 灯台に火をともす'][lv + 1];
     if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' && lv ? ` Lv${lv + 1}` : ''}`;
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
+    if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
     if (p.kind === 'dyn') return `🧨 ダイナマイトを作る（${S.dyn || 0}/${DYN_MAX}本）`;
     if (p.kind === 'kennel') return lv ? `🛷 犬ぞり Lv${lv + 1}（犬 ${Math.min(dogCount(), lv + 1)}/${lv + 1}）` : '🛷 犬ぞりを作る';
     if (p.kind === 'furnace') return `🔥 かまど強化 Lv${flv() + 1}`;
@@ -1909,6 +1937,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       tween(0.55, (k) => setFurnScale(Math.max(0.01, backOut(k))));
       S.fuel = Math.min(maxFuel(), S.fuel + 40);
       burst(0, 0, 0xffb060, 24, 2);
+    } else if (p.kind === 'vtool') {
+      const T = VTOOLS[p.vt];
+      say(`${T.icon} ${T.name} Lv${lv}！${T.eff}が ${T.at(lv)} になった${lv >= T.cost.length ? '（最大）' : ''}`, 3.5); snd.play('level');
+      burst(p.x, p.z, 0xffe27a, 16);
     } else if (p.kind === 'up') {
       const top = lv >= upMax(p.up);
       if (p.up === 'armor') player.hp = Math.min(hpMax(), player.hp + 1);
@@ -2872,7 +2904,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const k = o.job.kind;
     if (JOB_RES[k]) {
       const type = JOB_RES[k], far = !o.job.pad.inner;
-      o.carrier.cap = carryOf(S.pop);
+      o.carrier.cap = 4 + vtLv('basket');
       // トロッコが直っていれば、採鉄所の仲間は鉄を積み場に降ろす
       const viaCart = k === 'ironmine' && cartLv() > 0;
       if (o.task === 'return') {
@@ -2895,7 +2927,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           o.moving = false; faceTo(o, n.x, n.z, dt);
           o.t -= dt;
           if (o.t <= 0) {
-            o.t = 1.1; o.p.swing = 0.28;
+            o.t = 1.1 / (1 + 0.15 * vtLv('pick')); o.p.swing = 0.28;
             hitNode(n, o.carrier);
             if (n.amt <= 0) { n.res = null; o.node = null; }
             if (o.carrier.space() <= 0) { o.task = 'return'; if (o.node) { o.node.res = null; o.node = null; } }
@@ -3684,7 +3716,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     // ---- 生存者 ----
     if (S.q >= 3) {
       wildT -= dt;
-      if (wildT <= 0) { wildT = 25; if (people.filter((o) => o.state === 'wild' && !o.caravan).length < (anyPass() ? 3 : 2) && S.pop < 160) spawnWild(); }
+      if (wildT <= 0) { wildT = 25; if (people.filter((o) => o.state === 'wild' && !o.caravan).length < (anyPass() ? 3 : 2) && S.pop + people.filter((o) => o.state === 'follow' && !o.caravan).length < POP_MAX) spawnWild(); }
       spawnCaravan();
     }
     jobT -= dt;
@@ -4125,7 +4157,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.bag = player.carrier.n; ui.cap = player.carrier.cap;
     { const c = {}; for (const it of player.carrier.items) c[it.type] = (c[it.type] || 0) + 1; let ch = Object.keys(c).length !== Object.keys(ui.carry || {}).length; if (!ch) for (const k in c) if (ui.carry[k] !== c[k]) { ch = true; break; } if (ch) ui.carry = c; }
     ui.canUnload = player.carrier.n > 0 && !player.dump && (!!nearPileArea(player.x, player.z) || nearCart(player.x, player.z));
-    ui.pop = S.pop; ui.beds = beds(); ui.wcap = carryOf(S.pop); ui.wnext = ui.wcap < CARRY_MAX ? POP_STEP * (ui.wcap - CARRY_BASE + 1) - S.pop : 0;
+    ui.pop = S.pop; ui.beds = beds();
     ui.quest = q ? q.t : `${S.day}日目を生きのびよう（最高 ${S.best}日）`;
     const pr = q?.prog?.();
     ui.qprog = pr ? `${pr[0]}/${pr[1]}` : '';
@@ -4185,7 +4217,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   addEventListener('pagehide', save);
 
   function setup() {
-    for (const p of pads) if (S.built[p.id] && p.kind !== 'up' && p.kind !== 'furnace') placeBuilding(p, false);
+    for (const p of pads) if (S.built[p.id] && p.kind !== 'up' && p.kind !== 'vtool' && p.kind !== 'furnace') placeBuilding(p, false);
     setFurnScale();
     heat.cur = lit() ? heatR() : 0;
     initPeople();
@@ -4218,7 +4250,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     toggleSled,
     throwDyn,
     audio: snd,
-    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), carryOf, fuelPop: () => fuelPop(), ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, bombs, inCamp, throwDyn, pushOut: (q) => pushOut(q, 0.35) },
+    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), vtLv, ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, bombs, inCamp, throwDyn, pushOut: (q) => pushOut(q, 0.35) },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
       cancelAnimationFrame(raf);

@@ -11,7 +11,7 @@
   let engine;
   const ui = $state({
     toast: '', day: 1, best: 1, night: false, fuel: 0, lit: false, flv: 1, warmth: 100, hp: 5, hpMax: 5,
-    bag: 0, cap: 8, wcap: 4, wnext: 25, carry: {}, canUnload: false, dyn: 0, dynOk: false, pop: 2, beds: 2, quest: '', qprog: '', qn: 1, qmax: 1, temp: -22, blizz: '', cold: 0,
+    bag: 0, cap: 8, carry: {}, canUnload: false, dyn: 0, dynOk: false, pop: 2, beds: 2, quest: '', qprog: '', qn: 1, qmax: 1, temp: -22, blizz: '', cold: 0,
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
   });
   let started = $state(false);
@@ -142,7 +142,6 @@
         <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る" onpointerdown={(e) => e.stopPropagation()}>←</a>
         <span class="pill">{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目</span>
         <span class="pill">👥<b>{ui.pop}</b>/{ui.beds}</span>
-        <span class="pill" title="住人が増えるほど、働き手が一度に運べる数が増える">🧺<b>{ui.wcap}</b>個{#if ui.wnext > 0}<small>・あと{ui.wnext}人で{ui.wcap + 1}個</small>{/if}</span>
         <span class="pill" class:warmtemp={ui.temp > 0}>🌡️<b>{ui.temp}</b>℃</span>
         {#if ui.area}<span class="pill area">{ui.area}</span>{/if}
       </div>
