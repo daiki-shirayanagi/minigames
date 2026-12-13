@@ -249,9 +249,10 @@ const PADS = [
   P('up_boots', 'up', 13.6, -3.4, null, (s) => s.built.workshop > 0, { up: 'boots' }),
   P('up_armor', 'up', 13.6, 5.0, null, (s) => s.built.workshop > 0 && (s.built.up_coat || 0) >= UPS.coat.max, { up: 'armor' }),
   // 火薬小屋: 材料を置き切るたびにダイナマイトが1本できる（第7章〜）
-  P('vt_basket', 'vtool', 19, -0.6, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'basket' }),
-  P('vt_pick', 'vtool', 19, 2.2, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
-  P('vt_shoes', 'vtool', 19, 5.0, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
+  // 村の道具の台は資材置き場の左下（右側は工房・強化の台・長屋で混み合うため）
+  P('vt_basket', 'vtool', -7, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'basket' }),
+  P('vt_pick', 'vtool', -4.2, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
+  P('vt_shoes', 'vtool', -1.4, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
   P('dynamite', 'dyn', DYN_PAD.x, DYN_PAD.z, null, (s) => s.built.workshop > 0 && chOf(s.q) >= DYN_CH),
   P('trade_wood', 'trade', TRADE.wood.x, TRADE.wood.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'wood' }),
   P('trade_coal', 'trade', TRADE.coal.x, TRADE.coal.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'coal' }),
