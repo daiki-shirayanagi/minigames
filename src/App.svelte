@@ -1,6 +1,7 @@
 <script>
   import Home from './Home.svelte';
   import DesignSystem from './DesignSystem.svelte';
+  import UpdatePrompt from './UpdatePrompt.svelte';
   import { games } from './games/index.js';
 
   let hash = $state(location.hash);
@@ -33,3 +34,5 @@
 {:else}
   <Home />
 {/if}
+
+<UpdatePrompt {hash} />

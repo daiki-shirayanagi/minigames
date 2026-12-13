@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { createGame, SAVE_KEY, ICON, UNLOCK } from './frost/engine.js';
+  import { pwa } from '../pwa.svelte.js';
   const EXTRA = ['iron', 'crystal', 'obsidian', 'gear', 'star'];
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
@@ -35,8 +36,11 @@
   onMount(() => {
     try { hasSave = !!localStorage.getItem(SAVE_KEY); } catch {}
     make();
-    return () => engine?.destroy();
+    return () => { pwa.atGameTitle = false; engine?.destroy(); };
   });
+
+  // タイトル画面（つづきから）にいる間はアップデートの確認を出してよい
+  $effect(() => { pwa.atGameTitle = !started; });
 
   function start(reset) {
     if (reset) { engine.destroy(true); make(); }

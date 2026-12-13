@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     svelte(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt', // 新しい版は「アップデートしますか？」で承諾されたときだけ切り替える
       // 教習所ドライブの物理エンジン(Rapier, wasm 同梱)が大きいので上限を上げる
       workbox: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 },
       manifest: {
