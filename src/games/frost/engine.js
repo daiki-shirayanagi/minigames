@@ -160,8 +160,9 @@ const dogK = (n) => 1.9 + 0.2 * (n - 1); // 1匹 1.90（ブーツ Lv10 の 1.80 
 const DOG_EAT = 20; // 1匹が肉を1個食べるまでに走る秒数
 const KENNEL = { x: 8.5, z: -5.5 };
 // 犬ぞりが Lv6 まであった頃の Lv5・Lv6 の材料（古いセーブに返すため）
-// 働き手の道具・かんじきが Lv4 まであった頃の Lv4 の材料（古いセーブに返すため）
+// 村の道具（背負いかご・働き手の道具・かんじき）が Lv4 まであった頃の Lv4 の材料（古いセーブに返すため）
 const VT_OLD = {
+  basket: [{ wood: 450, meat: 160, iron: 150, crystal: 45, obsidian: 35, gear: 15, star: 8 }],
   pick: [{ wood: 400, coal: 260, iron: 170, crystal: 45, obsidian: 35, gear: 15, star: 8 }],
   shoes: [{ wood: 360, meat: 180, iron: 130, crystal: 40, obsidian: 30, gear: 12, star: 6 }],
 };
@@ -211,15 +212,14 @@ const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'cryst
 const flvOf = (S) => 1 + (S.built.furnace || 0);
 // 生存者は村が POP_MAX 人になったら現れなくなる（課題で迎える団体は別）。その先は工房の「村の道具」で働き手を強くする
 const POP_MAX = 140;
-// 村の道具（工房の右の列）: 段ごとに働き手みんなが強くなる。材料が解放される章ごとに上げられる（Lv2 第3章、Lv3 第4章、Lv4 第7章）
-// 働き手の道具（pick）とかんじき（shoes）は Lv3 が最大
+// 村の道具（工房の右の列）: 段ごとに働き手みんなが強くなる。材料が解放される章ごとに上げられる（Lv2 第3章、Lv3 第4章）
+// 村の道具はどれも Lv3 が最大
 const VTOOLS = {
   basket: { name: '背負いかご', icon: '🧺', eff: '働き手が一度に運べる数', at: (n) => `${4 + n}個`, cost: [
     { wood: 150, meat: 40, iron: 30 },
     { wood: 250, meat: 80, iron: 60, crystal: 15 },
     { wood: 350, meat: 120, iron: 100, crystal: 30, obsidian: 20 },
-    { wood: 450, meat: 160, iron: 150, crystal: 45, obsidian: 35, gear: 15, star: 8 },
-  ] },
+  ] }, // 背負いかごも Lv3 で打ち止め
   pick: { name: '働き手の道具', icon: '⛏️', eff: '働き手の掘る・切る速さ', at: (n) => `+${15 * n}%`, cost: [
     { wood: 120, coal: 80, iron: 40 },
     { wood: 200, coal: 140, iron: 80, crystal: 15 },
@@ -461,9 +461,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
-        // ブーツとコートは Lv10、犬ぞりは Lv4、働き手の道具とかんじきは Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
+        // ブーツとコートは Lv10、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
-        for (const k of ['boots', 'coat', 'sled', 'pick', 'shoes']) {
+        for (const k of ['boots', 'coat', 'sled', 'basket', 'pick', 'shoes']) {
           const sled = k === 'sled', vt = !!VT_OLD[k];
           const id = sled ? 'kennel' : vt ? 'vt_' + k : 'up_' + k, bl = o.built[id] || 0;
           const bmax = sled ? SLED_MAX : vt ? VTOOLS[k].cost.length : UPS[k].max;

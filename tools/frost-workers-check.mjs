@@ -41,7 +41,7 @@ async function run(ch, lvl) {
     for (let k = 0; k < 3; k++) for (const p of d.pads) {
       let ok = false;
       try { ok = !p.gate || p.gate(s); } catch {}
-      if (ok) s.built[p.id] = p.kind === 'up' ? 1 : p.kind === 'vtool' ? (lvl === 1 ? 0 : p.vt === 'basket' ? 4 : 3) : !p.levels ? 0 : lvl === 1 ? 1 : p.levels.length; // 村の道具は Lv最大のとき最大（速い働き手でも詰まらないか）
+      if (ok) s.built[p.id] = p.kind === 'up' ? 1 : p.kind === 'vtool' ? (lvl === 1 ? 0 : 3) : !p.levels ? 0 : lvl === 1 ? 1 : p.levels.length; // 村の道具は Lv最大のとき最大（速い働き手でも詰まらないか）
     }
     // ボスは生きたまま（見張り小屋の護衛が追い払えるか）
     // 'few': 建物は Lv最大、仲間は働き場の数だけ（足りないときも、どの働き場にも1人は入るか）
