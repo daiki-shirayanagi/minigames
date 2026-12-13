@@ -155,10 +155,15 @@ const ARMOR_COST = [
 const MAX_UP = 26;
 const upMax = (k) => UPS[k].max || MAX_UP;
 // 犬ぞり（第3章〜）: 犬小屋の Lv = つなげる犬の数。犬は各地方で見つけて連れ帰る
-const SLED_MAX = 6;
-const dogK = (n) => 1.9 + 0.2 * (n - 1); // 1匹 1.90（ブーツ Lv10 の 1.80 より少し速い）〜 6匹 2.90
+const SLED_MAX = 4; // Lv4（犬4匹）で打ち止め
+const dogK = (n) => 1.9 + 0.2 * (n - 1); // 1匹 1.90（ブーツ Lv10 の 1.80 より少し速い）〜 4匹 2.50
 const DOG_EAT = 20; // 1匹が肉を1個食べるまでに走る秒数
 const KENNEL = { x: 8.5, z: -5.5 };
+// 犬ぞりが Lv6 まであった頃の Lv5・Lv6 の材料（古いセーブに返すため）
+const SLED_OLD = [
+  { wood: 440, iron: 120, crystal: 30, gear: 20, star: 8, meat: 120 },
+  { wood: 500, iron: 140, crystal: 40, gear: 25, star: 15, meat: 150 },
+];
 // 装備の効き目（コートは Lv5 まで 13%ずつ、その先はゆるやかに 100% に近づく）
 const coatK = (lv) => (lv <= 5 ? 0.13 * lv : lv <= 10 ? 0.65 + 0.05 * (lv - 5) : 1 - 0.1 * Math.pow(0.85, lv - 10));
 // ブーツの速さ（Lv10 から先はゆるやかに）
@@ -291,8 +296,6 @@ const PADS = [
     { wood: 260, iron: 60, crystal: 15, obsidian: 10, meat: 60, flv: 13 },
     { wood: 320, iron: 80, crystal: 20, obsidian: 20, meat: 80, flv: 15 },
     { wood: 380, iron: 100, crystal: 25, gear: 10, meat: 100, flv: 17 },
-    { wood: 440, iron: 120, crystal: 30, gear: 20, star: 8, meat: 120, flv: 19 },
-    { wood: 500, iron: 140, crystal: 40, gear: 25, star: 15, meat: 150, flv: 21 },
   ], (s) => s.q >= CH3 + 2),
   P('lighthouse', 'lighthouse', 17, 191, [{ wood: 250, coal: 100, iron: 50 }, { wood: 350, coal: 150, iron: 90, crystal: 20 }, { coal: 300, iron: 80, crystal: 40, flv: 12 }], (s) => s.q >= CH3 + 8),
 ];
@@ -460,18 +463,27 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
-        // ブーツとコートは Lv10 で打ち止めになった: Lv11 以上に払った材料を資材置き場へ返す
+        // ブーツとコートは Lv10、犬ぞりは Lv4 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
-        for (const k of ['boots', 'coat']) {
-          const id = 'up_' + k, bl = o.built[id] || 0, bmax = UPS[k].max;
+        for (const k of ['boots', 'coat', 'sled']) {
+          const sled = k === 'sled';
+          const id = sled ? 'kennel' : 'up_' + k, bl = o.built[id] || 0, bmax = sled ? SLED_MAX : UPS[k].max;
           if (bl < bmax) continue;
           const back = {};
           const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
-          for (let n = bmax + 1; n <= bl; n++) addC(UPS[k].cost(n));
+          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : UPS[k].cost(n));
           if (o.paid[id]) { addC(o.paid[id]); delete o.paid[id]; }
           o.built[id] = bmax;
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
           if (Object.keys(back).length) (upRefund ||= []).push([k, back]);
+        }
+        // 迷い犬は 4匹（第3〜6章）になった: 第7・8章の犬を連れ帰っていたら、まだいない犬に数え直す
+        o.dogs = { ...o.dogs };
+        for (const old of ['aurora', 'yeti']) {
+          if (!o.dogs[old]) continue;
+          delete o.dogs[old];
+          const miss = ['coast', 'volcano', 'forest', 'ruins'].find((id) => !o.dogs[id]);
+          if (miss) o.dogs[miss] = 1;
         }
         return o;
       }
@@ -4058,8 +4070,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { id: 'volcano', ch: 4, at: W(REG.volcano, 12, 18), col: 0x5a4a44, name: '鉱夫の荷運び犬' },
     { id: 'forest', ch: 5, at: W(REG.forest, 8, -19), col: 0xe8e0d0, name: '森の迷い犬' },
     { id: 'ruins', ch: 6, at: W(REG.ruins, 2, 15), col: 0x8a5a3a, name: '砦の番犬' },
-    { id: 'aurora', ch: 7, at: W(REG.aurora, 12, -10), col: 0x9aa0a8, name: '遊牧の民のそり犬' },
-    { id: 'yeti', ch: 8, at: W(REG.yeti, 2, -12), col: 0xd8b890, name: '登山隊の救助犬' },
   ];
   const dogCount = () => DOGS.filter((d) => S.dogs[d.id]).length;
   const sledLv = () => S.built.kennel || 0;
@@ -4270,7 +4280,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         const list = upRefund; upRefund = null; save();
         list.forEach(([k, back], i) => {
           const txt = TYPES.filter((t) => back[t]).map((t) => `${ICON[t]}${back[t]}`).join(' ');
-          wait((newCh ? 5 : 1) + i * 6.5, () => say(`${UPS[k].icon} ${UPS[k].name}は Lv10 が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
+          const u = k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : UPS[k];
+          wait((newCh ? 5 : 1) + i * 6.5, () => say(`${u.icon} ${u.name}は Lv${u.max} が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
         });
       }
     },
