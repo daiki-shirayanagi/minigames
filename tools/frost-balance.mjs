@@ -69,7 +69,7 @@ async function run(ch) {
     const s = { v: 1, q: Math.min(CH[11] - 1, CH[ch] + 6), chSeen: ch, ch2: true, ch3: true, day: 30, time: 0, fuel: 400, everLit: true, built: {}, stock: {}, pop };
     for (let k = 0; k < 3; k++) for (const p of d.pads) { let ok = false; try { ok = !p.gate || p.gate(s); } catch {} if (ok) s.built[p.id] = p.kind === 'up' ? 1 : (p.levels || []).length; }
     s.built.furnace = fmax - 1;
-    for (const k of ['basket', 'pick', 'shoes']) s.built['vt_' + k] = Math.min(vt, k === 'pick' ? 3 : 4); // 働き手の道具は Lv3 まで
+    for (const k of ['basket', 'pick', 'shoes']) s.built['vt_' + k] = Math.min(vt, k === 'basket' ? 4 : 3); // 働き手の道具・かんじきは Lv3 まで
     for (const t of ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star']) s.stock[t] = 5000;
     return JSON.stringify(s);
   }, { ch, CH, pop: POP[ch], fmax: FMAX(ch), vt: VT });
