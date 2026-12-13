@@ -197,7 +197,6 @@ const KIND = {
   landmark: { name: '', icon: '', r: 2.0 },
   kennel: { name: '犬ぞり', icon: '🛷', r: 1.4 },
   up: { name: '', icon: '', r: 0 },
-  dyn: { name: '火薬小屋', icon: '🧨', r: 0 },
   vtool: { name: '', icon: '', r: 0 },
   trade: { name: '交易所', icon: '🔄', r: 0 },
 };
@@ -230,11 +229,10 @@ const VTOOLS = {
 };
 // 館の暖炉: 館1つにつき、かまどの燃料を早く減らす住人から MANOR_WARM 人ぶんを外す
 const MANOR_WARM = 10;
-// ダイナマイト
-const DYN_CH = 7, DYN_MAX = 5, DYN_COST = { iron: 10, gear: 4, star: 2 }, DYN_PAD = { x: 13.6, z: 7.8 };
+// ダイナマイト（廃止）: 古いセーブに残った本数と途中まで払った材料を返すための1本の材料
+const DYN_OLD_COST = { iron: 10, gear: 4, star: 2 };
 // 交易所: 鉄を置き切るたびに木・石炭が資材置き場に入る（キャラバンが来たら）
 const TRADE = { wood: { iron: 20, get: 12, x: 1.2, z: 4.0 }, coal: { iron: 20, get: 10, x: 1.2, z: 6.8 } };
-const DYN_R = 12, DYN_FUSE = 1.5, DYN_RANGE = 10, DYN_AIM = 10, DYN_BOSS = 0.3, DYN_SELF = 2.5, DYN_CD = 1;
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
   P('tent1', 'tent', -4.5, 4.5, [{ wood: 8 }], (s) => s.q >= 2),
@@ -253,12 +251,6 @@ const PADS = [
   P('up_axe', 'up', 13.6, -0.6, null, (s) => s.built.workshop > 0, { up: 'axe' }),
   P('up_boots', 'up', 13.6, -3.4, null, (s) => s.built.workshop > 0, { up: 'boots' }),
   P('up_armor', 'up', 13.6, 5.0, null, (s) => s.built.workshop > 0 && (s.built.up_coat || 0) >= UPS.coat.max, { up: 'armor' }),
-  // 火薬小屋: 材料を置き切るたびにダイナマイトが1本できる（第7章〜）
-  // 村の道具の台は資材置き場の左下（右側は工房・強化の台・長屋で混み合うため）
-  P('vt_basket', 'vtool', -7, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'basket' }),
-  P('vt_pick', 'vtool', -4.2, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
-  P('vt_shoes', 'vtool', -1.4, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
-  P('dynamite', 'dyn', DYN_PAD.x, DYN_PAD.z, null, (s) => s.built.workshop > 0 && chOf(s.q) >= DYN_CH),
   P('trade_wood', 'trade', TRADE.wood.x, TRADE.wood.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'wood' }),
   P('trade_coal', 'trade', TRADE.coal.x, TRADE.coal.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'coal' }),
   P('tent4', 'tent', -5, -8, [{ wood: 45, coal: 10 }], (s) => s.q >= 12 && flvOf(s) >= 3),
@@ -362,7 +354,7 @@ const LANDMARKS = {
   add('beacon4', 'beacon', W(REG.tower, 10, -16), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
 }
 // 地形（岩・氷晶・木など）の配置で避ける建設マス。後から足したマスは入れない（遊んでいる世界が変わらないように）
-const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'dyn' && p.kind !== 'vtool' && p.kind !== 'trade'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
+const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool' && p.kind !== 'trade'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
 const BOSS_Q = CH2 + 12, BEAR_Q = CH3 + 10;
 const CARAVAN = { x: -127, z: 20 }; // 遭難したキャラバン（湖の向こう）
 const PILE = {
@@ -451,8 +443,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     cartWait: {}, cartRide: {},
     // 犬ぞり: 連れ帰った犬（id → 1）、🛷 をオフにしているか
     dogs: {}, sledOff: false,
-    // ダイナマイトの本数
-    dyn: 0,
   });
   let upRefund = null; // 打ち止めより上の Lv だった古いセーブに返した装備と材料
   const load = () => {
@@ -476,6 +466,17 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           o.built[id] = bmax;
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
           if (Object.keys(back).length) (upRefund ||= []).push([k, back]);
+        }
+        // ダイナマイトは廃止: 残っていた本数と火薬小屋に途中まで置いた材料を資材置き場へ返す
+        {
+          const back = {};
+          const n = o.dyn || 0;
+          if (n > 0) for (const t in DYN_OLD_COST) back[t] = DYN_OLD_COST[t] * n;
+          const pd = o.paid.dynamite;
+          if (pd) for (const t of TYPES) if (pd[t]) back[t] = (back[t] || 0) + pd[t];
+          delete o.dyn; delete o.dynHelp; delete o.paid.dynamite; delete o.built.dynamite;
+          for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
+          if (Object.keys(back).length) (upRefund ||= []).push(['dyn', back]);
         }
         // 迷い犬は 4匹（第3〜6章）になった: 第7・8章の犬を連れ帰っていたら、まだいない犬に数え直す
         o.dogs = { ...o.dogs };
@@ -1843,7 +1844,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function padCost(p) {
     const lv = padLevel(p);
     if (p.kind === 'up') return lv >= upMax(p.up) ? null : UPS[p.up].cost(lv + 1);
-    if (p.kind === 'dyn') return (S.dyn || 0) >= DYN_MAX ? null : DYN_COST;
     if (p.kind === 'trade') return { iron: TRADE[p.get].iron };
     if (p.kind === 'vtool') return VTOOLS[p.vt].cost[lv] || null;
     return p.levels[lv] || null;
@@ -1959,7 +1959,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' && lv ? ` Lv${lv + 1}` : ''}`;
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
     if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
-    if (p.kind === 'dyn') return `🧨 ダイナマイトを作る（${S.dyn || 0}/${DYN_MAX}本）`;
     if (p.kind === 'trade') return `🔄 交易所：鉄${TRADE[p.get].iron} → ${ICON[p.get]}${TRADE[p.get].get}`;
     if (p.kind === 'kennel') return lv ? `🛷 犬ぞり Lv${lv + 1}（犬 ${Math.min(dogCount(), lv + 1)}/${lv + 1}）` : '🛷 犬ぞりを作る';
     if (p.kind === 'furnace') return `🔥 かまど強化 Lv${flv() + 1}`;
@@ -1975,16 +1974,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return `<b>${padTitle(p)}</b><div class="cost">${rows}</div>`;
   }
   function completePad(p) {
-    if (p.kind === 'dyn') {
-      // レベルは上がらず、置き切るたびに1本できて台は空に戻る
-      delete S.paid[p.id];
-      S.dyn = Math.min(DYN_MAX, (S.dyn || 0) + 1);
-      say(S.dyn === 1 && !S.dynHelp ? '🧨 ダイナマイトができた！村の外で「投げる」ボタン（F キー）を押すと投げられる' : `🧨 ダイナマイトができた！（${S.dyn}/${DYN_MAX}本）`, 4);
-      S.dynHelp = 1;
-      snd.play('level'); burst(p.x, p.z, 0xff6a3a, 16);
-      save();
-      return;
-    }
     if (p.kind === 'trade') {
       // レベルは上がらず、鉄を置き切るたびに資材置き場へ木・石炭が入って台は空に戻る
       delete S.paid[p.id];
@@ -2266,9 +2255,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 地面に落ちたアイテム
   const drops = [];
   // mine=true はプレイヤーが降ろした物: 一度離れるまで拾わない・長く残る
-  function dropItem(type, x, z, from, mine = false, spread = 0) {
+  function dropItem(type, x, z, from, mine = false) {
     const m = makeItem(type);
-    const a = R() * TAU, r = (mine ? 0.7 + R() * 0.8 : R() * 0.7) + R() * spread;
+    const a = R() * TAU, r = mine ? 0.7 + R() * 0.8 : R() * 0.7;
     const tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r;
     fly(m, from || new V3(x, 0.6, z), new V3(tx, 0.18, tz), 0.4, null, 1.2);
     m.rotation.y = R() * TAU;
@@ -3195,84 +3184,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       burst(o.x, o.z, 0xdfe6f0, 10);
     }
   }
-  // =====================================================================
-  // ダイナマイト: 村の外で投げると、1.5秒後に爆発して敵に大ダメージ・木や岩を資材ごとばらまく
-  // =====================================================================
-  const DYN_GEO = merged([
-    part(Cyl(0.09, 0.09, 0.46, 8), 0xc8342a, [0, 0, 0], [0, 0, Math.PI / 2]),
-    part(Cyl(0.095, 0.095, 0.06, 8), 0xf2e2b0, [0.12, 0, 0], [0, 0, Math.PI / 2]),
-    part(Cyl(0.095, 0.095, 0.06, 8), 0xf2e2b0, [-0.12, 0, 0], [0, 0, Math.PI / 2]),
-    part(Cyl(0.014, 0.014, 0.16, 4), 0x3a3030, [0.29, 0.05, 0], [0, 0, 1.1]),
-  ]);
-  const flashGeo = new THREE.SphereGeometry(1, 16, 10);
-  const bombs = [];
-  let dynCd = 0;
-  // キャンプ（村の盆地・前哨キャンプ・地方のキャンプ・のろし台の暖かい範囲）の中は投げられない
-  const inCamp = (x, z) => zoneOf(x, z) !== 2 || warmPads.some((p) => (p.kind === 'outpost' || p.kind === 'beacon') && warmR(p) && Math.hypot(x - p.x, z - p.z) < warmR(p) + 1.5);
-  function dynTarget() {
-    let best = null, bd = DYN_AIM;
-    for (const w of wolves) { const d = Math.hypot(w.x - player.x, w.z - player.z); if (d < bd) { bd = d; best = w; } }
-    if (best) return { x: best.x, z: best.z };
-    return { x: player.x + Math.sin(player.face) * DYN_RANGE, z: player.z + Math.cos(player.face) * DYN_RANGE };
-  }
-  const canThrow = () => (S.dyn || 0) > 0 && !player.down && !inCamp(player.x, player.z);
-  function throwDyn() {
-    if (!running || !(S.dyn > 0) || player.down || dynCd > 0) return false;
-    const t = dynTarget();
-    if (inCamp(player.x, player.z) || inCamp(t.x, t.z)) { say('🧨 キャンプの中はあぶないので投げられない', 2.5); snd.play('tap'); return false; }
-    S.dyn--; dynCd = DYN_CD; save();
-    player.face = Math.atan2(t.x - player.x, t.z - player.z); pl.swing = 0.28;
-    const m = meshOf(DYN_GEO);
-    const b = { x: t.x, z: t.z, m, t: -1, spark: 0 };
-    bombs.push(b);
-    snd.play('drop');
-    const d = Math.hypot(t.x - player.x, t.z - player.z);
-    fly(m, new V3(player.x, 1.4, player.z), new V3(t.x, 0.12, t.z), 0.45 + d * 0.03, () => { b.t = DYN_FUSE; snd.play('fuse'); }, 1.8 + d * 0.15);
-    return true;
-  }
-  function explode(b) {
-    const { x, z } = b;
-    scene.remove(b.m);
-    snd.play('boom');
-    camShake = Math.max(camShake, Math.max(0.25, 0.8 - Math.hypot(x - player.x, z - player.z) * 0.03));
-    // 火の玉と煙
-    const fm = new THREE.Mesh(flashGeo, new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, depthWrite: false }));
-    fm.position.set(x, 0.5, z); scene.add(fm);
-    tween(0.45, (k) => { fm.scale.setScalar(0.5 + k * DYN_R); fm.material.opacity = 0.85 * (1 - k); fm.material.color.setRGB(1, 0.7 - k * 0.4, 0.25 - k * 0.2); }, () => { scene.remove(fm); fm.material.dispose(); });
-    burst(x, z, 0xffd060, 18, 0.5); burst(x, z, 0xff6a2a, 14, 1.0); burst(x, z, 0x6a6470, 14, 1.4);
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + R() * 0.5, r = DYN_R * (0.45 + R() * 0.3); burst(x + Math.cos(a) * r, z + Math.sin(a) * r, i % 2 ? 0xff8a3a : 0x8a8490, 6, 0.8); }
-    // 敵: ふつうのオオカミは1発、ボス（白い大狼・地方のボス）は最大体力の30%
-    for (const o of [...wolves]) {
-      if (!wolves.includes(o)) continue;
-      if (Math.hypot(o.x - x, o.z - z) - (o.boss ? 1.3 : 0) > DYN_R) continue;
-      o.atk = Math.max(o.atk, 0.8);
-      hurtWolf(o, o.boss ? Math.ceil(o.hp0 * DYN_BOSS) : o.hp + 1, x, z);
-    }
-    // 木・岩: 残っている分を全部地面にばらまく（落ちた資材は歩いて拾う）
-    let hit = 0;
-    for (const n of nodes) {
-      if (n.amt <= 0 || n.type === 'fish' || Math.hypot(n.x - x, n.z - z) - n.r * n.s > DYN_R) continue;
-      for (let i = 0; i < n.amt; i++) dropItem(n.give, n.x, n.z, new V3(n.x, 0.9, n.z), true, 1.6);
-      n.amt = 0; n.regen = NODE[n.type].regen; n.full.visible = false; n.stub.visible = true;
-      hit++;
-    }
-    if (hit) rebuildColliders();
-    // 自分と仲間も巻き込まれる
-    const pd = Math.hypot(player.x - x, player.z - z);
-    if (pd < DYN_SELF && !player.down) { player.hp -= 1; player.hurt = 0.3; ui.hit++; snd.play('hurt'); knock(player, x, z, 3); }
-    for (const o of people) if ((o.state === 'work' || o.state === 'follow') && o.g.visible && Math.hypot(o.x - x, o.z - z) < DYN_R) stunPerson(o);
-  }
-  function updBombs(dt) {
-    dynCd = Math.max(0, dynCd - dt);
-    for (let i = bombs.length - 1; i >= 0; i--) {
-      const b = bombs[i];
-      if (b.t < 0) continue; // まだ飛んでいる
-      b.t -= dt; b.spark -= dt;
-      if (b.spark <= 0) { b.spark = 0.12; burst(b.x, b.z, R() < 0.5 ? 0xffe27a : 0xff8a3a, 2, 0.25); }
-      b.m.position.y = 0.12 + Math.abs(Math.sin(b.t * 18)) * 0.03;
-      if (b.t <= 0) { bombs.splice(i, 1); explode(b); }
-    }
-  }
   function updWolves(dt, night) {
     for (const o of [...wolves]) {
       let moving = true;
@@ -3786,7 +3697,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     animPerson(pl, player.moving && !riding, dt);
     player.carrier.update(dt);
     updDogs(dt, spd);
-    updBombs(dt);
 
     // ---- 生存者 ----
     if (S.q >= 3) {
@@ -4249,7 +4159,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.workers = people.filter((o) => o.job).length;
     ui.sled = hitched() > 0; ui.sledOff = !!S.sledOff; ui.riding = riding; ui.dogs = hitched();
     ui.meat = player.carrier.count('meat'); ui.hungry = riding && hungry;
-    ui.dyn = S.dyn || 0; ui.dynOk = canThrow();
   }
 
   // =====================================================================
@@ -4282,7 +4191,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   };
   resize();
   addEventListener('resize', resize);
-  const kd = (e) => { const k = e.key.toLowerCase(); if (running && (k === 'q' || k === ' ') && !e.repeat) { dropAll(); e.preventDefault(); return; } if (running && k === 'f' && !e.repeat) { throwDyn(); e.preventDefault(); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); } };
+  const kd = (e) => { const k = e.key.toLowerCase(); if (running && (k === 'q' || k === ' ') && !e.repeat) { dropAll(); e.preventDefault(); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); } };
   const ku = (e) => keys.delete(e.key.toLowerCase());
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   const vis = () => { if (document.hidden) save(); snd.suspend(document.hidden); };
@@ -4315,6 +4224,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         const list = upRefund; upRefund = null; save();
         list.forEach(([k, back], i) => {
           const txt = TYPES.filter((t) => back[t]).map((t) => `${ICON[t]}${back[t]}`).join(' ');
+          if (k === 'dyn') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🧨 ダイナマイトはなくなりました。残っていた分と払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           const u = k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : UPS[k];
           wait((newCh ? 5 : 1) + i * 6.5, () => say(`${u.icon} ${u.name}は Lv${u.max} が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
         });
@@ -4323,9 +4233,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     setJoy(x, z) { joy.x = x; joy.z = z; },
     dropAll,
     toggleSled,
-    throwDyn,
     audio: snd,
-    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), vtLv, ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, bombs, inCamp, throwDyn, pushOut: (q) => pushOut(q, 0.35) },
+    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), vtLv, ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35) },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
       cancelAnimationFrame(raf);
