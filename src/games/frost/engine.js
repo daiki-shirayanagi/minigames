@@ -1847,6 +1847,39 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (padLevel(p) > 0 && p.kind !== 'up' && p.kind !== 'vtool' && p.kind !== 'furnace' && p.kind !== 'cart') return { x: p.x, z: p.z + 2.5 };
     return { x: p.x, z: p.z };
   }
+  // 見張り台は、かまどの暖かい範囲の円周ギリギリに立つ（オオカミは暖かい範囲に入れないので、内側に建てても矢が届かない）。
+  // かまどが大きくなるたびに外へ移る。最初の方角から、木・岩・ほかの建物・峠の道を避けて近い方角を探す
+  const towerPads = pads.filter((p) => p.kind === 'tower');
+  for (const p of towerPads) p.a0 = Math.atan2(p.z, p.x);
+  function towerSpotOk(p, x, z) {
+    for (const q of PASSES) if (x * q.dx + z * q.dz > 0 && Math.abs(x * q.dz - z * q.dx) < PASS_W + 2) return false;
+    for (const n of nodes) if (n.inner && Math.hypot(n.x - x, n.z - z) < Math.max(1.4, NODE[n.type].col * n.s) + 1.6) return false;
+    for (const c of extraCol) if (Math.hypot(c.x - x, c.z - z) < c.r + 1.6) return false;
+    for (const q of pads) {
+      if (q === p || !q.inner || (q.kind === 'tower' && towerPads.indexOf(q) > towerPads.indexOf(p))) continue;
+      if (Math.hypot(q.x - x, q.z - z) < Math.max(3.6, (KIND[q.kind]?.r || 1) + 2.4) || Math.hypot(q.x - x, q.z + 2.5 - z) < 2.4) return false;
+    }
+    return true;
+  }
+  function placeTowers(anim) {
+    const R = Math.min(heatR() - 1.3, WORLD_R - 3);
+    for (const p of towerPads) {
+      let spot = null;
+      for (let dr = 0; dr <= 3 && !spot; dr += 1.5) {
+        for (let k = 0; k <= 30 && !spot; k++) {
+          const a = p.a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 3 * DEG, r = R - dr;
+          if (towerSpotOk(p, Math.cos(a) * r, Math.sin(a) * r)) spot = { x: Math.cos(a) * r, z: Math.sin(a) * r };
+        }
+      }
+      spot ||= { x: Math.cos(p.a0) * R, z: Math.sin(p.a0) * R };
+      if (Math.hypot(spot.x - p.x, spot.z - p.z) < 0.01) continue;
+      p.x = spot.x; p.z = spot.z;
+      if (p.bld) {
+        p.bld.position.set(p.x, 0, p.z);
+        if (anim) { popIn(p.bld); burst(p.x, p.z, 0xffffff, 12); }
+      }
+    }
+  }
   const paidOf = (p) => (S.paid[p.id] ||= {});
   const need = (p, t) => { const c = padCost(p); return c ? (c[t] || 0) - (paidOf(p)[t] || 0) - p.pend[t] : 0; };
   function padProgress(p) {
@@ -2001,6 +2034,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       burst(pp.x, pp.z, 0xffffff, 18);
       snd.play('build');
     }
+    if (p.kind === 'furnace') placeTowers(true);
     rebuildColliders();
     save();
   }
@@ -4246,6 +4280,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   addEventListener('pagehide', save);
 
   function setup() {
+    placeTowers(false);
     for (const p of pads) if (S.built[p.id] && p.kind !== 'up' && p.kind !== 'vtool' && p.kind !== 'furnace') placeBuilding(p, false);
     setFurnScale();
     heat.cur = lit() ? heatR() : 0;
