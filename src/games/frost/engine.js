@@ -160,6 +160,8 @@ const dogK = (n) => 1.9 + 0.2 * (n - 1); // 1匹 1.90（ブーツ Lv10 の 1.80 
 const DOG_EAT = 20; // 1匹が肉を1個食べるまでに走る秒数
 const KENNEL = { x: 8.5, z: -5.5 };
 // 犬ぞりが Lv6 まであった頃の Lv5・Lv6 の材料（古いセーブに返すため）
+// 働き手の道具が Lv4 まであった頃の Lv4 の材料（古いセーブに返すため）
+const PICK_OLD = [{ wood: 400, coal: 260, iron: 170, crystal: 45, obsidian: 35, gear: 15, star: 8 }];
 const SLED_OLD = [
   { wood: 440, iron: 120, crystal: 30, gear: 20, star: 8, meat: 120 },
   { wood: 500, iron: 140, crystal: 40, gear: 25, star: 15, meat: 150 },
@@ -207,6 +209,7 @@ const flvOf = (S) => 1 + (S.built.furnace || 0);
 // 生存者は村が POP_MAX 人になったら現れなくなる（課題で迎える団体は別）。その先は工房の「村の道具」で働き手を強くする
 const POP_MAX = 140;
 // 村の道具（工房の右の列）: 段ごとに働き手みんなが強くなる。材料が解放される章ごとに上げられる（Lv2 第3章、Lv3 第4章、Lv4 第7章）
+// 働き手の道具（pick）だけは Lv3 が最大
 const VTOOLS = {
   basket: { name: '背負いかご', icon: '🧺', eff: '働き手が一度に運べる数', at: (n) => `${4 + n}個`, cost: [
     { wood: 150, meat: 40, iron: 30 },
@@ -218,8 +221,7 @@ const VTOOLS = {
     { wood: 120, coal: 80, iron: 40 },
     { wood: 200, coal: 140, iron: 80, crystal: 15 },
     { wood: 300, coal: 200, iron: 120, crystal: 30, obsidian: 20 },
-    { wood: 400, coal: 260, iron: 170, crystal: 45, obsidian: 35, gear: 15, star: 8 },
-  ] },
+  ] }, // 働き手の道具は Lv3 で打ち止め
   shoes: { name: 'かんじき', icon: '🎿', eff: '働き手の歩く速さ', at: (n) => `+${10 * n}%`, cost: [
     { wood: 100, meat: 60, iron: 25 },
     { wood: 180, meat: 100, iron: 50, crystal: 10 },
@@ -453,15 +455,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
-        // ブーツとコートは Lv10、犬ぞりは Lv4 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
+        // ブーツとコートは Lv10、犬ぞりは Lv4、働き手の道具は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
-        for (const k of ['boots', 'coat', 'sled']) {
-          const sled = k === 'sled';
-          const id = sled ? 'kennel' : 'up_' + k, bl = o.built[id] || 0, bmax = sled ? SLED_MAX : UPS[k].max;
+        for (const k of ['boots', 'coat', 'sled', 'pick']) {
+          const sled = k === 'sled', pick = k === 'pick';
+          const id = sled ? 'kennel' : pick ? 'vt_pick' : 'up_' + k, bl = o.built[id] || 0;
+          const bmax = sled ? SLED_MAX : pick ? VTOOLS.pick.cost.length : UPS[k].max;
           if (bl < bmax) continue;
           const back = {};
           const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
-          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : UPS[k].cost(n));
+          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : pick ? PICK_OLD[n - 4] || {} : UPS[k].cost(n));
           if (o.paid[id]) { addC(o.paid[id]); delete o.paid[id]; }
           o.built[id] = bmax;
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
@@ -4225,7 +4228,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         list.forEach(([k, back], i) => {
           const txt = TYPES.filter((t) => back[t]).map((t) => `${ICON[t]}${back[t]}`).join(' ');
           if (k === 'dyn') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🧨 ダイナマイトはなくなりました。残っていた分と払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
-          const u = k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : UPS[k];
+          const u = k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : k === 'pick' ? { ...VTOOLS.pick, max: VTOOLS.pick.cost.length } : UPS[k];
           wait((newCh ? 5 : 1) + i * 6.5, () => say(`${u.icon} ${u.name}は Lv${u.max} が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
         });
       }
