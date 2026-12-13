@@ -160,8 +160,11 @@ const dogK = (n) => 1.9 + 0.2 * (n - 1); // 1匹 1.90（ブーツ Lv10 の 1.80 
 const DOG_EAT = 20; // 1匹が肉を1個食べるまでに走る秒数
 const KENNEL = { x: 8.5, z: -5.5 };
 // 犬ぞりが Lv6 まであった頃の Lv5・Lv6 の材料（古いセーブに返すため）
-// 働き手の道具が Lv4 まであった頃の Lv4 の材料（古いセーブに返すため）
-const PICK_OLD = [{ wood: 400, coal: 260, iron: 170, crystal: 45, obsidian: 35, gear: 15, star: 8 }];
+// 働き手の道具・かんじきが Lv4 まであった頃の Lv4 の材料（古いセーブに返すため）
+const VT_OLD = {
+  pick: [{ wood: 400, coal: 260, iron: 170, crystal: 45, obsidian: 35, gear: 15, star: 8 }],
+  shoes: [{ wood: 360, meat: 180, iron: 130, crystal: 40, obsidian: 30, gear: 12, star: 6 }],
+};
 const SLED_OLD = [
   { wood: 440, iron: 120, crystal: 30, gear: 20, star: 8, meat: 120 },
   { wood: 500, iron: 140, crystal: 40, gear: 25, star: 15, meat: 150 },
@@ -209,7 +212,7 @@ const flvOf = (S) => 1 + (S.built.furnace || 0);
 // 生存者は村が POP_MAX 人になったら現れなくなる（課題で迎える団体は別）。その先は工房の「村の道具」で働き手を強くする
 const POP_MAX = 140;
 // 村の道具（工房の右の列）: 段ごとに働き手みんなが強くなる。材料が解放される章ごとに上げられる（Lv2 第3章、Lv3 第4章、Lv4 第7章）
-// 働き手の道具（pick）だけは Lv3 が最大
+// 働き手の道具（pick）とかんじき（shoes）は Lv3 が最大
 const VTOOLS = {
   basket: { name: '背負いかご', icon: '🧺', eff: '働き手が一度に運べる数', at: (n) => `${4 + n}個`, cost: [
     { wood: 150, meat: 40, iron: 30 },
@@ -226,8 +229,7 @@ const VTOOLS = {
     { wood: 100, meat: 60, iron: 25 },
     { wood: 180, meat: 100, iron: 50, crystal: 10 },
     { wood: 260, meat: 140, iron: 90, crystal: 25, obsidian: 15 },
-    { wood: 360, meat: 180, iron: 130, crystal: 40, obsidian: 30, gear: 12, star: 6 },
-  ] },
+  ] }, // かんじきも Lv3 で打ち止め
 };
 // 館の暖炉: 館1つにつき、かまどの燃料を早く減らす住人から MANOR_WARM 人ぶんを外す
 const MANOR_WARM = 10;
@@ -253,6 +255,10 @@ const PADS = [
   P('up_axe', 'up', 13.6, -0.6, null, (s) => s.built.workshop > 0, { up: 'axe' }),
   P('up_boots', 'up', 13.6, -3.4, null, (s) => s.built.workshop > 0, { up: 'boots' }),
   P('up_armor', 'up', 13.6, 5.0, null, (s) => s.built.workshop > 0 && (s.built.up_coat || 0) >= UPS.coat.max, { up: 'armor' }),
+  // 村の道具の台は資材置き場の左下（右側は工房・強化の台・長屋で混み合うため）
+  P('vt_basket', 'vtool', -7, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'basket' }),
+  P('vt_pick', 'vtool', -4.2, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
+  P('vt_shoes', 'vtool', -1.4, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
   P('trade_wood', 'trade', TRADE.wood.x, TRADE.wood.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'wood' }),
   P('trade_coal', 'trade', TRADE.coal.x, TRADE.coal.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'coal' }),
   P('tent4', 'tent', -5, -8, [{ wood: 45, coal: 10 }], (s) => s.q >= 12 && flvOf(s) >= 3),
@@ -455,16 +461,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
-        // ブーツとコートは Lv10、犬ぞりは Lv4、働き手の道具は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
+        // ブーツとコートは Lv10、犬ぞりは Lv4、働き手の道具とかんじきは Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
-        for (const k of ['boots', 'coat', 'sled', 'pick']) {
-          const sled = k === 'sled', pick = k === 'pick';
-          const id = sled ? 'kennel' : pick ? 'vt_pick' : 'up_' + k, bl = o.built[id] || 0;
-          const bmax = sled ? SLED_MAX : pick ? VTOOLS.pick.cost.length : UPS[k].max;
+        for (const k of ['boots', 'coat', 'sled', 'pick', 'shoes']) {
+          const sled = k === 'sled', vt = !!VT_OLD[k];
+          const id = sled ? 'kennel' : vt ? 'vt_' + k : 'up_' + k, bl = o.built[id] || 0;
+          const bmax = sled ? SLED_MAX : vt ? VTOOLS[k].cost.length : UPS[k].max;
           if (bl < bmax) continue;
           const back = {};
           const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
-          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : pick ? PICK_OLD[n - 4] || {} : UPS[k].cost(n));
+          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : UPS[k].cost(n));
           if (o.paid[id]) { addC(o.paid[id]); delete o.paid[id]; }
           o.built[id] = bmax;
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
@@ -4228,7 +4234,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         list.forEach(([k, back], i) => {
           const txt = TYPES.filter((t) => back[t]).map((t) => `${ICON[t]}${back[t]}`).join(' ');
           if (k === 'dyn') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🧨 ダイナマイトはなくなりました。残っていた分と払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
-          const u = k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : k === 'pick' ? { ...VTOOLS.pick, max: VTOOLS.pick.cost.length } : UPS[k];
+          const u = k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : VT_OLD[k] ? { ...VTOOLS[k], max: VTOOLS[k].cost.length } : UPS[k];
           wait((newCh ? 5 : 1) + i * 6.5, () => say(`${u.icon} ${u.name}は Lv${u.max} が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
         });
       }
