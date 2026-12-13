@@ -2,11 +2,12 @@ import { registerSW } from 'virtual:pwa-register';
 
 // Service Worker の登録と更新チェック（アプリ起動時に一度だけ実行）
 // needRefresh: 新しい版がダウンロード済みで、切り替え待ち（承諾されるまで今の版のまま遊べる）
-export const pwa = $state({ offlineReady: false, needRefresh: false });
+// atGameTitle: ゲームのタイトル画面（極寒キャンプの「つづきから」など）を表示中。ここでも確認を出してよい
+export const pwa = $state({ offlineReady: false, needRefresh: false, atGameTitle: false });
 
 const HOUR = 60 * 60 * 1000;
-// ゲーム中に更新→自動リロードで進行が消えないよう、ホーム画面にいるときだけ確認する
-const onHome = () => !/^#\/./.test(location.hash);
+// ゲーム中に更新→リロードで進行が途切れないよう、一覧画面かゲームのタイトル画面にいるときだけ確認する
+export const canPrompt = (hash = location.hash) => !/^#\/./.test(hash) || pwa.atGameTitle;
 
 const updateSW = registerSW({
   onOfflineReady: () => (pwa.offlineReady = true),
@@ -16,14 +17,15 @@ const updateSW = registerSW({
     if (!reg) return;
     let last = 0;
     const check = () => {
-      if (!navigator.onLine || !onHome()) return;
+      if (!navigator.onLine) return; // 確認の表示は canPrompt() の画面でだけ（UpdatePrompt.svelte）
       if (Date.now() - last < 60 * 1000) return; // 連続チェックを抑制
       last = Date.now();
       reg.update().catch(() => {});
     };
+    check(); // 起動時にも確実に確認する（ブラウザ任せだと間引かれることがある）
     setInterval(check, HOUR); // 開きっぱなしでも定期的に確認
     document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check()); // 前面に戻ったとき
-    window.addEventListener('hashchange', check); // ゲームからホームに戻ったとき
+    window.addEventListener('hashchange', check); // 画面を切り替えたとき
   },
 });
 

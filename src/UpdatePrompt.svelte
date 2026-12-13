@@ -1,8 +1,8 @@
 <script>
-  import { pwa, acceptUpdate, dismissUpdate } from './pwa.svelte.js';
+  import { pwa, canPrompt, acceptUpdate, dismissUpdate } from './pwa.svelte.js';
   let { hash } = $props();
-  // ゲーム中にリロードすると進行が途切れるので、確認はホーム画面にいるときだけ出す
-  const onHome = $derived(!/^#\/./.test(hash));
+  // ゲーム中にリロードすると進行が途切れるので、確認は一覧画面かゲームのタイトル画面でだけ出す
+  const show = $derived(pwa.needRefresh && canPrompt(hash));
   let busy = $state(false);
   function yes() {
     busy = true;
@@ -10,7 +10,7 @@
   }
 </script>
 
-{#if pwa.needRefresh && onHome}
+{#if show}
   <div class="upd-back" role="presentation">
     <div class="upd-box" role="dialog" aria-modal="true" aria-labelledby="upd-title">
       <h2 id="upd-title">新しいバージョンがあります</h2>
