@@ -32,7 +32,13 @@
 
 <main class="wrap">
   <div class="topbar">
-    {#if pwa.offlineReady}<span class="pill pill--ok">オフラインで遊べます</span>{/if}
+    {#if pwa.dl}
+      <!-- ファイル数で進む進捗（容量ではないので、大きいファイルの間は少し止まって見える） -->
+      <span class="pill dl" role="progressbar" aria-valuemin="0" aria-valuemax={pwa.dl.total} aria-valuenow={pwa.dl.done}
+        style="--p:{(pwa.dl.done / pwa.dl.total) * 100}%">
+        {pwa.dl.update ? '新しい版をDL中' : 'オフライン用に保存中'} <b>{pwa.dl.done}/{pwa.dl.total}</b>
+      </span>
+    {:else if pwa.offlineReady}<span class="pill pill--ok">オフラインで遊べます</span>{/if}
     <button class="pill upd" class:is-on={upd === 'confirm'} onclick={onUpdate} disabled={upd === 'busy'}>{updLabel}</button>
   </div>
   <header class="head">
@@ -80,6 +86,8 @@
   .wrap { max-width: 720px; margin: 0 auto; }
   .topbar { min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
   .upd { margin-left: auto; border: 0; font-family: inherit; cursor: pointer; }
+  .dl { white-space: nowrap; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, var(--surface)) var(--p), var(--surface) var(--p));
+    box-shadow: inset 0 0 0 1px var(--line); }
   .upd.is-on { background: var(--accent); color: var(--on-accent); }
   .head { padding: var(--s-6) 0 var(--s-5); }
   .head h1 { font-size: var(--fs-xl); font-weight: 900; line-height: 1.1; letter-spacing: -.01em; }
