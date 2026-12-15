@@ -174,7 +174,7 @@
 
 <div class="game" style="--accent:{game.color}">
   <div class="topbar">
-    <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
+    {#if !game.standalone}<a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>{/if}
     {#if screen === 'play' && hud}
       <div class="hudbar">
         <span class="pill clock"><b>{hud.clock}</b><i class="bar"><i style="width:{hud.progress * 100}%"></i></i></span>
