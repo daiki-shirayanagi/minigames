@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { createGame, SAVE_KEY, ICON, UNLOCK } from './frost/engine.js';
   import { pwa } from '../pwa.svelte.js';
-  const EXTRA = ['iron', 'crystal', 'obsidian', 'gear', 'star'];
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
 
@@ -21,7 +20,9 @@
   let joyUI = $state(null); // { ox, oy, kx, ky }
   let bagOpen = $state(false); // リュックの中身パネル
   let mapBig = $state(false); // ミニマップの拡大表示
-  const carryList = $derived(ORDER.filter((t) => ui.carry[t] > 0).map((t) => ({ t, n: ui.carry[t] })));
+  // 表に出す資材：解放済みのもの＋（まだでも）手元・置き場にあるもの
+  const invRows = $derived(ORDER.filter((t) => ui.ch >= UNLOCK[t] || ui.carry[t] > 0 || ui.stock[t] > 0)
+    .map((t) => { const c = ui.carry[t] || 0, s = ui.stock[t] || 0; return { t, c, s, sum: c + s }; }));
   function bagKey(e) {
     if (!started || e.repeat) return;
     const k = e.key.toLowerCase();
@@ -173,34 +174,36 @@
 
     <div class="bottom" class:withmap={ui.ch >= 2}>
       {#if bagOpen}
-        <div class="bagpanel" id="frost-bag" role="dialog" aria-label="手持ちの資材" onpointerdown={(e) => e.stopPropagation()}>
+        <div class="bagpanel" id="frost-bag" role="dialog" aria-label="資材の数" onpointerdown={(e) => e.stopPropagation()}>
           <div class="baghead">
-            <span>🎒 手持ちの資材 <b>{ui.bag}</b></span>
+            <span>📋 資材の数 <small>🎒 {ui.bag}{Number.isFinite(ui.cap) ? `/${ui.cap}` : ''}</small></span>
             <button class="bagclose" aria-label="閉じる" onclick={() => (bagOpen = false)}>✕</button>
           </div>
-          {#if carryList.length}
-            <ul class="baglist">
-              {#each carryList as it (it.t)}<li><span class="bi">{ICON[it.t]}</span><span class="bn">{NAME[it.t]}</span><b>×{it.n}</b></li>{/each}
-            </ul>
-          {:else}
-            <p class="bagempty">なにも持っていない</p>
-          {/if}
+          <table class="inv">
+            <thead><tr><th class="nm">資材</th><th>🎒リュック</th><th>📦置き場</th><th class="tot">合計</th></tr></thead>
+            <tbody>
+              {#each invRows as r (r.t)}
+                <tr class:zero={!r.sum}>
+                  <th class="nm"><span class="bi">{ICON[r.t]}</span>{NAME[r.t]}</th>
+                  <td class:z={!r.c}>{r.c}</td><td class:z={!r.s}>{r.s}</td><td class="tot" class:z={!r.sum}>{r.sum}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         </div>
       {/if}
-      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="手持ちの資材を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; if (e.detail) e.currentTarget.blur(); }}>🎒<b>{ui.bag}</b></button>
+      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; if (e.detail) e.currentTarget.blur(); }}>🎒<b>{ui.bag}</b><span class="bagsep">📦</span></button>
       {#if ui.riding}
         <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
-      {/if}
-      {#if ui.sled}
-        <button class="btn sledbtn" class:off={ui.sledOff} onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.toggleSled(); }}>🛷 {ui.sledOff ? 'オフ' : 'オン'}</button>
       {/if}
       {#if ui.canUnload}
         <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
       {/if}
-      {#if ui.stock.wood + ui.stock.coal + ui.stock.meat > 0 || ui.workers}
-        <span class="pill small stockpill">📦 {ICON.wood}{ui.stock.wood} {ICON.coal}{ui.stock.coal} {ICON.meat}{ui.stock.meat}{#each EXTRA as t}{#if ui.ch >= UNLOCK[t] || ui.stock[t] > 0}&nbsp;{ICON[t]}{ui.stock[t]}{/if}{/each}</span>
-      {/if}
     </div>
+    {#if ui.sled}
+      <!-- 動く場所に置くと誤タップしやすいので、ミニマップの真上・右端に固定 -->
+      <button class="btn sledbtn" class:off={ui.sledOff} class:nomap={ui.ch < 2} onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.toggleSled(); }}>🛷 {ui.sledOff ? 'オフ' : 'オン'}</button>
+    {/if}
     {#if ui.ch >= 2}
       {#if mapBig}
         <div class="mapback" role="presentation" onpointerdown={(e) => { e.stopPropagation(); mapBig = false; }}></div>
@@ -238,7 +241,7 @@
         <li>🪓 木や岩のそばに行くと自動で集める</li>
         <li>🔥 かまどに燃料を運んで、暖かい範囲を守ろう</li>
         <li>🏗️ 光るマスに資材を運ぶと建物が建つ</li>
-        <li>🎒 リュック（キーは E）を押すと手持ちの資材が見られる</li>
+        <li>🎒 左下のボタン（キーは E）で、リュックと資材置き場の数を表で見られる</li>
         <li>🗺️ 右下の地図（キーは M）を押すと大きく見られる</li>
         <li>🎒 資材置き場の近くで「降ろす」（キーは Q）を押すと、背中の荷物を置き場に置ける</li>
       </ul>
@@ -411,14 +414,19 @@
   }
   .bottom.withmap { right: calc(var(--safe-r) + 124px); }
   .dropbtn { pointer-events: auto; min-height: 34px; padding: 0 14px; font-size: 13px; background: #fff; color: #2a2440; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
-  .sledbtn { pointer-events: auto; min-height: 34px; padding: 0 12px; font-size: 13px; background: #ffe7b8; color: #2a2440; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
+  .sledbtn {
+    position: absolute; right: calc(var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 10px + 108px + 12px); z-index: 3;
+    pointer-events: auto; min-height: 34px; width: 108px; padding: 0 10px; font-size: 13px; background: #ffe7b8; color: #2a2440; box-shadow: 0 3px 0 rgba(15, 13, 43, .35);
+  }
+  .sledbtn.nomap { bottom: calc(var(--safe-b) + 10px); }
   .sledbtn.off { background: #c9ced8; color: #555a66; }
   .sledpill.low b:last-child { color: #ff6a5a; animation: flash .6s ease-in-out infinite alternate; }
   .bagbtn { pointer-events: auto; border: 0; cursor: pointer; font-family: var(--font); font-weight: 800; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
   .bagbtn.open { background: #ff8a3a; }
   .bagbtn:focus-visible, .bagclose:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
   .bagpanel {
-    flex-basis: 100%; max-width: 260px; pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
+    position: absolute; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(340px, calc(100vw - 24px));
+    max-height: calc(100vh - var(--safe-t) - var(--safe-b) - 70px); overflow-y: auto; pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
     border-radius: 14px; padding: 8px 10px 10px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
     animation: bagin .15s ease-out;
   }
@@ -429,14 +437,27 @@
     width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(15, 13, 43, .1); color: #2a2440;
     font: 900 14px/1 var(--font); cursor: pointer;
   }
-  .baglist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
-  .baglist li { display: flex; align-items: center; gap: 5px; background: rgba(15, 13, 43, .06); border-radius: 8px; padding: 4px 7px; }
-  .baglist .bi { font-size: 16px; }
-  .baglist .bn { flex: 1; white-space: nowrap; }
-  .baglist b { color: #d0531a; }
-  .bagempty { margin: 2px 0; color: #6a6580; font-weight: 700; }
-  .small { font-size: 12px; }
-  .stockpill { white-space: normal; flex-wrap: wrap; padding: 4px 11px; line-height: 1.35; max-width: 100%; }
+  .baghead small { color: #6a6580; font-size: 12px; margin-left: 4px; }
+  .bagsep { font-size: 13px; margin-left: 2px; }
+  .inv { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+  .inv th, .inv td { padding: 4px 7px; white-space: nowrap; }
+  .inv thead th { font-size: 11px; color: #6a6580; font-weight: 800; text-align: right; border-bottom: 2px solid rgba(15, 13, 43, .15); }
+  .inv thead th.nm { text-align: left; }
+  .inv tbody th.nm { text-align: left; font-weight: 800; }
+  .inv tbody tr:nth-child(odd) { background: rgba(15, 13, 43, .05); }
+  .inv td { text-align: right; font-size: 15px; font-weight: 900; min-width: 2.6em; }
+  .inv .tot { background: rgba(255, 138, 58, .14); color: #b8440f; }
+  .inv thead .tot { color: #b8440f; }
+  .inv .z { color: rgba(42, 36, 64, .3); }
+  .inv tr.zero th.nm { color: rgba(42, 36, 64, .45); }
+  .inv .bi { font-size: 15px; margin-right: 4px; }
+  @media (max-height: 500px) {
+    .bagpanel { padding: 6px 8px 8px; }
+    .baghead { margin-bottom: 2px; }
+    .bagclose { width: 28px; height: 28px; }
+    .inv th, .inv td { padding: 2px 7px; }
+    .inv td { font-size: 14px; }
+  }
   .area { font-weight: 800; }
   .minimap {
     position: absolute; inset: auto; right: calc(var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 10px);
