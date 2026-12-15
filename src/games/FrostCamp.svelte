@@ -176,11 +176,11 @@
       {#if bagOpen}
         <div class="bagpanel" id="frost-bag" role="dialog" aria-label="資材の数" onpointerdown={(e) => e.stopPropagation()}>
           <table class="inv">
-            <thead><tr><th class="nm"></th><th aria-label="リュック">🎒</th><th aria-label="資材置き場">📦</th><th class="tot" aria-label="合計">Σ</th></tr></thead>
+            <thead><tr><th class="nm"></th><th aria-label="リュック">🎒</th><th aria-label="資材置き場">📦</th><th class="tot" aria-label="合計"></th></tr></thead>
             <tbody>
               {#each invRows as r (r.t)}
                 <tr class:zero={!r.sum}>
-                  <th class="nm"><span class="bi">{ICON[r.t]}</span>{NAME[r.t]}</th>
+                  <th class="nm" title={NAME[r.t]} aria-label={NAME[r.t]}><span class="bi">{ICON[r.t]}</span></th>
                   <td class:z={!r.c}>{r.c}</td><td class:z={!r.s}>{r.s}</td><td class="tot" class:z={!r.sum}>{r.sum}</td>
                 </tr>
               {/each}
@@ -438,8 +438,8 @@
   .inv .tot { background: rgba(255, 138, 58, .14); color: #b8440f; }
   .inv thead .tot { color: #b8440f; }
   .inv .z { color: rgba(42, 36, 64, .3); }
-  .inv tr.zero th.nm { color: rgba(42, 36, 64, .45); }
-  .inv .bi { font-size: 15px; margin-right: 4px; }
+  .inv tr.zero .bi { opacity: .45; }
+  .inv .bi { font-size: 17px; }
   @media (max-height: 500px) {
     .bagpanel { padding: 6px 8px 8px; }
     .inv th, .inv td { padding: 2px 7px; }
