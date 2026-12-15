@@ -659,7 +659,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 地面・背景
   // =====================================================================
   {
-    const g = new THREE.PlaneGeometry(620, 620, 124, 124);
+    const g = new THREE.PlaneGeometry(620, 620, 248, 248); // 124 だと雪山の斜面がカクカクになるので元の細かさ
     g.rotateX(-Math.PI / 2);
     g.translate(0, 0, 10); // 外側の地方と南の凍った海まで
     const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
