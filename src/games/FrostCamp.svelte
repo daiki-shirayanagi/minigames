@@ -175,12 +175,8 @@
     <div class="bottom" class:withmap={ui.ch >= 2}>
       {#if bagOpen}
         <div class="bagpanel" id="frost-bag" role="dialog" aria-label="資材の数" onpointerdown={(e) => e.stopPropagation()}>
-          <div class="baghead">
-            <span>📋 資材の数 <small>🎒 {ui.bag}{Number.isFinite(ui.cap) ? `/${ui.cap}` : ''}</small></span>
-            <button class="bagclose" aria-label="閉じる" onclick={() => (bagOpen = false)}>✕</button>
-          </div>
           <table class="inv">
-            <thead><tr><th class="nm">資材</th><th>🎒リュック</th><th>📦置き場</th><th class="tot">合計</th></tr></thead>
+            <thead><tr><th class="nm"></th><th aria-label="リュック">🎒</th><th aria-label="資材置き場">📦</th><th class="tot" aria-label="合計">Σ</th></tr></thead>
             <tbody>
               {#each invRows as r (r.t)}
                 <tr class:zero={!r.sum}>
@@ -192,7 +188,7 @@
           </table>
         </div>
       {/if}
-      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; if (e.detail) e.currentTarget.blur(); }}>🎒<b>{ui.bag}</b><span class="bagsep">📦</span></button>
+      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; if (e.detail) e.currentTarget.blur(); }}>🎒<span class="bagsep">📦</span></button>
       {#if ui.riding}
         <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
       {/if}
@@ -423,25 +419,18 @@
   .sledpill.low b:last-child { color: #ff6a5a; animation: flash .6s ease-in-out infinite alternate; }
   .bagbtn { pointer-events: auto; border: 0; cursor: pointer; font-family: var(--font); font-weight: 800; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
   .bagbtn.open { background: #ff8a3a; }
-  .bagbtn:focus-visible, .bagclose:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
+  .bagbtn:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
   .bagpanel {
     position: absolute; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(340px, calc(100vw - 24px));
     max-height: calc(100vh - var(--safe-t) - var(--safe-b) - 70px); overflow-y: auto; pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
-    border-radius: 14px; padding: 8px 10px 10px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
+    border-radius: 14px; padding: 6px 8px 8px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
     animation: bagin .15s ease-out;
   }
   @keyframes bagin { from { transform: translateY(8px); opacity: 0; } }
-  .baghead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-  .baghead b { color: #d0531a; }
-  .bagclose {
-    width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(15, 13, 43, .1); color: #2a2440;
-    font: 900 14px/1 var(--font); cursor: pointer;
-  }
-  .baghead small { color: #6a6580; font-size: 12px; margin-left: 4px; }
   .bagsep { font-size: 13px; margin-left: 2px; }
   .inv { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
   .inv th, .inv td { padding: 4px 7px; white-space: nowrap; }
-  .inv thead th { font-size: 11px; color: #6a6580; font-weight: 800; text-align: right; border-bottom: 2px solid rgba(15, 13, 43, .15); }
+  .inv thead th { font-size: 16px; color: #6a6580; font-weight: 800; text-align: right; border-bottom: 2px solid rgba(15, 13, 43, .15); }
   .inv thead th.nm { text-align: left; }
   .inv tbody th.nm { text-align: left; font-weight: 800; }
   .inv tbody tr:nth-child(odd) { background: rgba(15, 13, 43, .05); }
@@ -453,8 +442,6 @@
   .inv .bi { font-size: 15px; margin-right: 4px; }
   @media (max-height: 500px) {
     .bagpanel { padding: 6px 8px 8px; }
-    .baghead { margin-bottom: 2px; }
-    .bagclose { width: 28px; height: 28px; }
     .inv th, .inv td { padding: 2px 7px; }
     .inv td { font-size: 14px; }
   }
