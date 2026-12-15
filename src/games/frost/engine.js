@@ -414,7 +414,8 @@ function groundH(x, z) {
   let h = 0;
   if (r > WORLD_R && r < RIDGE_OUT) {
     const k = (r - WORLD_R) / (RIDGE_OUT - WORLD_R);
-    h = Math.pow(Math.sin(k * Math.PI), 0.7) * (5 + Math.sin(x * 0.31) * Math.cos(z * 0.27) * 1.8) * ridgeMask(x, z);
+    // ふもとはゆるやかに立ち上げる（急に折れるとマスの形どおりに明暗がカクカク出る）
+    h = Math.pow(Math.sin(k * Math.PI), 0.7) * sstep(0, 0.3, k) * sstep(1, 0.7, k) * (5 + Math.sin(x * 0.31) * Math.cos(z * 0.27) * 1.8) * ridgeMask(x, z);
   }
   const e = r - OUTER_R - 3;
   if (e > 0) {
@@ -687,7 +688,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       col.set([c.r, c.g, c.b], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.computeVertexNormals();
+    // 法線は地面の高さの式から直接求める（マスの三角形の向きに引きずられず、斜面の明暗がなめらかになる）
+    {
+      const nor = new Float32Array(pos.count * 3), E = 0.4;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        const nx = groundH(x - E, z) - groundH(x + E, z), nz = groundH(x, z - E) - groundH(x, z + E), ny = 2 * E, l = Math.hypot(nx, ny, nz);
+        nor[i * 3] = nx / l; nor[i * 3 + 1] = ny / l; nor[i * 3 + 2] = nz / l;
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    }
     const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
     ground.receiveShadow = true;
     scene.add(ground);
