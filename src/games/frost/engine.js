@@ -1,5 +1,6 @@
 // 極寒キャンプ: ゲーム本体（three.js）。UI は FrostCamp.svelte、ここは描画とロジック。
 import * as THREE from 'three';
+import { createBatcher } from './batcher.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createAudio } from './audio.js';
 
@@ -523,7 +524,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 描画の土台
   // =====================================================================
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  // 画素の細かさは 1.5倍まで（スマホでは見た目はほぼ同じで、塗る量が約半分になる）
+  const DPR_MAX = 1.5;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, DPR_MAX));
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
   const DAY_SKY = new THREE.Color(0xd3e1ee), NIGHT_SKY = new THREE.Color(0x18213a), BLIZ_SKY = new THREE.Color(0xc9d2dc);
@@ -540,6 +543,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const fireLight = new THREE.PointLight(0xff8a3a, 0, 40, 1);
   fireLight.position.set(0, 4, 0);
   scene.add(fireLight);
+  // 同じ形の部品をまとめて描く（ドローコールを減らす。影はそのまま）
+  const batcher = createBatcher(scene, camera, sun);
 
   const matCache = new Map();
   const lam = (c) => {
@@ -654,7 +659,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 地面・背景
   // =====================================================================
   {
-    const g = new THREE.PlaneGeometry(620, 620, 248, 248);
+    const g = new THREE.PlaneGeometry(620, 620, 124, 124);
     g.rotateX(-Math.PI / 2);
     g.translate(0, 0, 10); // 外側の地方と南の凍った海まで
     const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
@@ -893,7 +898,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (vis) {
         _a.copy(L.pos).project(camera);
         vis = _a.z < 1 && Math.abs(_a.x) < 1.15 && Math.abs(_a.y) < 1.15;
-        if (vis) L.el.style.transform = `translate(${((_a.x + 1) / 2) * w}px,${((1 - _a.y) / 2) * h}px) translate(-50%,-100%)`;
+        if (vis) {
+          // 1px 未満の動きでは書き換えない（毎フレームのスタイル書き換えを減らす）
+          const tf = `translate(${Math.round(((_a.x + 1) / 2) * w)}px,${Math.round(((1 - _a.y) / 2) * h)}px) translate(-50%,-100%)`;
+          if (L.tf !== tf) { L.tf = tf; L.el.style.transform = tf; }
+        }
       }
       const d = vis ? '' : 'none';
       if (L.el.style.display !== d) L.el.style.display = d;
@@ -4183,6 +4192,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     else { updTweens(dt); updFlights(dt); }
     visuals(dt, night, t);
     scene.updateMatrixWorld();
+    batcher.update();
     updLabels();
     uiT -= dt;
     if (uiT <= 0) {
@@ -4243,6 +4253,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     dropAll,
     toggleSled,
     audio: snd,
+    perf: { batcher, renderer, scene, DPR_MAX },
     debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), vtLv, ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35) },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
@@ -4253,6 +4264,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       removeEventListener('pagehide', save);
       for (const L of [...labels]) L.kill();
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      batcher.dispose();
       renderer.dispose();
     },
   };

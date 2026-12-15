@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>極寒キャンプ 軽量化テスト</title>
+<meta name="claude:search" content="3Dサバイバルゲーム「極寒キャンプ」の軽量化を試すための版。10章まで進んだセーブから遊べる。画面右の小さなパネルに fps と1フレームの描画回数が出て、軽量化のオンとオフを切り替えて重さを比べられる。雪原で木を切り、かまどの火を守り、村をつくるゲーム。">
+<style>
+#perf{position:fixed;z-index:50;right:max(8px,env(safe-area-inset-right));bottom:calc(max(8px,env(safe-area-inset-bottom)) + 128px);display:grid;gap:4px;padding:6px;border-radius:12px;background:rgba(23,20,58,.78);color:#fff;font:600 13px/1.2 system-ui,sans-serif;width:96px;text-align:center;-webkit-user-select:none;user-select:none}
+#perf b{font-size:17px}
+#perf small{opacity:.75;font-weight:500;font-size:13px;margin-left:3px}
+#perf button{font:inherit;min-height:36px;border:0;border-radius:9px;color:#fff;cursor:pointer}
+#tg{background:#ff8a3a}#tg.off{background:#5b5878}
+#rs{background:rgba(255,255,255,.14)}
+#perf.min>:not(#hd){display:none}
+#hd{background:none!important;min-height:24px!important;padding:0;opacity:.8}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="perf">
+  <button id="hd" aria-label="パネルをたたむ">▾ 計測</button>
+  <div><b id="fps">--</b><small>fps</small></div>
+  <div><b id="dc">--</b><small>描画</small></div>
+  <button id="tg">軽量 ON</button>
+  <button id="rs">10章に戻す</button>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
