@@ -5,11 +5,14 @@ import { DAY_SEC, OPEN_MIN, CLOSE_MIN } from './data.js';
 import { DRINKS, pickDrink, sell } from './truckSim.js';
 
 const OWNER_SPEED = 4.0;
+const PERSON_SCALE = 1.3;
+const OWNER_Z = 0.1; // 店主が立つ奥行き（奥の作業台と窓のあいだ）
 const ORDER_TIME = 1.6; // 注文・会計にかかる秒数
 const GUEST_SPEED = 2.4;
 const LINE_MAX = 7; // これ以上並んでいたら見て帰る
 const P_LINE = 24; // 列に並んで待てる秒数
-const STATIONS = { order: -1.55, hot: -0.75, iced: 0.0, espresso: 0.8, hand: 1.6 };
+// 店員側（車の中）から見るので、画面の左から 注文 → ホット → アイス → ラテ → 渡す の順に見えるよう x を逆向きに並べる
+const STATIONS = { order: 1.55, hot: 0.75, iced: 0.0, espresso: -0.8, hand: -1.6 };
 const SLOTS = { hot: 2, iced: 2, espresso: 2 };
 const MAKERS = ['hot', 'iced', 'espresso'];
 const HAND_BREW = ['hot', 'iced']; // 淹れ終わるまで店主が動けない
@@ -125,18 +128,14 @@ export function createTruck({ canvas, overlay, hooks }) {
   // 荷台（窓のある箱）
   const L = 4.4, H = 2.3, D = 2.0, x0 = -2.2, wy0 = 1.45, wy1 = 2.3, wx = 1.95;
   box(L, 0.12, D, M.cream, 0, TY - 0.06, 0); // 床
-  box(L, 0.1, D + 0.1, M.body, 0, TY + H, 0); // 屋根
-  box(L, H, 0.08, M.body, 0, TY + H / 2, -D / 2); // 奥の壁
-  box(0.08, H, D, M.body, x0, TY + H / 2, 0); // 左の壁
-  box(0.08, H, D, M.body, -x0, TY + H / 2, 0);
-  box(L, wy0 - TY, 0.08, M.body, 0, (TY + wy0) / 2, D / 2); // 窓の下
-  box(L, TY + H - wy1, 0.08, M.body, 0, (wy1 + TY + H) / 2, D / 2); // 窓の上
-  box(L / 2 - wx, wy1 - wy0, 0.08, M.body, -(wx + L / 2) / 2, (wy0 + wy1) / 2, D / 2);
-  box(L / 2 - wx, wy1 - wy0, 0.08, M.body, (wx + L / 2) / 2, (wy0 + wy1) / 2, D / 2);
+  // 店員側から見下ろすので、ドールハウスのように壁を窓の下の高さで切る（屋根・奥の壁・窓より上は置かない）
+  const WH = wy0 - TY;
+  box(0.08, WH, D, M.body, x0, TY + WH / 2, 0); // 左の壁
+  box(0.08, WH, D, M.body, -x0, TY + WH / 2, 0);
+  box(L, WH, 0.08, M.body, 0, TY + WH / 2, D / 2); // 窓の下
+  box(L, WH, 0.08, M.body, 0, TY + WH / 2, -D / 2); // 奥の壁
   box(L + 0.02, 0.12, 0.1, M.cream, 0, TY + 0.5, D / 2 + 0.01); // ライン
   box(wx * 2 + 0.1, 0.06, 0.4, M.wood, 0, wy0, D / 2 + 0.16); // 受け渡しの台
-  const aw = new THREE.Mesh(new THREE.PlaneGeometry(wx * 2 + 0.3, 1.0), M.awning);
-  aw.position.set(0, wy1 + 0.16, D / 2 + 0.45); aw.rotation.x = -1.32; aw.castShadow = true; scene.add(aw);
   // 運転席
   box(1.4, 1.6, D, M.body, -x0 + 0.72, TY + 0.8, 0);
   box(0.06, 0.7, D - 0.3, M.glass, -x0 + 1.42, TY + 1.15, 0, scene, false);
@@ -147,7 +146,7 @@ export function createTruck({ canvas, overlay, hooks }) {
   // 中の作業台と機械
   box(L - 0.2, 0.9, 0.55, M.cream, 0, TY + 0.45, -D / 2 + 0.35);
   const top = TY + 0.9;
-  box(0.36, 0.22, 0.3, M.dark, STATIONS.order, top + 0.11, -D / 2 + 0.4); // レジ
+  box(0.36, 0.22, 0.28, M.dark, STATIONS.order, wy0 + 0.14, D / 2 - 0.02); // レジ（お客さん側のカウンター）
   box(0.55, 0.5, 0.4, M.dark, STATIONS.hot, top + 0.25, -D / 2 + 0.38); // ホット用のコーヒーマシン
   box(0.5, 0.3, 0.4, M.ice, STATIONS.iced, top + 0.15, -D / 2 + 0.38); // アイス用の製氷機
   box(0.18, 0.32, 0.18, M.dark, STATIONS.iced + 0.12, top + 0.46, -D / 2 + 0.32); // 水出しポット
@@ -158,7 +157,7 @@ export function createTruck({ canvas, overlay, hooks }) {
   espresso.visible = false;
   // 看板・木・ベンチ
   const sign = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.04), M.sign);
-  sign.position.set(2.9, 0.55, 2.3); sign.rotation.set(-0.15, -0.35, 0); sign.castShadow = true; scene.add(sign);
+  sign.position.set(-2.9, 0.55, 2.3); sign.rotation.set(-0.15, 0.35, 0); sign.castShadow = true; scene.add(sign);
   for (const [x, z, s] of [[-5.2, -1.5, 1.2], [5.4, -2.2, 1], [-6.5, 3.5, 0.9], [6.8, 3.0, 1.1]]) {
     cyl(0.12, 0.15, 1.4 * s, M.trunk, x, 0.7 * s, z, 8);
     const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 * s, 0), M.leaf); c.position.set(x, 1.8 * s, z); c.castShadow = true; scene.add(c);
@@ -180,6 +179,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     if (owner) add(G.apron, M.apron, 0.62, 0.17);
     add(G.head, pick(M.skin), 1.17);
     add(G.hair, owner ? M.hair[0] : pick(M.hair), 1.19);
+    inn.scale.setScalar(PERSON_SCALE); // キッチンカーに対して大人の背丈（約1.7m）にする
     g.userData.inner = inn;
     scene.add(g);
     return g;
@@ -220,13 +220,13 @@ export function createTruck({ canvas, overlay, hooks }) {
 
   // ---------- 状態 ----------
   const owner = { mesh: makePerson(true), x: STATIONS.order, target: 0, task: null, after: null, busy: 0, busyMax: 1, face: 0 };
-  owner.mesh.position.set(0, TY, -0.25);
+  owner.mesh.position.set(0, TY, OWNER_Z);
   const ownerLabel = mkLabel('own');
   let queue = [];
   let day = null, paused = false, auto = false;
 
-  const lineSpot = (k) => ({ x: -1.45 - k * 0.42, z: 1.7 + k * 0.4 });
-  const pickSpot = (k) => ({ x: 0.95 + (k % 3) * 0.6, z: 1.75 + Math.floor(k / 3) * 0.6 + (k % 3) * 0.12 });
+  const lineSpot = (k) => ({ x: 1.45 + k * 0.5, z: 1.75 + k * 0.48 });
+  const pickSpot = (k) => ({ x: -0.95 - (k % 3) * 0.7, z: 1.8 + Math.floor(k / 3) * 0.7 + (k % 3) * 0.14 });
 
   function startDay(ds, { prep, times, hints, menu }) {
     clearDay();
@@ -357,7 +357,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     owner.busy = owner.busyMax = busy;
   }
   function layoutCups() {
-    day.ready.forEach((t, i) => t.cup.position.set(STATIONS.hand + 0.35 - i * 0.18, wy0 + 0.03, D / 2 + 0.16 + (i % 2) * 0.08));
+    day.ready.forEach((t, i) => t.cup.position.set(STATIONS.hand - 0.35 + i * 0.18, wy0 + 0.03, D / 2 + 0.16 + (i % 2) * 0.08));
   }
 
   function autoPick() {
@@ -436,7 +436,8 @@ export function createTruck({ canvas, overlay, hooks }) {
       if (Math.abs(dx) > 0.01) { walking = true; owner.x += Math.sign(dx) * Math.min(step, Math.abs(dx)); owner.face = Math.sign(dx) * Math.PI / 2; }
     }
     owner.mesh.position.x = owner.x;
-    turn(owner.mesh, walking ? owner.face : 0, dt * 14);
+    const brewing = owner.busy > 0 && MAKERS.some((k) => Math.abs(owner.x - STATIONS[k]) < 0.01);
+    turn(owner.mesh, walking ? owner.face : brewing ? Math.PI : 0, dt * 14);
     owner.mesh.userData.inner.position.y = walking ? Math.abs(Math.sin(D_.t * 13)) * 0.05 : 0;
     // 閉店
     if (D_.t >= DAY_SEC && D_.next >= D_.times.length && !D_.cust.length && !D_.ended) {
@@ -477,12 +478,12 @@ export function createTruck({ canvas, overlay, hooks }) {
 
   // ---------- 表示 ----------
   function updateLabels() {
-    ownerLabel.pos.set(owner.x, TY + 1.65, -0.25);
+    ownerLabel.pos.set(owner.x, TY + 2.05, OWNER_Z);
     if (!day) { ownerLabel.set(''); return; }
     ownerLabel.set(owner.busy > 0 ? `<span class="busy" style="--p:${(1 - owner.busy / owner.busyMax).toFixed(2)}"></span>` : '');
     if (!day) return;
     for (const c of day.cust) {
-      c.label.pos.set(c.x, 1.55, c.z);
+      c.label.pos.set(c.x, 2.0, c.z);
       if (c.state === 'wait' && c.ticket) {
         const t = c.ticket;
         c.label.set(ring(1 - Math.max(0, c.waitCup - 8) / 20, DRINKS[t.id].icon));
@@ -514,12 +515,13 @@ export function createTruck({ canvas, overlay, hooks }) {
     camera.aspect = vw / vh;
     camera.clearViewOffset();
     const portrait = vw < vh;
-    const pitch = THREE.MathUtils.degToRad(portrait ? 20 : 16), yaw = THREE.MathUtils.degToRad(portrait ? 0 : 6);
-    const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    // 店員の背中ごしに、窓の外のお客さんを見る
+    const pitch = THREE.MathUtils.degToRad(portrait ? 40 : 34), yaw = 0;
+    const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const pts = [];
-    const xs = portrait ? [-2.5, 2.6] : [-3.8, 3.9];
-    for (const x of xs) for (const z of [0, 3.2]) for (const y of [0.1, 2.95]) pts.push(new THREE.Vector3(x, y, z));
-    const look = new THREE.Vector3(0, 1.3, 1.4);
+    const xs = portrait ? [-2.25, 2.25] : [-3.0, 3.0];
+    for (const x of xs) for (const z of [-0.9, portrait ? 3.0 : 3.8]) for (const y of [1.3, 2.4]) pts.push(new THREE.Vector3(x, y, z));
+    const look = new THREE.Vector3(0, 1.5, 1.0);
     const ext = () => {
       let a = 9, b = -9, c = 9, d = -9;
       for (const p of pts) { const q = p.clone().project(camera); a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); }
