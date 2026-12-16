@@ -5,6 +5,7 @@ import { DAY_SEC, OPEN_MIN, CLOSE_MIN } from './data.js';
 import { DRINKS, pickDrink, sell } from './truckSim.js';
 
 const OWNER_SPEED = 4.0;
+const ORDER_TIME = 1.6; // 注文・会計にかかる秒数
 const GUEST_SPEED = 2.4;
 const LINE_MAX = 7; // これ以上並んでいたら見て帰る
 const P_LINE = 24; // 列に並んで待てる秒数
@@ -218,7 +219,7 @@ export function createTruck({ canvas, overlay, hooks }) {
   };
 
   // ---------- 状態 ----------
-  const owner = { mesh: makePerson(true), x: STATIONS.order, target: 0, task: null, busy: 0, busyMax: 1, face: 0 };
+  const owner = { mesh: makePerson(true), x: STATIONS.order, target: 0, task: null, after: null, busy: 0, busyMax: 1, face: 0 };
   owner.mesh.position.set(0, TY, -0.25);
   const ownerLabel = mkLabel('own');
   let queue = [];
@@ -235,7 +236,7 @@ export function createTruck({ canvas, overlay, hooks }) {
       stats: { sales: 0, customers: 0, soldout: 0, angry: 0, lost: 0, scores: [] },
       hudT: 0,
     };
-    queue = []; owner.task = null; owner.busy = 0;
+    queue = []; owner.task = null; owner.busy = 0; owner.after = null;
     // 開店時は注文の所に立っておく
     owner.x = STATIONS.order; owner.mesh.position.x = owner.x; owner.mesh.rotation.y = 0;
     audio.bell();
@@ -297,25 +298,31 @@ export function createTruck({ canvas, overlay, hooks }) {
     if (kind === 'order') {
       const c = D_.line[0];
       if (c && c.state === 'line' && !c.path.length) {
-        D_.line.shift(); relayoutLine();
         if (D_.kits <= 0) {
+          D_.line.shift(); relayoutLine();
           D_.stats.soldout++;
           score(c, 45, [['soldout', 45]]);
           floatText('売り切れ…', ownerLabel.pos, 'noop');
           leave(c);
           busy = 0.4;
         } else {
-          D_.kits--;
-          const id = pickDrink(D_.menu);
-          const price = sell(D_.ds, id);
-          D_.stats.sales += price;
-          const t = { no: ++D_.no, id, st: 'pending', c, cup: null };
-          c.ticket = t; D_.tickets.push(t);
-          c.state = 'wait'; c.t = 0;
-          D_.waiting.push(c); relayoutWait();
-          floatText(`+¥${price}`, ownerLabel.pos, 'money');
-          audio.pay();
-          busy = 1.0; // 注文を聞いてお金を受け取る分、受け渡しと同じくらいかかる
+          // 注文を聞いてお金を受け取るあいだ、お客さんはカウンターの前で待つ。済んだら受け取り待ちへ
+          c.state = 'ordering';
+          busy = ORDER_TIME;
+          owner.after = () => {
+            if (!day || day !== D_) return;
+            D_.line = D_.line.filter((x) => x !== c); relayoutLine();
+            D_.kits--;
+            const id = pickDrink(D_.menu);
+            const price = sell(D_.ds, id);
+            D_.stats.sales += price;
+            const t = { no: ++D_.no, id, st: 'pending', c, cup: null };
+            c.ticket = t; D_.tickets.push(t);
+            c.state = 'wait'; c.t = 0;
+            D_.waiting.push(c); relayoutWait();
+            floatText(`+¥${price}`, ownerLabel.pos, 'money');
+            audio.pay();
+          };
         }
       }
     } else if (MAKERS.includes(kind)) {
@@ -420,7 +427,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     }
     // 渡す所で手が空いていて、できあがった杯が残っていたら続けて渡す
     if (!owner.task && !queue.length && owner.busy <= 0 && Math.abs(owner.x - STATIONS.hand) < 0.01 && D_.ready.length) owner.task = 'hand';
-    if (owner.busy > 0) owner.busy -= dt;
+    if (owner.busy > 0) { owner.busy -= dt; if (owner.busy <= 0 && owner.after) { const f = owner.after; owner.after = null; f(); } }
     else if (owner.task && Math.abs(owner.x - STATIONS[owner.task]) < 0.01) { const k = owner.task; owner.task = null; perform(k); }
     else if (!owner.task && queue.length) owner.task = queue.shift();
     let walking = false;
