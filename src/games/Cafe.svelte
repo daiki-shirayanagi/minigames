@@ -149,7 +149,6 @@
     const k = { 1: 'order', 2: 'hot', 3: 'iced', 4: 'espresso', 5: 'hand' }[e.key];
     if (k) { e.preventDefault(); act(k); }
   }
-  const nums = (k) => (hud?.planned || []).map((x, i) => (x === k ? i + 1 : 0)).filter(Boolean);
 
   const rating = $derived(G ? T.rating(G) : null);
   const stars = (r) => '★★★★★'.slice(0, Math.round(r)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(r));
@@ -248,11 +247,10 @@
             </div>
             {#each T.UNLOCKS.filter((u) => T.unlockReady(G, u)) as u}
               <div class="unlock">
-                <p class="new">✨ できるようになった</p>
-                <p class="ut">{u.title}</p>
-                {#if u.cost}<p class="price">{yen(u.cost)}</p>{/if}
+                <p class="new">🎉 目標達成！</p>
+                <p class="ut">{u.done}</p>
                 <p class="dim">{u.desc}</p>
-                <button class="btn wide" disabled={G.cash < u.cost} onclick={() => buyUnlock(u.id)}>{u.cost ? '買う' : '使えるようにする'}</button>
+                <button class="btn wide" disabled={G.cash < u.cost} onclick={() => buyUnlock(u.id)}>{u.cost ? `${u.title}を買う（${yen(u.cost)}）` : '使えるようにする'}</button>
                 {#if G.cash < u.cost}<p class="dim">現金が足りません</p>{/if}
               </div>
             {/each}
@@ -278,9 +276,10 @@
             {@const nx = T.nextUnlock(G)}
             {#if nx && !T.unlockReady(G, nx)}
               <div class="goal">
-                <span>次は <b>{nx.title}</b></span>
+                <span class="gl">目標</span>
+                <b class="gm">{nx.mission}</b>
                 <i class="gbar"><i style="width:{Math.min(100, (nx.progress(G) / nx.goal) * 100)}%"></i></i>
-                <small>あと{nx.goal - nx.progress(G)}{nx.unit}</small>
+                <small>{nx.left(G)}・達成すると{nx.reward}</small>
               </div>
             {/if}
             {#if G.last?.reviews?.length}
@@ -383,7 +382,6 @@
         <span class="ic">🧾</span><span class="lb">注文<br />会計</span>
         <span class="st">{#if hud.line}{hud.line}人待ち{:else}—{/if}</span>
         {#if hud.front !== null}<i class="meter" style="--p:{hud.front}"></i>{/if}
-        {#each nums('order') as n}<em class="qn">{n}</em>{/each}
       </button>
       {#each [['hot', '☕', 'ホット'], ['iced', '🧊', 'アイス'], ['espresso', '🥛', 'ラテ']].filter(([k]) => k !== 'espresso' || G?.owned?.espresso) as [k, ic, lb]}
         {@const s = hud[k]}
@@ -393,13 +391,11 @@
             {#each s.jobs as j}<span class="job" style="--p:{j.p}">{j.icon}</span>{/each}
             {#if s.pend.length}<span class="pend">注文{s.pend.length}</span>{:else if !s.jobs.length}—{/if}
           </span>
-          {#each nums(k) as n}<em class="qn">{n}</em>{/each}
         </button>
       {/each}
       <button class="act" class:hot={hud.ready.length} onclick={() => act('hand')}>
         <span class="ic">🤲</span><span class="lb">渡す</span>
         <span class="st">{#if hud.ready.length}{#each hud.ready as r}<span>{r.icon}<small>{r.no}</small></span>{/each}{:else}—{/if}</span>
-        {#each nums('hand') as n}<em class="qn">{n}</em>{/each}
       </button>
     </div>
   {/if}
@@ -471,9 +467,6 @@
   .act .pend { background: #3a2618; color: #fffaf0; border-radius: 8px; padding: 0 6px; font-size: .8rem; }
   .act .meter { position: absolute; left: 10px; right: 10px; bottom: 5px; height: 4px; border-radius: 2px; background: #e8dcc8; overflow: hidden; }
   .act .meter::after { content: ''; position: absolute; inset: 0; width: calc(var(--p) * 100%); background: #5ec27a; }
-  .act .qn { position: absolute; top: -6px; right: -4px; font-style: normal; font-weight: 900; font-size: .85rem; min-width: 24px; height: 24px; border-radius: 12px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
-  .act .qn + .qn { right: 22px; }
-  .act .qn + .qn + .qn { right: 48px; }
 
   /* パネル */
   .panel-wrap {
@@ -523,6 +516,8 @@
   .unlock .price { font-size: 1.1rem; font-weight: 800; }
   .goal { background: var(--bg-deep); border-radius: var(--r-md); padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
   .goal small { color: var(--text-dim); }
+  .goal .gl { font-size: .8rem; font-weight: 900; color: var(--accent); }
+  .goal .gm { font-size: 1.2rem; }
   .gbar { display: block; height: 8px; border-radius: 4px; background: var(--surface); overflow: hidden; }
   .gbar > i { display: block; height: 100%; background: var(--accent); }
   .stepper { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: var(--s-2); }
@@ -558,6 +553,7 @@
   .overlay :global(.bub b) { font-size: 18px; }
   .overlay :global(.bub.calm) { background: #fffaf0; }
   .overlay :global(.bub.small > span) { min-width: 30px; height: 30px; font-size: 16px; }
+  .overlay :global(.plan) { background: #3a2618; color: #fffaf0; border-radius: 12px; padding: 2px 8px; font-size: 18px; letter-spacing: 1px; margin-bottom: 3px; white-space: nowrap; }
   .overlay :global(.busy) { width: 40px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.4); overflow: hidden; position: relative; }
   .overlay :global(.busy)::after { content: ''; position: absolute; inset: 0; width: calc(var(--p) * 100%); background: #ffd23f; }
   .overlay :global(.cafe-float) { position: absolute; left: 0; top: 0; font-weight: 900; font-size: 20px; white-space: nowrap; pointer-events: none; }

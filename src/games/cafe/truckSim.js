@@ -93,15 +93,20 @@ export const pickDrink = (menu) => pickWeighted(menu.map((k) => [k, DRINKS[k].w]
 export const UNLOCKS = [
   {
     id: 'espresso', title: 'エスプレッソマシン', cost: 120_000,
-    desc: 'カフェラテを出せるようになる。メニューが増えるとお客さんも増える',
-    goal: 100, progress: (s) => s.totals.customers, unit: '杯売る',
+    mission: '売上を合計 4万円 にしよう', reward: 'カフェラテが出せるようになる',
+    done: 'カフェラテを始めよう！',
+    desc: 'カフェラテを作る機械（エスプレッソマシン）を買うと、メニューにカフェラテが増える。メニューが増えるとお客さんも増える',
+    goal: 40_000, progress: (s) => s.totals.sales, left: (s) => `あと ${yenS(40_000 - s.totals.sales)}`,
   },
   {
     id: 'prep', title: 'まとめ仕込み', cost: 0,
-    desc: '朝に何杯分か決めてまとめて仕込む。1杯の原価が70円→50円に下がるが、足りないと売り切れ、余ると廃棄。いつでも切り替えられる',
-    goal: 1, progress: (s) => s.history.length, unit: '回 月末のしめを越える',
+    mission: '最初の月末まで営業しよう', reward: '仕入れを安くする方法が使えるようになる',
+    done: '仕入れを安くできるようになった！',
+    desc: '朝に何杯分か決めてまとめて仕込むと、1杯の原価が70円→50円に下がる。ただし足りないと売り切れ、余ると廃棄。いつでも元に戻せる',
+    goal: 1, progress: (s) => s.history.length, left: () => '月末のしめまで',
   },
 ];
+const yenS = (v) => `${Math.max(0, Math.round(v)).toLocaleString('ja-JP')}円`;
 export const unlockReady = (s, u) => !s.owned[u.id] && u.progress(s) >= u.goal;
 export const nextUnlock = (s) => UNLOCKS.find((u) => !s.owned[u.id]);
 export function buyUnlock(s, id) {
