@@ -9,8 +9,9 @@ const GUEST_SPEED = 2.4;
 const LINE_MAX = 7; // これ以上並んでいたら見て帰る
 const P_LINE = 24; // 列に並んで待てる秒数
 const QUEUE_MAX = 5; // 店主に予約できる作業の数
-const STATIONS = { order: -1.45, coffee: -0.45, espresso: 0.45, hand: 1.45 };
-const SLOTS = { coffee: 2, espresso: 2 };
+const STATIONS = { order: -1.55, hot: -0.75, iced: 0.0, espresso: 0.8, hand: 1.6 };
+const SLOTS = { hot: 2, iced: 2, espresso: 2 };
+const MAKERS = ['hot', 'iced', 'espresso'];
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -81,7 +82,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     dark: mat('#2b2a2e', { roughness: 0.5 }), metal: mat('#cfd3d8', { metalness: 0.8, roughness: 0.3 }),
     tire: mat('#222', { roughness: 0.9 }), glass: new THREE.MeshStandardMaterial({ color: '#cfeaff', transparent: true, opacity: 0.35, roughness: 0.05 }),
     wood: mat('#9a6a43'), leaf: mat('#5f9e57'), trunk: mat('#7a5634'),
-    white: mat('#ffffff', { roughness: 0.35 }), coffee: mat('#3a2216'), latte: mat('#c79a6a'),
+    white: mat('#ffffff', { roughness: 0.35 }), ice: mat('#d9eef7', { roughness: 0.3 }), coffee: mat('#3a2216'), latte: mat('#c79a6a'),
     paving: new THREE.MeshStandardMaterial({
       map: canvasTex(256, 256, (g, w) => {
         g.fillStyle = '#d9cdb8'; g.fillRect(0, 0, w, w);
@@ -146,7 +147,10 @@ export function createTruck({ canvas, overlay, hooks }) {
   box(L - 0.2, 0.9, 0.55, M.cream, 0, TY + 0.45, -D / 2 + 0.35);
   const top = TY + 0.9;
   box(0.36, 0.22, 0.3, M.dark, STATIONS.order, top + 0.11, -D / 2 + 0.4); // レジ
-  box(0.55, 0.5, 0.4, M.dark, STATIONS.coffee, top + 0.25, -D / 2 + 0.38); // コーヒーマシン
+  box(0.55, 0.5, 0.4, M.dark, STATIONS.hot, top + 0.25, -D / 2 + 0.38); // ホット用のコーヒーマシン
+  box(0.5, 0.3, 0.4, M.ice, STATIONS.iced, top + 0.15, -D / 2 + 0.38); // アイス用の製氷機
+  box(0.18, 0.32, 0.18, M.dark, STATIONS.iced + 0.12, top + 0.46, -D / 2 + 0.32); // 水出しポット
+  box(0.12, 0.2, 0.12, M.glass, STATIONS.iced - 0.12, top + 0.4, -D / 2 + 0.42, scene, false);
   const espresso = new THREE.Group(); scene.add(espresso); // エスプレッソ（買うまでは置かない）
   box(0.6, 0.4, 0.42, M.metal, STATIONS.espresso, top + 0.2, -D / 2 + 0.38, espresso);
   box(0.5, 0.05, 0.3, M.dark, STATIONS.espresso, top + 0.43, -D / 2 + 0.38, espresso);
@@ -227,7 +231,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     clearDay();
     day = {
       ds, times, next: 0, t: 0, ended: false, hints, kits: prep, prep, no: 0, menu,
-      line: [], waiting: [], cust: [], tickets: [], jobs: { coffee: [], espresso: [] }, ready: [],
+      line: [], waiting: [], cust: [], tickets: [], jobs: { hot: [], iced: [], espresso: [] }, ready: [],
       stats: { sales: 0, customers: 0, soldout: 0, angry: 0, lost: 0, scores: [] },
       hudT: 0,
     };
@@ -310,7 +314,7 @@ export function createTruck({ canvas, overlay, hooks }) {
           busy = 0.45;
         }
       }
-    } else if (kind === 'coffee' || kind === 'espresso') {
+    } else if (MAKERS.includes(kind)) {
       const js = D_.jobs[kind];
       let t;
       while (js.length < SLOTS[kind] && (t = D_.tickets.find((x) => x.st === 'pending' && DRINKS[x.id].station === kind))) {
@@ -341,7 +345,7 @@ export function createTruck({ canvas, overlay, hooks }) {
   function autoPick() {
     const D_ = day;
     if (D_.ready.length) return 'hand';
-    for (const k of ['coffee', 'espresso']) if (D_.jobs[k].length < SLOTS[k] && D_.tickets.some((t) => t.st === 'pending' && DRINKS[t.id].station === k)) return k;
+    for (const k of MAKERS) if (D_.jobs[k].length < SLOTS[k] && D_.tickets.some((t) => t.st === 'pending' && DRINKS[t.id].station === k)) return k;
     if (D_.line.length && D_.line[0].state === 'line' && !D_.line[0].path.length) return 'order';
     return null;
   }
@@ -362,7 +366,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     D_.t += dt;
     while (D_.next < D_.times.length && D_.times[D_.next] * DAY_SEC <= D_.t) { D_.next++; spawn(); }
     // 機械
-    for (const k of ['coffee', 'espresso']) {
+    for (const k of MAKERS) {
       const js = D_.jobs[k];
       for (const j of js) j.p += dt;
       const done = js.filter((j) => j.p >= j.dur);
@@ -432,14 +436,14 @@ export function createTruck({ canvas, overlay, hooks }) {
     let hint = '';
     if (D_.hints) {
       if (D_.ready.length) hint = 'できあがり！「渡す」で受け取り待ちのお客さんへ';
-      else if (D_.tickets.some((t) => t.st === 'pending')) hint = D_.menu.includes('latte') ? '注文が入った。☕ か 🥛 のボタンで作ろう' : '注文が入った。☕ のボタンで淹れよう';
+      else if (D_.tickets.some((t) => t.st === 'pending')) hint = '注文が入った。頼まれた飲み物（☕ホット・🧊アイス' + (D_.menu.includes('latte') ? '・🥛ラテ' : '') + '）のボタンで作ろう';
       else if (front && front.state === 'line' && !front.path.length) hint = 'お客さんが来た！「注文・会計」をタップ';
       else if (D_.t < 4) hint = 'ボタンを押した順に店主が動きます（5つまで予約できる）';
     }
     return {
       clock, progress: Math.min(1, D_.t / DAY_SEC), sales: D_.stats.sales, kits: Number.isFinite(D_.kits) ? D_.kits : null, prep: D_.prep,
-      line: D_.line.length, front: front && front.state === 'line' && !front.path.length ? 1 - front.waitLine / P_LINE : null,
-      coffee: station('coffee'), espresso: station('espresso'),
+      line: D_.line.filter((c) => c.state === 'line' && !c.path.length).length, front: front && front.state === 'line' && !front.path.length ? 1 - front.waitLine / P_LINE : null,
+      hot: station('hot'), iced: station('iced'), espresso: station('espresso'),
       ready: D_.ready.map((t) => ({ icon: DRINKS[t.id].icon, no: t.no })),
       waiting: D_.waiting.length,
       planned, hint,

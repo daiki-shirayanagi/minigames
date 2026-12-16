@@ -146,7 +146,7 @@
   function act(k) { if (k === 'espresso' && !g?.owned?.espresso) return; if (engine?.act(k)) navigator.vibrate?.(8); }
   function onkeydown(e) {
     if (screen !== 'play' || paused) return;
-    const k = { 1: 'order', 2: 'coffee', 3: 'espresso', 4: 'hand' }[e.key];
+    const k = { 1: 'order', 2: 'hot', 3: 'iced', 4: 'espresso', 5: 'hand' }[e.key];
     if (k) { e.preventDefault(); act(k); }
   }
   const nums = (k) => (hud?.planned || []).map((x, i) => (x === k ? i + 1 : 0)).filter(Boolean);
@@ -380,12 +380,12 @@
   {#if screen === 'play' && hud}
     <div class="acts">
       <button class="act" onclick={() => act('order')}>
-        <span class="ic">🧾</span><span class="lb">注文・会計</span>
+        <span class="ic">🧾</span><span class="lb">注文<br />会計</span>
         <span class="st">{#if hud.line}{hud.line}人待ち{:else}—{/if}</span>
         {#if hud.front !== null}<i class="meter" style="--p:{hud.front}"></i>{/if}
         {#each nums('order') as n}<em class="qn">{n}</em>{/each}
       </button>
-      {#each [['coffee', '☕', 'コーヒー'], ['espresso', '🥛', 'カフェラテ']].filter(([k]) => k === 'coffee' || G?.owned?.espresso) as [k, ic, lb]}
+      {#each [['hot', '☕', 'ホット'], ['iced', '🧊', 'アイス'], ['espresso', '🥛', 'ラテ']].filter(([k]) => k !== 'espresso' || G?.owned?.espresso) as [k, ic, lb]}
         {@const s = hud[k]}
         <button class="act" onclick={() => act(k)}>
           <span class="ic">{ic}</span><span class="lb">{lb}</span>
@@ -461,7 +461,7 @@
   }
   .act:active { transform: translateY(5px); box-shadow: 0 0 0 #b9a58a; }
   .act .ic { font-size: 2rem; line-height: 1.1; }
-  .act .lb { font-weight: 900; font-size: .95rem; white-space: nowrap; }
+  .act .lb { font-weight: 900; font-size: .95rem; white-space: nowrap; line-height: 1.15; text-align: center; }
   .act .st { font-size: .9rem; font-weight: 700; color: #7a6450; display: flex; gap: 2px; align-items: center; flex-wrap: wrap; justify-content: center; min-height: 1.4em; }
   .act .st small { font-size: .7rem; font-weight: 900; }
   .act.hot { background: #ffe27a; box-shadow: 0 5px 0 #c9a33a; animation: pulse .7s ease-in-out infinite alternate; }

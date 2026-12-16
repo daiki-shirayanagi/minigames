@@ -23,8 +23,8 @@ const CURVE = [1.8, 1.3, 0.7, 0.8, 1.7, 1.4, 0.7, 0.8, 1.0, 0.9, 0.6];
 const DOW = [0.6, 1.1, 1.05, 1, 1.05, 1.15, 0.7];
 
 export const DRINKS = {
-  hot: { name: 'ホットコーヒー', icon: '☕', price: 400, station: 'coffee', make: 1.6, w: 40 },
-  iced: { name: 'アイスコーヒー', icon: '🧊', price: 450, station: 'coffee', make: 1.6, w: 30 },
+  hot: { name: 'ホットコーヒー', icon: '☕', price: 400, station: 'hot', make: 1.6, w: 40 },
+  iced: { name: 'アイスコーヒー', icon: '🧊', price: 450, station: 'iced', make: 1.4, w: 30 },
   latte: { name: 'カフェラテ', icon: '🥛', price: 500, station: 'espresso', make: 2.4, w: 30, unlock: 'espresso' },
 };
 
