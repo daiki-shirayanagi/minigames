@@ -315,7 +315,7 @@ export function createTruck({ canvas, overlay, hooks }) {
           D_.waiting.push(c); relayoutWait();
           floatText(`+¥${price}`, ownerLabel.pos, 'money');
           audio.pay();
-          busy = 0.45;
+          busy = 1.0; // 注文を聞いてお金を受け取る分、受け渡しと同じくらいかかる
         }
       }
     } else if (MAKERS.includes(kind)) {
