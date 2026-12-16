@@ -416,6 +416,8 @@ export function createTruck({ canvas, overlay, hooks }) {
       const f = D_.line[0];
       if (f && f.state === 'line' && !f.path.length) owner.task = 'order';
     }
+    // 渡す所で手が空いていて、できあがった杯が残っていたら続けて渡す
+    if (!owner.task && !queue.length && owner.busy <= 0 && Math.abs(owner.x - STATIONS.hand) < 0.01 && D_.ready.length) owner.task = 'hand';
     if (owner.busy > 0) owner.busy -= dt;
     else if (owner.task && Math.abs(owner.x - STATIONS[owner.task]) < 0.01) { const k = owner.task; owner.task = null; perform(k); }
     else if (!owner.task && queue.length) owner.task = queue.shift();
