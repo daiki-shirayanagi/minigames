@@ -389,13 +389,13 @@
           <span class="ic">{ic}</span><span class="lb">{lb}</span>
           <span class="st">
             {#each s.jobs as j}<span class="job" style="--p:{j.p}">{j.icon}</span>{/each}
-            {#if s.pend.length}<span class="pend">注文{s.pend.length}</span>{:else if !s.jobs.length}—{/if}
+            {#each s.pend.slice(0, 3) as x}<span class="pend">{x.icon}</span>{/each}{#if !s.pend.length && !s.jobs.length}—{/if}
           </span>
         </button>
       {/each}
       <button class="act" class:hot={hud.ready.length} onclick={() => act('hand')}>
         <span class="ic">🤲</span><span class="lb">渡す</span>
-        <span class="st">{#if hud.ready.length}{#each hud.ready as r}<span>{r.icon}<small>{r.no}</small></span>{/each}{:else}—{/if}</span>
+        <span class="st">{#if hud.ready.length}{#each hud.ready.slice(0, 3) as r}<span>{r.icon}</span>{/each}{:else}—{/if}</span>
       </button>
     </div>
   {/if}
@@ -465,7 +465,7 @@
   @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.08); } }
   .act .job { position: relative; opacity: .6; }
   .act .job::after { content: ''; position: absolute; left: 0; bottom: -3px; height: 4px; width: calc(var(--p) * 100%); background: #e08a2e; border-radius: 2px; }
-  .act .pend { background: #3a2618; color: #fffaf0; border-radius: 8px; padding: 0 6px; font-size: .8rem; }
+  .act .pend { opacity: .45; }
   .act .meter { position: absolute; left: 10px; right: 10px; bottom: 5px; height: 4px; border-radius: 2px; background: #e8dcc8; overflow: hidden; }
   .act .meter::after { content: ''; position: absolute; inset: 0; width: calc(var(--p) * 100%); background: #5ec27a; }
 

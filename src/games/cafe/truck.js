@@ -474,7 +474,7 @@ export function createTruck({ canvas, overlay, hooks }) {
       c.label.pos.set(c.x, 1.55, c.z);
       if (c.state === 'wait' && c.ticket) {
         const t = c.ticket;
-        c.label.set(ring(1 - Math.max(0, c.waitCup - 8) / 20, `<b>${t.no}</b>${DRINKS[t.id].icon}`));
+        c.label.set(ring(1 - Math.max(0, c.waitCup - 8) / 20, DRINKS[t.id].icon));
       } else if ((c.state === 'line' || c.state === 'come') && c === day.line[0] && !c.path.length) {
         c.label.set(ring(1 - c.waitLine / P_LINE, '?'));
       } else if (c.state === 'line' && c.waitLine > P_LINE * 0.5) {
