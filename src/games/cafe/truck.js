@@ -12,7 +12,6 @@ const STATIONS = { order: -1.55, hot: -0.75, iced: 0.0, espresso: 0.8, hand: 1.6
 const SLOTS = { hot: 2, iced: 2, espresso: 2 };
 const MAKERS = ['hot', 'iced', 'espresso'];
 const HAND_BREW = ['hot', 'iced']; // 淹れ終わるまで店主が動けない
-const TASK_ICON = { order: '🧾', hot: '☕', iced: '🧊', espresso: '🥛', hand: '🤲' };
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -280,10 +279,13 @@ export function createTruck({ canvas, overlay, hooks }) {
   }
 
   // ---------- 作業 ----------
+  // 予約はなし。作業中は受け付けず、歩いている途中なら行き先を変える
   function act(kind) {
     if (!day || day.ended || paused) return false;
     audio.unlock();
-    queue.push(kind);
+    if (owner.busy > 0) { audio.noop(); return false; }
+    owner.task = kind;
+    queue = [];
     audio.tap();
     return true;
   }
@@ -409,6 +411,11 @@ export function createTruck({ canvas, overlay, hooks }) {
     D_.cust = D_.cust.filter((c) => !c.gone);
     // 店主
     if (auto && !queue.length && !owner.task && owner.busy <= 0) { const k = autoPick(); if (k) queue.push(k); }
+    // 注文の所で手が空いていたら、来たお客さんの注文を自動で受ける
+    if (!owner.task && !queue.length && owner.busy <= 0 && Math.abs(owner.x - STATIONS.order) < 0.01) {
+      const f = D_.line[0];
+      if (f && f.state === 'line' && !f.path.length) owner.task = 'order';
+    }
     if (owner.busy > 0) owner.busy -= dt;
     else if (owner.task && Math.abs(owner.x - STATIONS[owner.task]) < 0.01) { const k = owner.task; owner.task = null; perform(k); }
     else if (!owner.task && queue.length) owner.task = queue.shift();
@@ -445,7 +452,7 @@ export function createTruck({ canvas, overlay, hooks }) {
       if (D_.ready.length) hint = 'できあがり！「渡す」で受け取り待ちのお客さんへ';
       else if (D_.tickets.some((t) => t.st === 'pending')) hint = '注文が入った。頼まれた飲み物（☕ホット・🧊アイス' + (D_.menu.includes('latte') ? '・🥛ラテ' : '') + '）のボタンで作ろう';
       else if (front && front.state === 'line' && !front.path.length) hint = 'お客さんが来た！「注文・会計」をタップ';
-      else if (D_.t < 4) hint = 'ボタンを押した順に店主が動きます（いくつでも予約できる）';
+      else if (D_.t < 4) hint = 'ボタンを押すと店主が動きます。作業中はボタンが押せません';
     }
     return {
       clock, progress: Math.min(1, D_.t / DAY_SEC), sales: D_.stats.sales, kits: Number.isFinite(D_.kits) ? D_.kits : null, prep: D_.prep,
@@ -453,7 +460,7 @@ export function createTruck({ canvas, overlay, hooks }) {
       hot: station('hot'), iced: station('iced'), espresso: station('espresso'),
       ready: D_.ready.map((t) => ({ icon: DRINKS[t.id].icon, no: t.no })),
       waiting: D_.waiting.length,
-      planned, hint,
+      planned, hint, busy: owner.busy > 0,
     };
   }
 
@@ -461,10 +468,7 @@ export function createTruck({ canvas, overlay, hooks }) {
   function updateLabels() {
     ownerLabel.pos.set(owner.x, TY + 1.65, -0.25);
     if (!day) { ownerLabel.set(''); return; }
-    const plan = [owner.task, ...queue].filter(Boolean);
-    const shown = plan.slice(0, 6).map((k) => TASK_ICON[k]).join('') + (plan.length > 6 ? '…' : '');
-    const busy = owner.busy > 0 ? `<span class="busy" style="--p:${(1 - owner.busy / owner.busyMax).toFixed(2)}"></span>` : '';
-    ownerLabel.set(`${shown ? `<div class="plan">${shown}</div>` : ''}${busy}`);
+    ownerLabel.set(owner.busy > 0 ? `<span class="busy" style="--p:${(1 - owner.busy / owner.busyMax).toFixed(2)}"></span>` : '');
     if (!day) return;
     for (const c of day.cust) {
       c.label.pos.set(c.x, 1.55, c.z);

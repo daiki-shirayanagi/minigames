@@ -159,6 +159,7 @@
 
 <svelte:window {onkeydown} />
 
+
 <div class="game" style="--accent:{game.color}">
   <div class="topbar">
     {#if !game.standalone}<a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>{/if}
@@ -377,10 +378,9 @@
   </div>
 
   {#if screen === 'play' && hud}
-    <div class="acts">
+    <div class="acts" class:busy={hud.busy}>
       <button class="act" onclick={() => act('order')}>
         <span class="ic">🧾</span><span class="lb">注文<br />会計</span>
-        <span class="st">{#if hud.line}{hud.line}人待ち{:else}—{/if}</span>
         {#if hud.front !== null}<i class="meter" style="--p:{hud.front}"></i>{/if}
       </button>
       {#each [['hot', '☕', 'ホット'], ['iced', '🧊', 'アイス'], ['espresso', '🥛', 'ラテ']].filter(([k]) => k !== 'espresso' || G?.owned?.espresso) as [k, ic, lb]}
@@ -455,6 +455,7 @@
     box-shadow: 0 5px 0 #b9a58a; touch-action: manipulation;
     transition: transform .06s, box-shadow .06s;
   }
+  .acts.busy .act { opacity: .55; }
   .act:active { transform: translateY(5px); box-shadow: 0 0 0 #b9a58a; }
   .act .ic { font-size: 2rem; line-height: 1.1; }
   .act .lb { font-weight: 900; font-size: .95rem; white-space: nowrap; line-height: 1.15; text-align: center; }
