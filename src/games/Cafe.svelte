@@ -54,7 +54,7 @@
         g = ls.get(T.SAVE_KEY);
         if (g && g.v !== 2) g = null; // 店舗版の試作のセーブは読まない
         if (g && !g.owned) { g.owned = { espresso: true, prep: true }; g.prepMode = true; }
-        if (g) { g.month.equip ??= 0; g.month.equip ??= 0; engine.setOwned(g.owned); } // 前の版のセーブは仕込みあり
+        if (g) { g.month.equip ??= 0; g.month.labor ??= 0; g.shift ??= null; engine.setOwned(g.owned); } // 前の版のセーブは仕込みあり
         if (new URLSearchParams(location.search).has('debug')) window.__cafe = { engine, get g() { return g; } };
         touch();
         loading = false;
@@ -85,10 +85,10 @@
   function startPlay() {
     engine.audio.unlock();
     ds = structuredClone(g);
-    const { prep, times } = T.openDay(ds);
+    const { prep, times, staff } = T.openDay(ds);
     const menu = T.menuOf(ds);
     engine.setOwned(ds.owned);
-    engine.startDay(ds, { prep, times, menu, hints: g.totals.days < 3 || (menu.includes('latte') && !g.month.sold.latte && !g.history.some((h) => h.sold.latte)) });
+    engine.startDay(ds, { prep, times, menu, staff, hints: g.totals.days < 3 || (menu.includes('latte') && !g.month.sold.latte && !g.history.some((h) => h.sold.latte)) });
     hud = null;
     setPause(false);
     screen = 'play';
@@ -137,6 +137,7 @@
 
   function buyUnlock(id) { if (T.buyUnlock(g, id)) { if (id === 'espresso') engine.setOwned(g.owned); save(); touch(); } }
   function setPrepMode(v) { g.prepMode = v; save(); touch(); }
+  function setShift(v) { g.shift = v; save(); touch(); }
   function bumpPrep(dir) {
     g.prep = Math.max(T.TRUCK.prepStep, Math.min(T.TRUCK.prepMax, g.prep + dir * T.TRUCK.prepStep));
     save(); touch();
@@ -255,6 +256,17 @@
                 {#if G.cash < u.cost}<p class="dim">現金が足りません</p>{/if}
               </div>
             {/each}
+            {#if G.owned.staff}
+              <div class="prep">
+                <p class="pl">アルバイト<small>呼んだ日だけバイト代がかかる</small></p>
+                <div class="seg3">
+                  <button class:sel={!G.shift} onclick={() => setShift(null)}>呼ばない<small>0円</small></button>
+                  {#each Object.entries(T.SHIFTS) as [k, sh]}
+                    <button class:sel={G.shift === k} onclick={() => setShift(k)}>{sh.name} {sh.from}〜{sh.to}時<small>{yen(T.shiftWage(k))}</small></button>
+                  {/each}
+                </div>
+              </div>
+            {/if}
             {#if G.owned.prep}
               <div class="prep">
                 <div class="seg2">
@@ -313,7 +325,7 @@
               <div><span>待ちきれず帰った</span><b class:neg={dayResult.angry}>{dayResult.angry}人</b></div>
               <div><span>行列を見て帰った</span><b class:neg={dayResult.lost}>{dayResult.lost}人</b></div>
             </div>
-            <p class="dim">出店料 {yen(T.TRUCK.fee)} を払いました。現金 {yen(G.cash)}</p>
+            <p class="dim">出店料 {yen(T.TRUCK.fee)}{#if dayResult.wage}・バイト代 {yen(dayResult.wage)}{/if} を払いました。現金 {yen(G.cash)}</p>
             {#if dayResult.reviews.length}
               <p class="sec">口コミ</p>
               {#each dayResult.reviews.slice(0, 3) as r}<div class="rv"><span class="stars">{stars(r.stars)}</span>{r.text}</div>{/each}
@@ -339,6 +351,7 @@
                 <tr class="sub"><td>仕入れ（豆・牛乳・カップ）</td><td>−{yen(r.pl.material)}</td></tr>
                 {#if r.pl.wasteCups}<tr class="note"><td>うち余って捨てた {r.pl.wasteCups}杯分</td><td>{yen(r.pl.waste)}</td></tr>{/if}
                 <tr class="sub"><td>出店料</td><td>−{yen(r.pl.fee)}</td></tr>
+                {#if r.pl.labor}<tr class="sub"><td>アルバイト代</td><td>−{yen(r.pl.labor)}</td></tr>{/if}
                 <tr class="sub"><td>車のリース</td><td>−{yen(r.pl.lease)}</td></tr>
                 <tr class="sub"><td>ガス・電気・保険</td><td>−{yen(r.pl.misc)}</td></tr>
                 {#if r.pl.opening}<tr class="sub"><td>開業費</td><td>−{yen(r.pl.opening)}</td></tr>{/if}
@@ -379,9 +392,9 @@
 
   {#if screen === 'play' && hud}
     <div class="acts" class:busy={hud.busy}>
-      <button class="act" onclick={() => act('order')}>
-        <span class="ic">🧾</span><span class="lb">注文<br />会計</span>
-        {#if hud.front !== null}<i class="meter" style="--p:{hud.front}"></i>{/if}
+      <button class="act" class:staffing={hud.staff} onclick={() => act('order')}>
+        <span class="ic">{hud.staff ? '🙋' : '🧾'}</span><span class="lb">{#if hud.staff}バイト<br />おまかせ{:else}注文<br />会計{/if}</span>
+        {#if hud.front !== null && !hud.staff}<i class="meter" style="--p:{hud.front}"></i>{/if}
       </button>
       {#each [['hot', '☕', 'ホット'], ['iced', '🧊', 'アイス'], ['espresso', '🥛', 'ラテ']].filter(([k]) => k !== 'espresso' || G?.owned?.espresso) as [k, ic, lb]}
         {@const s = hud[k]}
@@ -511,6 +524,13 @@
   .seg2 button { font: inherit; font-weight: 800; padding: 10px 6px; border-radius: var(--r-sm); border: 2px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
   .seg2 button small { font-weight: 500; font-size: .8rem; color: var(--text-dim); }
   .seg2 button.sel { border-color: var(--accent); background: var(--surface-2); }
+  .seg3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .seg3 button { font: inherit; font-weight: 800; font-size: .92rem; padding: 10px 4px; border-radius: var(--r-sm); border: 2px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+  .seg3 button small { font-weight: 500; font-size: .8rem; color: var(--text-dim); }
+  .seg3 button.sel { border-color: var(--accent); background: var(--surface-2); }
+  .pl { margin: 0; font-weight: 800; display: flex; justify-content: space-between; align-items: baseline; }
+  .pl small { font-weight: 500; font-size: .8rem; color: var(--text-dim); }
+  .act.staffing { opacity: .7; }
   .unlock { border: 2px solid var(--accent); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: 6px; background: var(--bg-deep); }
   .unlock .new { color: var(--accent); font-weight: 900; font-size: .9rem; }
   .unlock .ut { font-size: 1.3rem; font-weight: 900; }

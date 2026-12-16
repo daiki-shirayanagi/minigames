@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { DAY_SEC, OPEN_MIN, CLOSE_MIN } from './data.js';
 import { DRINKS, pickDrink, sell } from './truckSim.js';
+import { createSound } from './sound.js';
 
 const OWNER_SPEED = 4.0;
 const PERSON_SCALE = 1.3;
@@ -12,36 +13,13 @@ const GUEST_SPEED = 2.4;
 const LINE_MAX = 7; // これ以上並んでいたら見て帰る
 const P_LINE = 24; // 列に並んで待てる秒数
 // 店員側（車の中）から見るので、画面の左から 注文 → ホット → アイス → ラテ → 渡す の順に見えるよう x を逆向きに並べる
-const STATIONS = { order: 1.55, hot: 0.75, iced: 0.0, espresso: -0.8, hand: -1.6 };
+const STATIONS = { order: 1.55, hot: 0.75, iced: 0.0, espresso: -0.8, hand: -1.6, park: 0.75 };
 const SLOTS = { hot: 2, iced: 2, espresso: 2 };
 const MAKERS = ['hot', 'iced', 'espresso'];
 const HAND_BREW = ['hot', 'iced']; // 淹れ終わるまで店主が動けない
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-
-function createAudio() {
-  let ctx = null, muted = false;
-  const tone = (f, d, type = 'sine', v = 0.08, f2 = null, at = 0) => {
-    if (muted || !ctx) return;
-    const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type; o.frequency.setValueAtTime(f, t);
-    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
-    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + d + 0.02);
-  };
-  return {
-    unlock() { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } ctx?.resume?.(); },
-    setMuted(m) { muted = m; },
-    tap() { tone(660, 0.06, 'triangle', 0.05); },
-    pay() { tone(1760, 0.1, 'square', 0.03); tone(2349, 0.22, 'square', 0.03, null, 0.08); },
-    ready() { tone(1568, 0.22, 'sine', 0.05); },
-    hand() { tone(740, 0.08, 'triangle', 0.06); tone(988, 0.12, 'triangle', 0.05, null, 0.06); },
-    angry() { tone(220, 0.3, 'sawtooth', 0.04, 140); },
-    noop() { tone(300, 0.08, 'triangle', 0.04); },
-    bell() { tone(1318, 0.5, 'sine', 0.05); tone(1046, 0.6, 'sine', 0.04, null, 0.18); },
-  };
-}
 
 function canvasTex(w, h, draw, repeat) {
   const cv = document.createElement('canvas');
@@ -55,7 +33,7 @@ function canvasTex(w, h, draw, repeat) {
 }
 
 export function createTruck({ canvas, overlay, hooks }) {
-  const audio = createAudio();
+  const audio = createSound();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   renderer.setPixelRatio(pixelRatio);
@@ -171,14 +149,16 @@ export function createTruck({ canvas, overlay, hooks }) {
     apron: new THREE.BoxGeometry(0.3, 0.5, 0.04),
     cup: new THREE.CylinderGeometry(0.055, 0.042, 0.13, 12), lid: new THREE.CylinderGeometry(0.058, 0.058, 0.02, 12),
   };
+  // owner: false=お客さん / true=店主 / 'staff'=アルバイト
   function makePerson(owner = false) {
     const g = new THREE.Group(); const inn = new THREE.Group(); g.add(inn);
     const add = (geo, m, y, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(0, y, z); o.castShadow = true; inn.add(o); return o; };
-    add(G.legs, owner ? M.pants[3] : pick(M.pants), 0.21);
-    add(G.body, owner ? M.shirt : pick(M.clothes), 0.72);
+    const staff = owner === 'staff';
+    add(G.legs, owner ? M.pants[staff ? 0 : 3] : pick(M.pants), 0.21);
+    add(G.body, staff ? M.clothes[1] : owner ? M.shirt : pick(M.clothes), 0.72);
     if (owner) add(G.apron, M.apron, 0.62, 0.17);
-    add(G.head, pick(M.skin), 1.17);
-    add(G.hair, owner ? M.hair[0] : pick(M.hair), 1.19);
+    add(G.head, staff ? M.skin[0] : pick(M.skin), 1.17);
+    add(G.hair, staff ? M.hair[2] : owner ? M.hair[0] : pick(M.hair), 1.19);
     inn.scale.setScalar(PERSON_SCALE); // キッチンカーに対して大人の背丈（約1.7m）にする
     g.userData.inner = inn;
     scene.add(g);
@@ -222,13 +202,19 @@ export function createTruck({ canvas, overlay, hooks }) {
   const owner = { mesh: makePerson(true), x: STATIONS.order, target: 0, task: null, after: null, busy: 0, busyMax: 1, face: 0 };
   owner.mesh.position.set(0, TY, OWNER_Z);
   const ownerLabel = mkLabel('own');
+  // アルバイト：シフトの時間だけレジに立ち、注文と会計を引き受ける
+  // 手が空いたら受け渡しもする（店主より少し窓側を歩く）
+  const STAFF_Z = OWNER_Z + 0.4;
+  const staff = { mesh: makePerson('staff'), on: false, shift: null, busy: 0, busyMax: 1, after: null, label: mkLabel('own'), x: STATIONS.order, face: 0, brew: null };
+  staff.mesh.position.set(STATIONS.order, TY, STAFF_Z); staff.mesh.visible = false;
+  staff.label.pos.set(STATIONS.order, TY + 2.05, STAFF_Z);
   let queue = [];
   let day = null, paused = false, auto = false;
 
   const lineSpot = (k) => ({ x: 1.45 + k * 0.5, z: 1.75 + k * 0.48 });
   const pickSpot = (k) => ({ x: -0.95 - (k % 3) * 0.7, z: 1.8 + Math.floor(k / 3) * 0.7 + (k % 3) * 0.14 });
 
-  function startDay(ds, { prep, times, hints, menu }) {
+  function startDay(ds, { prep, times, hints, menu, staff: shift = null }) {
     clearDay();
     day = {
       ds, times, next: 0, t: 0, ended: false, hints, kits: prep, prep, no: 0, menu,
@@ -237,14 +223,17 @@ export function createTruck({ canvas, overlay, hooks }) {
       hudT: 0,
     };
     queue = []; owner.task = null; owner.busy = 0; owner.after = null;
+    staff.on = false; staff.shift = shift; staff.busy = 0; staff.after = null; staff.x = STATIONS.order; staff.brew = null; staff.mesh.visible = false; staff.label.set('');
     // 開店時は注文の所に立っておく
     owner.x = STATIONS.order; owner.mesh.position.x = owner.x; owner.mesh.rotation.y = 0;
     audio.bell();
+    audio.ambient(true);
   }
   function clearDay() {
     if (!day) return;
     for (const c of day.cust) { scene.remove(c.mesh); c.label.remove(); }
     for (const t of day.tickets) if (t.cup) scene.remove(t.cup);
+    staff.on = false; staff.shift = null; staff.mesh.visible = false; staff.label.set('');
     day = null;
   }
 
@@ -287,71 +276,89 @@ export function createTruck({ canvas, overlay, hooks }) {
     if (!day || day.ended || paused) return false;
     audio.unlock();
     if (owner.busy > 0) { audio.noop(); return false; }
+    if (kind === 'order' && staff.on) { audio.noop(); return false; } // レジはアルバイトにまかせる
     owner.task = kind;
     queue = [];
     audio.tap();
+    return true;
+  }
+  // 注文・会計。w は店主かアルバイト。かかる秒数を返す（受けられなければ0）
+  function takeOrder(w, lbl, time) {
+    const D_ = day;
+    const c = D_.line[0];
+    if (!c || c.state !== 'line' || c.path.length) return 0;
+    if (D_.kits <= 0) {
+      D_.line.shift(); relayoutLine();
+      D_.stats.soldout++;
+      score(c, 45, [['soldout', 45]]);
+      floatText('売り切れ…', lbl.pos, 'noop');
+      leave(c);
+      return 0.4;
+    }
+    // 注文を聞いてお金を受け取るあいだ、お客さんはカウンターの前で待つ。済んだら受け取り待ちへ
+    c.state = 'ordering';
+    w.after = () => {
+      if (!day || day !== D_) return;
+      D_.line = D_.line.filter((x) => x !== c); relayoutLine();
+      D_.kits--;
+      const id = pickDrink(D_.menu);
+      const price = sell(D_.ds, id);
+      D_.stats.sales += price;
+      const t = { no: ++D_.no, id, st: 'pending', c, cup: null };
+      c.ticket = t; D_.tickets.push(t);
+      c.state = 'wait'; c.t = 0;
+      D_.waiting.push(c); relayoutWait();
+      floatText(`+¥${price}`, lbl.pos, 'money');
+      audio.pay();
+    };
+    return time;
+  }
+  // できあがった杯を1つ、受け取り待ちのお客さんへ
+  function handOver() {
+    const D_ = day;
+    const t = D_.ready.shift();
+    if (!t) return;
+    t.st = 'done';
+    scene.remove(t.cup); t.cup = null;
+    const c = t.c;
+    D_.waiting = D_.waiting.filter((x) => x !== c); relayoutWait();
+    D_.stats.customers++;
+    score(c);
+    leave(c);
+    layoutCups();
+    audio.hand();
+  }
+  // ホット・アイスを1杯淹れはじめる（その台が空いていて、注文があれば）
+  function brewOne(kind) {
+    const D_ = day, js = D_.jobs[kind];
+    const t = !js.length && D_.tickets.find((x) => x.st === 'pending' && DRINKS[x.id].station === kind);
+    if (!t) return false;
+    t.st = 'making'; js.push({ t, p: 0, dur: DRINKS[t.id].make });
+    const sec = (DRINKS[t.id].make + 0.05) / (api.timeScale || 1);
+    if (kind === 'hot') audio.brewHot(sec); else audio.brewIced(sec);
     return true;
   }
   function perform(kind) {
     const D_ = day;
     let busy = 0;
     if (kind === 'order') {
-      const c = D_.line[0];
-      if (c && c.state === 'line' && !c.path.length) {
-        if (D_.kits <= 0) {
-          D_.line.shift(); relayoutLine();
-          D_.stats.soldout++;
-          score(c, 45, [['soldout', 45]]);
-          floatText('売り切れ…', ownerLabel.pos, 'noop');
-          leave(c);
-          busy = 0.4;
-        } else {
-          // 注文を聞いてお金を受け取るあいだ、お客さんはカウンターの前で待つ。済んだら受け取り待ちへ
-          c.state = 'ordering';
-          busy = ORDER_TIME;
-          owner.after = () => {
-            if (!day || day !== D_) return;
-            D_.line = D_.line.filter((x) => x !== c); relayoutLine();
-            D_.kits--;
-            const id = pickDrink(D_.menu);
-            const price = sell(D_.ds, id);
-            D_.stats.sales += price;
-            const t = { no: ++D_.no, id, st: 'pending', c, cup: null };
-            c.ticket = t; D_.tickets.push(t);
-            c.state = 'wait'; c.t = 0;
-            D_.waiting.push(c); relayoutWait();
-            floatText(`+¥${price}`, ownerLabel.pos, 'money');
-            audio.pay();
-          };
-        }
-      }
+      busy = takeOrder(owner, ownerLabel, ORDER_TIME);
+    } else if (kind === 'park') {
+      busy = 0.01; // アルバイトにレジをゆずって、となりへよけるだけ
     } else if (MAKERS.includes(kind)) {
       const js = D_.jobs[kind];
       let t;
       if (HAND_BREW.includes(kind)) {
         // ホット・アイスは1杯ずつ。淹れ終わるまで店主はその場で待つ
-        if (!js.length && (t = D_.tickets.find((x) => x.st === 'pending' && DRINKS[x.id].station === kind))) {
-          t.st = 'making'; js.push({ t, p: 0, dur: DRINKS[t.id].make }); busy = DRINKS[t.id].make + 0.05;
-        }
+        if (brewOne(kind)) busy = DRINKS[js[0].t.id].make + 0.05;
       } else {
         while (js.length < SLOTS[kind] && (t = D_.tickets.find((x) => x.st === 'pending' && DRINKS[x.id].station === kind))) {
           t.st = 'making'; js.push({ t, p: 0, dur: DRINKS[t.id].make }); busy += 0.3;
         }
+        if (busy) audio.brewEspresso();
       }
     } else if (kind === 'hand') {
-      const t = D_.ready.shift();
-      if (t) {
-        t.st = 'done';
-        scene.remove(t.cup); t.cup = null;
-        const c = t.c;
-        D_.waiting = D_.waiting.filter((x) => x !== c); relayoutWait();
-        D_.stats.customers++;
-        score(c);
-        leave(c);
-        layoutCups();
-        audio.hand();
-        busy = 0.4;
-      }
+      if (D_.ready.length) { handOver(); busy = 0.4; }
     }
     if (!busy) { floatText('…', ownerLabel.pos, 'noop'); audio.noop(); busy = 0.2; }
     owner.busy = owner.busyMax = busy;
@@ -364,7 +371,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     const D_ = day;
     if (D_.ready.length) return 'hand';
     for (const k of MAKERS) if (D_.jobs[k].length < (HAND_BREW.includes(k) ? 1 : SLOTS[k]) && D_.tickets.some((t) => t.st === 'pending' && DRINKS[t.id].station === k)) return k;
-    if (D_.line.length && D_.line[0].state === 'line' && !D_.line[0].path.length) return 'order';
+    if (!staff.on && D_.line.length && D_.line[0].state === 'line' && !D_.line[0].path.length) return 'order';
     return null;
   }
 
@@ -420,8 +427,52 @@ export function createTruck({ canvas, overlay, hooks }) {
     D_.cust = D_.cust.filter((c) => !c.gone);
     // 店主
     if (auto && !queue.length && !owner.task && owner.busy <= 0) { const k = autoPick(); if (k) queue.push(k); }
-    // 注文の所で手が空いていたら、来たお客さんの注文を自動で受ける
-    if (!owner.task && !queue.length && owner.busy <= 0 && Math.abs(owner.x - STATIONS.order) < 0.01) {
+    // アルバイト
+    if (staff.shift) {
+      const p = D_.t / DAY_SEC;
+      if (!staff.on && p >= staff.shift.from && p < staff.shift.to) {
+        staff.on = true; staff.mesh.visible = true; staff.mesh.rotation.y = 0; staff.x = STATIONS.order;
+        floatText('バイトさん出勤', staff.label.pos, 'noop');
+        if (owner.task === 'order') owner.task = null;
+        queue = queue.filter((k) => k !== 'order');
+      }
+      if (staff.on) {
+        // 店主がレジの前で手が空いたら、となりへよける
+        if (!owner.task && owner.busy <= 0 && Math.abs(owner.x - STATIONS.order) < 0.3) owner.task = 'park';
+        if (staff.busy > 0) { staff.busy -= dt; if (staff.busy <= 0 && staff.after) { const f = staff.after; staff.after = null; f(); } }
+        let walking = false;
+        if (staff.busy <= 0) {
+          const atReg = Math.abs(staff.x - STATIONS.order) < 0.01, atHand = Math.abs(staff.x - STATIONS.hand) < 0.01;
+          const f = D_.line[0], waitingOrder = f && f.state === 'line' && !f.path.length;
+          let goal = STATIONS.order;
+          if (p >= staff.shift.to && atReg) { staff.on = false; staff.mesh.visible = false; staff.label.set(''); floatText('おつかれさま', staff.label.pos, 'noop'); }
+          else if (atReg && waitingOrder) { const b = takeOrder(staff, staff.label, ORDER_TIME * 1.15); if (b) staff.busy = staff.busyMax = b; }
+          else if (atHand && D_.ready.length) { handOver(); staff.busy = staff.busyMax = 0.45; }
+          else if (staff.brew && Math.abs(staff.x - STATIONS[staff.brew]) < 0.01 && brewOne(staff.brew)) { staff.busy = staff.busyMax = DRINKS[D_.jobs[staff.brew][0].t.id].make + 0.05; staff.brew = null; }
+          else {
+            staff.brew = null;
+            // 優先順：注文 → できあがった杯を渡す → 店主が手を付けていない飲み物を淹れる
+            const ownerAt = (k) => owner.task === k || Math.abs(owner.x - STATIONS[k]) < 0.01;
+            if (!waitingOrder) {
+              if (D_.ready.length && !ownerAt('hand')) goal = STATIONS.hand;
+              else {
+                const k = HAND_BREW.find((k) => !D_.jobs[k].length && !ownerAt(k) && D_.tickets.some((t) => t.st === 'pending' && DRINKS[t.id].station === k));
+                if (k) { goal = STATIONS[k]; staff.brew = k; }
+              }
+            }
+            if (atHand && D_.ready.length) goal = STATIONS.hand;
+            const dx = goal - staff.x, step = OWNER_SPEED * 0.9 * dt;
+            if (Math.abs(dx) > 0.01) { walking = true; staff.x += Math.sign(dx) * Math.min(step, Math.abs(dx)); staff.face = Math.sign(dx) * Math.PI / 2; } else staff.x = goal;
+          }
+        }
+        staff.mesh.position.x = staff.x;
+        staff.label.pos.x = staff.x;
+        turn(staff.mesh, walking ? staff.face : 0, dt * 14);
+        staff.mesh.userData.inner.position.y = walking ? Math.abs(Math.sin(D_.t * 12)) * 0.05 : 0;
+      }
+    }
+    // 注文の所で手が空いていたら、来たお客さんの注文を自動で受ける（アルバイトがいる間はまかせる）
+    if (!staff.on && !owner.task && !queue.length && owner.busy <= 0 && Math.abs(owner.x - STATIONS.order) < 0.01) {
       const f = D_.line[0];
       if (f && f.state === 'line' && !f.path.length) owner.task = 'order';
     }
@@ -442,6 +493,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     // 閉店
     if (D_.t >= DAY_SEC && D_.next >= D_.times.length && !D_.cust.length && !D_.ended) {
       D_.ended = true; queue = []; owner.task = null;
+      audio.ambient(false);
       hooks.dayEnd?.({ ...D_.stats, left: Number.isFinite(D_.kits) ? D_.kits : 0, prep: D_.prep });
     }
     D_.hudT -= dt;
@@ -463,7 +515,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     if (D_.hints) {
       if (D_.ready.length) hint = 'できあがり！「渡す」で受け取り待ちのお客さんへ';
       else if (D_.tickets.some((t) => t.st === 'pending')) hint = '注文が入った。頼まれた飲み物（☕ホット・🧊アイス' + (D_.menu.includes('latte') ? '・🥛ラテ' : '') + '）のボタンで作ろう';
-      else if (front && front.state === 'line' && !front.path.length) hint = 'お客さんが来た！「注文・会計」をタップ';
+      else if (!staff.on && front && front.state === 'line' && !front.path.length) hint = 'お客さんが来た！「注文・会計」をタップ';
       else if (D_.t < 4) hint = 'ボタンを押すと店主が動きます。作業中はボタンが押せません';
     }
     return {
@@ -472,7 +524,7 @@ export function createTruck({ canvas, overlay, hooks }) {
       hot: station('hot'), iced: station('iced'), espresso: station('espresso'),
       ready: D_.ready.map((t) => ({ icon: DRINKS[t.id].icon, no: t.no })),
       waiting: D_.waiting.length,
-      planned, hint, busy: owner.busy > 0,
+      planned, hint, busy: owner.busy > 0, staff: staff.on,
     };
   }
 
@@ -480,6 +532,7 @@ export function createTruck({ canvas, overlay, hooks }) {
   function updateLabels() {
     ownerLabel.pos.set(owner.x, TY + 2.05, OWNER_Z);
     if (!day) { ownerLabel.set(''); return; }
+    staff.label.set(staff.on && staff.busy > 0 ? `<span class="busy" style="--p:${(1 - staff.busy / staff.busyMax).toFixed(2)}"></span>` : '');
     ownerLabel.set(owner.busy > 0 ? `<span class="busy" style="--p:${(1 - owner.busy / owner.busyMax).toFixed(2)}"></span>` : '');
     if (!day) return;
     for (const c of day.cust) {
@@ -559,8 +612,9 @@ export function createTruck({ canvas, overlay, hooks }) {
 
   const api = {
     audio, startDay, act, resize, timeScale: 1,
-    endDay() { clearDay(); owner.x = STATIONS.order; owner.mesh.position.x = owner.x; owner.mesh.rotation.y = 0; },
-    setPaused(v) { paused = v; },
+    get debugDay() { return day; },
+    endDay() { audio.ambient(false); clearDay(); owner.x = STATIONS.order; owner.mesh.position.x = owner.x; owner.mesh.rotation.y = 0; },
+    setPaused(v) { paused = v; audio.setPaused(v); },
     setAuto(v) { auto = v; },
     setOwned(o) { espresso.visible = !!o?.espresso; },
     setMuted(m) { audio.setMuted(m); },
@@ -568,6 +622,7 @@ export function createTruck({ canvas, overlay, hooks }) {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(raf);
+      audio.dispose();
       for (const l of [...labels]) l.remove();
       for (const f of floats) f.el.remove();
       renderer.dispose();

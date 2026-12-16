@@ -16,7 +16,17 @@ export const TRUCK = {
   base: 40, // 知名度100%・★4 のときの1日の客数の目安
   prepStep: 5,
   prepMax: 120,
+  // アルバイト代（1時間あたり）。1日60秒に縮めたぶん1杯に時間がかかり、3時間で増やせるのは数杯なので、
+  // 実際の時給（1,100円前後）のままだと必ず赤字になる。混む日に呼べば少し得をする程度にそろえている
+  wage: 500,
 };
+
+// アルバイトのシフト（from/to は時刻。開店8時〜閉店19時の中で）
+export const SHIFTS = {
+  am: { name: '朝', from: 8, to: 10 },
+  pm: { name: '昼', from: 11, to: 14 },
+};
+export const shiftWage = (k) => (SHIFTS[k] ? (SHIFTS[k].to - SHIFTS[k].from) * TRUCK.wage : 0);
 
 // 時間帯ごとの客の来やすさ（8時台〜18時台）。オフィス街に出店している想定
 const CURVE = [1.8, 1.3, 0.7, 0.8, 1.7, 1.4, 0.7, 0.8, 1.0, 0.9, 0.6];
@@ -29,7 +39,7 @@ export const DRINKS = {
 };
 
 function newMonth(ym) {
-  return { ym, sales: 0, material: 0, wasteCups: 0, fee: 0, opening: 0, equip: 0, customers: 0, soldout: 0, angry: 0, lost: 0, days: 0, sold: {} };
+  return { ym, sales: 0, material: 0, wasteCups: 0, fee: 0, labor: 0, opening: 0, equip: 0, customers: 0, soldout: 0, angry: 0, lost: 0, days: 0, sold: {} };
 }
 
 export function newTruck(name) {
@@ -38,6 +48,7 @@ export function newTruck(name) {
     cash: TRUCK.capital - TRUCK.opening,
     prep: 20,
     prepMode: false, // まとめ仕込み（解放後に自分で選ぶ）
+    shift: null, // アルバイトを呼ぶ時間帯（null / 'am' / 'pm'）
     owned: {}, // 解放して手に入れたもの
     awareness: 0.3,
     scores: [], reviews: [],
@@ -83,7 +94,9 @@ export function openDay(s) {
     times.push(((h + rnd()) / CURVE.length) * 0.97);
   }
   times.sort((a, b) => a - b);
-  return { prep, times };
+  const sh = s.owned.staff && SHIFTS[s.shift];
+  const staff = sh ? { from: (sh.from - 8) / 11, to: (sh.to - 8) / 11 } : null;
+  return { prep, times, staff };
 }
 
 export const menuOf = (s) => Object.keys(DRINKS).filter((k) => !DRINKS[k].unlock || s.owned?.[DRINKS[k].unlock]);
@@ -93,10 +106,17 @@ export const pickDrink = (menu) => pickWeighted(menu.map((k) => [k, DRINKS[k].w]
 export const UNLOCKS = [
   {
     id: 'espresso', title: 'エスプレッソマシン', cost: 120_000,
-    mission: '売上を合計 4万円 にしよう', reward: 'カフェラテが出せるようになる',
+    mission: '売上を合計 2万円 にしよう', reward: 'カフェラテが出せるようになる',
     done: 'カフェラテを始めよう！',
     desc: 'カフェラテを作る機械（エスプレッソマシン）を買うと、メニューにカフェラテが増える。メニューが増えるとお客さんも増える',
-    goal: 40_000, progress: (s) => s.totals.sales, left: (s) => `あと ${yenS(40_000 - s.totals.sales)}`,
+    goal: 20_000, progress: (s) => s.totals.sales, left: (s) => `あと ${yenS(20_000 - s.totals.sales)}`,
+  },
+  {
+    id: 'staff', title: 'アルバイト', cost: 0,
+    mission: 'カフェラテを 30杯 売ろう', reward: 'アルバイトを雇えるようになる',
+    done: 'アルバイトを雇えるようになった！',
+    desc: '混む時間だけアルバイトを呼ぶと、注文と会計を引き受けてくれる。手が空いたら受け渡しや淹れるのも手伝う。呼んだ日だけバイト代がかかる',
+    goal: 30, progress: (s) => latteSold(s), left: (s) => `あと ${Math.max(0, 30 - latteSold(s))}杯`,
   },
   {
     id: 'prep', title: 'まとめ仕込み', cost: 0,
@@ -106,6 +126,7 @@ export const UNLOCKS = [
     goal: 1, progress: (s) => s.history.length, left: () => '月末のしめまで',
   },
 ];
+const latteSold = (s) => (s.month.sold.latte || 0) + s.history.reduce((a, h) => a + (h.sold.latte || 0), 0);
 const yenS = (v) => `${Math.max(0, Math.round(v)).toLocaleString('ja-JP')}円`;
 export const unlockReady = (s, u) => !s.owned[u.id] && u.progress(s) >= u.goal;
 export const nextUnlock = (s) => UNLOCKS.find((u) => !s.owned[u.id]);
@@ -148,6 +169,9 @@ export function closeDay(s, stats) {
   const m = s.month;
   s.cash -= TRUCK.fee;
   m.fee += TRUCK.fee;
+  const wage = s.owned.staff ? shiftWage(s.shift) : 0;
+  s.cash -= wage;
+  m.labor = (m.labor || 0) + wage;
   m.days += 1;
   m.customers += stats.customers;
   m.soldout += stats.soldout;
@@ -164,7 +188,7 @@ export function closeDay(s, stats) {
   s.scores = s.scores.slice(-40);
   s.reviews = reviews;
   s.awareness = Math.min(1, s.awareness + 0.012 + stats.customers * 0.0006);
-  s.last = { day: s.day, ...stats, scores: undefined, reviews, prep: stats.prep };
+  s.last = { day: s.day, ...stats, scores: undefined, reviews, prep: stats.prep, wage };
 
   const months = [];
   let closed = 0;
@@ -180,10 +204,10 @@ export function closeDay(s, stats) {
 export function closeMonth(s) {
   const m = s.month;
   s.cash -= TRUCK.lease + TRUCK.misc;
-  const net = m.sales - m.material - m.fee - TRUCK.lease - TRUCK.misc - m.opening - m.equip;
+  const net = m.sales - m.material - m.fee - (m.labor || 0) - TRUCK.lease - TRUCK.misc - m.opening - m.equip;
   const report = {
     ym: m.ym, days: m.days, customers: m.customers, soldout: m.soldout, angry: m.angry, lost: m.lost, sold: m.sold,
-    pl: { sales: m.sales, material: m.material, wasteCups: m.wasteCups, waste: m.wasteCups * TRUCK.kitCost, fee: m.fee, lease: TRUCK.lease, misc: TRUCK.misc, opening: m.opening, equip: m.equip, net },
+    pl: { sales: m.sales, material: m.material, wasteCups: m.wasteCups, waste: m.wasteCups * TRUCK.kitCost, fee: m.fee, labor: m.labor || 0, lease: TRUCK.lease, misc: TRUCK.misc, opening: m.opening, equip: m.equip, net },
     bs: { cash: s.cash, capital: TRUCK.capital, retained: s.cash - TRUCK.capital },
   };
   s.history.push(report);
