@@ -218,7 +218,7 @@ export function createTruck({ canvas, overlay, hooks }) {
   };
 
   // ---------- 状態 ----------
-  const owner = { mesh: makePerson(true), x: 0, target: 0, task: null, busy: 0, busyMax: 1, face: 0 };
+  const owner = { mesh: makePerson(true), x: STATIONS.order, target: 0, task: null, busy: 0, busyMax: 1, face: 0 };
   owner.mesh.position.set(0, TY, -0.25);
   const ownerLabel = mkLabel('own');
   let queue = [];
@@ -236,6 +236,8 @@ export function createTruck({ canvas, overlay, hooks }) {
       hudT: 0,
     };
     queue = []; owner.task = null; owner.busy = 0;
+    // 開店時は注文の所に立っておく
+    owner.x = STATIONS.order; owner.mesh.position.x = owner.x; owner.mesh.rotation.y = 0;
     audio.bell();
   }
   function clearDay() {
@@ -548,7 +550,7 @@ export function createTruck({ canvas, overlay, hooks }) {
 
   const api = {
     audio, startDay, act, resize, timeScale: 1,
-    endDay() { clearDay(); owner.x = 0; owner.mesh.position.x = 0; owner.mesh.rotation.y = 0; },
+    endDay() { clearDay(); owner.x = STATIONS.order; owner.mesh.position.x = owner.x; owner.mesh.rotation.y = 0; },
     setPaused(v) { paused = v; },
     setAuto(v) { auto = v; },
     setOwned(o) { espresso.visible = !!o?.espresso; },
