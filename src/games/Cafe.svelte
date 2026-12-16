@@ -53,6 +53,8 @@
         ro.observe(wrap);
         g = ls.get(T.SAVE_KEY);
         if (g && g.v !== 2) g = null; // 店舗版の試作のセーブは読まない
+        if (g && !g.owned) { g.owned = { espresso: true, prep: true }; g.prepMode = true; }
+        if (g) { g.month.equip ??= 0; g.month.equip ??= 0; engine.setOwned(g.owned); } // 前の版のセーブは仕込みあり
         if (new URLSearchParams(location.search).has('debug')) window.__cafe = { engine, get g() { return g; } };
         touch();
         loading = false;
@@ -84,7 +86,9 @@
     engine.audio.unlock();
     ds = structuredClone(g);
     const { prep, times } = T.openDay(ds);
-    engine.startDay(ds, { prep, times, hints: g.totals.days < 3 });
+    const menu = T.menuOf(ds);
+    engine.setOwned(ds.owned);
+    engine.startDay(ds, { prep, times, menu, hints: g.totals.days < 3 || (menu.includes('latte') && !g.month.sold.latte && !g.history.some((h) => h.sold.latte)) });
     hud = null;
     setPause(false);
     screen = 'play';
@@ -131,13 +135,15 @@
     screen = 'title';
   }
 
+  function buyUnlock(id) { if (T.buyUnlock(g, id)) { if (id === 'espresso') engine.setOwned(g.owned); save(); touch(); } }
+  function setPrepMode(v) { g.prepMode = v; save(); touch(); }
   function bumpPrep(dir) {
     g.prep = Math.max(T.TRUCK.prepStep, Math.min(T.TRUCK.prepMax, g.prep + dir * T.TRUCK.prepStep));
     save(); touch();
   }
 
   // ---- 操作 ----
-  function act(k) { if (engine?.act(k)) navigator.vibrate?.(8); }
+  function act(k) { if (k === 'espresso' && !g?.owned?.espresso) return; if (engine?.act(k)) navigator.vibrate?.(8); }
   function onkeydown(e) {
     if (screen !== 'play' || paused) return;
     const k = { 1: 'order', 2: 'coffee', 3: 'espresso', 4: 'hand' }[e.key];
@@ -160,7 +166,7 @@
     {#if screen === 'play' && hud}
       <div class="hudbar">
         <span class="pill clock"><b>{hud.clock}</b><i class="bar"><i style="width:{hud.progress * 100}%"></i></i></span>
-        <span class="pill kits" class:low={hud.kits <= 3}>のこり <b>{hud.kits}</b>杯</span>
+        {#if hud.kits !== null}<span class="pill kits" class:low={hud.kits <= 3}>のこり <b>{hud.kits}</b>杯</span>{/if}
       </div>
       <button class="btn btn--icon" onclick={() => setPause(true)} aria-label="一時停止">Ⅱ</button>
     {:else if G && !['title', 'setup', 'records'].includes(screen)}
@@ -240,18 +246,43 @@
               <div><span>現金</span><b class:neg={G.cash < 0}>{yen(G.cash)}</b></div>
               <div><span>評価</span><b>{rating ? `${stars(rating)}` : 'まだなし'}</b></div>
             </div>
-            <div class="prep">
-              <p class="sec">今日の仕込み</p>
-              <div class="stepper">
-                <button onclick={() => bumpPrep(-1)} aria-label="減らす">−</button>
-                <div><b>{G.prep}</b>杯分<small>{yen(G.prep * T.TRUCK.kitCost)}</small></div>
-                <button onclick={() => bumpPrep(1)} aria-label="増やす">＋</button>
+            {#each T.UNLOCKS.filter((u) => T.unlockReady(G, u)) as u}
+              <div class="unlock">
+                <p class="new">✨ できるようになった</p>
+                <p class="ut">{u.title}</p>
+                {#if u.cost}<p class="price">{yen(u.cost)}</p>{/if}
+                <p class="dim">{u.desc}</p>
+                <button class="btn wide" disabled={G.cash < u.cost} onclick={() => buyUnlock(u.id)}>{u.cost ? '買う' : '使えるようにする'}</button>
+                {#if G.cash < u.cost}<p class="dim">現金が足りません</p>{/if}
               </div>
-              <p class="dim">足りないと売り切れ、余ると捨てることに（1杯分 {T.TRUCK.kitCost}円）</p>
-              {#if G.last}
-                <p class="yday">前回：<b>{G.last.customers}杯</b>売れた{#if G.last.soldout}・<b class="neg">{G.last.soldout}人</b>売り切れで帰った{/if}{#if G.last.left}・<b>{G.last.left}杯分</b>余った{/if}</p>
-              {/if}
-            </div>
+            {/each}
+            {#if G.owned.prep}
+              <div class="prep">
+                <div class="seg2">
+                  <button class:sel={!G.prepMode} onclick={() => setPrepMode(false)}>おまかせ仕入れ<small>1杯{T.TRUCK.cupCost}円・売れた分だけ</small></button>
+                  <button class:sel={G.prepMode} onclick={() => setPrepMode(true)}>まとめ仕込み<small>1杯{T.TRUCK.kitCost}円・余ると廃棄</small></button>
+                </div>
+                {#if G.prepMode}
+                  <div class="stepper">
+                    <button onclick={() => bumpPrep(-1)} aria-label="減らす">−</button>
+                    <div><b>{G.prep}</b>杯分<small>{yen(G.prep * T.TRUCK.kitCost)}</small></div>
+                    <button onclick={() => bumpPrep(1)} aria-label="増やす">＋</button>
+                  </div>
+                  {#if G.last}
+                    <p class="yday">前回：<b>{G.last.customers}杯</b>売れた{#if G.last.soldout}・<b class="neg">{G.last.soldout}人</b>売り切れで帰った{/if}{#if G.last.left}・<b>{G.last.left}杯分</b>余った{/if}</p>
+                  {/if}
+                {/if}
+              </div>
+            {/if}
+            {#if G.last && !G.prepMode}<p class="yday">前回：<b>{G.last.customers}杯</b>売れた{#if G.last.lost}・<b class="neg">{G.last.lost}人</b>が行列を見て帰った{/if}</p>{/if}
+            {@const nx = T.nextUnlock(G)}
+            {#if nx && !T.unlockReady(G, nx)}
+              <div class="goal">
+                <span>次は <b>{nx.title}</b></span>
+                <i class="gbar"><i style="width:{Math.min(100, (nx.progress(G) / nx.goal) * 100)}%"></i></i>
+                <small>あと{nx.goal - nx.progress(G)}{nx.unit}</small>
+              </div>
+            {/if}
             {#if G.last?.reviews?.length}
               <p class="sec">口コミ</p>
               {#each G.last.reviews.slice(0, 3) as r}<div class="rv"><span class="stars">{stars(r.stars)}</span>{r.text}</div>{/each}
@@ -275,8 +306,10 @@
             <div class="stats">
               <div><span>売上</span><b>{yen(dayResult.sales)}</b></div>
               <div><span>売れた</span><b>{dayResult.customers}杯</b></div>
-              <div><span>売り切れで帰った</span><b class:neg={dayResult.soldout}>{dayResult.soldout}人</b></div>
-              <div><span>余った仕込み</span><b class:neg={dayResult.left > 0}>{dayResult.left}杯分</b></div>
+              {#if dayResult.prep !== null && dayResult.prep !== undefined && Number.isFinite(dayResult.prep)}
+                <div><span>売り切れで帰った</span><b class:neg={dayResult.soldout}>{dayResult.soldout}人</b></div>
+                <div><span>余った仕込み</span><b class:neg={dayResult.left > 0}>{dayResult.left}杯分</b></div>
+              {/if}
               <div><span>待ちきれず帰った</span><b class:neg={dayResult.angry}>{dayResult.angry}人</b></div>
               <div><span>行列を見て帰った</span><b class:neg={dayResult.lost}>{dayResult.lost}人</b></div>
             </div>
@@ -303,12 +336,13 @@
             <table class="fs">
               <tbody>
                 <tr><td>売上</td><td>{yen(r.pl.sales)}</td></tr>
-                <tr class="sub"><td>仕込み（豆・牛乳・カップ）</td><td>−{yen(r.pl.material)}</td></tr>
+                <tr class="sub"><td>仕入れ（豆・牛乳・カップ）</td><td>−{yen(r.pl.material)}</td></tr>
                 {#if r.pl.wasteCups}<tr class="note"><td>うち余って捨てた {r.pl.wasteCups}杯分</td><td>{yen(r.pl.waste)}</td></tr>{/if}
                 <tr class="sub"><td>出店料</td><td>−{yen(r.pl.fee)}</td></tr>
                 <tr class="sub"><td>車のリース</td><td>−{yen(r.pl.lease)}</td></tr>
                 <tr class="sub"><td>ガス・電気・保険</td><td>−{yen(r.pl.misc)}</td></tr>
                 {#if r.pl.opening}<tr class="sub"><td>開業費</td><td>−{yen(r.pl.opening)}</td></tr>{/if}
+                {#if r.pl.equip}<tr class="sub"><td>設備の購入</td><td>−{yen(r.pl.equip)}</td></tr>{/if}
                 <tr class="tot"><td>利益</td><td class:neg={r.pl.net < 0}>{yen(r.pl.net)}</td></tr>
               </tbody>
             </table>
@@ -351,7 +385,7 @@
         {#if hud.front !== null}<i class="meter" style="--p:{hud.front}"></i>{/if}
         {#each nums('order') as n}<em class="qn">{n}</em>{/each}
       </button>
-      {#each [['coffee', '☕', 'コーヒー'], ['espresso', '🥛', 'カフェラテ']] as [k, ic, lb]}
+      {#each [['coffee', '☕', 'コーヒー'], ['espresso', '🥛', 'カフェラテ']].filter(([k]) => k === 'coffee' || G?.owned?.espresso) as [k, ic, lb]}
         {@const s = hud[k]}
         <button class="act" onclick={() => act(k)}>
           <span class="ic">{ic}</span><span class="lb">{lb}</span>
@@ -380,7 +414,7 @@
   }
   .title { font-size: var(--fs-lg); font-weight: 900; flex: 1; text-align: center; }
   .hudbar { flex: 1; display: flex; gap: var(--s-2); justify-content: center; min-width: 0; }
-  .hudbar .pill { min-height: 44px; font-size: var(--fs-md); }
+  .hudbar .pill { min-height: 44px; font-size: var(--fs-md); white-space: nowrap; }
   .hudbar .name { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 44px; }
   .clock b { font-size: 1.5rem; }
   .kits { white-space: nowrap; gap: 4px; }
@@ -417,7 +451,7 @@
   }
 
   /* 操作ボタン */
-  .acts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .acts { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; }
   .act {
     position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
     min-height: 104px; padding: 8px 4px 10px; border: 0; border-radius: var(--r-md);
@@ -479,6 +513,18 @@
   .stats b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
   .prep { background: var(--bg-deep); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); }
   .prep .sec { margin: 0; }
+  .seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .seg2 button { font: inherit; font-weight: 800; padding: 10px 6px; border-radius: var(--r-sm); border: 2px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+  .seg2 button small { font-weight: 500; font-size: .8rem; color: var(--text-dim); }
+  .seg2 button.sel { border-color: var(--accent); background: var(--surface-2); }
+  .unlock { border: 2px solid var(--accent); border-radius: var(--r-md); padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: 6px; background: var(--bg-deep); }
+  .unlock .new { color: var(--accent); font-weight: 900; font-size: .9rem; }
+  .unlock .ut { font-size: 1.3rem; font-weight: 900; }
+  .unlock .price { font-size: 1.1rem; font-weight: 800; }
+  .goal { background: var(--bg-deep); border-radius: var(--r-md); padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .goal small { color: var(--text-dim); }
+  .gbar { display: block; height: 8px; border-radius: 4px; background: var(--surface); overflow: hidden; }
+  .gbar > i { display: block; height: 100%; background: var(--accent); }
   .stepper { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: var(--s-2); }
   .stepper button { height: 64px; border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 2rem; font-weight: 900; cursor: pointer; box-shadow: var(--lift); }
   .stepper button:active { transform: translateY(3px); box-shadow: none; }

@@ -11,7 +11,8 @@ export const TRUCK = {
   lease: 60_000, // キッチンカーのリース（月）
   misc: 20_000, // ガス・電気・保険（月）
   fee: 3_000, // 出店料（日）
-  kitCost: 50, // 1杯分の仕込み（豆・牛乳・氷・カップ）
+  kitCost: 50, // まとめ仕込みの1杯分（豆・牛乳・氷・カップ）
+  cupCost: 70, // おまかせ仕入れの1杯分（売れた分だけ払う。割高）
   base: 40, // 知名度100%・★4 のときの1日の客数の目安
   prepStep: 5,
   prepMax: 120,
@@ -24,11 +25,11 @@ const DOW = [0.6, 1.1, 1.05, 1, 1.05, 1.15, 0.7];
 export const DRINKS = {
   hot: { name: 'ホットコーヒー', icon: '☕', price: 400, station: 'coffee', make: 1.6, w: 40 },
   iced: { name: 'アイスコーヒー', icon: '🧊', price: 450, station: 'coffee', make: 1.6, w: 30 },
-  latte: { name: 'カフェラテ', icon: '🥛', price: 500, station: 'espresso', make: 2.4, w: 30 },
+  latte: { name: 'カフェラテ', icon: '🥛', price: 500, station: 'espresso', make: 2.4, w: 30, unlock: 'espresso' },
 };
 
 function newMonth(ym) {
-  return { ym, sales: 0, material: 0, wasteCups: 0, fee: 0, opening: 0, customers: 0, soldout: 0, angry: 0, lost: 0, days: 0, sold: {} };
+  return { ym, sales: 0, material: 0, wasteCups: 0, fee: 0, opening: 0, equip: 0, customers: 0, soldout: 0, angry: 0, lost: 0, days: 0, sold: {} };
 }
 
 export function newTruck(name) {
@@ -36,6 +37,8 @@ export function newTruck(name) {
     v: 2, mode: 'truck', name, day: 0,
     cash: TRUCK.capital - TRUCK.opening,
     prep: 20,
+    prepMode: false, // まとめ仕込み（解放後に自分で選ぶ）
+    owned: {}, // 解放して手に入れたもの
     awareness: 0.3,
     scores: [], reviews: [],
     month: newMonth(ymOf(0)),
@@ -63,13 +66,17 @@ function pickWeighted(entries) {
 
 // 開店：仕込みの代金を払い、今日の客の来る時刻を決める
 export function openDay(s) {
-  const prep = Math.min(s.prep, Math.floor(Math.max(0, s.cash) / TRUCK.kitCost));
-  const cost = prep * TRUCK.kitCost;
-  s.cash -= cost;
-  s.month.material += cost;
+  let prep = Infinity;
+  if (s.prepMode) {
+    prep = Math.min(s.prep, Math.floor(Math.max(0, s.cash) / TRUCK.kitCost));
+    const cost = prep * TRUCK.kitCost;
+    s.cash -= cost;
+    s.month.material += cost;
+  }
+  const menuF = menuOf(s).length >= 3 ? 1 : 0.8;
   const r = rating(s) ?? 3.5;
   const rf = Math.max(0.4, Math.min(1.3, 0.5 + 0.25 * (r - 2)));
-  const n = Math.max(2, Math.round(TRUCK.base * s.awareness * rf * DOW[dowOf(s.day)] * (0.85 + rnd() * 0.3)));
+  const n = Math.max(2, Math.round(TRUCK.base * menuF * s.awareness * rf * DOW[dowOf(s.day)] * (0.85 + rnd() * 0.3)));
   const times = [];
   for (let i = 0; i < n; i++) {
     const h = pickWeighted(CURVE.map((w, k) => [k, w]));
@@ -79,10 +86,36 @@ export function openDay(s) {
   return { prep, times };
 }
 
-export const pickDrink = () => pickWeighted(Object.entries(DRINKS).map(([k, d]) => [k, d.w]));
+export const menuOf = (s) => Object.keys(DRINKS).filter((k) => !DRINKS[k].unlock || s.owned?.[DRINKS[k].unlock]);
+export const pickDrink = (menu) => pickWeighted(menu.map((k) => [k, DRINKS[k].w]));
+
+// だんだん増える「できること」。cond を満たすと朝の画面で手に入れられる
+export const UNLOCKS = [
+  {
+    id: 'espresso', title: 'エスプレッソマシン', cost: 120_000,
+    desc: 'カフェラテを出せるようになる。メニューが増えるとお客さんも増える',
+    goal: 100, progress: (s) => s.totals.customers, unit: '杯売る',
+  },
+  {
+    id: 'prep', title: 'まとめ仕込み', cost: 0,
+    desc: '朝に何杯分か決めてまとめて仕込む。1杯の原価が70円→50円に下がるが、足りないと売り切れ、余ると廃棄。いつでも切り替えられる',
+    goal: 1, progress: (s) => s.history.length, unit: '回 月末のしめを越える',
+  },
+];
+export const unlockReady = (s, u) => !s.owned[u.id] && u.progress(s) >= u.goal;
+export const nextUnlock = (s) => UNLOCKS.find((u) => !s.owned[u.id]);
+export function buyUnlock(s, id) {
+  const u = UNLOCKS.find((x) => x.id === id);
+  if (!u || !unlockReady(s, u) || s.cash < u.cost) return false;
+  s.cash -= u.cost;
+  s.month.equip += u.cost;
+  s.owned[id] = true;
+  return true;
+}
 
 export function sell(s, id) {
   const p = DRINKS[id].price;
+  if (!s.prepMode) { s.cash -= TRUCK.cupCost; s.month.material += TRUCK.cupCost; }
   s.cash += p;
   s.month.sales += p;
   s.totals.sales += p;
@@ -95,7 +128,7 @@ const REVIEW = {
   slowLine: ['注文までけっこう並んだ', '列の進みが遅い'],
   slowCup: ['受け取りまでが長い', '注文してから待たされた'],
   soldout: ['売り切れだった…', '昼前なのにもう売り切れ'],
-  good: ['手早くて気持ちいい', '朝の一杯にちょうどいい', 'また寄ります', 'ラテがおいしかった', 'この値段ならうれしい'],
+  good: ['手早くて気持ちいい', '朝の一杯にちょうどいい', 'また寄ります', 'コーヒーがおいしかった', 'この値段ならうれしい'],
   ok: ['ふつうのコーヒー', 'まあまあ', '可もなく不可もなく'],
 };
 export function reviewText(score, reasons) {
@@ -142,10 +175,10 @@ export function closeDay(s, stats) {
 export function closeMonth(s) {
   const m = s.month;
   s.cash -= TRUCK.lease + TRUCK.misc;
-  const net = m.sales - m.material - m.fee - TRUCK.lease - TRUCK.misc - m.opening;
+  const net = m.sales - m.material - m.fee - TRUCK.lease - TRUCK.misc - m.opening - m.equip;
   const report = {
     ym: m.ym, days: m.days, customers: m.customers, soldout: m.soldout, angry: m.angry, lost: m.lost, sold: m.sold,
-    pl: { sales: m.sales, material: m.material, wasteCups: m.wasteCups, waste: m.wasteCups * TRUCK.kitCost, fee: m.fee, lease: TRUCK.lease, misc: TRUCK.misc, opening: m.opening, net },
+    pl: { sales: m.sales, material: m.material, wasteCups: m.wasteCups, waste: m.wasteCups * TRUCK.kitCost, fee: m.fee, lease: TRUCK.lease, misc: TRUCK.misc, opening: m.opening, equip: m.equip, net },
     bs: { cash: s.cash, capital: TRUCK.capital, retained: s.cash - TRUCK.capital },
   };
   s.history.push(report);

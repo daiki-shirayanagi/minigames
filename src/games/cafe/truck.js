@@ -147,8 +147,10 @@ export function createTruck({ canvas, overlay, hooks }) {
   const top = TY + 0.9;
   box(0.36, 0.22, 0.3, M.dark, STATIONS.order, top + 0.11, -D / 2 + 0.4); // レジ
   box(0.55, 0.5, 0.4, M.dark, STATIONS.coffee, top + 0.25, -D / 2 + 0.38); // コーヒーマシン
-  box(0.6, 0.4, 0.42, M.metal, STATIONS.espresso, top + 0.2, -D / 2 + 0.38); // エスプレッソ
-  box(0.5, 0.05, 0.3, M.dark, STATIONS.espresso, top + 0.43, -D / 2 + 0.38);
+  const espresso = new THREE.Group(); scene.add(espresso); // エスプレッソ（買うまでは置かない）
+  box(0.6, 0.4, 0.42, M.metal, STATIONS.espresso, top + 0.2, -D / 2 + 0.38, espresso);
+  box(0.5, 0.05, 0.3, M.dark, STATIONS.espresso, top + 0.43, -D / 2 + 0.38, espresso);
+  espresso.visible = false;
   // 看板・木・ベンチ
   const sign = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.04), M.sign);
   sign.position.set(2.9, 0.55, 2.3); sign.rotation.set(-0.15, -0.35, 0); sign.castShadow = true; scene.add(sign);
@@ -221,10 +223,10 @@ export function createTruck({ canvas, overlay, hooks }) {
   const lineSpot = (k) => ({ x: -1.45 - k * 0.42, z: 1.7 + k * 0.4 });
   const pickSpot = (k) => ({ x: 0.95 + (k % 3) * 0.6, z: 1.75 + Math.floor(k / 3) * 0.6 + (k % 3) * 0.12 });
 
-  function startDay(ds, { prep, times, hints }) {
+  function startDay(ds, { prep, times, hints, menu }) {
     clearDay();
     day = {
-      ds, times, next: 0, t: 0, ended: false, hints, kits: prep, prep, no: 0,
+      ds, times, next: 0, t: 0, ended: false, hints, kits: prep, prep, no: 0, menu,
       line: [], waiting: [], cust: [], tickets: [], jobs: { coffee: [], espresso: [] }, ready: [],
       stats: { sales: 0, customers: 0, soldout: 0, angry: 0, lost: 0, scores: [] },
       hudT: 0,
@@ -296,7 +298,7 @@ export function createTruck({ canvas, overlay, hooks }) {
           busy = 0.4;
         } else {
           D_.kits--;
-          const id = pickDrink();
+          const id = pickDrink(D_.menu);
           const price = sell(D_.ds, id);
           D_.stats.sales += price;
           const t = { no: ++D_.no, id, st: 'pending', c, cup: null };
@@ -410,7 +412,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     // 閉店
     if (D_.t >= DAY_SEC && D_.next >= D_.times.length && !D_.cust.length && !D_.ended) {
       D_.ended = true; queue = []; owner.task = null;
-      hooks.dayEnd?.({ ...D_.stats, left: D_.kits, prep: D_.prep });
+      hooks.dayEnd?.({ ...D_.stats, left: Number.isFinite(D_.kits) ? D_.kits : 0, prep: D_.prep });
     }
     D_.hudT -= dt;
     if (D_.hudT <= 0) { D_.hudT = 0.1; hooks.hud?.(hud()); }
@@ -430,12 +432,12 @@ export function createTruck({ canvas, overlay, hooks }) {
     let hint = '';
     if (D_.hints) {
       if (D_.ready.length) hint = 'できあがり！「渡す」で受け取り待ちのお客さんへ';
-      else if (D_.tickets.some((t) => t.st === 'pending')) hint = '注文が入った。☕ か 🥛 のボタンで作ろう';
+      else if (D_.tickets.some((t) => t.st === 'pending')) hint = D_.menu.includes('latte') ? '注文が入った。☕ か 🥛 のボタンで作ろう' : '注文が入った。☕ のボタンで淹れよう';
       else if (front && front.state === 'line' && !front.path.length) hint = 'お客さんが来た！「注文・会計」をタップ';
       else if (D_.t < 4) hint = 'ボタンを押した順に店主が動きます（5つまで予約できる）';
     }
     return {
-      clock, progress: Math.min(1, D_.t / DAY_SEC), sales: D_.stats.sales, kits: D_.kits, prep: D_.prep,
+      clock, progress: Math.min(1, D_.t / DAY_SEC), sales: D_.stats.sales, kits: Number.isFinite(D_.kits) ? D_.kits : null, prep: D_.prep,
       line: D_.line.length, front: front && front.state === 'line' && !front.path.length ? 1 - front.waitLine / P_LINE : null,
       coffee: station('coffee'), espresso: station('espresso'),
       ready: D_.ready.map((t) => ({ icon: DRINKS[t.id].icon, no: t.no })),
@@ -528,6 +530,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     endDay() { clearDay(); owner.x = 0; owner.mesh.position.x = 0; owner.mesh.rotation.y = 0; },
     setPaused(v) { paused = v; },
     setAuto(v) { auto = v; },
+    setOwned(o) { espresso.visible = !!o?.espresso; },
     setMuted(m) { audio.setMuted(m); },
     dispose() {
       if (disposed) return;
