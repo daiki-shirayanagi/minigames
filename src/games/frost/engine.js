@@ -120,8 +120,9 @@ const FURN = [null,
 ];
 // 第4章〜: Lv13〜26（各章 2 段階）。暖かい範囲は盆地いっぱい（48）まで、燃料の上限は伸び続ける
 for (let lv = 13; lv <= 26; lv++) {
-  const k = lv - 12, cost = { wood: 900 + 40 * k, coal: 650 + 25 * k, meat: 330 + 15 * k, iron: 350 + 30 * k, crystal: 45 + 5 * k, obsidian: 10 + 5 * (lv - 13) };
-  if (lv >= 17) cost.gear = 10 + 5 * (lv - 17);
+  // 肉は Lv が上がってもほとんど増やさない（狩猟小屋は Lv3 止まりなので、9・10章で足りなくなっていた）。代わりに余りがちな黒曜石・歯車を多めに
+  const k = lv - 12, cost = { wood: 900 + 40 * k, coal: 650 + 25 * k, meat: 300 + 5 * k, iron: 350 + 30 * k, crystal: 45 + 5 * k, obsidian: 20 + 12 * (lv - 13) };
+  if (lv >= 17) cost.gear = 30 + 20 * (lv - 17);
   if (lv >= 21) cost.star = 8 + 4 * (lv - 21);
   FURN.push({ r: Math.min(48, 42 + k * 0.5), max: 2400 + 250 * k, cost });
 }
@@ -3070,7 +3071,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       } else go(o, pad.x + (o.job.i - 1) * 1.3, pad.z + 2.3, 2.5, dt, 0.4);
     } else if (k === 'hunter') {
       if (o.task === 'out') {
-        if (moveTo(o, o.tx, o.tz, 3.8, dt, 0.5)) { o.task = 'away'; o.t = 14; o.g.visible = false; }
+        // 狩り場の目印に見張り台や岩があって着けないときも、しばらく歩いたらそこで狩りを始める（9章ごろ見張り台が盆地の縁まで来て、狩人が立ち往生していた）
+        o.outT = (o.outT || 0) + dt;
+        if (moveTo(o, o.tx, o.tz, 3.8, dt, 0.5) || o.outT > 30) { o.task = 'away'; o.t = 14; o.g.visible = false; }
       } else if (o.task === 'away') {
         o.t -= dt;
         if (o.t <= 0) {
@@ -3088,7 +3091,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (S.built.pile) o.task = 'home';
       } else {
         const a = Math.PI * (0.5 + R()), r = WORLD_R - 3;
-        o.tx = Math.cos(a) * r; o.tz = Math.sin(a) * r; o.task = 'out';
+        o.tx = Math.cos(a) * r; o.tz = Math.sin(a) * r; o.task = 'out'; o.outT = 0;
       }
     }
   }
