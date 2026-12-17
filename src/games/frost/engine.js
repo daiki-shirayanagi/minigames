@@ -521,6 +521,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     dogs: {}, sledOff: false,
     // プレイの記録（クリア後のサマリ用）: 遊んだ実時間（秒）、倒れた回数、章をクリアした日、クリアした日時
     playSec: 0, faints: 0, chDay: {}, clearAt: 0,
+    // プレイヤー自身の行動の記録: 自分で集めた資材（種類別）、自分でたおしたオオカミ・ボス、温泉に浸かった回数、歩いた・犬ぞりで走った距離（m）
+    me: { got: {}, kills: 0, boss: 0, baths: 0, walk: 0, sled: 0 },
   });
   let upRefund = null; // 打ち止めより上の Lv だった古いセーブに返した装備と材料
   const load = () => {
@@ -528,8 +530,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY));
       if (s && s.v === 1) {
         const o = { ...fresh(), ...s, stock: { ...fresh().stock, ...s.stock } };
-        // 記録を取る前のセーブ: プレイ時間などは途中からの数え（サマリでは「〜以上」と出す）
-        if (s.playSec == null) o.partRec = true;
+        // 自分の記録を取りはじめる前のセーブ: 記録はこの日から数える（サマリに「◯月◯日から」と出す）
+        if (s.me == null) o.recFrom = Date.now();
+        o.me = { ...fresh().me, ...o.me, got: { ...(o.me?.got || {}) } };
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
@@ -3382,6 +3385,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     n.amt--; n.shake = 0.25;
     sAt(n.type === 'wood' ? 'chop' : n.type === 'fish' ? 'pick' : 'mine', n.x, n.z, carrier === player.carrier ? 1 : 0.5);
     carrier.add(n.give, new V3(n.x, n.type === 'wood' ? 1.3 : n.type === 'fish' ? 0.5 : 0.9, n.z));
+    if (carrier === player.carrier) S.me.got[n.give] = (S.me.got[n.give] || 0) + 1;
     if (n.amt <= 0) deplete(n);
   }
   function nodeInReach(o, reach) {
@@ -3458,7 +3462,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return false;
   }
   function removeWolf(o) { scene.remove(o.w.g); o.w.mat.dispose(); wolves.splice(wolves.indexOf(o), 1); if (o.label) o.label.kill(); }
-  function hurtWolf(o, dmg, fx, fz) {
+  function hurtWolf(o, dmg, fx, fz, mine = false) {
     o.hp -= dmg; o.flash = 0.15;
     sAt('hit', o.x, o.z);
     const dx = o.x - fx, dz = o.z - fz, d = Math.hypot(dx, dz) || 1, kb = o.boss ? 0.25 : 0.9;
@@ -3480,6 +3484,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         save();
       }
       S.kills++;
+      if (mine) { if (o.boss) S.me.boss++; else S.me.kills++; }
       sAt('yelp', o.x, o.z);
       burst(o.x, o.z, 0xdfe6f0, 10);
     }
@@ -4021,6 +4026,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const ox = player.x, oz = player.z;
       player.x += player.vx * dt; player.z += player.vz * dt;
       pushOut(player, 0.35);
+      S.me[riding ? 'sled' : 'walk'] += Math.hypot(player.x - ox, player.z - oz);
       if (ice && dt > 0) { player.vx = (player.x - ox) / dt; player.vz = (player.z - oz) / dt; }
     }
     if (player.moving) {
@@ -4035,8 +4041,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const bath = Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1;
       const hp0 = player.hp;
       player.hp = Math.min(hpMax(), player.hp + (bath ? 3 : 0.5) * dt);
+      if (bath && !inBath) S.me.baths++;
+      inBath = bath;
       if (bath && hp0 < hpMax() && player.hp >= hpMax()) say('♨️ 温泉でハートが全回復した！', 2.5);
     } else {
+      inBath = false;
       const shelter = Math.hypot(player.x, player.z) < 9 && !S.everLit ? 0.45 : 1;
       const ar = areaAt(player.x, player.z), wild = zoneOf(player.x, player.z) === 2 ? (ar ? AREAS[ar].cold : 1.25) : 1;
       player.warmth -= 2.1 * (night ? 1.3 : 1) * (blizz ? 2.2 : 1) * (1 - coatK(up('coat'))) * shelter * wild * (S.spring ? 0.4 : 1) * dt;
@@ -4062,7 +4071,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (tgt) {
         player.swingCd = 0.45; pl.swing = 0.28;
         if (!player.moving) player.face = Math.atan2(tgt.x - player.x, tgt.z - player.z);
-        hurtWolf(tgt, 1 + 0.6 * axeK(up('axe')), player.x, player.z);
+        hurtWolf(tgt, 1 + 0.6 * axeK(up('axe')), player.x, player.z, true);
       } else if (player.carrier.space() > 0) {
         const n = nodeInReach(player, 1.0);
         if (n) {
@@ -4110,6 +4119,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         scene.remove(d.m); drops.splice(i, 1);
         snd.play('pick');
         player.carrier.add(d.type, d.m.position.clone());
+        if (!d.mine) S.me.got[d.type] = (S.me.got[d.type] || 0) + 1; // オオカミやボスが落とした物を拾った
       } else if (d.t > (d.mine ? 600 : 90)) { scene.remove(d.m); drops.splice(i, 1); }
     }
     pl.g.position.set(player.x, 0, player.z);
@@ -4610,6 +4620,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // =====================================================================
   // ループ
   // =====================================================================
+  let inBath = false; // 温泉に浸かっている（入った回数を数える）
   let running = false, raf = 0, last = performance.now(), mapT = 0;
   function frame(now) {
     raf = requestAnimationFrame(frame);
@@ -4688,13 +4699,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     endCredits,
     // クリア後のプレイサマリ（Summary.svelte が表示・画像化する）
     summary() {
-      const bosses = [['🐺 白い大狼', S.bossKills || 0], ...Object.keys(BOSSES).map((id) => [BOSSES[id].name, S['k_' + id] || 0])];
-      const groups = GROUP_KEYS.map((k) => S[k]).filter((n) => n === 0).length;
       return {
-        day: S.day, pop: S.pop, popMax: POP_MAX, flv: flv(), rescued: S.rescued || 0, kills: S.kills || 0, blizzDone: S.blizzDone || 0,
-        dogs: dogCount(), dogsMax: DOGS.length, faints: S.faints || 0, playSec: Math.round(S.playSec || 0), partial: !!S.partRec,
-        chDay: { ...S.chDay }, clearAt: S.clearAt || 0, spring: !!S.spring, bosses, groups,
-        stockAll: TYPES.reduce((a, t) => a + (S.stock[t] || 0), 0), built: Object.values(S.built).filter((v) => v > 0).length,
+        day: S.day, playSec: Math.round(S.playSec || 0), faints: S.faints || 0, recFrom: S.recFrom || 0,
+        me: { ...S.me, got: { ...S.me.got }, walk: Math.round(S.me.walk), sled: Math.round(S.me.sled) },
+        types: TYPES.filter((t) => t !== 'fish'), chDay: { ...S.chDay }, clearAt: S.clearAt || 0, spring: !!S.spring,
       };
     },
     // 今の画面（3D）を1枚の画像に。サマリ画像の背景に使う
