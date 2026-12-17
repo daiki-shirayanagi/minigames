@@ -13,6 +13,7 @@
     toast: '', day: 1, best: 1, night: false, fuel: 0, lit: false, flv: 1, warmth: 100, hp: 5, hpMax: 5,
     bag: 0, cap: 8, carry: {}, canUnload: false, pop: 2, beds: 2, quest: '', qprog: '', qn: 1, qmax: 1, temp: -22, blizz: '', cold: 0,
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
+    story: null, cine: false, credits: null, // 物語のふきだし / 点火の場面中 / エンドロール
   });
   let started = $state(false);
   let hasSave = $state(false);
@@ -54,7 +55,7 @@
   const R = 56;
   function pdown(e) {
     engine?.audio.unlock();
-    if (!started || jid !== null) return;
+    if (!started || jid !== null || ui.cine) return;
     jid = e.pointerId;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
     joyUI = { ox: e.clientX, oy: e.clientY, kx: 0, ky: 0 };
@@ -105,6 +106,10 @@
     x: (i * 37) % 100, d: (i * 0.13) % 1.4, s: 0.8 + ((i * 7) % 5) * 0.15, c: ['#ffd24a', '#ff6a8a', '#7cf0ff', '#9dff7a', '#ffa04a', '#c89bff'][i % 6], r: (i * 53) % 360,
   }));
 
+  // エンドロール: 下から流れて、流れきったら（またはスキップで）「おしまい」
+  let rollDone = $state(false);
+  $effect(() => { if (ui.credits) rollDone = false; });
+
   const hearts = $derived(Array.from({ length: ui.hpMax }, (_, i) => i < ui.hp));
 </script>
 
@@ -114,7 +119,7 @@
   onpointerdown={pdown} onpointermove={pmove} onpointerup={pup} onpointercancel={pup}
   oncontextmenu={(e) => e.preventDefault()}>
   <canvas bind:this={canvas}></canvas>
-  <div class="labels" bind:this={labelsEl}></div>
+  <div class="labels" class:hide={ui.cine} bind:this={labelsEl}></div>
 
   <div class="frost" style="opacity:{ui.cold}"></div>
   {#if ui.blizz === 'on'}<div class="blizz"></div>{/if}
@@ -141,7 +146,44 @@
     {/key}
   {/if}
 
-  {#if started}
+  {#if ui.story && !chFx}
+    {#key ui.story.k}
+      <button class="story" class:up={ui.cine} onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.nextStory(); }} aria-label="次へ">
+        <span class="who">{ui.story.who}</span>
+        <span class="say">{ui.story.text}</span>
+        <span class="nx">▼</span>
+      </button>
+    {/key}
+  {/if}
+
+  {#if ui.cine}<div class="cinebar top"></div><div class="cinebar bot"></div>{/if}
+
+  {#if ui.credits}
+    {#key ui.credits.k}
+      <div class="credits" role="dialog" aria-label="エンドロール" onpointerdown={(e) => e.stopPropagation()}>
+        {#if !rollDone}
+          <div class="roll" onanimationend={() => (rollDone = true)}>
+            <div class="rtitle">🔥 極寒キャンプ 🌸</div>
+            {#each ui.credits.sections as sec}
+              <section>
+                {#if sec.h}<h3>{sec.h}</h3>{/if}
+                {#each sec.rows as r}<p>{r}</p>{/each}
+              </section>
+            {/each}
+            <div class="rthanks">遊んでくれて、ありがとう</div>
+          </div>
+          <button class="btn skip" onclick={() => (rollDone = true)}>スキップ ▶▶</button>
+        {:else}
+          <div class="fin">
+            <div class="finw">おしまい</div>
+            <button class="btn go" onclick={() => engine.endCredits()}>旅のまとめを見る</button>
+          </div>
+        {/if}
+      </div>
+    {/key}
+  {/if}
+
+  {#if started && !ui.cine}
     <div class="hud">
       <div class="row">
         <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る" onpointerdown={(e) => e.stopPropagation()}>←</a>
@@ -253,6 +295,7 @@
   }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .labels.hide { visibility: hidden; }
 
   /* ---- 3D上のラベル ---- */
   .labels :global(.lbl) {
@@ -298,6 +341,40 @@
   @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
 
   /* ---- 章の演出 ---- */
+  /* ---- 物語のふきだし ---- */
+  .story {
+    position: absolute; left: 50%; bottom: calc(var(--safe-b) + 132px); transform: translateX(-50%); z-index: 4;
+    width: min(560px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 4px; text-align: left;
+    background: rgba(20, 18, 44, .9); color: #fff; border: 2px solid rgba(255, 226, 160, .7); border-radius: 16px;
+    padding: 10px 14px 12px; font: 700 14px/1.6 var(--font); cursor: pointer; pointer-events: auto;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: storyin .45s ease-out;
+  }
+  .story.up { bottom: calc(var(--safe-b) + 16vh); }
+  .story .who { color: #ffd27a; font-weight: 900; font-size: 13px; }
+  .story .nx { position: absolute; right: 12px; bottom: 6px; font-size: 10px; color: #ffd27a; animation: blink .8s steps(2) infinite; }
+  @keyframes storyin { from { opacity: 0; transform: translate(-50%, 14px); } }
+
+  /* ---- 点火の場面の黒帯とエンドロール ---- */
+  .cinebar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; z-index: 4; pointer-events: none; animation: barin 1.2s ease-out; }
+  .cinebar.top { top: 0; } .cinebar.bot { bottom: 0; }
+  @keyframes barin { from { height: 0; } }
+  .credits {
+    position: absolute; inset: 0; z-index: 8; overflow: hidden; color: #fff; text-align: center;
+    background: linear-gradient(rgba(8, 6, 24, .92), rgba(8, 6, 24, .55) 30%, rgba(8, 6, 24, .55) 70%, rgba(8, 6, 24, .92));
+    animation: credin 2s ease-out;
+  }
+  @keyframes credin { from { opacity: 0; } }
+  .roll { position: absolute; left: 0; right: 0; top: 100%; padding: 0 16px; animation: roll 52s linear forwards; }
+  @keyframes roll { to { transform: translateY(calc(-100% - 100vh)); } }
+  .rtitle { font: 900 30px/1.3 var(--font); margin-bottom: 40px; text-shadow: 0 0 18px rgba(255, 200, 120, .8); }
+  .roll section { margin: 0 auto 44px; max-width: 520px; }
+  .roll h3 { font: 900 13px/1 var(--font); letter-spacing: .3em; color: #ffd27a; margin: 0 0 14px; }
+  .roll p { margin: 0 0 9px; font: 700 15px/1.5 var(--font); }
+  .rthanks { font: 900 18px/1.5 var(--font); margin-top: 60px; color: #ffd3e2; }
+  .skip { position: absolute; right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 12px); min-height: 34px; padding: 0 14px; font-size: 13px; background: rgba(255, 255, 255, .2); color: #fff; }
+  .fin { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; animation: credin 1.6s ease-out; }
+  .finw { font: 900 40px/1 var(--font); letter-spacing: .25em; text-shadow: 0 0 24px rgba(255, 190, 210, .9); }
+
   .chfx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; animation: chout 5.6s linear forwards; }
   @keyframes chout { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
   .chdim { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(11, 10, 34, .55), rgba(11, 10, 34, .15) 70%); animation: rise .5s ease-out both; }
