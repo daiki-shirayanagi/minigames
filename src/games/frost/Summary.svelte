@@ -1,6 +1,7 @@
 <script>
   // クリア後のプレイサマリ: 記録を1枚の画像（1200×675）にして、シェア・保存・X への投稿ができる
   import { onMount } from 'svelte';
+  import { ICON } from './engine.js';
 
   let { engine, onclose } = $props();
 
@@ -15,21 +16,23 @@
     const m = Math.floor(sec / 60), h = Math.floor(m / 60);
     return h ? `${h}時間${m % 60}分` : `${m}分`;
   };
-  const bossTotal = (s) => s.bosses.reduce((a, [, n]) => a + n, 0);
-  const shareText = (s) => `極寒キャンプで長い冬を越えた！🔥 ${s.day}日・住人${s.pop}人・ボス撃破${bossTotal(s)}回 #極寒キャンプ`;
+  const gotTotal = (s) => Object.values(s.me.got).reduce((a, n) => a + n, 0);
+  const km = (m) => (m < 1000 ? `${m}m` : `${(m / 1000).toFixed(1)}km`);
+  const shareText = (s) => `極寒キャンプで長い冬を越えた！🔥 自分でたおしたオオカミ${s.me.kills}匹・集めた資材${gotTotal(s)}個・温泉${s.me.baths}回 #極寒キャンプ`;
+  const md = (t) => { const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日`; };
 
+  // プレイヤーごとに差が出る記録（働き手や時間で全員ほぼ同じになる数は入れない）
   function stats(s) {
-    // 記録を取りはじめる前からのセーブは、プレイ時間と倒れた回数がわからないので別の記録に差しかえる
     return [
-      s.partial ? ['🏗️', '建てた建物', `${s.built}棟`] : ['⏱️', 'プレイ時間', hm(s.playSec)],
-      ['📅', 'かかった日数', `${s.day}日`],
-      ['👥', '村の住人', `${s.pop} / ${s.popMax}人`],
-      ['🔥', 'かまど', `Lv${s.flv}`],
-      ['🛟', '助けた人', `${s.rescued}人`],
-      ['🐺', 'たおしたオオカミ', `${s.kills}匹`],
-      ['🌨️', '乗りこえた寒波', `${s.blizzDone}回`],
-      ['🐕', 'そり犬', `${s.dogs} / ${s.dogsMax}匹`],
-      s.partial ? ['📦', '資材置き場', `${s.stockAll}個`] : ['💫', '倒れた回数', `${s.faints}回`],
+      ['⏱️', 'プレイ時間', hm(s.playSec)],
+      ['🎒', '自分で集めた資材', `${gotTotal(s)}個`],
+      ['🐺', '自分でたおしたオオカミ', `${s.me.kills}匹`],
+      ['👑', '自分でたおしたボス', `${s.me.boss}回`],
+      ['♨️', '温泉に浸かった', `${s.me.baths}回`],
+      ['👣', '歩いた距離', km(s.me.walk)],
+      ['🛷', '犬ぞりで走った距離', km(s.me.sled)],
+      ['💫', '倒れた回数', `${s.faints}回`],
+      ['📅', 'クリアまでの日数', s.chDay[10] ? `${s.chDay[10]}日` : `${s.day}日`],
     ];
   }
 
@@ -74,22 +77,24 @@
       const x = x0 + (i % 3) * (cw + 12), y = y0 + Math.floor(i / 3) * (ch + 12);
       g.fillStyle = 'rgba(255,255,255,0.12)'; rr(g, x, y, cw, ch, 16); g.fill();
       g.font = `36px ${FONT}`; g.fillStyle = '#fff'; g.fillText(ic, x + 14, y + 58);
-      g.font = `700 19px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillText(label, x + 66, y + 36);
+      g.font = `700 19px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.72)';
+      let ls = 19; while (ls > 14 && g.measureText(label).width > cw - 76) { ls -= 1; g.font = `700 ${ls}px ${FONT}`; }
+      g.fillText(label, x + 66, y + 36);
       g.font = `900 30px ${FONT}`; g.fillStyle = '#fff';
       let fs = 30; while (fs > 18 && g.measureText(val).width > cw - 80) { fs -= 2; g.font = `900 ${fs}px ${FONT}`; }
       g.fillText(val, x + 66, y + 74);
     });
 
-    // ボスの撃破数
+    // 自分で集めた資材の内訳
     const by = y0 + 3 * (ch + 12) + 22;
-    g.font = `800 20px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.78)'; g.fillText(`たおしたボス  合計${bossTotal(s)}回`, 60, by);
+    g.font = `800 20px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.78)'; g.fillText('自分で集めた資材', 60, by);
     let bx = 60;
-    for (const [name, n] of s.bosses) {
-      const ic = name.split(' ')[0];
+    for (const t of s.types) {
+      const n = s.me.got[t] || 0;
       g.globalAlpha = n ? 1 : 0.3;
-      g.font = `34px ${FONT}`; g.fillStyle = '#fff'; g.fillText(ic, bx, by + 48);
-      g.font = `900 20px ${FONT}`; g.fillText(`×${n}`, bx + 42, by + 46);
-      bx += 84;
+      g.font = `32px ${FONT}`; g.fillStyle = '#fff'; g.fillText(ICON[t], bx, by + 46);
+      g.font = `900 19px ${FONT}`; const v = `${n}`; g.fillText(v, bx + 40, by + 44);
+      bx += 40 + Math.max(44, g.measureText(v).width + 14);
     }
     g.globalAlpha = 1;
 
@@ -113,6 +118,7 @@
     // 下の帯
     g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = `700 18px ${FONT}`;
     g.fillText('#極寒キャンプ', 60, H - 28);
+    if (s.recFrom) { g.font = `600 16px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillText(`※ 自分の記録は${md(s.recFrom)}から数えた値`, 210, H - 29); }
     return c;
   }
 
@@ -158,7 +164,7 @@
       <button class="x" aria-label="閉じる（Esc）" onclick={onclose}>✕</button>
     </div>
     {#if url}
-      <img src={url} alt={d ? `極寒キャンプの記録: ${d.day}日、住人${d.pop}人、ボス撃破${bossTotal(d)}回` : ''} />
+      <img src={url} alt={d ? shareText(d) : ''} />
     {:else}
       <div class="wait">記録をまとめています…</div>
     {/if}
