@@ -232,8 +232,18 @@ const VTOOLS = {
     { wood: 260, meat: 140, iron: 90, crystal: 25, obsidian: 15 },
   ] }, // かんじきも Lv3 で打ち止め
 };
-// 館の暖炉: 館1つにつき、かまどの燃料を早く減らす住人から MANOR_WARM 人ぶんを外す
-const MANOR_WARM = 10;
+// 住人1人ごとにかまどの燃料は 3% 早く減る。ただし FUEL_POP_MAX 人ぶんで頭打ち（館の暖炉で打ち消していた分の代わり）
+const FUEL_POP_MAX = 70;
+// 村の人数の節目: そのたびに住人たちから一度だけ贈り物が資材置き場に届く（S.popGift = 受け取った節目の数）
+const POP_GIFT_AT = [20, 40, 60, 80, 100, 120, 140];
+const popGift = (k, ch) => { // k = 1..7 番目の節目、ch = 今の章
+  const g = { wood: 50 + 25 * k, coal: 30 + 15 * k, meat: 15 + 5 * k };
+  if (ch >= UNLOCK.iron) g.iron = 20 + 10 * k;
+  if (ch >= UNLOCK.crystal) g.crystal = 5 + 3 * k;
+  const r = ch >= UNLOCK.star ? 'star' : ch >= UNLOCK.gear ? 'gear' : ch >= UNLOCK.obsidian ? 'obsidian' : null;
+  if (r) g[r] = 5 + 2 * k;
+  return g;
+};
 // ダイナマイト（廃止）: 古いセーブに残った本数と途中まで払った材料を返すための1本の材料
 const DYN_OLD_COST = { iron: 10, gear: 4, star: 2 };
 // 交易所: 鉄を置き切るたびに木・石炭が資材置き場に入る（キャラバンが来たら）
@@ -2049,7 +2059,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         ironmine: '⚒️ 採鉄所！仲間が鉄を掘って村まで運ぶ', pass: `🏔️ ${PASSES[p.pass]?.name}がひらけた！`,
         gap: REG[p.rg || 'coast'].gapMsg, beacon: '🔥 のろし台に火が灯った！そばは暖かい',
         quarry: '💎 氷晶採掘場！仲間が氷晶を掘って村まで運ぶ', lighthouse: '🏮 灯台の土台ができた！',
-        manor: '🏛️ 大きな館が建った！寝床が20増えて、館の暖炉でかまどの火が長もちする', obsmine: '⚫ 黒曜石の採掘場！仲間が黒曜石を村まで運ぶ',
+        manor: '🏛️ 大きな館が建った！寝床が20増えた。住人が増えるたびに村から贈り物が届くよ', obsmine: '⚫ 黒曜石の採掘場！仲間が黒曜石を村まで運ぶ',
         gearworks: '⚙️ 歯車工房！仲間ががらくたから歯車を集めて運ぶ', starhut: '🌟 星見小屋！夜になると仲間が星のかけらを拾ってくる',
         landmark: p.lm && LANDMARKS[p.lm].msgs[0],
       }[p.kind];
@@ -2414,7 +2424,25 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (G.msg && running) { say(G.msg, 4.5); snd.play('found'); }
     }
   }
-  const fuelPop = () => Math.max(0, S.pop - MANOR_WARM * PADS.filter((p) => p.kind === 'manor' && S.built[p.id]).length);
+  const fuelPop = () => Math.min(S.pop, FUEL_POP_MAX);
+  // 村の人数が節目を越えたら、住人たちからの贈り物を資材置き場へ（古いセーブで越えていた分もまとめて届く）
+  function checkPopGift(delay = 1.2) {
+    const got = {};
+    let n = 0;
+    while ((S.popGift || 0) < POP_GIFT_AT.length && S.pop >= POP_GIFT_AT[S.popGift || 0]) {
+      S.popGift = (S.popGift || 0) + 1; n = POP_GIFT_AT[S.popGift - 1];
+      const g = popGift(S.popGift, chOf(S.q));
+      for (const t in g) { S.stock[t] += g[t]; got[t] = (got[t] || 0) + g[t]; }
+    }
+    if (!n) return;
+    save();
+    const txt = TYPES.filter((t) => got[t]).map((t) => `${ICON[t]}${got[t]}`).join(' ');
+    wait(delay, () => {
+      say(`🎁 村が${n}人になったお祝いに、住人たちから贈り物が届いた！（${txt}）`, 6);
+      snd.play('rescue');
+      if (S.built.pile) for (const t in got) burst(PILE[t].x, PILE[t].z, 0xffe27a, 10);
+    });
+  }
   const freeBeds = () => beds() - S.pop - people.filter((o) => o.state === 'follow').length;
   const groupReserve = () => {
     const g = QUESTS[S.q]?.grp;
@@ -2953,9 +2981,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (Math.hypot(o.x, o.z) < Math.max(9, heatR()) && (lit() || Math.hypot(o.x, o.z) < 7)) {
         o.state = 'idle'; S.pop++; S.rescued++;
         if (o.caravan) { S[o.caravan] = Math.max(0, S[o.caravan] - 1); o.caravan = false; }
-        say(`🎉 仲間が増えた！（${S.pop}人）`); snd.play('rescue');
+        const nx = POP_GIFT_AT[S.popGift || 0];
+        say(`🎉 仲間が増えた！（${S.pop}人${nx && S.pop < nx ? `・あと${nx - S.pop}人で村から贈り物` : ''}）`); snd.play('rescue');
         burst(o.x, o.z, 0xffe27a, 14);
-        save();
+        save(); checkPopGift(2.6);
       }
     } else if (o.state === 'sleep') {
       o.moving = false;
@@ -4249,6 +4278,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const c = chOf(S.q);
       const newCh = c >= 2 && S.q < QUESTS.length && (S.chSeen || 1) < c;
       if (newCh) { S.chSeen = c; S.ch2 = true; if (c >= 3) S.ch3 = true; save(); wait(0.4, () => chapterFx(c, 0)); }
+      checkPopGift((newCh ? 5 : 1) + (upRefund ? upRefund.length * 6.5 : 0.5));
       if (upRefund) {
         const list = upRefund; upRefund = null; save();
         list.forEach(([k, back], i) => {
@@ -4264,7 +4294,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     toggleSled,
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), vtLv, ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35) },
+    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35) },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
       cancelAnimationFrame(raf);
