@@ -141,7 +141,8 @@ const ironUp = (n) => {
 };
 const UPS = {
   coat: { name: '毛皮のコート', icon: '🧥', max: 10, cost: (n) => ({ wood: 10 * n, meat: 8 * n, ...ironUp(n) }) }, // Lv10 で打ち止め（その先はよろい）
-  axe: { name: '鋼の斧', icon: '🪓', max: 25, cost: (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) }) },
+  // Lv20 で打ち止め。Lv11 から先は 1 段で前の 1.5 段ぶん強くなり、材料もその段の分（Lv20 = 前の Lv25）
+  axe: { name: '鋼の斧', icon: '🪓', max: 20, cost: (n) => axeOldCost(Math.round(axeK(n))) },
   boots: { name: 'スノーブーツ', icon: '🥾', max: 10, cost: (n) => ({ coal: 6 * n, meat: 6 * n, ...ironUp(n) }) }, // Lv10 で打ち止め（その先は犬ぞり）
   // コート Lv10 のあとに出てくる。Lv ごとにハート +1。材料が解放される章ごとに上げられる（Lv3 第4章、Lv4 第6章、Lv5 第7章）
   armor: { name: '鉄のよろい', icon: '🛡️', max: 5, cost: (n) => ARMOR_COST[n - 1] },
@@ -154,7 +155,13 @@ const ARMOR_COST = [
   { wood: 400, meat: 150, iron: 90, crystal: 35, obsidian: 25, gear: 15 },
   { wood: 500, meat: 180, iron: 110, crystal: 45, obsidian: 35, gear: 25, star: 12 },
 ];
-const MAX_UP = 25; // 斧も Lv25 で打ち止め（第10章の「装備のどれかを Lv25」まで）
+const MAX_UP = 20;
+// 斧の効き目の Lv（Lv10 までは同じ、その先は 1 段で 1.5。Lv20 が前の Lv25 と同じ速さ・強さ）
+const axeK = (lv) => (lv <= 10 ? lv : 10 + 1.5 * (lv - 10));
+// 斧が Lv25 まであった頃の材料（各段の材料と、古いセーブに返す分）
+const axeOldCost = (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) });
+// 第4章〜第10章の装備クエストで求める斧の Lv（その章のかまど Lv で上げられる段）
+const AXE_Q = { 4: 12, 5: 13, 6: 14, 7: 16, 8: 17, 9: 18, 10: 20 };
 const upMax = (k) => UPS[k].max || MAX_UP;
 // 犬ぞり（第3章〜）: 犬小屋の Lv = つなげる犬の数。犬は各地方で見つけて連れ帰る
 const SLED_MAX = 4; // Lv4（犬4匹）で打ち止め
@@ -479,7 +486,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
-        // ブーツとコートは Lv10、斧は Lv25、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
+        // ブーツとコートは Lv10、斧は Lv20、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
         for (const k of ['boots', 'coat', 'axe', 'sled', 'basket', 'pick', 'shoes']) {
           const sled = k === 'sled', vt = !!VT_OLD[k];
@@ -488,7 +495,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           if (bl < bmax) continue;
           const back = {};
           const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
-          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : UPS[k].cost(n));
+          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : k === 'axe' ? axeOldCost(n) : UPS[k].cost(n));
           if (o.paid[id]) { addC(o.paid[id]); delete o.paid[id]; }
           o.built[id] = bmax;
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
@@ -3493,7 +3500,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const std = (c, gapT, findTxt, a3, a4, grp, lmId, bossT, pop) => {
       const rg = REGIONS.find((r) => r.ch === c), [f1, f2] = chFurn(c);
       return [qB(gapT, rg.gap), qFind(findTxt, rg.id), qB(`${AREAS[rg.id].name}にキャンプを建てよう`, 'camp_' + rg.id), a3, a4, qF(f1), grp,
-        qB(LANDMARKS[lmId].qs[0], lmId), qU(f1), bossT, qPop(pop), qF(f2), qB(LANDMARKS[lmId].qs[1], lmId, 2)];
+        qB(LANDMARKS[lmId].qs[0], lmId), qU(AXE_Q[c]), bossT, qPop(pop), qF(f2), qB(LANDMARKS[lmId].qs[1], lmId, 2)];
     };
     return [
       ...std(4, '🪨 雪原の東の果て、岩の門をくだこう', '門を抜けて、火の谷へ行こう',
@@ -3741,11 +3748,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (tgt) {
         player.swingCd = 0.45; pl.swing = 0.28;
         if (!player.moving) player.face = Math.atan2(tgt.x - player.x, tgt.z - player.z);
-        hurtWolf(tgt, 1 + 0.6 * up('axe'), player.x, player.z);
+        hurtWolf(tgt, 1 + 0.6 * axeK(up('axe')), player.x, player.z);
       } else if (player.carrier.space() > 0) {
         const n = nodeInReach(player, 1.0);
         if (n) {
-          player.swingCd = (n.type === 'wood' ? 0.42 : 0.6) / (1 + 0.18 * up('axe'));
+          player.swingCd = (n.type === 'wood' ? 0.42 : 0.6) / (1 + 0.18 * axeK(up('axe')));
           pl.swing = 0.28;
           if (!player.moving) player.face = Math.atan2(n.x - player.x, n.z - player.z);
           hitNode(n, player.carrier);
