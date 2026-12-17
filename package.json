@@ -7,7 +7,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:frost": "vite build && node tools/frost-workers-check.mjs",
-    "balance:frost": "vite build && node tools/frost-balance.mjs"
+    "balance:frost": "vite build && node tools/frost-balance.mjs",
+    "play:frost": "vite build && node tools/frost-playthrough.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
