@@ -132,6 +132,27 @@ export function createAudio() {
       [[60, 64, 67], [67, 71, 74, 79]].forEach((ch, j) => ch.forEach((m) => tone({ f: mtof(m), dur: j ? 1.6 : 0.8, vol: 0.06, t: t + 0.25 + (j ? 1.52 : 0.42), type: 'sawtooth' })));
       later(1.5, () => noise({ dur: 2, vol: 0.12, type: 'highpass', f: 5000, a: 0.3 }));
     },
+    ignite() { // 永遠の灯がともる: ゴーッと火が立ちのぼって、明るい和音が広がる
+      const t = ctx.currentTime;
+      noise({ dur: 2.6, vol: 0.55, type: 'lowpass', f: 120, f2: 4200, a: 0.9 });
+      tone({ f: 55, f2: 220, dur: 2.4, vol: 0.4, a: 0.6 });
+      [[50, 57, 62, 66], [55, 62, 67, 71, 74]].forEach((ch, j) => ch.forEach((m, i) =>
+        tone({ f: mtof(m + 12), dur: 2.6, vol: 0.07, a: 0.4, t: t + 1.2 + j * 1.3 + i * 0.05, type: j ? 'triangle' : 'sawtooth' })));
+      later(1.3, () => noise({ dur: 3, vol: 0.14, type: 'highpass', f: 6000, a: 0.6 }));
+    },
+    ending() { // エンドロール: オルゴールのようなやさしい旋律（約50秒）
+      const t = ctx.currentTime + 0.3, B = 0.42;
+      const mel = [76, 74, 72, 74, 76, 79, 76, -1, 74, 72, 71, 72, 74, 76, 74, -1, 72, 74, 76, 79, 81, 79, 76, 74, 72, 74, 71, 67, 72, -1, -1, -1];
+      const bass = [48, 55, 52, 55, 45, 52, 47, 55];
+      for (let r = 0; r < 3; r++) {
+        const o = t + r * mel.length * B;
+        mel.forEach((m, i) => { if (m > 0) { tone({ f: mtof(m + 12), dur: 0.9, vol: 0.09, t: o + i * B, type: 'sine' }); tone({ f: mtof(m + 24), dur: 0.4, vol: 0.025, t: o + i * B, type: 'triangle' }); } });
+        for (let i = 0; i < mel.length; i += 4) {
+          const b = bass[(i / 4) % bass.length];
+          [b, b + 7, b + 12, b + 16].forEach((m, k) => tone({ f: mtof(m), dur: 1.4, vol: 0.05, t: o + (i + k) * B, type: 'triangle' }));
+        }
+      }
+    },
     pop() { // 花火がはじける
       noise({ dur: 0.5, vol: 0.3, type: 'lowpass', f: 900, f2: 200 });
       for (let i = 0; i < 6; i++) noise({ t: ctx.currentTime + 0.12 + Math.random() * 0.5, dur: 0.03, vol: 0.12, type: 'highpass', f: 4000 });
