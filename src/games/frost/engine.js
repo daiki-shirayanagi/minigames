@@ -214,6 +214,7 @@ const KIND = {
   up: { name: '', icon: '', r: 0 },
   vtool: { name: '', icon: '', r: 0 },
   trade: { name: '交易所', icon: '🔄', r: 0 },
+  deco: { name: '飾り', icon: '🎀', r: 0.6 },
 };
 const JOBS = ['stoker', 'lumber', 'mine', 'ironmine', 'quarry', 'obsmine', 'gearworks', 'starhut', 'hunter', 'watch'];
 const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'crystal', obsmine: 'obsidian', gearworks: 'gear', starhut: 'star' }; // 働き手を割り当てる優先順
@@ -258,6 +259,16 @@ const popGift = (k, ch) => { // k = 1..7 番目の節目、ch = 今の章
 const DYN_OLD_COST = { iron: 10, gear: 4, star: 2 };
 // 交易所: 鉄を置き切るたびに木・石炭が資材置き場に入る（キャラバンが来たら）
 const TRADE = { wood: { iron: 20, get: 12, x: 1.2, z: 4.0 }, coal: { iron: 20, get: 10, x: 1.2, z: 6.8 } };
+// ほっこり飾り: 置いても何も起きない。かまどの Lv で順に出る（その頃の暖かい範囲のふち近く。位置は固定）
+const DECO_AT = (deg, r) => ({ x: Math.cos(deg * Math.PI / 180) * r, z: Math.sin(deg * Math.PI / 180) * r });
+const DECO = [
+  { id: 'slide', icon: '🛝', name: '雪の滑り台', ...DECO_AT(85, 20.5), col: 2.0, cost: { wood: 30, coal: 10 }, gate: (s) => s.q >= 12 && flvOf(s) >= 6,
+    msg: '🛝 雪の滑り台ができた！ときどき雪玉がすべりおりてくる' },
+  { id: 'xtree', icon: '🎄', name: '大きなツリー', ...DECO_AT(70, 32), col: 1.4, cost: { wood: 80, iron: 30, crystal: 10 }, gate: (s) => flvOf(s) >= 10,
+    msg: '🎄 大きなツリーが立った！てっぺんの星がきらきらしている' },
+  { id: 'onsen', icon: '♨️', name: '村の温泉', ...DECO_AT(-20, 41), col: 2.3, cost: { wood: 100, iron: 80, obsidian: 15 }, gate: (s) => flvOf(s) >= 17,
+    msg: '♨️ 村に温泉がわいた！雪猿がさっそくつかっている' },
+];
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
   P('tent1', 'tent', -4.5, 4.5, [{ wood: 8 }], (s) => s.q >= 2),
@@ -318,6 +329,8 @@ const PADS = [
     { wood: 320, iron: 80, crystal: 20, obsidian: 20, meat: 80, flv: 15 },
     { wood: 380, iron: 100, crystal: 25, gear: 10, meat: 100, flv: 17 },
   ], (s) => s.q >= CH3 + 2),
+  // ほっこり飾り（何の役にも立たない）: かまどが大きくなると、暖かい範囲のふち近くの決まった場所に1つずつ置けるようになる
+  ...DECO.map((d) => P('deco_' + d.id, 'deco', d.x, d.z, [d.cost], d.gate, { deco: d.id })),
   P('lighthouse', 'lighthouse', 17, 191, [{ wood: 250, coal: 100, iron: 50 }, { wood: 350, coal: 150, iron: 90, crystal: 20 }, { coal: 300, iron: 80, crystal: 40, flv: 12 }], (s) => s.q >= CH3 + 8),
 ];
 // 既存の建物は第2章で上の段階を追加（鉄とかまど Lv7 以上が要る）
@@ -383,7 +396,7 @@ const LANDMARKS = {
   add('beacon4', 'beacon', W(REG.tower, 10, -16), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
 }
 // 地形（岩・氷晶・木など）の配置で避ける建設マス。後から足したマスは入れない（遊んでいる世界が変わらないように）
-const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool' && p.kind !== 'trade'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
+const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool' && p.kind !== 'trade' && p.kind !== 'deco'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
 // 住人は POP_MAX 人までなので、大きな館は第4〜7章の4つだけ（第8章からの館はなくした）。ワールド生成は変えないよう WPADS には残す
 const MANOR_OLD = PADS.filter((p) => p.kind === 'manor' && +p.id.slice(5) > 4);
 for (const p of MANOR_OLD) PADS.splice(PADS.indexOf(p), 1);
@@ -1116,6 +1129,93 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     part(Box(0.4, 0.3, 0.06), 0xffd27a, [0.7, 0.8, 0.91]),
   ];
   const logPile = (x, z) => [0, 1, 2].map((i) => part(Cyl(0.15, 0.15, 1.1, 6), 0x8a5a36, [x, 0.15 + (i === 2 ? 0.26 : 0), z + (i === 2 ? 0 : (i - 0.5) * 0.32)], [Math.PI / 2, 0, 0]));
+  // ---- ほっこり飾り（Group。userData.tick(t) で少し動く） ----
+  const Sph = (r, w = 10, h = 8) => new THREE.SphereGeometry(r, w, h);
+  function makeDeco(id) {
+    const g = new THREE.Group(), add = (parts, at = [0, 0, 0]) => { const m = meshOf(merged(parts)); m.position.set(...at); g.add(m); return m; };
+    if (id === 'slide') {
+      // 奥の雪の階段をのぼって、かまど側へすべりおりる
+      const ang = Math.atan2(1.7, 3.4), len = Math.hypot(1.7, 3.4);
+      add([
+        ...[0, 1, 2, 3].map((i) => part(Box(1.2, 0.42 * (i + 1), 0.45), SNOW, [0, 0.21 * (i + 1), -3.0 + i * 0.45])),
+        part(Box(1.3, 1.7, 1.0), SNOW, [0, 0.85, -1.2]),
+        part(Box(1.0, 0.2, len), SNOW, [0, 0.85, 0.5], [ang, 0, 0]),
+        part(Box(0.8, 0.04, len), 0xcfe8f8, [0, 0.97, 0.5], [ang, 0, 0]),
+        part(Box(0.14, 0.32, len), SNOW, [-0.52, 1.02, 0.5], [ang, 0, 0]), part(Box(0.14, 0.32, len), SNOW, [0.52, 1.02, 0.5], [ang, 0, 0]),
+        part(Box(0.5, 0.08, 0.8), 0xc8463c, [0.9, 0.06, 2.6]), part(Box(0.04, 0.06, 0.9), DARK, [0.72, 0.02, 2.6]), part(Box(0.04, 0.06, 0.9), DARK, [1.08, 0.02, 2.6]),
+        part(Cyl(0.04, 0.04, 0.5, 5), 0xc8463c, [-0.55, 1.95, -1.6]), part(Box(0.3, 0.2, 0.02), 0xffd25a, [-0.4, 2.1, -1.6]),
+      ]);
+      // 雪玉がときどきすべりおりてくる
+      const ball = add([part(Sph(0.17, 8, 6), SNOW)]);
+      g.userData.tick = (t) => {
+        const k = (t % 4) / 2.2;
+        ball.visible = k < 1.15;
+        const u = Math.min(1, k);
+        ball.position.set(0, 1.7 * (1 - u) + 0.17 + (k > 1 ? 0 : 0.1), -1.2 + 3.4 * u + (k > 1 ? (k - 1) * 3 : 0));
+        ball.rotation.x = t * 8;
+      };
+    } else if (id === 'xtree') {
+      add([
+        part(Cyl(0.3, 0.4, 1.2, 8), WOOD, [0, 0.6, 0]),
+        part(Cone(2.2, 2.4, 9), PINE, [0, 2.1, 0]), part(Cone(2.0, 0.5, 9), SNOW, [0, 2.6, 0], [0, 0.2, 0], [1, 1, 1]),
+        part(Cone(1.7, 2.1, 9), 0x336a58, [0, 3.5, 0]), part(Cone(1.4, 0.45, 9), SNOW, [0, 3.95, 0]),
+        part(Cone(1.2, 1.9, 9), PINE, [0, 4.75, 0]), part(Cone(0.7, 0.45, 9), SNOW, [0, 5.25, 0]),
+        part(Box(0.7, 0.5, 0.7), 0xc8463c, [1.0, 0.25, 1.1], [0, 0.4, 0]), part(Box(0.12, 0.52, 0.72), 0xffd25a, [1.0, 0.25, 1.1], [0, 0.4, 0]),
+        part(Box(0.5, 0.4, 0.5), 0x4a78c0, [-0.9, 0.2, 1.3], [0, -0.3, 0]),
+      ]);
+      // 光る飾り玉とてっぺんの星（夜も光って見えるように MeshBasic）
+      const cols = [0xff5a4a, 0xffd25a, 0x6ad0ff, 0xff8ad0, 0xa0ff8a];
+      const balls = [];
+      for (let i = 0; i < 16; i++) {
+        const lay = i % 3, a = i * 2.4, rr = [1.75, 1.35, 0.9][lay], y = [1.6, 3.0, 4.3][lay];
+        balls.push(part(Sph(0.13, 6, 5), cols[i % cols.length], [Math.cos(a) * rr, y, Math.sin(a) * rr]));
+      }
+      const lights = new THREE.Mesh(merged(balls), new THREE.MeshBasicMaterial({ vertexColors: true }));
+      g.add(lights);
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.38), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+      star.position.y = 6.0; star.scale.set(1, 1.2, 0.45);
+      g.add(star);
+      g.userData.tick = (t) => {
+        star.rotation.y = t * 0.8;
+        const k = 0.75 + 0.25 * Math.sin(t * 2.3);
+        lights.material.color.setRGB(k, k, k);
+      };
+    } else if (id === 'onsen') {
+      const rocks = [];
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; rocks.push(part(Ico(0.42 + (i % 3) * 0.08), i % 2 ? STONE : 0x59606c, [Math.cos(a) * 2.0, 0.22, Math.sin(a) * 2.0], [i, i * 2, 0], [1.2, 0.8, 1])); }
+      add([
+        ...rocks,
+        part(Cyl(1.85, 1.85, 0.16, 18), 0x6cc4d6, [0, 0.1, 0]),
+        part(Cyl(0.22, 0.17, 0.26, 8), WOOD, [1.55, 0.6, 1.25]), part(Box(0.4, 0.04, 0.3), 0xf3f7fd, [-1.7, 0.5, 1.2], [0, 0.5, 0]),
+        part(Cyl(0.05, 0.05, 1.2, 5), WOOD, [-2.4, 0.6, -1.0]), part(Box(0.7, 0.4, 0.06), WOOD, [-2.4, 1.1, -0.96]), part(Box(0.4, 0.06, 0.02), 0xc8463c, [-2.4, 1.12, -0.92]),
+      ]);
+      // 頭に手ぬぐいをのせた雪猿（ゆっくり上下）
+      const monkey = add([
+        part(Sph(0.36, 8, 6), 0x8a6a52, [0, 0, 0], [0, 0, 0], [1, 0.85, 1]),
+        part(Sph(0.2, 8, 6), 0x8a6a52, [0, 0.42, 0.05]),
+        part(Sph(0.14, 8, 6), 0xf0a0a0, [0, 0.4, 0.17], [0, 0, 0], [1, 0.9, 0.6]),
+        part(Box(0.035, 0.035, 0.02), DARK, [-0.05, 0.44, 0.27]), part(Box(0.035, 0.035, 0.02), DARK, [0.05, 0.44, 0.27]),
+        part(Box(0.26, 0.05, 0.2), SNOW, [0, 0.62, 0.03]),
+      ], [0.3, 0.12, -0.3]);
+      monkey.rotation.y = 0.5; monkey.scale.setScalar(1.4);
+      // 湯気
+      const puffs = [0, 1, 2, 3, 4].map((i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false })); m.userData.o = [Math.cos(i * 1.3) * 1.0, Math.sin(i * 1.3) * 1.0, i / 5]; g.add(m); return m; });
+      g.userData.tick = (t) => {
+        monkey.position.y = 0.12 + Math.sin(t * 0.8) * 0.04;
+        for (const m of puffs) {
+          const [x, z, ph] = m.userData.o, k = (t * 0.25 + ph) % 1;
+          m.position.set(x + Math.sin(t + ph * 6) * 0.15, 0.3 + k * 2.2, z);
+          m.scale.setScalar(0.6 + k * 1.2);
+          m.material.opacity = 0.4 * (1 - k);
+        }
+      };
+    }
+    // 大きめに見せる（popIn が外側の scale を 1 に戻すので、内側の Group で拡大）
+    const root = new THREE.Group();
+    g.scale.setScalar({ slide: 1.35, xtree: 1.3 }[id] || 1);
+    root.add(g); root.userData.tick = g.userData.tick;
+    return root;
+  }
   const BLD = {
     // 犬小屋とそり置き場
     kennel: () => merged([
@@ -1737,7 +1837,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     colliders = [{ x: 0, z: 0, r: 2.1 }];
     for (const n of nodes) if (NODE[n.type].col) colliders.push({ x: n.x, z: n.z, r: n.amt > 0 ? NODE[n.type].col * n.s : 0.25 });
     for (const c of extraCol) colliders.push(c);
-    for (const p of pads) if (S.built[p.id] && KIND[p.kind].r) colliders.push({ x: p.x, z: p.z, r: KIND[p.kind].r });
+    for (const p of pads) if (S.built[p.id] && KIND[p.kind].r) colliders.push({ x: p.x, z: p.z, r: p.kind === 'deco' ? DECO.find((d) => d.id === p.deco).col : KIND[p.kind].r });
   }
   function pushOut(o, rad) {
     for (const c of colliders) {
@@ -1984,6 +2084,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     else if (p.kind === 'beacon') o = makeBeacon();
     else if (p.kind === 'lighthouse') { o = makeLighthouse(); o.userData.set(padLevel(p)); }
     else if (p.kind === 'landmark') { o = makeLandmark(p.lm); o.userData.set(padLevel(p)); }
+    else if (p.kind === 'deco') { o = makeDeco(p.deco); o.rotation.y = Math.atan2(-p.x, -p.z) + (p.deco === 'slide' ? Math.PI / 2 : 0); }
     else if (BLD[p.kind]) o = meshOf(BLD[p.kind]());
     else return;
     o.position.set(p.x, 0, p.z);
@@ -2029,6 +2130,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const lv = padLevel(p);
     if (p.kind === 'gap') return REG[p.rg || 'coast'].gapTitle;
     if (p.kind === 'landmark') return LANDMARKS[p.lm].names[Math.min(lv, 1)];
+    if (p.kind === 'deco') { const D = DECO.find((d) => d.id === p.deco); return `${D.icon} ${D.name}をおく（飾り）`; }
     if (p.kind === 'lighthouse') return ['', '🏮 灯台の土台', '🏮 灯台の塔', '🏮 灯台に火をともす'][lv + 1];
     if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' && lv ? ` Lv${lv + 1}` : ''}`;
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
@@ -2097,7 +2199,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         quarry: '💎 氷晶採掘場！仲間が氷晶を掘って村まで運ぶ', lighthouse: '🏮 灯台の土台ができた！',
         manor: '🏛️ 大きな館が建った！寝床が20増えた。住人が増えるたびに村から贈り物が届くよ', obsmine: '⚫ 黒曜石の採掘場！仲間が黒曜石を村まで運ぶ',
         gearworks: '⚙️ 歯車工房！仲間ががらくたから歯車を集めて運ぶ', starhut: '🌟 星見小屋！夜になると仲間が星のかけらを拾ってくる',
-        landmark: p.lm && LANDMARKS[p.lm].msgs[0],
+        landmark: p.lm && LANDMARKS[p.lm].msgs[0], deco: p.deco && DECO.find((d) => d.id === p.deco).msg,
       }[p.kind];
       const lhMsg = ['', '', '🏮 灯台の塔が建った！あとは火をともすだけ', '🏮 灯台に火がともった！光が凍てつく海を照らす'];
       if (p.kind === 'landmark' && lv > 1) { say(LANDMARKS[p.lm].msgs[1], 4); snd.play('level'); }
@@ -3867,6 +3969,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     }
 
     // ---- クエスト ----
+    // ほっこり飾りのマスが新しく出たら一度だけ知らせる（S.decoSeen = 知らせた数）
+    {
+      const n = decoPads.filter((p) => padLevel(p) > 0 || p.gate(S)).length;
+      if (n > (S.decoSeen || 0)) {
+        const p = decoPads.find((q) => !padLevel(q) && q.gate(S)), D = p && DECO.find((d) => d.id === p.deco);
+        if (D && toastT <= 0) { say(`🎀 暖かい範囲のふち近くに「${D.icon} ${D.name}」を置けるマスが出た（役には立たないけど、ほっこりする）`, 4.5); S.decoSeen = n; }
+        else if (!D) S.decoSeen = n;
+      }
+    }
     while (S.q < QUESTS.length && QUESTS[S.q].done()) {
       S.q++;
       ui.questDone++;
@@ -3898,7 +4009,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const darkOf = (tm) => (tm < 120 ? smooth(84, 106, tm) : 1 - smooth(136, 150, tm));
   const DUSK_SKY = new THREE.Color(0xe9a88c), DUSK_SUN = new THREE.Color(0xffa860);
   let nightK = -1, blizK = 0, seaK = 0;
+  const decoPads = pads.filter((p) => p.kind === 'deco');
   function visuals(dt, night, t) {
+    for (const p of decoPads) p.bld?.userData.tick?.(t);
     const dk = darkOf(S.time);
     nightK = nightK < 0 ? dk : nightK + (dk - nightK) * Math.min(1, dt * 3);
     blizK += ((blizz ? 1 : 0) - blizK) * Math.min(1, dt * 0.7);
