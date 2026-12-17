@@ -54,7 +54,7 @@
         g = ls.get(T.SAVE_KEY);
         if (g && g.v !== 2) g = null; // 店舗版の試作のセーブは読まない
         if (g && !g.owned) { g.owned = { espresso: true, prep: true }; g.prepMode = true; }
-        if (g) { g.month.equip ??= 0; g.month.labor ??= 0; g.shift ??= null; engine.setOwned(g.owned); } // 前の版のセーブは仕込みあり
+        if (g) { g.month.equip ??= 0; g.month.labor ??= 0; g.shift ??= null; if (g.totals.days > 0 && g.owned.iced === undefined) g.owned.iced = true; g.bestCups ??= 0; engine.setOwned(g.owned); } // 前の版のセーブは仕込みあり
         if (new URLSearchParams(location.search).has('debug')) window.__cafe = { engine, get g() { return g; } };
         touch();
         loading = false;
@@ -88,7 +88,10 @@
     const { prep, times, staff } = T.openDay(ds);
     const menu = T.menuOf(ds);
     engine.setOwned(ds.owned);
-    engine.startDay(ds, { prep, times, menu, staff, hints: g.totals.days < 3 || (menu.includes('latte') && !g.month.sold.latte && !g.history.some((h) => h.sold.latte)) });
+    // 最初の数日と、新しいものを手に入れた次の日は、画面の上に操作のヒントを出す
+    const hints = g.totals.days < 3 || !!g.hintNext;
+    ds.hintNext = false;
+    engine.startDay(ds, { prep, times, menu, staff, hints });
     hud = null;
     setPause(false);
     screen = 'play';
@@ -135,7 +138,7 @@
     screen = 'title';
   }
 
-  function buyUnlock(id) { if (T.buyUnlock(g, id)) { if (id === 'espresso') engine.setOwned(g.owned); save(); touch(); } }
+  function buyUnlock(id) { if (T.buyUnlock(g, id)) { g.hintNext = true; engine.setOwned(g.owned); save(); touch(); } }
   function setPrepMode(v) { g.prepMode = v; save(); touch(); }
   function setShift(v) { g.shift = v; save(); touch(); }
   function bumpPrep(dir) {
@@ -396,13 +399,14 @@
         <span class="ic">{hud.staff ? '🙋' : '🧾'}</span><span class="lb">{#if hud.staff}バイト<br />おまかせ{:else}注文<br />会計{/if}</span>
         {#if hud.front !== null && !hud.staff}<i class="meter" style="--p:{hud.front}"></i>{/if}
       </button>
-      {#each [['hot', '☕', 'ホット'], ['iced', '🧊', 'アイス'], ['espresso', '🥛', 'ラテ']].filter(([k]) => k !== 'espresso' || G?.owned?.espresso) as [k, ic, lb]}
+      {#each [['hot', '☕', 'ホット'], ['iced', '🧊', 'アイス'], ['espresso', '🥛', 'ラテ']].filter(([k]) => k === 'hot' || (k === 'iced' && G?.owned?.iced) || (k === 'espresso' && G?.owned?.espresso)) as [k, ic, lb]}
         {@const s = hud[k]}
-        <button class="act" onclick={() => act(k)}>
+        <button class="act" class:hot={s.done?.length} onclick={() => act(k)}>
           <span class="ic">{ic}</span><span class="lb">{lb}</span>
           <span class="st">
+            {#each s.done ?? [] as x}<span class="ready">{x.icon}</span>{/each}
             {#each s.jobs as j}<span class="job" style="--p:{j.p}">{j.icon}</span>{/each}
-            {#each s.pend.slice(0, 3) as x}<span class="pend">{x.icon}</span>{/each}{#if !s.pend.length && !s.jobs.length}—{/if}
+            {#each s.pend.slice(0, 3) as x}<span class="pend">{x.icon}</span>{/each}{#if !s.pend.length && !s.jobs.length && !s.done?.length}—{/if}
           </span>
         </button>
       {/each}

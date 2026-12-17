@@ -126,9 +126,11 @@ export function createTruck({ canvas, overlay, hooks }) {
   const top = TY + 0.9;
   box(0.36, 0.22, 0.28, M.dark, STATIONS.order, wy0 + 0.14, D / 2 - 0.02); // レジ（お客さん側のカウンター）
   box(0.55, 0.5, 0.4, M.dark, STATIONS.hot, top + 0.25, -D / 2 + 0.38); // ホット用のコーヒーマシン
-  box(0.5, 0.3, 0.4, M.ice, STATIONS.iced, top + 0.15, -D / 2 + 0.38); // アイス用の製氷機
-  box(0.18, 0.32, 0.18, M.dark, STATIONS.iced + 0.12, top + 0.46, -D / 2 + 0.32); // 水出しポット
-  box(0.12, 0.2, 0.12, M.glass, STATIONS.iced - 0.12, top + 0.4, -D / 2 + 0.42, scene, false);
+  const iceSet = new THREE.Group(); scene.add(iceSet); // アイス用（解放するまでは置かない）
+  box(0.5, 0.3, 0.4, M.ice, STATIONS.iced, top + 0.15, -D / 2 + 0.38, iceSet); // 製氷機
+  box(0.18, 0.32, 0.18, M.dark, STATIONS.iced + 0.12, top + 0.46, -D / 2 + 0.32, iceSet); // 水出しポット
+  box(0.12, 0.2, 0.12, M.glass, STATIONS.iced - 0.12, top + 0.4, -D / 2 + 0.42, iceSet, false);
+  iceSet.visible = false;
   const espresso = new THREE.Group(); scene.add(espresso); // エスプレッソ（買うまでは置かない）
   box(0.6, 0.4, 0.42, M.metal, STATIONS.espresso, top + 0.2, -D / 2 + 0.38, espresso);
   box(0.5, 0.05, 0.3, M.dark, STATIONS.espresso, top + 0.43, -D / 2 + 0.38, espresso);
@@ -209,6 +211,8 @@ export function createTruck({ canvas, overlay, hooks }) {
   staff.mesh.position.set(STATIONS.order, TY, STAFF_Z); staff.mesh.visible = false;
   staff.label.pos.set(STATIONS.order, TY + 2.05, STAFF_Z);
   let queue = [];
+  const batch = { hot: 1, iced: 1 }; // 一度に淹れられる杯数
+  let orderF = 1; // キャッシュレス端末があると会計が速い
   let day = null, paused = false, auto = false;
 
   const lineSpot = (k) => ({ x: 1.45 + k * 0.5, z: 1.75 + k * 0.48 });
@@ -218,7 +222,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     clearDay();
     day = {
       ds, times, next: 0, t: 0, ended: false, hints, kits: prep, prep, no: 0, menu,
-      line: [], waiting: [], cust: [], tickets: [], jobs: { hot: [], iced: [], espresso: [] }, ready: [],
+      line: [], waiting: [], cust: [], tickets: [], jobs: { hot: [], iced: [], espresso: [] }, ready: [], brewed: [],
       stats: { sales: 0, customers: 0, soldout: 0, angry: 0, lost: 0, scores: [] },
       hudT: 0,
     };
@@ -328,13 +332,16 @@ export function createTruck({ canvas, overlay, hooks }) {
     layoutCups();
     audio.hand();
   }
-  // ホット・アイスを1杯淹れはじめる（その台が空いていて、注文があれば）
+  // ホット・アイスを淹れはじめる（その台が空いていて、注文があれば）。
+  // 大きいドリッパー・ピッチャーを手に入れると2杯まとめて淹れられる（少しだけ長くかかる）
   function brewOne(kind) {
     const D_ = day, js = D_.jobs[kind];
-    const t = !js.length && D_.tickets.find((x) => x.st === 'pending' && DRINKS[x.id].station === kind);
-    if (!t) return false;
-    t.st = 'making'; js.push({ t, p: 0, dur: DRINKS[t.id].make });
-    const sec = (DRINKS[t.id].make + 0.05) / (api.timeScale || 1);
+    if (js.length) return false;
+    const ts = D_.tickets.filter((x) => x.st === 'pending' && DRINKS[x.id].station === kind).slice(0, batch[kind] || 1);
+    if (!ts.length) return false;
+    const dur = DRINKS[ts[0].id].make * (ts.length > 1 ? 1.2 : 1);
+    for (const t of ts) { t.st = 'making'; js.push({ t, p: 0, dur }); }
+    const sec = (dur + 0.05) / (api.timeScale || 1);
     if (kind === 'hot') audio.brewHot(sec); else audio.brewIced(sec);
     return true;
   }
@@ -342,7 +349,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     const D_ = day;
     let busy = 0;
     if (kind === 'order') {
-      busy = takeOrder(owner, ownerLabel, ORDER_TIME);
+      busy = takeOrder(owner, ownerLabel, ORDER_TIME * orderF);
     } else if (kind === 'park') {
       busy = 0.01; // アルバイトにレジをゆずって、となりへよけるだけ
     } else if (MAKERS.includes(kind)) {
@@ -352,16 +359,28 @@ export function createTruck({ canvas, overlay, hooks }) {
         // ホット・アイスは1杯ずつ。淹れ終わるまで店主はその場で待つ
         if (brewOne(kind)) busy = DRINKS[js[0].t.id].make + 0.05;
       } else {
-        while (js.length < SLOTS[kind] && (t = D_.tickets.find((x) => x.st === 'pending' && DRINKS[x.id].station === kind))) {
-          t.st = 'making'; js.push({ t, p: 0, dur: DRINKS[t.id].make }); busy += 0.3;
+        // ラテ：できあがってマシンに置いてある杯を受け渡し台へ運び、空いた口で次を淹れはじめる
+        const got = D_.brewed.filter((t) => DRINKS[t.id].station === kind);
+        if (got.length) {
+          D_.brewed = D_.brewed.filter((t) => !got.includes(t));
+          for (const t of got) { t.st = 'ready'; D_.ready.push(t); }
+          layoutCups(); audio.ready();
+          busy += 0.25 * got.length;
         }
-        if (busy) audio.brewEspresso();
+        let started = 0;
+        while (js.length + D_.brewed.filter((t) => DRINKS[t.id].station === kind).length < SLOTS[kind] && (t = D_.tickets.find((x) => x.st === 'pending' && DRINKS[x.id].station === kind))) {
+          t.st = 'making'; js.push({ t, p: 0, dur: DRINKS[t.id].make }); busy += 0.3; started++;
+        }
+        if (started) audio.brewEspresso();
       }
     } else if (kind === 'hand') {
       if (D_.ready.length) { handOver(); busy = 0.4; }
     }
     if (!busy) { floatText('…', ownerLabel.pos, 'noop'); audio.noop(); busy = 0.2; }
     owner.busy = owner.busyMax = busy;
+  }
+  function layoutBrewed() {
+    day.brewed.forEach((t, i) => t.cup.position.set(STATIONS[DRINKS[t.id].station] - 0.12 + i * 0.24, top + 0.02, -D / 2 + 0.66));
   }
   function layoutCups() {
     day.ready.forEach((t, i) => t.cup.position.set(STATIONS.hand - 0.35 + i * 0.18, wy0 + 0.03, D / 2 + 0.16 + (i % 2) * 0.08));
@@ -370,6 +389,7 @@ export function createTruck({ canvas, overlay, hooks }) {
   function autoPick() {
     const D_ = day;
     if (D_.ready.length) return 'hand';
+    if (D_.brewed.length) return DRINKS[D_.brewed[0].id].station;
     for (const k of MAKERS) if (D_.jobs[k].length < (HAND_BREW.includes(k) ? 1 : SLOTS[k]) && D_.tickets.some((t) => t.st === 'pending' && DRINKS[t.id].station === k)) return k;
     if (!staff.on && D_.line.length && D_.line[0].state === 'line' && !D_.line[0].path.length) return 'order';
     return null;
@@ -397,8 +417,14 @@ export function createTruck({ canvas, overlay, hooks }) {
       const done = js.filter((j) => j.p >= j.dur);
       if (done.length) {
         D_.jobs[k] = js.filter((j) => j.p < j.dur);
-        for (const j of done) { j.t.st = 'ready'; j.t.cup = makeCup(j.t.id); D_.ready.push(j.t); }
-        layoutCups();
+        if (HAND_BREW.includes(k)) {
+          for (const j of done) { j.t.st = 'ready'; j.t.cup = makeCup(j.t.id); D_.ready.push(j.t); }
+          layoutCups();
+        } else {
+          // マシンの上に置いたまま。店主が取りに行くまで受け渡し台には出ない
+          for (const j of done) { j.t.st = 'brewed'; j.t.cup = makeCup(j.t.id); D_.brewed.push(j.t); }
+          layoutBrewed();
+        }
         audio.ready();
       }
     }
@@ -447,7 +473,7 @@ export function createTruck({ canvas, overlay, hooks }) {
           const f = D_.line[0], waitingOrder = f && f.state === 'line' && !f.path.length;
           let goal = STATIONS.order;
           if (p >= staff.shift.to && atReg) { staff.on = false; staff.mesh.visible = false; staff.label.set(''); floatText('おつかれさま', staff.label.pos, 'noop'); }
-          else if (atReg && waitingOrder) { const b = takeOrder(staff, staff.label, ORDER_TIME * 1.15); if (b) staff.busy = staff.busyMax = b; }
+          else if (atReg && waitingOrder) { const b = takeOrder(staff, staff.label, ORDER_TIME * 1.15 * orderF); if (b) staff.busy = staff.busyMax = b; }
           else if (atHand && D_.ready.length) { handOver(); staff.busy = staff.busyMax = 0.45; }
           else if (staff.brew && Math.abs(staff.x - STATIONS[staff.brew]) < 0.01 && brewOne(staff.brew)) { staff.busy = staff.busyMax = DRINKS[D_.jobs[staff.brew][0].t.id].make + 0.05; staff.brew = null; }
           else {
@@ -510,12 +536,14 @@ export function createTruck({ canvas, overlay, hooks }) {
       jobs: D_.jobs[k].map((j) => ({ icon: DRINKS[j.t.id].icon, p: j.p / j.dur, no: j.t.no })),
       pend: D_.tickets.filter((t) => t.st === 'pending' && DRINKS[t.id].station === k).map((t) => ({ icon: DRINKS[t.id].icon, no: t.no })),
       free: SLOTS[k] - D_.jobs[k].length,
+      done: D_.brewed.filter((t) => DRINKS[t.id].station === k).map((t) => ({ icon: DRINKS[t.id].icon })),
     });
     const planned = [owner.task, ...queue].filter(Boolean);
     let hint = '';
     if (D_.hints) {
       if (D_.ready.length) hint = 'できあがり！「渡す」で受け取り待ちのお客さんへ';
-      else if (D_.tickets.some((t) => t.st === 'pending')) hint = '注文が入った。頼まれた飲み物（☕ホット・🧊アイス' + (D_.menu.includes('latte') ? '・🥛ラテ' : '') + '）のボタンで作ろう';
+      else if (D_.brewed.length) hint = 'ラテができた！もう一度「ラテ」を押してマシンから取ってこよう';
+      else if (D_.tickets.some((t) => t.st === 'pending')) hint = '注文が入った。頼まれた飲み物（' + D_.menu.map((id) => DRINKS[id].icon + DRINKS[id].short).join('・') + '）のボタンで作ろう';
       else if (!staff.on && front && front.state === 'line' && !front.path.length) hint = 'お客さんが来た！「注文・会計」をタップ';
       else if (D_.t < 4) hint = 'ボタンを押すと店主が動きます。作業中はボタンが押せません';
     }
@@ -617,7 +645,7 @@ export function createTruck({ canvas, overlay, hooks }) {
     endDay() { audio.ambient(false); clearDay(); owner.x = STATIONS.order; owner.mesh.position.x = owner.x; owner.mesh.rotation.y = 0; },
     setPaused(v) { paused = v; audio.setPaused(v); },
     setAuto(v) { auto = v; },
-    setOwned(o) { espresso.visible = !!o?.espresso; },
+    setOwned(o) { espresso.visible = !!o?.espresso; iceSet.visible = !!o?.iced; batch.hot = o?.hot2 ? 2 : 1; batch.iced = o?.iced2 ? 2 : 1; orderF = o?.cashless ? 0.6 : 1; },
     setMuted(m) { audio.setMuted(m); },
     dispose() {
       if (disposed) return;
