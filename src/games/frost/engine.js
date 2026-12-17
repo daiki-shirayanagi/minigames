@@ -141,7 +141,7 @@ const ironUp = (n) => {
 };
 const UPS = {
   coat: { name: '毛皮のコート', icon: '🧥', max: 10, cost: (n) => ({ wood: 10 * n, meat: 8 * n, ...ironUp(n) }) }, // Lv10 で打ち止め（その先はよろい）
-  axe: { name: '鋼の斧', icon: '🪓', cost: (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) }) },
+  axe: { name: '鋼の斧', icon: '🪓', max: 25, cost: (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) }) },
   boots: { name: 'スノーブーツ', icon: '🥾', max: 10, cost: (n) => ({ coal: 6 * n, meat: 6 * n, ...ironUp(n) }) }, // Lv10 で打ち止め（その先は犬ぞり）
   // コート Lv10 のあとに出てくる。Lv ごとにハート +1。材料が解放される章ごとに上げられる（Lv3 第4章、Lv4 第6章、Lv5 第7章）
   armor: { name: '鉄のよろい', icon: '🛡️', max: 5, cost: (n) => ARMOR_COST[n - 1] },
@@ -154,7 +154,7 @@ const ARMOR_COST = [
   { wood: 400, meat: 150, iron: 90, crystal: 35, obsidian: 25, gear: 15 },
   { wood: 500, meat: 180, iron: 110, crystal: 45, obsidian: 35, gear: 25, star: 12 },
 ];
-const MAX_UP = 26;
+const MAX_UP = 25; // 斧も Lv25 で打ち止め（第10章の「装備のどれかを Lv25」まで）
 const upMax = (k) => UPS[k].max || MAX_UP;
 // 犬ぞり（第3章〜）: 犬小屋の Lv = つなげる犬の数。犬は各地方で見つけて連れ帰る
 const SLED_MAX = 4; // Lv4（犬4匹）で打ち止め
@@ -474,9 +474,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
-        // ブーツとコートは Lv10、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
+        // ブーツとコートは Lv10、斧は Lv25、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
-        for (const k of ['boots', 'coat', 'sled', 'basket', 'pick', 'shoes']) {
+        for (const k of ['boots', 'coat', 'axe', 'sled', 'basket', 'pick', 'shoes']) {
           const sled = k === 'sled', vt = !!VT_OLD[k];
           const id = sled ? 'kennel' : vt ? 'vt_' + k : 'up_' + k, bl = o.built[id] || 0;
           const bmax = sled ? SLED_MAX : vt ? VTOOLS[k].cost.length : UPS[k].max;
@@ -3374,6 +3374,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const o of people) if (o.state === 'wild' && (!car || o.caravan === car)) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < bd) { bd = d; best = o; } }
     return best;
   };
+  // 地方のボス: その地方の見張り小屋を建てて、ボスをたおす（どちらが先でもよい）
+  function qWatchBoss(t, id, bossT) {
+    const wid = 'watch_' + BOSSES[id].rg;
+    const w = () => (S.built[wid] || 0) >= 1, k = () => (S['k_' + id] || 0) >= 1;
+    return { t: '見張り小屋を建てて、' + t, prog: () => [(w() ? 1 : 0) + (k() ? 1 : 0), 2], done: () => w() && k(), target: () => (w() ? (k() ? null : bossT()) : padT(wid)()) };
+  }
   const QUESTS = [
     { t: '木を切って薪を集めよう', prog: () => [Math.min(5, player.carrier.count('wood')), 5], done: () => player.carrier.count('wood') >= 5 || S.everLit, target: () => nearestNode('wood', player) },
     { t: 'かまどに薪をくべて火をつけよう', done: () => S.everLit, target: () => (player.carrier.count('wood') ? { x: 0, z: 2.6 } : nearestNode('wood', player)) },
@@ -3424,7 +3430,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { grp: 'wreck', t: '氷に閉ざされた難破船の人たちを助けよう', prog: () => [6 - S.wreck, 6], done: () => S.wreck <= 0, target: () => groupT() },
     { t: '岬に灯台の土台を築こう', done: () => (S.built.lighthouse || 0) >= 1, target: padT('lighthouse') },
     { t: '工房で装備のどれかを Lv11 にしよう', prog: () => [Math.min(11, Math.max(...Object.keys(UPS).map(up))), 11], done: () => Object.keys(UPS).some((k) => up(k) >= 11), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
-    { t: '海岸をうろつく白熊をたおそう', done: () => (S.k_bear || 0) >= 1, target: () => wolves.find((o) => o.bid === 'bear') || BEAR_HOME },
+    qWatchBoss('白熊をたおそう', 'bear', () => wolves.find((o) => o.bid === 'bear') || BEAR_HOME),
     { t: '灯台の塔を建てよう', done: () => (S.built.lighthouse || 0) >= 2, target: padT('lighthouse') },
     { t: '村を60人にしよう', prog: () => [Math.min(60, S.pop), 60], done: () => S.pop >= 60, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
     { t: 'かまどを最大 Lv12 にしよう', done: () => flv() >= 12, target: padT('furnace') },
@@ -3449,7 +3455,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       target: () => (player.carrier.count(res) ? { x: PILE[res].x, z: PILE[res].z + 0.8 } : (regAt(player.x, player.z) === regAt(AREAS[area].x, AREAS[area].z) && nearestNode(node, player, true)) || findT(area)),
     });
     const qG = (t, key) => ({ grp: key, t, prog: () => [GROUPS[key].n - S[key], GROUPS[key].n], done: () => S[key] <= 0, target: () => groupT() });
-    const qBoss = (t, id) => ({ t, done: () => (S['k_' + id] || 0) >= 1, target: () => wolves.find((o) => o.bid === id) || (regAt(player.x, player.z) === REG[BOSSES[id].rg] ? BOSSES[id].home : rOut(REG[BOSSES[id].rg])) });
+    const qBoss = (t, id) => qWatchBoss(t, id, () => wolves.find((o) => o.bid === id) || (regAt(player.x, player.z) === REG[BOSSES[id].rg] ? BOSSES[id].home : rOut(REG[BOSSES[id].rg])));
     const qPop = (n) => ({ t: `村を${n}人にしよう`, prog: () => [Math.min(n, S.pop), n], done: () => S.pop >= n, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) });
     const std = (c, gapT, findTxt, a3, a4, grp, lmId, bossT, pop) => {
       const rg = REGIONS.find((r) => r.ch === c), [f1, f2] = chFurn(c);
