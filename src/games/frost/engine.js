@@ -243,7 +243,6 @@ const KIND = {
   kennel: { name: '犬ぞり', icon: '🛷', r: 1.4 },
   up: { name: '', icon: '', r: 0 },
   vtool: { name: '', icon: '', r: 0 },
-  trade: { name: '交易所', icon: '🔄', r: 0 },
   deco: { name: '飾り', icon: '🎀', r: 0.6 },
 };
 const JOBS = ['stoker', 'lumber', 'mine', 'ironmine', 'quarry', 'obsmine', 'gearworks', 'starhut', 'hunter', 'watch'];
@@ -287,8 +286,6 @@ const popGift = (k, ch) => { // k = 1..7 番目の節目、ch = 今の章
 };
 // ダイナマイト（廃止）: 古いセーブに残った本数と途中まで払った材料を返すための1本の材料
 const DYN_OLD_COST = { iron: 10, gear: 4, star: 2 };
-// 交易所: 鉄を置き切るたびに木・石炭が資材置き場に入る（キャラバンが来たら）
-const TRADE = { wood: { iron: 20, get: 12, x: 1.2, z: 4.0 }, coal: { iron: 20, get: 10, x: 1.2, z: 6.8 } };
 // ほっこり飾り: 置いても何も起きない。かまどの Lv で順に出る（その頃の暖かい範囲のふち近く。位置は固定）
 // 場所は建物から 10m 以上、地方への道（45度おき）の間。clear = 木や岩・見張り台を離す半径
 const DECO_AT = (deg, r) => ({ x: Math.cos(deg * Math.PI / 180) * r, z: Math.sin(deg * Math.PI / 180) * r });
@@ -322,8 +319,6 @@ const PADS = [
   P('vt_basket', 'vtool', -7, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'basket' }),
   P('vt_pick', 'vtool', -4.2, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
   P('vt_shoes', 'vtool', -1.4, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
-  P('trade_wood', 'trade', TRADE.wood.x, TRADE.wood.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'wood' }),
-  P('trade_coal', 'trade', TRADE.coal.x, TRADE.coal.z, null, (s) => s.built.pile > 0 && s.q >= CH2 + 8, { get: 'coal' }),
   P('tent4', 'tent', -5, -8, [{ wood: 45, coal: 10 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('tent5', 'tent', 2.5, 10.5, [{ wood: 55, coal: 15 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('heater2', 'heater', -21, 16, [{ wood: 30, coal: 15 }], (s) => flvOf(s) >= 3),
@@ -337,6 +332,8 @@ const PADS = [
   P('outpost', 'outpost', -7, -88, [{ wood: 40, coal: 20 }], (s) => s.q >= CH2 + 3),
   P('ironmine', 'ironmine', 7, -90, [{ wood: 80, coal: 30, iron: 10 }, { wood: 150, coal: 60, iron: 30, flv: 7 }, { wood: 250, coal: 120, iron: 60, flv: 9 }], (s) => s.q >= CH2 + 4),
   // 北の廃坑の壊れたトロッコ: 直すと鉄を村まで運んでくれる（採鉄所を建てたあと）
+  // 2つ目の採鉄所（第3章〜）: 鉄だけが足りなくなりやすいので、北の廃坑の東側にもう1つ
+  P('ironmine2', 'ironmine', 14, -100, [{ wood: 300, coal: 120, iron: 40 }, { wood: 450, coal: 200, iron: 80, crystal: 15, flv: 12 }, { wood: 600, coal: 300, iron: 120, crystal: 30, obsidian: 20, flv: 15 }], (s) => s.q >= CH3),
   P('cart', 'cart', -3.4, -103.5, [{ wood: 150, coal: 60, iron: 30, flv: 7 }, { wood: 250, coal: 120, iron: 60, flv: 9 }, { wood: 350, coal: 160, iron: 90, crystal: 20, flv: 11 }], (s) => s.built.ironmine > 0),
   P('lodge1', 'lodge', -16, -3, [{ wood: 90, coal: 30, iron: 8 }], (s) => s.q >= CH2 + 3),
   P('lodge2', 'lodge', 17, 8, [{ wood: 120, coal: 45, iron: 15 }], (s) => s.q >= CH2 + 6),
@@ -427,7 +424,7 @@ const LANDMARKS = {
   add('beacon4', 'beacon', W(REG.tower, 10, -16), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
 }
 // 地形（岩・氷晶・木など）の配置で避ける建設マス。後から足したマスは入れない（遊んでいる世界が変わらないように）
-const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool' && p.kind !== 'trade'); // あとから足した台はワールド生成に使わない（飾りは木を離すため入れる）
+const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool'); // あとから足した台はワールド生成に使わない（飾りは木を離すため入れる）
 // 住人は POP_MAX 人までなので、大きな館は第4〜7章の4つだけ（第8章からの館はなくした）。ワールド生成は変えないよう WPADS には残す
 const MANOR_OLD = PADS.filter((p) => p.kind === 'manor' && +p.id.slice(5) > 4);
 for (const p of MANOR_OLD) PADS.splice(PADS.indexOf(p), 1);
@@ -531,6 +528,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY));
       if (s && s.v === 1) {
         const o = { ...fresh(), ...s, stock: { ...fresh().stock, ...s.stock } };
+        // 交易所（廃止）に途中まで置いた鉄は資材置き場に返す
+        for (const id of ['trade_wood', 'trade_coal']) { const pd = o.paid?.[id]; if (pd?.iron) o.stock.iron += pd.iron; if (o.paid) delete o.paid[id]; }
         // 自分の記録を取りはじめる前のセーブ: 記録はこの日から数える（サマリに「◯月◯日から」と出す）
         if (s.me == null) o.recFrom = Date.now();
         o.me = { ...fresh().me, ...o.me, got: { ...(o.me?.got || {}) } };
@@ -2125,7 +2124,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function padCost(p) {
     const lv = padLevel(p);
     if (p.kind === 'up') return lv >= upMax(p.up) ? null : UPS[p.up].cost(lv + 1);
-    if (p.kind === 'trade') return { iron: TRADE[p.get].iron };
     if (p.kind === 'vtool') return VTOOLS[p.vt].cost[lv] || null;
     return p.levels[lv] || null;
   }
@@ -2243,7 +2241,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' && lv ? ` Lv${lv + 1}` : ''}`;
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
     if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
-    if (p.kind === 'trade') return `🔄 交易所：鉄${TRADE[p.get].iron} → ${ICON[p.get]}${TRADE[p.get].get}`;
     if (p.kind === 'kennel') return lv ? `🛷 犬ぞり Lv${lv + 1}（犬 ${Math.min(dogCount(), lv + 1)}/${lv + 1}）` : '🛷 犬ぞりを作る';
     if (p.kind === 'furnace') return `🔥 かまど強化 Lv${flv() + 1}`;
     if (p.kind === 'pass') return `🏔️ ${PASSES[p.pass].name}の雪をどかす`;
@@ -2258,20 +2255,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return `<b>${padTitle(p)}</b><div class="cost">${rows}</div>`;
   }
   function completePad(p) {
-    if (p.kind === 'trade') {
-      // レベルは上がらず、鉄を置き切るたびに資材置き場へ木・石炭が入って台は空に戻る
-      delete S.paid[p.id];
-      const t = p.get, n = TRADE[t].get;
-      for (let i = 0; i < n; i++) {
-        const m = makeItem(t); scene.add(m);
-        fly(m, new V3(p.x, 0.3, p.z), pileTop(t), 0.3 + i * 0.03, () => { scene.remove(m); S.stock[t]++; });
-      }
-      if (!S.tradeHelp) say(`🔄 鉄を${ICON[t]}${n}個と交換した！台に立っているあいだ交換を続ける`, 3.5);
-      S.tradeHelp = 1;
-      sAt('put', p.x, p.z);
-      save();
-      return;
-    }
     const lv = padLevel(p) + 1;
     S.built[p.id] = lv;
     delete S.paid[p.id];

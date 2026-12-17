@@ -110,7 +110,7 @@ window.__frostBot = (e) => {
       const k = SIDE_KIND.indexOf(p.kind);
       if (k < 0) continue;
       // 遠くの建物（地方の中）は、その地方にいるときかクエストのとき
-      if (Math.hypot(p.x, p.z) > 49 && dist(p, P) > 25) continue;
+      if (Math.hypot(p.x, p.z) > 49 && dist(p, P) > 25 && p.kind !== 'ironmine' && p.kind !== 'cart') continue; // 鉄の働き場は遠くても建てに行く
       if (p.kind === 'manor' && B.freeBeds() > 12) continue;
       if (ok(p)) cands.push([k + (S.built[p.id] || 0) * 0.5, p]);
     }
@@ -209,7 +209,8 @@ window.__frostBot = (e) => {
     if (inVillage && !qp) {
       if (!st.sideP || !d.padActive(st.sideP.id) || st.decT <= 0) { st.sideP = sidePad(); st.decT = 2; }
       if (st.sideP) { build(st.sideP, dt, false); return; }
-    } else st.sideP = null;
+    } else if (!(st.sideP && Math.hypot(st.sideP.x, st.sideP.z) > 49 && d.padActive(st.sideP.id) && !qp)) st.sideP = null;
+    if (!inVillage && st.sideP && !qp) { build(st.sideP, dt, false); return; }
     if (qp) {
       build(qp, dt, true);
       // クエストの建物を待っている間に、ほかの物を上げられれば上げる（予約分は残す）
