@@ -290,13 +290,14 @@ const DYN_OLD_COST = { iron: 10, gear: 4, star: 2 };
 // 交易所: 鉄を置き切るたびに木・石炭が資材置き場に入る（キャラバンが来たら）
 const TRADE = { wood: { iron: 20, get: 12, x: 1.2, z: 4.0 }, coal: { iron: 20, get: 10, x: 1.2, z: 6.8 } };
 // ほっこり飾り: 置いても何も起きない。かまどの Lv で順に出る（その頃の暖かい範囲のふち近く。位置は固定）
+// 場所は建物から 10m 以上、地方への道（45度おき）の間。clear = 木や岩・見張り台を離す半径
 const DECO_AT = (deg, r) => ({ x: Math.cos(deg * Math.PI / 180) * r, z: Math.sin(deg * Math.PI / 180) * r });
 const DECO = [
-  { id: 'slide', icon: '🛝', name: '雪の滑り台', ...DECO_AT(85, 20.5), col: 2.0, cost: { wood: 30, coal: 10 }, gate: (s) => s.q >= 12 && flvOf(s) >= 6,
+  { id: 'slide', icon: '🛝', name: '雪の滑り台', ...DECO_AT(-67.5, 23), col: 2.0, clear: 6, cost: { wood: 30, coal: 10 }, gate: (s) => s.q >= 12 && flvOf(s) >= 6,
     msg: '🛝 雪の滑り台ができた！ときどき雪玉がすべりおりてくる' },
-  { id: 'xtree', icon: '🎄', name: '大きなツリー', ...DECO_AT(70, 32), col: 1.4, cost: { wood: 80, iron: 30, crystal: 10 }, gate: (s) => flvOf(s) >= 10,
+  { id: 'xtree', icon: '🎄', name: '大きなツリー', ...DECO_AT(112.5, 32), col: 1.4, clear: 4.5, cost: { wood: 80, iron: 30, crystal: 10 }, gate: (s) => flvOf(s) >= 10,
     msg: '🎄 大きなツリーが立った！てっぺんの星がきらきらしている' },
-  { id: 'onsen', icon: '♨️', name: '村の温泉', ...DECO_AT(-20, 41), col: 2.3, cost: { wood: 100, iron: 80, obsidian: 15 }, gate: (s) => flvOf(s) >= 17,
+  { id: 'onsen', icon: '♨️', name: '村の温泉', ...DECO_AT(67.5, 41), col: 2.3, clear: 4.5, cost: { wood: 100, iron: 80, obsidian: 15 }, gate: (s) => flvOf(s) >= 17,
     msg: '♨️ 村に温泉がわいた！雪猿がさっそくつかっている' },
 ];
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
@@ -426,7 +427,7 @@ const LANDMARKS = {
   add('beacon4', 'beacon', W(REG.tower, 10, -16), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
 }
 // 地形（岩・氷晶・木など）の配置で避ける建設マス。後から足したマスは入れない（遊んでいる世界が変わらないように）
-const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool' && p.kind !== 'trade' && p.kind !== 'deco'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
+const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool' && p.kind !== 'trade'); // あとから足した台はワールド生成に使わない（飾りは木を離すため入れる）
 // 住人は POP_MAX 人までなので、大きな館は第4〜7章の4つだけ（第8章からの館はなくした）。ワールド生成は変えないよう WPADS には残す
 const MANOR_OLD = PADS.filter((p) => p.kind === 'manor' && +p.id.slice(5) > 4);
 for (const p of MANOR_OLD) PADS.splice(PADS.indexOf(p), 1);
@@ -1598,7 +1599,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   const ROCKFIELDS = []; // 雪原の岩場の中心（ミニマップに出す）
   {
-    const ok = (x, z, gap) => nodes.every((n) => Math.hypot(n.x - x, n.z - z) > gap) && WPADS.every((p) => p.id === 'kennel' || p.id === 'up_armor' || (Math.hypot(p.x - x, p.z - z) > 3.4 && Math.hypot(p.x - x, p.z + 2.4 - z) > 3));
+    const ok = (x, z, gap) => nodes.every((n) => Math.hypot(n.x - x, n.z - z) > gap) && WPADS.every((p) => p.id === 'kennel' || p.id === 'up_armor' || (p.kind === 'deco' ? Math.hypot(p.x - x, p.z - z) > DECO.find((d) => d.id === p.deco).clear + 1.5 : Math.hypot(p.x - x, p.z - z) > 3.4 && Math.hypot(p.x - x, p.z + 2.4 - z) > 3));
     let tries = 0;
     while (nodes.filter((n) => n.type === 'coal').length < 14 && tries++ < 2000) {
       const a = rnd() * TAU, r = 3 + rnd() * 9, x = COAL.x + Math.cos(a) * r, z = COAL.z + Math.sin(a) * r;
@@ -1909,7 +1910,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   {
     // ---- 第3章: 氷河の洞窟の氷晶と、凍った海の釣り穴 ----
     let tries = 0;
-    const ok = (x, z, gap) => nodes.every((n) => Math.hypot(n.x - x, n.z - z) > gap) && WPADS.every((p) => p.id === 'kennel' || p.id === 'up_armor' || (Math.hypot(p.x - x, p.z - z) > 3.4 && Math.hypot(p.x - x, p.z + 2.4 - z) > 3));
+    const ok = (x, z, gap) => nodes.every((n) => Math.hypot(n.x - x, n.z - z) > gap) && WPADS.every((p) => p.id === 'kennel' || p.id === 'up_armor' || (p.kind === 'deco' ? Math.hypot(p.x - x, p.z - z) > DECO.find((d) => d.id === p.deco).clear + 1.5 : Math.hypot(p.x - x, p.z - z) > 3.4 && Math.hypot(p.x - x, p.z + 2.4 - z) > 3));
     const C = AREAS.cave, clear = (x, z, g) => extraCol.every((c) => Math.hypot(c.x - x, c.z - z) > c.r + g);
     while (nodes.filter((n) => n.type === 'crystal').length < 12 && tries++ < 3000) {
       const a = rnd() * TAU, r = 2 + rnd() * 9, x = C.x + 4 + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
@@ -2147,6 +2148,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const c of extraCol) if (Math.hypot(c.x - x, c.z - z) < c.r + 1.6) return false;
     for (const q of pads) {
       if (q === p || !q.inner || (q.kind === 'tower' && towerPads.indexOf(q) > towerPads.indexOf(p))) continue;
+      if (q.kind === 'deco') { if (Math.hypot(q.x - x, q.z - z) < DECO.find((d) => d.id === q.deco).clear + 3) return false; continue; }
       if (Math.hypot(q.x - x, q.z - z) < Math.max(3.6, (KIND[q.kind]?.r || 1) + 2.4) || Math.hypot(q.x - x, q.z + 2.5 - z) < 2.4) return false;
     }
     return true;
