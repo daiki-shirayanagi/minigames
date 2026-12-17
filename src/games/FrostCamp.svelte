@@ -304,7 +304,8 @@
   }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-  .labels.hide { visibility: hidden; }
+  .labels.hide :global(.lbl:not(.cheer)) { visibility: hidden; }
+  .labels :global(.lbl.cheer) { background: #fff; color: #d0306a; border-radius: 12px; padding: 4px 10px; font-size: 13px; box-shadow: 0 3px 0 rgba(15, 13, 43, .3); }
 
   /* ---- 3D上のラベル ---- */
   .labels :global(.lbl) {

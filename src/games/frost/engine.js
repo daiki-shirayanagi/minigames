@@ -737,6 +737,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // =====================================================================
   // 地面・背景
   // =====================================================================
+  let groundGeo = null, groundBase = null; // 雪解けで地面の色を変えるときの元の色
   {
     const g = new THREE.PlaneGeometry(620, 620, 248, 248); // 124 だと雪山の斜面がカクカクになるので元の細かさ
     g.rotateX(-Math.PI / 2);
@@ -776,6 +777,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       }
       g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     }
+    groundGeo = g; groundBase = col.slice();
     const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
     ground.receiveShadow = true;
     scene.add(ground);
@@ -3610,13 +3612,107 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // cine: 場面の経過秒と、灯の位置。カメラは灯へ寄ってから、雪原を見わたす高さまで上がる
   let cine = null, springK = S.spring ? 1 : 0;
   const pillarMat = new THREE.MeshBasicMaterial({ color: 0xff9a3a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false });
+  const mringMat = new THREE.MeshBasicMaterial({ color: 0xc8ffb0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   const waveMat = new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // ---- 雪解け: 灯から広がる前線（meltR）の内側の地面を、草地と雪解け水の色に変え、花を咲かせる ----
+  let melt = null; // { x, z, r, col: 春の地面の色 }
+  const FLOWER_N = 900;
+  let flowers = null, flowerAt = null;
+  function springGround() {
+    const pos = groundGeo.attributes.position, out = new Float32Array(groundBase.length), c = new THREE.Color(), hsl = {};
+    const grass = new THREE.Color(), water = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i), n = Math.sin(x * 0.9 + z * 0.4) * Math.cos(z * 0.7 - x * 0.3) * 0.5 + 0.5, n2 = Math.sin(x * 0.13 - z * 0.21) * 0.5 + 0.5;
+      c.setRGB(groundBase[i * 3], groundBase[i * 3 + 1], groundBase[i * 3 + 2]).getHSL(hsl);
+      grass.setHSL(0.24 + n2 * 0.07, 0.42 + n * 0.12, 0.5 + n * 0.1);
+      if (hsl.s > 0.5 && hsl.h > 0.5 && hsl.h < 0.6) c.lerp(water.setHSL(0.56, 0.62, 0.55 + n * 0.08), 0.85); // 凍った湖や海は、とけて青い水に
+      else if (hsl.l > 0.84) c.copy(grass); // 雪原は草地に
+      else c.lerp(grass, 0.35); // 岩場や各地方の地面は少しだけ緑に
+      out[i * 3] = c.r; out[i * 3 + 1] = c.g; out[i * 3 + 2] = c.b;
+    }
+    return out;
+  }
+  function makeFlowers() {
+    const geo = Ico(0.16), mat = new THREE.MeshLambertMaterial({ flatShading: true });
+    flowers = new THREE.InstancedMesh(geo, mat, FLOWER_N);
+    flowerAt = [];
+    const FC = [0xff8fb8, 0xffd24a, 0xffffff, 0xc89bff, 0xff7a6a, 0x9ad8ff].map((h) => new THREE.Color(h));
+    const rnd = R, T = W(REG.tower, -8, 0);
+    for (let i = 0; i < FLOWER_N; i++) {
+      // 村と雪原に多め、灯のまわりにも
+      const far = i % 5 === 0, a = rnd() * TAU, r = far ? 4 + rnd() * 30 : 6 + Math.sqrt(rnd()) * 110;
+      const x = (far ? T.x : 0) + Math.cos(a) * r, z = (far ? T.z : 0) + Math.sin(a) * r;
+      flowerAt.push({ x, z, y: groundH(x, z) + 0.12, s: 0.7 + rnd() * 0.8 });
+      flowers.setColorAt(i, FC[i % FC.length]);
+    }
+    scene.add(flowers);
+  }
+  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sc = new V3();
+  function setMelt(r) {
+    if (!groundGeo) return;
+    if (!melt.col) melt.col = springGround();
+    if (!flowers) makeFlowers();
+    const pos = groundGeo.attributes.position, ca = groundGeo.attributes.color, a = ca.array, b = groundBase, sp = melt.col;
+    for (let i = 0; i < pos.count; i++) {
+      const d = Math.hypot(pos.getX(i) - melt.x, pos.getZ(i) - melt.z), k = sstep(r, r - 18, d);
+      const j = i * 3;
+      a[j] = b[j] + (sp[j] - b[j]) * k; a[j + 1] = b[j + 1] + (sp[j + 1] - b[j + 1]) * k; a[j + 2] = b[j + 2] + (sp[j + 2] - b[j + 2]) * k;
+    }
+    ca.needsUpdate = true;
+    for (let i = 0; i < FLOWER_N; i++) {
+      const f = flowerAt[i], k = sstep(r - 4, r - 14, Math.hypot(f.x - melt.x, f.z - melt.z));
+      _sc.setScalar(Math.max(0.0001, k * f.s));
+      _m4.compose(_a.set(f.x, f.y, f.z), _q, _sc);
+      flowers.setMatrixAt(i, _m4);
+    }
+    flowers.instanceMatrix.needsUpdate = true;
+  }
+  // 住人が喜ぶ: かまどのまわりに集まって、手を上げて跳ねる。ときどき歓声のふきだし
+  const CHEERS = ['🎉 春だ！', 'やったー！', '🌸 花が咲いた！', 'あたたかい！', 'ばんざい！', '雪がとけた！', 'ありがとう！', '🎶 ラララ'];
+  function startParty(c) {
+    const list = people.filter((o) => o.state !== 'wild' && o.p);
+    // かまどのまわりに輪になって並ぶ（資材置き場の上はあける）
+    const spots = [];
+    for (let ring = 0; spots.length < list.length && ring < 30; ring++) {
+      const r = 4.6 + ring * 1.25, cap = Math.floor((TAU * r) / 1.1);
+      for (let n = 0; n < cap && spots.length < list.length; n++) {
+        const a = (n / cap) * TAU + ring * 0.4, x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (!nearPileArea(x, z)) spots.push([x, z]);
+      }
+    }
+    c.party = list.map((o, i) => ({ o, fx: o.p.g.position.x, fz: o.p.g.position.z, tx: spots[i][0], tz: spots[i][1], ph: R() * TAU }));
+    c.cheers = Array.from({ length: 6 }, () => { const L = mkLabel('cheer'); return { L, who: null, t: R() * 2 }; });
+  }
+  function updParty(c, dt) {
+    const k = smooth(0, 2.5, c.t - c.partyT);
+    for (const P of c.party) {
+      const g = P.o.p.g, x = P.fx + (P.tx - P.fx) * k, z = P.fz + (P.tz - P.fz) * k;
+      const jump = k >= 1 ? Math.abs(Math.sin(c.t * 5 + P.ph)) * 0.55 : 0;
+      g.position.set(x, jump, z);
+      if (k >= 1) {
+        g.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z);
+        const p = P.o.p;
+        p.armL.rotation.x = p.armR.rotation.x = -2.7; p.armL.rotation.z = -0.3 - Math.sin(c.t * 8 + P.ph) * 0.25; p.armR.rotation.z = -p.armL.rotation.z;
+        p.legL.rotation.x = p.legR.rotation.x = 0;
+      }
+    }
+    if (k < 1 || !c.party.length) return;
+    for (const C of c.cheers) {
+      C.t -= dt;
+      if (C.t <= 0) { C.who = c.party[Math.floor(R() * c.party.length)]; C.L.set(CHEERS[Math.floor(R() * CHEERS.length)]); C.t = 1.6 + R() * 1.4; }
+      if (!C.who) continue;
+      const g = C.who.o.p.g.position;
+      C.L.pos.set(g.x, 2.4, g.z); C.L.show = true;
+    }
+  }
+
   function finale() {
     S.spring = true; save();
     const p = padById.flame, c = p ? padPos(p) : { x: player.x, z: player.z };
     // カメラは塔の反対側から灯を見る（塔が手前にこないように）
     const T = W(REG.tower, 6, 0);
     cine = { t: 0, x: c.x, z: c.z, ang: Math.atan2(c.x - T.x, c.z - T.z) };
+    melt = { x: c.x, z: c.z, r: 0, col: melt?.col };
     // プレイの記録（まとめ画面）。クリア済みのセーブで場面を見なおすときは上書きしない
     S.chDay = { ...(S.chDay || {}) }; if (S.chDay[10] == null) S.chDay[10] = S.day; if (!S.clearAt) S.clearAt = Date.now();
     springK = 0;
@@ -3652,8 +3748,22 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       springK = Math.max(springK, smooth(0, 1, k));
       if (k >= 1 && c.wave.visible) c.wave.visible = false;
     }
+    // 雪解けの前線: 3秒から灯を中心に広がり、村（約190m先）には12秒ごろ届く。0.1秒ごとに地面を塗りかえる
+    if (c.t > 3 && melt.r < 340) {
+      c.meltT = (c.meltT || 0) - dt;
+      if (c.meltT <= 0) { c.meltT = 0.1; melt.r = (c.t - 3) * 21; setMelt(melt.r); }
+      if (!c.mring) { c.mring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64).rotateX(-Math.PI / 2), mringMat); c.mring.position.set(c.x, 0.35, c.z); scene.add(c.mring); }
+      c.mring.scale.setScalar(Math.max(1, melt.r - 6)); mringMat.opacity = 0.5;
+    } else if (c.mring && c.mring.visible) { c.mring.visible = false; }
     if (!c.title && c.t > 9) { c.title = true; chapterFx(11, 10, c); }
-    if (!c.roll && c.t > 16) { c.roll = true; rollCredits(); }
+    // 13秒から村: 住人がかまどのまわりに集まって喜ぶ。花火も上がる
+    if (!c.party && c.t > 13) { c.partyT = c.t; startParty(c); }
+    if (c.party) {
+      updParty(c, dt);
+      c.fwT = (c.fwT ?? 1.5) - dt;
+      if (c.fwT <= 0 && c.t < 40) { c.fwT = 0.7 + R() * 0.6; const a = R() * TAU, d = 6 + R() * 10; firework(Math.cos(a) * d, Math.sin(a) * d - 4, FW_COL[Math.floor(R() * FW_COL.length)]); }
+    }
+    if (!c.roll && c.t > 25) { c.roll = true; rollCredits(); }
   }
   // エンドロールに流す記録
   function creditsData() {
@@ -3687,9 +3797,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function endCredits() {
     if (!cine && !ui.credits) return;
     if (cine) {
-      for (const m of [cine.pillar, cine.wave]) if (m) { scene.remove(m); m.geometry.dispose(); }
+      for (const m of [cine.pillar, cine.wave, cine.mring]) if (m) { scene.remove(m); m.geometry.dispose(); }
+      for (const C of cine.cheers || []) C.L.kill();
       cine = null;
     }
+    if (melt) { melt.r = 1e4; setMelt(1e4); }
     springK = 1;
     ui.credits = null; ui.cine = false; ui.chapter = null;
     S.ended = true; save();
@@ -4188,13 +4300,19 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     camLook.set(player.x, 0.8, player.z);
     _a.set(player.x, dist * 0.82, player.z + dist * 0.57);
     if (cine) {
-      // 灯へ寄り（〜3秒）、光の波といっしょに高く上がって、ゆっくり回りながら見わたす
-      const k = smooth(0, 3, cine.t), up = smooth(3, 9, cine.t), a = cine.ang + Math.sin(cine.t * 0.06) * 0.5;
-      _b.set(cine.x, 3 + 4 * up, cine.z);
-      camLook.lerp(_b, k);
-      const r = 18 + 34 * up;
-      _b.set(cine.x + Math.sin(a) * r, 10 + 36 * up, cine.z + Math.cos(a) * r);
-      _a.lerp(_b, k);
+      // 灯へ寄り（〜3秒）、光の波といっしょに高く上がって見わたす。9秒からは雪解けを追って村へ飛び、集まった住人を回りながら映す
+      const vil = cine.t > 9, up = smooth(3, 9, cine.t);
+      if (!cine.look) { cine.look = camLook.clone(); cine.pos = _a.clone(); }
+      if (!vil) {
+        const a = cine.ang + Math.sin(cine.t * 0.06) * 0.5, r = 18 + 34 * up;
+        _b.set(cine.x, 3 + 4 * up, cine.z); cine.look.lerp(_b, Math.min(1, dt * 2));
+        _b.set(cine.x + Math.sin(a) * r, 10 + 36 * up, cine.z + Math.cos(a) * r); cine.pos.lerp(_b, Math.min(1, dt * 1.6));
+      } else {
+        const a = 0.35 + Math.sin((cine.t - 9) * 0.07) * 0.6, near = smooth(12, 16, cine.t), r = 40 - 16 * near;
+        _b.set(0, 1.2, 0); cine.look.lerp(_b, Math.min(1, dt * 0.9));
+        _b.set(Math.sin(a) * r, 30 - 16 * near, Math.cos(a) * r); cine.pos.lerp(_b, Math.min(1, dt * 0.9));
+      }
+      camLook.copy(cine.look); _a.copy(cine.pos);
     }
     // 章の演出: ぐっと寄ってから戻る＋揺れ
     if (camPulse > 0) { camPulse = Math.max(0, camPulse - dt * 0.45); const z = Math.sin(Math.min(1, (1 - camPulse) * 3) * Math.PI) * 0.28 + camPulse * 0.12; _a.lerp(camLook, z); }
@@ -4475,6 +4593,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     syncUI(false);
   }
   setup();
+  if (S.ended) { melt = { x: 0, z: 0, r: 1e4 }; setMelt(1e4); } // エンドロールを見たあとは、雪が解けた春の地面のまま
   raf = requestAnimationFrame(frame);
 
   return {
