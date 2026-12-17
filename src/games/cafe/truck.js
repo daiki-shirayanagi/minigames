@@ -411,7 +411,8 @@ export function createTruck({ canvas, overlay, hooks }) {
       if (moving) { c.bob += dt * 11; c.mesh.userData.inner.position.y = Math.abs(Math.sin(c.bob)) * 0.04; turn(c.mesh, c.face, dt * 12); }
       else { c.mesh.userData.inner.position.y = 0; if (c.state !== 'leave' && c.state !== 'pass') turn(c.mesh, Math.PI, dt * 8); }
       if (c.state === 'come' && !moving) { c.state = 'line'; }
-      if (c.state === 'come' || c.state === 'line') {
+      // 待ち時間は列に着いてから数える（歩いてくる間は数えない）
+      if (c.state === 'line') {
         c.waitLine += dt;
         if (c.waitLine > P_LINE) {
           D_.line = D_.line.filter((x) => x !== c); relayoutLine();
