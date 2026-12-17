@@ -22,7 +22,8 @@
   // 経営データ（truckSim が直接書き換えるので、変えたら rev を進めて画面に知らせる）
   let g = null;
   let rev = $state(0);
-  const G = $derived((rev, g));
+  // g は同じオブジェクトのまま中身だけ書き換わるので、rev が進むたびに浅いコピーを作って画面を更新させる
+  const G = $derived((rev, g && { ...g }));
   const touch = () => rev++;
   let records = $state(ls.get(T.RECORDS_KEY) || []);
 
