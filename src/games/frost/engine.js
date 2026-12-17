@@ -214,6 +214,8 @@ const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'cryst
 const flvOf = (S) => 1 + (S.built.furnace || 0);
 // 生存者は村が POP_MAX 人になったら現れなくなる（課題で迎える団体は別）。その先は工房の「村の道具」で働き手を強くする
 const POP_MAX = 140;
+// 課題で迎える団体（S[key] = まだ迎えていない人数）。通りすがりの生存者はこの人数ぶんをあけて POP_MAX で止まる
+const GROUP_KEYS = ['caravan', 'wreck', 'travel', 'miners', 'kids', 'soldiers', 'nomads', 'climbers', 'citizens', 'captives'];
 // 村の道具（工房の右の列）: 段ごとに働き手みんなが強くなる。材料が解放される章ごとに上げられる（Lv2 第3章、Lv3 第4章）
 // 村の道具はどれも Lv3 が最大
 const VTOOLS = {
@@ -375,6 +377,9 @@ const LANDMARKS = {
 }
 // 地形（岩・氷晶・木など）の配置で避ける建設マス。後から足したマスは入れない（遊んでいる世界が変わらないように）
 const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool' && p.kind !== 'trade'); // あとから足した台はワールド生成に使わない（ワールドを変えない）
+// 住人は POP_MAX 人までなので、大きな館は第4〜7章の4つだけ（第8章からの館はなくした）。ワールド生成は変えないよう WPADS には残す
+const MANOR_OLD = PADS.filter((p) => p.kind === 'manor' && +p.id.slice(5) > 4);
+for (const p of MANOR_OLD) PADS.splice(PADS.indexOf(p), 1);
 const BOSS_Q = CH2 + 12, BEAR_Q = CH3 + 10;
 const CARAVAN = { x: -127, z: 20 }; // 遭難したキャラバン（湖の向こう）
 const PILE = {
@@ -500,6 +505,24 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
           if (Object.keys(back).length) (upRefund ||= []).push(['dyn', back]);
         }
+        // 第8章からの大きな館はなくした: 建てていたら（途中まで払っていたら）材料を資材置き場へ返す
+        {
+          const back = {};
+          const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
+          for (const p of MANOR_OLD) {
+            if (o.built[p.id]) addC(p.levels[0]);
+            else if (o.paid[p.id]) addC(o.paid[p.id]);
+            delete o.built[p.id]; delete o.paid[p.id];
+          }
+          for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
+          if (Object.keys(back).length) (upRefund ||= []).push(['manor', back]);
+        }
+        // 住人は POP_MAX 人まで: 超えていたら（まだ迎えていない課題の団体のぶんもあけて）丸める
+        {
+          const f = fresh();
+          const wait = GROUP_KEYS.reduce((n, k) => n + Math.max(0, o[k] ?? f[k]), 0);
+          o.pop = Math.max(2, Math.min(o.pop, POP_MAX - wait));
+        }
         // 迷い犬は 4匹（第3〜6章）になった: 第7・8章の犬を連れ帰っていたら、まだいない犬に数え直す
         o.dogs = { ...o.dogs };
         for (const old of ['aurora', 'yeti']) {
@@ -521,7 +544,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const maxFuel = () => FURN[flv()].max;
   const lit = () => S.fuel > 0;
   const up = (k) => S.built['up_' + k] || 0;
-  const beds = () => 2 + PADS.reduce((n, p) => n + (S.built[p.id] ? (p.kind === 'tent' ? 3 : p.kind === 'lodge' ? 6 : p.kind === 'manor' ? 20 : 0) : 0), 0);
+  // 寝床は POP_MAX で頭打ち（村に住めるのは POP_MAX 人まで）
+  const beds = () => Math.min(POP_MAX, 2 + PADS.reduce((n, p) => n + (S.built[p.id] ? (p.kind === 'tent' ? 3 : p.kind === 'lodge' ? 6 : p.kind === 'manor' ? 20 : 0) : 0), 0));
   const passOpen = (i) => S.built[PASSES[i].id] > 0;
   const anyPass = () => PASSES.some((_, i) => passOpen(i));
   const regOpen = (rg) => S.built[rg.gap] > 0;
@@ -2445,6 +2469,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     });
   }
   const freeBeds = () => beds() - S.pop - people.filter((o) => o.state === 'follow').length;
+  // あと何人、通りすがりの生存者を迎えられるか（課題の団体のぶんはとっておく。団体の人はついてきている間も S[key] に数えられている）
+  const popRoom = () => POP_MAX - S.pop - people.filter((o) => o.state === 'follow' && !o.caravan).length - GROUP_KEYS.reduce((n, k) => n + Math.max(0, S[k] || 0), 0);
   const groupReserve = () => {
     const g = QUESTS[S.q]?.grp;
     return g ? Math.max(0, S[g] - people.filter((o) => o.state === 'follow' && o.caravan === g).length) : 0;
@@ -2962,19 +2988,20 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       o.label.pos.set(o.x, 1.4, o.z); o.label.show = true;
       // 団体を迎える課題の間は、その人数ぶんの寝床をとっておく（通りすがりの生存者で埋まらないように）
       // 課題で迎える団体は、寝床が足りなくても詰め合って受け入れる（課題が進められなくならないように）
-      const fb = o.caravan ? true : freeBeds() - groupReserve() > 0;
-      o.label.set(fb ? '🥶 たすけて！' : '🛏️ 寝床が足りない');
+      const full = !o.caravan && popRoom() <= 0;
+      const fb = o.caravan ? true : !full && freeBeds() - groupReserve() > 0;
+      o.label.set(fb ? '🥶 たすけて！' : full ? '🏘️ 村は満員' : '🛏️ 寝床が足りない');
       if (d < 2.3 && fb) {
         // 団体はみんなでついてくる
         const group = o.caravan && !GROUPS[o.caravan].spread ? people.filter((q) => q.caravan === o.caravan && q.state === 'wild') : [o];
-        for (const q of o.caravan ? group : group.slice(0, Math.max(1, freeBeds()))) {
+        for (const q of o.caravan ? group : group.slice(0, Math.max(1, Math.min(freeBeds(), popRoom())))) {
           q.state = 'follow'; setLying(q.p, false); q.label.kill(); q.label = null;
           scene.remove(q.mound); q.mound = null;
           burst(q.x, q.z, 0xffffff, 10);
         }
         const gn = o.caravan && (GROUPS[o.caravan].name || { caravan: 'キャラバンの人', wreck: '難破船の人', travel: '旅の人' }[o.caravan]);
         say(o.caravan ? `🙌 ${gn}${GROUPS[o.caravan].spread ? 'を見つけた！' : 'たちを見つけた！'}村まで連れて帰ろう` : '🙌 生存者を見つけた！かまどまで連れて帰ろう'); snd.play('found');
-      } else if (d < 2.3 && !o.warned) { o.warned = true; say(freeBeds() > 0 ? '🛏️ 空いた寝床は、助けを待つ人たちのためにとってある' : '🛏️ 寝床が足りない…テントを建てよう'); }
+      } else if (d < 2.3 && !o.warned) { o.warned = true; say(full ? `🏘️ 村はもう${POP_MAX}人で満員。助けを待つ人たちのぶんもとってある` : freeBeds() > 0 ? '🛏️ 空いた寝床は、助けを待つ人たちのためにとってある' : '🛏️ 寝床が足りない…テントを建てよう'); }
       else if (d > 4) o.warned = false;
     } else if (o.state === 'follow') {
       const d = Math.hypot(player.x - o.x, player.z - o.z);
@@ -3406,7 +3433,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: '西の峠をひらいて近道をつくろう', done: () => S.built.pass_w > 0, target: padT('pass_w') },
     { grp: 'caravan', t: '湖の向こうの遭難キャラバンを助けよう', prog: () => [4 - S.caravan, 4], done: () => S.caravan <= 0, target: () => (freeBeds() > 0 || people.some((o) => o.state === 'follow') ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
     { t: '南東の雪原にあるという温泉を見つけよう', done: () => !!S.found.spring, target: () => AREAS.spring },
-    { t: '工房で装備のどれかを Lv7 にしよう', prog: () => [Math.min(7, Math.max(...Object.keys(UPS).map(up))), 7], done: () => Object.keys(UPS).some((k) => up(k) >= 7), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
+    { get t() { return upQuestT(7); }, prog: () => [Math.min(7, Math.max(...Object.keys(UPS).map(up))), 7], done: () => Object.keys(UPS).some((k) => up(k) >= 7), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
     { t: 'かまどを Lv8 に強化しよう', done: () => flv() >= 8, target: padT('furnace') },
     { t: '夜、巣に現れる白い大狼をたおそう', done: () => S.bossKills >= 1, target: () => wolves.find((o) => o.kind === 'boss') || AREAS.den },
     { t: '村を40人にしよう', prog: () => [Math.min(40, S.pop), 40], done: () => S.pop >= 40, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
@@ -3423,7 +3450,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: 'かまどを Lv11 に強化しよう', done: () => flv() >= 11, target: padT('furnace') },
     { grp: 'wreck', t: '氷に閉ざされた難破船の人たちを助けよう', prog: () => [6 - S.wreck, 6], done: () => S.wreck <= 0, target: () => groupT() },
     { t: '岬に灯台の土台を築こう', done: () => (S.built.lighthouse || 0) >= 1, target: padT('lighthouse') },
-    { t: '工房で装備のどれかを Lv11 にしよう', prog: () => [Math.min(11, Math.max(...Object.keys(UPS).map(up))), 11], done: () => Object.keys(UPS).some((k) => up(k) >= 11), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
+    { get t() { return upQuestT(11); }, prog: () => [Math.min(11, Math.max(...Object.keys(UPS).map(up))), 11], done: () => Object.keys(UPS).some((k) => up(k) >= 11), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
     { t: '海岸をうろつく白熊をたおそう', done: () => (S.k_bear || 0) >= 1, target: () => wolves.find((o) => o.bid === 'bear') || BEAR_HOME },
     { t: '灯台の塔を建てよう', done: () => (S.built.lighthouse || 0) >= 2, target: padT('lighthouse') },
     { t: '村を60人にしよう', prog: () => [Math.min(60, S.pop), 60], done: () => S.pop >= 60, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
@@ -3439,10 +3466,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (!rg || regAt(player.x, player.z) === rg) return A;
     return rOut(rg);
   }
+  // 「装備を Lv○ に」の課題名: その Lv まで上げられる装備が1つしかなければ名前を出す（コート・ブーツは Lv10、よろいは Lv5 が最大）
+  function upQuestT(lv) {
+    const can = Object.keys(UPS).filter((k) => upMax(k) >= lv);
+    if (can.length === 1) return `工房で${UPS[can[0]].icon}${UPS[can[0]].name}を Lv${lv} にしよう`;
+    return `工房で装備のどれかを Lv${lv} にしよう`;
+  }
   function chapterQuests() {
     const qB = (t, id, lv = 1) => ({ t, done: () => (S.built[id] || 0) >= lv, target: padT(id) });
     const qF = (lv) => ({ t: lv >= FURN_MAX ? `かまどを最大 Lv${lv} にしよう` : `かまどを Lv${lv} に強化しよう`, done: () => flv() >= lv, target: padT('furnace') });
-    const qU = (lv) => ({ t: `工房で装備のどれかを Lv${lv} にしよう`, prog: () => [Math.min(lv, Math.max(...Object.keys(UPS).map(up))), lv], done: () => Object.keys(UPS).some((k) => up(k) >= lv), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) });
+    const qU = (lv) => ({ get t() { return upQuestT(lv); }, prog: () => [Math.min(lv, Math.max(...Object.keys(UPS).map(up))), lv], done: () => Object.keys(UPS).some((k) => up(k) >= lv), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) });
     const qFind = (t, key) => ({ t, done: () => !!S.found[key], target: () => findT(key) });
     const qIn = (t, res, node, n, area) => ({
       t, prog: () => [Math.min(n, S[IN_KEY[res]]), n], done: () => S[IN_KEY[res]] >= n,
@@ -3761,7 +3794,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     // ---- 生存者 ----
     if (S.q >= 3) {
       wildT -= dt;
-      if (wildT <= 0) { wildT = 25; if (people.filter((o) => o.state === 'wild' && !o.caravan).length < (anyPass() ? 3 : 2) && S.pop + people.filter((o) => o.state === 'follow' && !o.caravan).length < POP_MAX) spawnWild(); }
+      if (wildT <= 0) { wildT = 25; if (people.filter((o) => o.state === 'wild' && !o.caravan).length < (anyPass() ? 3 : 2) && popRoom() > 0) spawnWild(); }
       spawnCaravan();
     }
     jobT -= dt;
@@ -4286,6 +4319,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         const list = upRefund; upRefund = null; save();
         list.forEach(([k, back], i) => {
           const txt = TYPES.filter((t) => back[t]).map((t) => `${ICON[t]}${back[t]}`).join(' ');
+          if (k === 'manor') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🏛️ 住人は${POP_MAX}人までになったので、第8章からの大きな館はなくなりました。払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'dyn') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🧨 ダイナマイトはなくなりました。残っていた分と払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           const u = k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : VT_OLD[k] ? { ...VTOOLS[k], max: VTOOLS[k].cost.length } : UPS[k];
           wait((newCh ? 5 : 1) + i * 6.5, () => say(`${u.icon} ${u.name}は Lv${u.max} が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
