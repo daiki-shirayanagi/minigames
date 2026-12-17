@@ -1,15 +1,15 @@
 <script>
-  // クリア後のプレイサマリ: 記録を1枚の画像（1200×675）にして、シェア・保存・X への投稿ができる
+  // クリア後のプレイサマリ: 記録を1枚の画像にして、シェア・保存ができる
+  // 横長の画面は 1200×675、縦長の画面（スマホ縦持ち）は 1080×1440 の縦長の画像にして、画面幅いっぱいに出す
   import { onMount } from 'svelte';
   import { ICON } from './engine.js';
 
   let { engine, onclose } = $props();
 
-  const W = 1200, H = 675;
   const FONT = "system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic', sans-serif";
   let url = $state(''), blob = null, busy = $state(false), note = $state('');
   let d = $state(null);
-  let canShareFiles = $state(false);
+  let canShareFiles = false, tall = $state(false);
 
   const gameUrl = () => location.href.split('#')[0] + '#/frost-camp';
   const hm = (sec) => {
@@ -45,7 +45,82 @@
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
 
+  // 背景: 村の今の景色（なければ夜空のグラデーション）＋暗いベール
+  async function canvasBg(W, H, tall) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const bg = await loadImg(engine.snapshot?.());
+    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#1b2a4a'); sky.addColorStop(1, '#3d5a80');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    if (bg) {
+      const k = Math.max(W / bg.width, H / bg.height), bw = bg.width * k, bh = bg.height * k;
+      g.drawImage(bg, (W - bw) / 2, (H - bh) / 2, bw, bh);
+    }
+    const veil = tall ? g.createLinearGradient(0, 0, 0, H) : g.createLinearGradient(0, 0, W, 0);
+    veil.addColorStop(0, 'rgba(10,18,36,0.86)'); veil.addColorStop(0.62, 'rgba(10,18,36,0.72)'); veil.addColorStop(1, tall ? 'rgba(10,18,36,0.8)' : 'rgba(10,18,36,0.35)');
+    g.fillStyle = veil; g.fillRect(0, 0, W, H);
+    g.textBaseline = 'alphabetic';
+    return [c, g];
+  }
+  // 文字が枠に収まるまで小さくする
+  function fit(g, txt, weight, size, min, maxW) {
+    let fs = size; g.font = `${weight} ${fs}px ${FONT}`;
+    while (fs > min && g.measureText(txt).width > maxW) { fs -= 1; g.font = `${weight} ${fs}px ${FONT}`; }
+  }
+
+  // 縦長（スマホ縦持ち）: 1080×1440
+  async function drawTall(s) {
+    const W = 1080, H = 1440, [c, g] = await canvasBg(W, H, true);
+    g.fillStyle = '#fff'; g.font = `900 88px ${FONT}`; g.fillText('🔥 極寒キャンプ', 52, 130);
+    g.fillStyle = '#ffd9e6'; g.font = `800 42px ${FONT}`;
+    g.fillText(s.spring ? '🌸 長い冬を越えて、春が来た' : '❄️ 冬のさなかの記録', 56, 200);
+    if (s.clearAt) {
+      const t = new Date(s.clearAt);
+      g.fillStyle = 'rgba(255,255,255,0.7)'; g.font = `700 30px ${FONT}`;
+      g.fillText(`${t.getFullYear()}年${t.getMonth() + 1}月${t.getDate()}日 クリア`, 58, 248);
+    }
+    // 記録（3列×3段）
+    const list = stats(s), gap = 18, cw = (W - 96 - gap * 2) / 3, ch = 160, x0 = 48, y0 = 286;
+    list.forEach(([ic, label, val], i) => {
+      const x = x0 + (i % 3) * (cw + gap), y = y0 + Math.floor(i / 3) * (ch + gap);
+      g.fillStyle = 'rgba(255,255,255,0.13)'; rr(g, x, y, cw, ch, 22); g.fill();
+      g.font = `46px ${FONT}`; g.fillStyle = '#fff'; g.fillText(ic, x + 20, y + 62);
+      fit(g, label, 700, 26, 18, cw - 40); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillText(label, x + 20, y + 104);
+      fit(g, val, 900, 44, 26, cw - 40); g.fillStyle = '#fff'; g.fillText(val, x + 20, y + 146);
+    });
+    // 自分で集めた資材（4つずつ2段）
+    let y = y0 + 3 * (ch + gap) + 44;
+    g.font = `800 30px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText('自分で集めた資材', 56, y);
+    s.types.forEach((t, i) => {
+      const n = s.me.got[t] || 0, x = 56 + (i % 4) * 246, yy = y + 70 + Math.floor(i / 4) * 72;
+      g.globalAlpha = n ? 1 : 0.3;
+      g.font = `48px ${FONT}`; g.fillStyle = '#fff'; g.fillText(ICON[t], x, yy);
+      fit(g, `${n}`, 900, 36, 22, 170); g.fillText(`${n}`, x + 62, yy - 4);
+    });
+    g.globalAlpha = 1;
+    // 章をクリアした日（5つずつ2列）
+    y += 70 + 72 + 70;
+    const days = Object.keys(s.chDay).map(Number).filter((n) => n >= 1 && n <= 10);
+    if (days.length) {
+      g.font = `800 30px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillText('章をクリアした日', 56, y);
+      const max = Math.max(...days.map((n) => s.chDay[n]));
+      for (let n = 1; n <= 10; n++) {
+        const x = 56 + (n > 5 ? 494 : 0), yy = y + 22 + ((n - 1) % 5) * 46, v = s.chDay[n];
+        g.font = `700 24px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillText(`${n}章`, x, yy + 26);
+        if (v == null) { g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillText('—', x + 74, yy + 26); continue; }
+        const bw = Math.max(20, (v / max) * 270);
+        g.fillStyle = n === 10 ? '#ffb3c8' : '#ffd24a'; rr(g, x + 74, yy + 6, bw, 24, 12); g.fill();
+        g.fillStyle = '#fff'; g.font = `800 24px ${FONT}`; g.fillText(`${v}日`, x + 84 + bw, yy + 27);
+      }
+    }
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = `700 26px ${FONT}`; g.fillText('#極寒キャンプ', 56, H - 40);
+    if (s.recFrom) { g.font = `600 22px ${FONT}`; g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillText(`※ 自分の記録は${md(s.recFrom)}から数えた値`, 270, H - 41); }
+    return c;
+  }
+
+  // 横長: 1200×675
   async function draw(s) {
+    const W = 1200, H = 675;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     // 背景: 村の今の景色（なければ夜空のグラデーション）＋暗いベール
@@ -127,7 +202,8 @@
     (async () => {
       const s = engine.summary();
       d = s;
-      const c = await draw(s);
+      tall = innerHeight > innerWidth;
+      const c = await (tall ? drawTall(s) : draw(s));
       blob = await new Promise((res) => c.toBlob(res, 'image/png'));
       if (!alive || !blob) return;
       url = URL.createObjectURL(blob);
@@ -138,60 +214,59 @@
     return () => { alive = false; removeEventListener('keydown', key, true); if (url) URL.revokeObjectURL(url); };
   });
 
+  // シェアは1つのボタンで: 画像つきで共有できる端末は共有シート、できなければ画像を保存して X の投稿画面を開く
   async function share() {
     if (!blob || busy) return;
     busy = true; note = '';
-    try {
-      await navigator.share({ files: [new File([blob], 'frost-camp.png', { type: 'image/png' })], text: `${shareText(d)} ${gameUrl()}` });
-    } catch (e) { if (e?.name !== 'AbortError') note = 'シェアできませんでした。画像を保存してから投稿してください'; }
+    if (canShareFiles) {
+      try {
+        await navigator.share({ files: [new File([blob], 'frost-camp.png', { type: 'image/png' })], text: `${shareText(d)} ${gameUrl()}` });
+      } catch (e) { if (e?.name !== 'AbortError') note = 'シェアできませんでした。画像を保存してから投稿してください'; }
+    } else {
+      saveImg();
+      window.open(`https://x.com/intent/post?text=${encodeURIComponent(shareText(d))}&url=${encodeURIComponent(gameUrl())}`, '_blank', 'noopener');
+      note = '画像を保存しました。開いた 𝕏 の投稿画面に添えてください';
+    }
     busy = false;
   }
   function saveImg() {
     if (!url) return;
     const a = document.createElement('a'); a.href = url; a.download = 'frost-camp.png'; a.click();
   }
-  function toX() {
-    const u = `https://x.com/intent/post?text=${encodeURIComponent(shareText(d))}&url=${encodeURIComponent(gameUrl())}`;
-    window.open(u, '_blank', 'noopener');
-    note = '画像は自動では付きません。保存した画像を投稿に添えてください';
-  }
 </script>
 
-<div class="sum" role="dialog" aria-label="プレイの記録" onpointerdown={(e) => e.stopPropagation()}>
-  <div class="box">
-    <div class="head">
-      <h2>📜 プレイの記録</h2>
-      <button class="x" aria-label="閉じる（Esc）" onclick={onclose}>✕</button>
-    </div>
-    {#if url}
-      <img src={url} alt={d ? shareText(d) : ''} />
-    {:else}
-      <div class="wait">記録をまとめています…</div>
-    {/if}
-    <div class="acts">
-      {#if canShareFiles}<button class="btn go" disabled={!url || busy} onclick={share}>シェアする</button>{/if}
-      <button class="btn" disabled={!url} onclick={saveImg}>画像を保存</button>
-      <button class="btn" disabled={!d} onclick={toX}>𝕏 に投稿</button>
-    </div>
-    {#if note}<p class="note">{note}</p>{/if}
+<div class="sum" class:tall role="dialog" aria-label="プレイの記録" onpointerdown={(e) => e.stopPropagation()}>
+  <button class="x" aria-label="閉じる（Esc）" onclick={onclose}>✕</button>
+  {#if url}
+    <img src={url} alt={d ? shareText(d) : ''} />
+  {:else}
+    <div class="wait">記録をまとめています…</div>
+  {/if}
+  <div class="acts">
+    <button class="btn go" disabled={!url || busy} onclick={share}>シェアする</button>
+    <button class="btn sub" disabled={!url} onclick={saveImg}>画像を保存</button>
   </div>
+  {#if note}<p class="note">{note}</p>{/if}
 </div>
 
 <style>
+  /* 画像は画面幅いっぱい（高さが足りなければ高さに合わせる）。下にボタン */
   .sum {
-    position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 14px;
-    background: rgba(8, 14, 28, 0.72); backdrop-filter: blur(3px);
+    position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: calc(var(--safe-t, 0px) + 8px) 0 calc(var(--safe-b, 0px) + 10px);
+    background: rgba(8, 14, 28, 0.9); color: #fff;
   }
-  .box {
-    width: min(760px, 100%); max-height: 100%; overflow: auto; background: #16223b; color: #fff;
-    border-radius: 18px; padding: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  img, .wait {
+    display: block; width: 100%; max-width: calc((100dvh - 120px) * 16 / 9); aspect-ratio: 16 / 9; object-fit: contain;
   }
-  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-  h2 { margin: 0; font: 900 18px/1.2 var(--font); }
-  .x { border: 0; background: rgba(255, 255, 255, 0.12); color: #fff; width: 34px; height: 34px; border-radius: 50%; font-size: 16px; cursor: pointer; }
-  img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; }
-  .wait { aspect-ratio: 16 / 9; display: grid; place-items: center; background: rgba(255, 255, 255, 0.06); border-radius: 12px; font: 700 15px var(--font); opacity: 0.8; }
-  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: center; }
-  .acts .btn { min-width: 128px; }
-  .note { margin: 10px 0 0; text-align: center; font: 700 13px/1.4 var(--font); opacity: 0.8; }
+  .tall img, .tall .wait { max-width: calc((100dvh - 120px) * 3 / 4); aspect-ratio: 3 / 4; }
+  .wait { display: grid; place-items: center; font: 700 15px var(--font); opacity: 0.8; }
+  .x {
+    position: absolute; top: calc(var(--safe-t, 0px) + 8px); right: calc(var(--safe-r, 0px) + 8px); z-index: 1;
+    border: 0; background: rgba(0, 0, 0, 0.45); color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 18px; cursor: pointer;
+  }
+  .acts { display: flex; gap: 10px; justify-content: center; padding: 0 12px; }
+  .acts .btn { min-width: 140px; }
+  .acts .sub { background: rgba(255, 255, 255, 0.16); color: #fff; }
+  .note { margin: 0; padding: 0 16px; text-align: center; font: 700 13px/1.4 var(--font); opacity: 0.85; }
 </style>
