@@ -3673,7 +3673,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: '🧊 雪原の南の果て、氷河の裂け目の氷をくだこう', done: () => S.built.glacier > 0, target: padT('glacier') },
     { t: '裂け目を抜けて、南の凍った海へ出よう', done: () => !!S.found.coast, target: () => findT('coast') },
     { t: '海岸にキャンプを建てよう', done: () => S.built.outpost2 > 0, target: padT('outpost2') },
-    { t: '氷河の洞窟で氷晶を掘って、村の資材置き場へ', prog: () => [Math.min(8, S.crystalIn), 8], done: () => S.crystalIn >= 8, target: () => (player.carrier.count('crystal') ? { x: PILE.crystal.x, z: PILE.crystal.z + 0.8 } : nearestNode('crystal', player, true) || AREAS.cave) },
+    // 氷晶は氷の塔（第10章）にもあるので、凍った海の中にいるときだけ近くの氷晶を指す（外にいるときは洞窟へ）
+    { t: '氷河の洞窟で氷晶を掘って、村の資材置き場へ', prog: () => [Math.min(8, S.crystalIn), 8], done: () => S.crystalIn >= 8, target: () => (player.carrier.count('crystal') ? { x: PILE.crystal.x, z: PILE.crystal.z + 0.8 } : (regAt(player.x, player.z) === REG.coast && nearestNode('crystal', player, true)) || findT('cave')) },
     { t: 'のろし台を2つ建てて、海への道を照らそう', prog: () => [(S.built.beacon1 ? 1 : 0) + (S.built.beacon2 ? 1 : 0), 2], done: () => S.built.beacon1 > 0 && S.built.beacon2 > 0, target: () => nearestOf(['beacon1', 'beacon2'].map((id) => padT(id)()).filter(Boolean)) },
     { t: '氷晶採掘場を建てて、氷晶掘りを任せよう', done: () => S.built.quarry > 0, target: padT('quarry') },
     { t: 'かまどを Lv11 に強化しよう', done: () => flv() >= 11, target: padT('furnace') },
@@ -4830,7 +4831,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35) },
+    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35),
+      // 自動プレイ（tools/frost-playthrough.mjs）用
+      bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS } },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
       cancelAnimationFrame(raf);
