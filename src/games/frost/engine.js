@@ -476,6 +476,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     cartWait: {}, cartRide: {},
     // 犬ぞり: 連れ帰った犬（id → 1）、🛷 をオフにしているか
     dogs: {}, sledOff: false,
+    // プレイの記録（クリア後のサマリ用）: 遊んだ実時間（秒）、倒れた回数、章をクリアした日、クリアした日時
+    playSec: 0, faints: 0, chDay: {}, clearAt: 0,
   });
   let upRefund = null; // 打ち止めより上の Lv だった古いセーブに返した装備と材料
   const load = () => {
@@ -483,6 +485,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY));
       if (s && s.v === 1) {
         const o = { ...fresh(), ...s, stock: { ...fresh().stock, ...s.stock } };
+        // 記録を取る前のセーブ: プレイ時間などは途中からの数え（サマリでは「〜以上」と出す）
+        if (s.playSec == null) o.partRec = true;
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
@@ -3573,7 +3577,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (atOp) { player.x = op.x; player.z = op.z + 2.2; } else { player.x = 0; player.z = 3.2; }
     player.vx = player.vz = 0;
     player.warmth = 70; player.hp = hpMax();
-    ui.faint++;
+    ui.faint++; S.faints = (S.faints || 0) + 1;
     snd.play('faint');
     say(atOp ? why.replace('かまどのそば', op.title || '前哨キャンプ') : why, 3.5);
   }
@@ -3868,8 +3872,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       ui.questDone++;
       snd.play('quest');
       const nc = CH.indexOf(S.q, 2);
-      if (S.q >= QUESTS.length) { S.spring = true; S.chSeen = 11; chapterFx(11, 10); }
-      else if (nc >= 2 && nc <= 10) { S.chSeen = Math.max(S.chSeen, nc); S.ch2 = true; if (nc >= 3) S.ch3 = true; chapterFx(nc, nc - 1); }
+      if (S.q >= QUESTS.length) { S.spring = true; S.chSeen = 11; S.chDay[10] = S.day; S.clearAt = Date.now(); chapterFx(11, 10); }
+      else if (nc >= 2 && nc <= 10) { if (S.chDay[nc - 1] == null) S.chDay[nc - 1] = S.day; S.chSeen = Math.max(S.chSeen, nc); S.ch2 = true; if (nc >= 3) S.ch3 = true; chapterFx(nc, nc - 1); }
       else say(`✅ 達成！ 次: ${QUESTS[S.q].t}`, 3.5);
       save();
     }
@@ -4276,7 +4280,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const t = now / 1000;
     let night = S.time > NIGHT_START && S.time < NIGHT_END;
-    if (running) night = update(dt).night;
+    if (running) { night = update(dt).night; if (!document.hidden) S.playSec = (S.playSec || 0) + dt; }
     else { updTweens(dt); updFlights(dt); }
     visuals(dt, night, t);
     scene.updateMatrixWorld();
@@ -4342,6 +4346,19 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     setJoy(x, z) { joy.x = x; joy.z = z; },
     dropAll,
     toggleSled,
+    // クリア後のプレイサマリ（Summary.svelte が表示・画像化する）
+    summary() {
+      const bosses = [['🐺 白い大狼', S.bossKills || 0], ...Object.keys(BOSSES).map((id) => [BOSSES[id].name, S['k_' + id] || 0])];
+      const groups = GROUP_KEYS.map((k) => S[k]).filter((n) => n === 0).length;
+      return {
+        day: S.day, pop: S.pop, popMax: POP_MAX, flv: flv(), rescued: S.rescued || 0, kills: S.kills || 0, blizzDone: S.blizzDone || 0,
+        dogs: dogCount(), dogsMax: DOGS.length, faints: S.faints || 0, playSec: Math.round(S.playSec || 0), partial: !!S.partRec,
+        chDay: { ...S.chDay }, clearAt: S.clearAt || 0, spring: !!S.spring, bosses, groups,
+        stockAll: TYPES.reduce((a, t) => a + (S.stock[t] || 0), 0), built: Object.values(S.built).filter((v) => v > 0).length,
+      };
+    },
+    // 今の画面（3D）を1枚の画像に。サマリ画像の背景に使う
+    snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
     debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35) },
