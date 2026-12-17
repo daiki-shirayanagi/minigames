@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { createGame, SAVE_KEY, ICON, UNLOCK } from './frost/engine.js';
   import { pwa } from '../pwa.svelte.js';
+  import Summary from './frost/Summary.svelte';
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
 
@@ -14,6 +15,7 @@
     bag: 0, cap: 8, carry: {}, canUnload: false, pop: 2, beds: 2, quest: '', qprog: '', qn: 1, qmax: 1, temp: -22, blizz: '', cold: 0,
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
     story: null, cine: false, credits: null, // 物語のふきだし / 点火の場面中 / エンドロール
+    summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
   });
   let started = $state(false);
   let hasSave = $state(false);
@@ -238,6 +240,9 @@
         <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
       {/if}
     </div>
+    {#if ui.spring}
+      <button class="btn recbtn" aria-label="プレイの記録を見る" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); ui.summaryOpen = true; }}>📜 記録</button>
+    {/if}
     {#if ui.sled}
       <!-- 動く場所に置くと誤タップしやすいので、ミニマップの真上・右端に固定 -->
       <button class="btn sledbtn" class:off={ui.sledOff} class:nomap={ui.ch < 2} onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.toggleSled(); }}>🛷 {ui.sledOff ? 'オフ' : 'オン'}</button>
@@ -250,6 +255,10 @@
       <canvas class="minimap" class:big={mapBig} bind:this={mapEl} role="button" tabindex="-1" aria-label={mapBig ? '地図を閉じる' : '地図を拡大する（M）'}
         onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); mapBig = !mapBig; }}></canvas>
     {/if}
+  {/if}
+
+  {#if started && ui.summaryOpen}
+    <Summary {engine} onclose={() => (ui.summaryOpen = false)} />
   {/if}
 
   {#if joyUI}
@@ -493,6 +502,11 @@
   }
   .sledbtn.nomap { bottom: calc(var(--safe-b) + 10px); }
   .sledbtn.off { background: #c9ced8; color: #555a66; }
+  /* クリア後: 犬ぞりボタンのさらに上に「記録」 */
+  .recbtn {
+    position: absolute; right: calc(var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 10px + 108px + 12px + 34px + 8px); z-index: 3;
+    pointer-events: auto; min-height: 34px; width: 108px; padding: 0 10px; font-size: 13px; background: #ffd9e6; color: #2a2440; box-shadow: 0 3px 0 rgba(15, 13, 43, .35);
+  }
   .sledpill.low b:last-child { color: #ff6a5a; animation: flash .6s ease-in-out infinite alternate; }
   .bagbtn { pointer-events: auto; border: 0; cursor: pointer; font-family: var(--font); font-weight: 800; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
   .bagbtn.open { background: #ff8a3a; }

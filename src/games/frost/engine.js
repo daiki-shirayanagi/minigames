@@ -171,7 +171,8 @@ const ironUp = (n) => {
 };
 const UPS = {
   coat: { name: '毛皮のコート', icon: '🧥', max: 10, cost: (n) => ({ wood: 10 * n, meat: 8 * n, ...ironUp(n) }) }, // Lv10 で打ち止め（その先はよろい）
-  axe: { name: '鋼の斧', icon: '🪓', cost: (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) }) },
+  // Lv20 で打ち止め。Lv11 から先は 1 段で前の 1.5 段ぶん強くなり、材料もその段の分（Lv20 = 前の Lv25）
+  axe: { name: '鋼の斧', icon: '🪓', max: 20, cost: (n) => axeOldCost(Math.round(axeK(n))) },
   boots: { name: 'スノーブーツ', icon: '🥾', max: 10, cost: (n) => ({ coal: 6 * n, meat: 6 * n, ...ironUp(n) }) }, // Lv10 で打ち止め（その先は犬ぞり）
   // コート Lv10 のあとに出てくる。Lv ごとにハート +1。材料が解放される章ごとに上げられる（Lv3 第4章、Lv4 第6章、Lv5 第7章）
   armor: { name: '鉄のよろい', icon: '🛡️', max: 5, cost: (n) => ARMOR_COST[n - 1] },
@@ -184,7 +185,13 @@ const ARMOR_COST = [
   { wood: 400, meat: 150, iron: 90, crystal: 35, obsidian: 25, gear: 15 },
   { wood: 500, meat: 180, iron: 110, crystal: 45, obsidian: 35, gear: 25, star: 12 },
 ];
-const MAX_UP = 26;
+const MAX_UP = 20;
+// 斧の効き目の Lv（Lv10 までは同じ、その先は 1 段で 1.5。Lv20 が前の Lv25 と同じ速さ・強さ）
+const axeK = (lv) => (lv <= 10 ? lv : 10 + 1.5 * (lv - 10));
+// 斧が Lv25 まであった頃の材料（各段の材料と、古いセーブに返す分）
+const axeOldCost = (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) });
+// 第4章〜第10章の装備クエストで求める斧の Lv（その章のかまど Lv で上げられる段）
+const AXE_Q = { 4: 12, 5: 13, 6: 14, 7: 16, 8: 17, 9: 18, 10: 20 };
 const upMax = (k) => UPS[k].max || MAX_UP;
 // 犬ぞり（第3章〜）: 犬小屋の Lv = つなげる犬の数。犬は各地方で見つけて連れ帰る
 const SLED_MAX = 4; // Lv4（犬4匹）で打ち止め
@@ -499,6 +506,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     cartWait: {}, cartRide: {},
     // 犬ぞり: 連れ帰った犬（id → 1）、🛷 をオフにしているか
     dogs: {}, sledOff: false,
+    // プレイの記録（クリア後のサマリ用）: 遊んだ実時間（秒）、倒れた回数、章をクリアした日、クリアした日時
+    playSec: 0, faints: 0, chDay: {}, clearAt: 0,
   });
   let upRefund = null; // 打ち止めより上の Lv だった古いセーブに返した装備と材料
   const load = () => {
@@ -506,21 +515,23 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY));
       if (s && s.v === 1) {
         const o = { ...fresh(), ...s, stock: { ...fresh().stock, ...s.stock } };
+        // 記録を取る前のセーブ: プレイ時間などは途中からの数え（サマリでは「〜以上」と出す）
+        if (s.playSec == null) o.partRec = true;
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
         // 最終章の「ボス・人数・かまど」の順を入れかえた: そのあたりにいたセーブは、ボスの手前からやり直す（済んだものは自動で進む）
         if (o.q >= CH[10] + 9 && o.q <= CH[10] + 11) o.q = CH[10] + 9;
-        // ブーツとコートは Lv10、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
+        // ブーツとコートは Lv10、斧は Lv20、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
-        for (const k of ['boots', 'coat', 'sled', 'basket', 'pick', 'shoes']) {
+        for (const k of ['boots', 'coat', 'axe', 'sled', 'basket', 'pick', 'shoes']) {
           const sled = k === 'sled', vt = !!VT_OLD[k];
           const id = sled ? 'kennel' : vt ? 'vt_' + k : 'up_' + k, bl = o.built[id] || 0;
           const bmax = sled ? SLED_MAX : vt ? VTOOLS[k].cost.length : UPS[k].max;
           if (bl < bmax) continue;
           const back = {};
           const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
-          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : UPS[k].cost(n));
+          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : k === 'axe' ? axeOldCost(n) : UPS[k].cost(n));
           if (o.paid[id]) { addC(o.paid[id]); delete o.paid[id]; }
           o.built[id] = bmax;
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
@@ -3435,6 +3446,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const o of people) if (o.state === 'wild' && (!car || o.caravan === car)) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < bd) { bd = d; best = o; } }
     return best;
   };
+  // 地方のボス: その地方の見張り小屋を建てて、ボスをたおす（どちらが先でもよい）
+  function qWatchBoss(t, id, bossT) {
+    const wid = 'watch_' + BOSSES[id].rg;
+    const w = () => (S.built[wid] || 0) >= 1, k = () => (S['k_' + id] || 0) >= 1;
+    return { t: '見張り小屋を建てて、' + t, prog: () => [(w() ? 1 : 0) + (k() ? 1 : 0), 2], done: () => w() && k(), target: () => (w() ? (k() ? null : bossT()) : padT(wid)()) };
+  }
   const QUESTS = [
     { t: '木を切って薪を集めよう', prog: () => [Math.min(5, player.carrier.count('wood')), 5], done: () => player.carrier.count('wood') >= 5 || S.everLit, target: () => nearestNode('wood', player) },
     { t: 'かまどに薪をくべて火をつけよう', done: () => S.everLit, target: () => (player.carrier.count('wood') ? { x: 0, z: 2.6 } : nearestNode('wood', player)) },
@@ -3485,7 +3502,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { grp: 'wreck', t: '氷に閉ざされた難破船の人たちを助けよう', prog: () => [6 - S.wreck, 6], done: () => S.wreck <= 0, target: () => groupT() },
     { t: '岬に灯台の土台を築こう', done: () => (S.built.lighthouse || 0) >= 1, target: padT('lighthouse') },
     { get t() { return upQuestT(11); }, prog: () => [Math.min(11, Math.max(...Object.keys(UPS).map(up))), 11], done: () => Object.keys(UPS).some((k) => up(k) >= 11), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
-    { t: '海岸をうろつく白熊をたおそう', done: () => (S.k_bear || 0) >= 1, target: () => wolves.find((o) => o.bid === 'bear') || BEAR_HOME },
+    qWatchBoss('白熊をたおそう', 'bear', () => wolves.find((o) => o.bid === 'bear') || BEAR_HOME),
     { t: '灯台の塔を建てよう', done: () => (S.built.lighthouse || 0) >= 2, target: padT('lighthouse') },
     { t: '村を60人にしよう', prog: () => [Math.min(60, S.pop), 60], done: () => S.pop >= 60, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
     { t: 'かまどを最大 Lv12 にしよう', done: () => flv() >= 12, target: padT('furnace') },
@@ -3516,12 +3533,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       target: () => (player.carrier.count(res) ? { x: PILE[res].x, z: PILE[res].z + 0.8 } : (regAt(player.x, player.z) === regAt(AREAS[area].x, AREAS[area].z) && nearestNode(node, player, true)) || findT(area)),
     });
     const qG = (t, key) => ({ grp: key, story: 'grp', t, prog: () => [GROUPS[key].n - S[key], GROUPS[key].n], done: () => S[key] <= 0, target: () => groupT() });
-    const qBoss = (t, id) => ({ t, story: 'boss', done: () => (S['k_' + id] || 0) >= 1, target: () => wolves.find((o) => o.bid === id) || (regAt(player.x, player.z) === REG[BOSSES[id].rg] ? BOSSES[id].home : rOut(REG[BOSSES[id].rg])) });
+    const qBoss = (t, id) => ({ ...qWatchBoss(t, id, () => wolves.find((o) => o.bid === id) || (regAt(player.x, player.z) === REG[BOSSES[id].rg] ? BOSSES[id].home : rOut(REG[BOSSES[id].rg]))), story: 'boss' });
     const qPop = (n) => ({ t: `村を${n}人にしよう`, prog: () => [Math.min(n, S.pop), n], done: () => S.pop >= n, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) });
     const std = (c, gapT, findTxt, a3, a4, grp, lmId, bossT, pop) => {
       const rg = REGIONS.find((r) => r.ch === c), [f1, f2] = chFurn(c);
       const head = [qB(gapT, rg.gap), qFind(findTxt, rg.id), qB(`${AREAS[rg.id].name}にキャンプを建てよう`, 'camp_' + rg.id), a3, a4, qF(f1), grp,
-        qB(LANDMARKS[lmId].qs[0], lmId), qU(f1)];
+        qB(LANDMARKS[lmId].qs[0], lmId), qU(AXE_Q[c])];
       // 最終章は「人数・かまど」を先にして、冬の王をたおしたらすぐ永遠の灯をともす（クライマックスを続けて）
       return c === 10 ? [...head, qPop(pop), qF(f2), bossT, qB(LANDMARKS[lmId].qs[1], lmId, 2)]
         : [...head, bossT, qPop(pop), qF(f2), qB(LANDMARKS[lmId].qs[1], lmId, 2)];
@@ -3592,7 +3609,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // ---- 最後: 永遠の灯がともる場面 → 春が来た → エンドロール ----
   // cine: 場面の経過秒と、灯の位置。カメラは灯へ寄ってから、雪原を見わたす高さまで上がる
   let cine = null, springK = S.spring ? 1 : 0;
-  const pillarMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const pillarMat = new THREE.MeshBasicMaterial({ color: 0xff9a3a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false });
   const waveMat = new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   function finale() {
     S.spring = true; save();
@@ -3600,7 +3617,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     // カメラは塔の反対側から灯を見る（塔が手前にこないように）
     const T = W(REG.tower, 6, 0);
     cine = { t: 0, x: c.x, z: c.z, ang: Math.atan2(c.x - T.x, c.z - T.z) };
-    S.chDay = { ...(S.chDay || {}), 10: S.day }; S.clearAt = Date.now(); // プレイの記録（まとめ画面）
+    // プレイの記録（まとめ画面）。クリア済みのセーブで場面を見なおすときは上書きしない
+    S.chDay = { ...(S.chDay || {}) }; if (S.chDay[10] == null) S.chDay[10] = S.day; if (!S.clearAt) S.clearAt = Date.now();
     springK = 0;
     storyQ.length = 0; ui.story = null;
     ui.cine = true;
@@ -3619,7 +3637,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (c.pillar) {
       const k = Math.min(1, (c.t - 1.3) / 1.4), fade = c.t > 13 ? Math.max(0.25, 1 - (c.t - 13) / 4) : 1;
       c.pillar.scale.set(1 + 0.12 * Math.sin(c.t * 9), Math.max(0.001, 1 - (1 - k) ** 3), 1 + 0.12 * Math.sin(c.t * 9));
-      pillarMat.opacity = 0.55 * k * fade;
+      pillarMat.opacity = 0.6 * k * fade;
       c.pillar.rotation.y += dt * 2;
     }
     if (!c.wave && c.t > 3) {
@@ -3699,7 +3717,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (atOp) { player.x = op.x; player.z = op.z + 2.2; } else { player.x = 0; player.z = 3.2; }
     player.vx = player.vz = 0;
     player.warmth = 70; player.hp = hpMax();
-    ui.faint++;
+    ui.faint++; S.faints = (S.faints || 0) + 1;
     snd.play('faint');
     say(atOp ? why.replace('かまどのそば', op.title || '前哨キャンプ') : why, 3.5);
   }
@@ -3875,11 +3893,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (tgt) {
         player.swingCd = 0.45; pl.swing = 0.28;
         if (!player.moving) player.face = Math.atan2(tgt.x - player.x, tgt.z - player.z);
-        hurtWolf(tgt, 1 + 0.6 * up('axe'), player.x, player.z);
+        hurtWolf(tgt, 1 + 0.6 * axeK(up('axe')), player.x, player.z);
       } else if (player.carrier.space() > 0) {
         const n = nodeInReach(player, 1.0);
         if (n) {
-          player.swingCd = (n.type === 'wood' ? 0.42 : 0.6) / (1 + 0.18 * up('axe'));
+          player.swingCd = (n.type === 'wood' ? 0.42 : 0.6) / (1 + 0.18 * axeK(up('axe')));
           pl.swing = 0.28;
           if (!player.moving) player.face = Math.atan2(n.x - player.x, n.z - player.z);
           hitNode(n, player.carrier);
@@ -3998,7 +4016,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       snd.play('quest');
       const nc = CH.indexOf(S.q, 2);
       if (S.q >= QUESTS.length) { S.chSeen = 11; finale(); }
-      else if (nc >= 2 && nc <= 10) { S.chSeen = Math.max(S.chSeen, nc); S.ch2 = true; if (nc >= 3) S.ch3 = true; chapterFx(nc, nc - 1); }
+      else if (nc >= 2 && nc <= 10) { if (S.chDay[nc - 1] == null) S.chDay[nc - 1] = S.day; S.chSeen = Math.max(S.chSeen, nc); S.ch2 = true; if (nc >= 3) S.ch3 = true; chapterFx(nc, nc - 1); }
       else say(`✅ 達成！ 次: ${QUESTS[S.q].t}`, 3.5);
       save();
     }
@@ -4418,7 +4436,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const t = now / 1000;
     let night = S.time > NIGHT_START && S.time < NIGHT_END;
-    if (running) night = update(dt).night;
+    if (running) { night = update(dt).night; if (!document.hidden) S.playSec = (S.playSec || 0) + dt; }
     else { updTweens(dt); updFlights(dt); }
     visuals(dt, night, t);
     scene.updateMatrixWorld();
@@ -4488,6 +4506,19 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     toggleSled,
     nextStory,
     endCredits,
+    // クリア後のプレイサマリ（Summary.svelte が表示・画像化する）
+    summary() {
+      const bosses = [['🐺 白い大狼', S.bossKills || 0], ...Object.keys(BOSSES).map((id) => [BOSSES[id].name, S['k_' + id] || 0])];
+      const groups = GROUP_KEYS.map((k) => S[k]).filter((n) => n === 0).length;
+      return {
+        day: S.day, pop: S.pop, popMax: POP_MAX, flv: flv(), rescued: S.rescued || 0, kills: S.kills || 0, blizzDone: S.blizzDone || 0,
+        dogs: dogCount(), dogsMax: DOGS.length, faints: S.faints || 0, playSec: Math.round(S.playSec || 0), partial: !!S.partRec,
+        chDay: { ...S.chDay }, clearAt: S.clearAt || 0, spring: !!S.spring, bosses, groups,
+        stockAll: TYPES.reduce((a, t) => a + (S.stock[t] || 0), 0), built: Object.values(S.built).filter((v) => v > 0).length,
+      };
+    },
+    // 今の画面（3D）を1枚の画像に。サマリ画像の背景に使う
+    snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
     debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35) },

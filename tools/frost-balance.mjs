@@ -46,16 +46,18 @@ const costs = await pg0.evaluate(({ CH, POP }) => {
   return out;
 }, { CH, POP });
 await pg0.close();
-// 装備（斧を章のかまど Lv まで、コート・ブーツ Lv10、よろい）— ゲームの式を写したもの
+// 装備（斧は Lv20 まで、1段が前の1.5段ぶん、コート・ブーツ Lv10、よろい）— ゲームの式を写したもの
 const ironUp = (n) => { if (n <= 5) return {}; const c = { iron: 4 * (n - 5) }; if (n > 10) c.crystal = 6 * (n - 10); if (n > 12) c.obsidian = 4 * (n - 12); if (n > 16) c.gear = 4 * (n - 16); if (n > 20) c.star = 3 * (n - 20); return c; };
 const UPS = { coat: (n) => ({ wood: 10 * n, meat: 8 * n, ...ironUp(n) }), axe: (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) }), boots: (n) => ({ coal: 6 * n, meat: 6 * n, ...ironUp(n) }) };
 const ARMOR = [{ wood: 120, meat: 60, iron: 30 }, { wood: 200, meat: 90, iron: 50, crystal: 15 }, { wood: 300, meat: 120, iron: 70, crystal: 25, obsidian: 15 }, { wood: 400, meat: 150, iron: 90, crystal: 35, obsidian: 25, gear: 15 }, { wood: 500, meat: 180, iron: 110, crystal: 45, obsidian: 35, gear: 25, star: 12 }];
 const armorCh = [3, 3, 4, 6, 7];
+const axeK = (lv) => (lv <= 10 ? lv : 10 + 1.5 * (lv - 10));
+const axeTop = (c) => { let n = 0; while (n < 20 && Math.round(axeK(n + 1)) <= FMAX(c)) n++; return n; };
 let prevEq = { coat: 0, axe: 0, boots: 0 };
 for (let c = 1; c <= 10; c++) {
   const eq = {}; const add = (o) => { for (const r in o) eq[r] = (eq[r] || 0) + o[r]; };
-  const tgt = { coat: Math.min(10, FMAX(c)), boots: Math.min(10, FMAX(c)), axe: FMAX(c) };
-  for (const k in tgt) { for (let n = prevEq[k] + 1; n <= tgt[k]; n++) add(UPS[k](n)); prevEq[k] = tgt[k]; }
+  const tgt = { coat: Math.min(10, FMAX(c)), boots: Math.min(10, FMAX(c)), axe: axeTop(c) }; // 斧は Lv20 まで（その章のかまど Lv で上げられる段まで）
+  for (const k in tgt) { for (let n = prevEq[k] + 1; n <= tgt[k]; n++) add(UPS[k](k === 'axe' ? Math.round(axeK(n)) : n)); prevEq[k] = tgt[k]; }
   armorCh.forEach((ac, i) => { if (ac === c) add(ARMOR[i]); });
   costs[c].eq = eq;
 }
