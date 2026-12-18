@@ -6,14 +6,15 @@ import { registerSW } from 'virtual:pwa-register';
 // 更新まわりの表示はこの確認ダイアログ（UpdatePrompt.svelte）1つだけ。勝手には切り替えない。
 // オフライン用の保存・新しい版のダウンロードは裏で黙って行い、終わったら確認を出す。
 // waiting: 新しい版がダウンロード済み（「あとで」を選んでも true のまま。一覧の「更新を確認」ボタンで再び聞ける）
-export const pwa = $state({ needRefresh: false, atGameTitle: false, waiting: false });
+// updating: 「アップデート」を押して切り替え中（リロードするまでダイアログに「更新中…」を出し続ける）
+export const pwa = $state({ needRefresh: false, atGameTitle: false, waiting: false, updating: false });
 let swReg = null;
 
 const HOUR = 60 * 60 * 1000;
 // ゲーム中に更新→リロードで進行が途切れないよう、一覧画面かゲームのタイトル画面にいるときだけ確認する
 export const canPrompt = (hash = location.hash) => !/^#\/./.test(hash) || pwa.atGameTitle;
 
-const updateSW = registerSW({
+registerSW({
   // オフラインでは確認しない（そもそも更新の取得もできない）
   onNeedRefresh: () => {
     if (pwa.waiting) return; // 「更新を確認」ボタンで先に見つけて聞いた版。二重に聞かない
@@ -39,9 +40,34 @@ const updateSW = registerSW({
 
 // 「アップデートしますか？」で承諾: 待機中の新しい版に切り替えてリロード。
 // localStorage（セーブデータ）は Service Worker の切り替えでは消えない。
+// workbox-window 任せ（updateSW(true)）だと、起動時にページが SW に制御されていなかった場合や、
+// 待機中の版を「更新を確認」で見つけた場合にリロードが呼ばれず「更新中…」のまま固まることがあったので、
+// 切り替え（SKIP_WAITING）→ controllerchange でのリロードを自前で行い、時間切れでも必ずリロードする。
+const SWITCH_TIMEOUT = 6000;
 export function acceptUpdate() {
-  pwa.needRefresh = false;
-  updateSW(true);
+  if (pwa.updating) return;
+  pwa.updating = true;
+  let done = false;
+  const reload = () => { if (!done) { done = true; location.reload(); } };
+  const sw = navigator.serviceWorker;
+  sw?.addEventListener('controllerchange', reload, { once: true });
+  const waiting = swReg?.waiting;
+  if (waiting) {
+    // 起動時に SW の制御下になかったページでは controllerchange が来ないので、新しい版が動き出した時点でもリロード
+    waiting.addEventListener('statechange', () => waiting.state === 'activated' && reload());
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+    // 切り替わらないまま時間が過ぎたら、SW を登録しなおして新しい版を読み直す（セーブデータは消えない）
+    setTimeout(async () => {
+      if (done) return;
+      if (swReg?.waiting === waiting) {
+        try { await Promise.race([swReg.unregister(), new Promise((ok) => setTimeout(ok, 1500))]); } catch {}
+      }
+      if (!done) { done = true; location.replace(`${location.pathname}?v=${Date.now()}${location.hash}`); }
+    }, SWITCH_TIMEOUT);
+  } else {
+    // 待機中の版がもういない（別のタブで切り替え済みなど）: 読み直せば新しい版になる
+    reload();
+  }
 }
 // 「あとで」: 今の版のまま遊ぶ。このセッション中はもう聞かない
 // （アプリを完全に閉じると、次回起動時に新しい版が使われる）
