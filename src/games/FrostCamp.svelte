@@ -17,6 +17,7 @@
     story: null, cine: false, credits: null, // 物語のふきだし / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
     lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs } → 「背中の荷物を失った」表示
+    decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts, cost }
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
@@ -35,6 +36,7 @@
   function bagKey(e) {
     if (!started || e.repeat) return;
     const k = e.key.toLowerCase();
+    if (ui.decoForce && ['1', '2', '3'].includes(k)) { const o = ui.decoForce.opts[+k - 1]; if (o) engine.pickDeco(ui.decoForce.pad, o.id); e.preventDefault(); return; }
     if (decoShow && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) pickDeco(o.id); e.preventDefault(); return; }
     if (decoShow && ui.deco.cur && k === 'escape') { decoRe = ''; e.preventDefault(); return; }
     if (k === 'e' || k === 'i') { bagOpen = !bagOpen; e.preventDefault(); }
@@ -305,6 +307,23 @@
       <canvas class="minimap" class:big={mapBig} bind:this={mapEl} role="button" tabindex="-1" aria-label={mapBig ? '地図を閉じる' : '地図を拡大する（M）'}
         onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); mapBig = !mapBig; }}></canvas>
     {/if}
+  {/if}
+
+  {#if started && ui.decoForce && !chFx}
+    <div class="decoback" role="presentation" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); }}>
+      <div class="decopick force" role="dialog" aria-modal="true" aria-label="ごほうびの飾りを選ぶ">
+        <div class="dt">🎉 住人が{ui.decoForce.pop}人になった！</div>
+        <div class="dh">ごほうびに、村に置く飾りを1つ選ぼう <span class="dc">{ui.decoForce.cost}</span></div>
+        <div class="dopts">
+          {#each ui.decoForce.opts as o, i (o.id)}
+            <button class="dopt" onclick={() => engine.pickDeco(ui.decoForce.pad, o.id)}>
+              <span class="di">{o.icon}</span><b>{o.name}</b><small>{o.desc}</small><kbd>{i + 1}</kbd>
+            </button>
+          {/each}
+        </div>
+        <div class="dn">あとから🎀のマスで選びなおせるよ（置くまで）</div>
+      </div>
+    </div>
   {/if}
 
   {#if started && ui.summaryOpen}
@@ -581,6 +600,10 @@
     animation: bagin .15s ease-out;
   }
   .decopick .dh { text-align: center; margin-bottom: 6px; }
+  .decoback { position: absolute; inset: 0; z-index: 20; background: rgba(15, 13, 43, .45); display: grid; place-items: center; animation: bagin .2s ease-out; }
+  .decopick.force { position: relative; left: auto; bottom: auto; transform: none; padding: 12px 12px 10px; }
+  .decopick .dt { text-align: center; font-size: 18px; margin-bottom: 2px; }
+  .decopick .dn { text-align: center; font-size: 11px; font-weight: 700; color: #6a6280; margin-top: 8px; }
   .dclose { position: absolute; top: 4px; right: 6px; border: 0; background: none; font: 800 16px var(--font); color: #6a6280; cursor: pointer; padding: 2px 6px; }
   .dopt.cur { outline: 3px solid #ffb347; background: #fff3d6; }
   .decopick .dc { font-size: 12px; color: #6a6280; margin-left: 4px; }
