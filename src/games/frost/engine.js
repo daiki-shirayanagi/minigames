@@ -31,14 +31,14 @@ const PASS_W = 6.5; // 峠の道の半幅
 const DEG = Math.PI / 180, GAP_W = 7;
 const mkReg = (o) => { const a = o.ang * DEG, ux = Math.cos(a), uz = Math.sin(a); return { D: 172, R: 30, ...o, ux, uz, cx: ux * (o.D || 172), cz: uz * (o.D || 172) }; };
 const REGIONS = [
-  mkReg({ id: 'coast', ch: 3, ang: 90, D: 175, R: 34, gap: 'glacier', gapName: '氷河の裂け目', gapTitle: '🧊 氷河の裂け目の氷をくだく', gapMsg: '🧊 氷河の裂け目がひらけた！南へ道が続いている', wall: [0xa9d8ec, 0xc6e8f5], fog: 1, map: '#c9d7e6' }),
-  mkReg({ id: 'volcano', ch: 4, ang: 0, gap: 'gap_e', gapName: '東の岩の門', gapTitle: '🪨 東の岩の門をくだく', gapMsg: '🪨 岩の門がくずれた！東から暖かい風が吹いてくる', wall: [0x5a524c, 0x6d6560], ground: 0x6b625c, groundK: 0.85, cliff: 'rock', fog: 0.3, map: '#8a7a70' }),
-  mkReg({ id: 'forest', ch: 5, ang: -45, gap: 'gap_ne', gapName: '倒木の道', gapTitle: '🌲 北東の凍った倒木をどかす', gapMsg: '🌲 倒木がどいた！北東に白い森が見える', wall: [0x6e4a2e, 0xe6edf7], ground: 0xe4eef6, groundK: 0.5, fog: 1.3, map: '#b8d4c4' }),
-  mkReg({ id: 'ruins', ch: 6, ang: -90, gap: 'gap_n', gapName: '雪崩の跡', gapTitle: '⛏️ 北の雪崩の跡を掘りかえす', gapMsg: '⛏️ 雪崩の跡を抜けた！北に古い砦の影が見える', wall: [0xe6edf7, 0x8d96a3], ground: 0xb4bcc6, groundK: 0.35, fog: 0.5, map: '#b4bcc6' }),
-  mkReg({ id: 'aurora', ch: 7, ang: -135, gap: 'gap_nw', gapName: '氷壁の道', gapTitle: '🧊 北西の氷壁に道をひらく', gapMsg: '🧊 氷壁に道ができた！北西の高原は空が近い', wall: [0x9fc6e6, 0xd7e6f6], ground: 0xdcd8ee, groundK: 0.45, fog: 0.4, map: '#cfc6ee' }),
-  mkReg({ id: 'yeti', ch: 8, ang: 180, gap: 'gap_w', gapName: '雪の壁の道', gapTitle: '🏔️ 西の雪の壁をくずす', gapMsg: '🏔️ 雪の壁がくずれた！西の山から地鳴りが聞こえる', wall: [0xf3f7fd, 0xdfe8f2], ground: 0xf6f9fd, groundK: 0.3, cliff: 'rock', fog: 0.7, map: '#e8eef6' }),
-  mkReg({ id: 'city', ch: 9, ang: 135, gap: 'gap_sw', gapName: '凍った川の橋', gapTitle: '🌉 南西の凍った川に橋をかける', gapMsg: '🌉 橋がかかった！南西に凍った都が見える', wall: [0x7a5536, 0x9fc6e6], ground: 0xa9b0ba, groundK: 0.55, fog: 0.6, map: '#a9b0ba' }),
-  mkReg({ id: 'tower', ch: 10, ang: 45, gap: 'gap_se', gapName: '氷の門', gapTitle: '❄️ 南東の氷の門をひらく', gapMsg: '❄️ 氷の門がひらいた！氷の塔が空にそびえている', wall: [0x8fc8e6, 0xbfe3f2], ground: 0xc8e4f2, groundK: 0.6, fog: 0.9, map: '#a9d4e8' }),
+  mkReg({ id: 'coast', ch: 3, ang: 90, D: 175, R: 34, gap: 'glacier', gapName: '氷河の裂け目', gapTitle: '🧊 氷河の裂け目', gapMsg: '🧊 氷河の裂け目がひらけた！南へ道が続いている', wall: [0xa9d8ec, 0xc6e8f5], fog: 1, map: '#c9d7e6' }),
+  mkReg({ id: 'volcano', ch: 4, ang: 0, gap: 'gap_e', gapName: '東の岩の門', gapTitle: '🪨 東の岩の門', gapMsg: '🪨 岩の門がくずれた！東から暖かい風が吹いてくる', wall: [0x5a524c, 0x6d6560], ground: 0x6b625c, groundK: 0.85, cliff: 'rock', fog: 0.3, map: '#8a7a70' }),
+  mkReg({ id: 'forest', ch: 5, ang: -45, gap: 'gap_ne', gapName: '倒木の道', gapTitle: '🌲 倒木の道', gapMsg: '🌲 倒木がどいた！北東に白い森が見える', wall: [0x6e4a2e, 0xe6edf7], ground: 0xe4eef6, groundK: 0.5, fog: 1.3, map: '#b8d4c4' }),
+  mkReg({ id: 'ruins', ch: 6, ang: -90, gap: 'gap_n', gapName: '雪崩の跡', gapTitle: '⛏️ 雪崩の跡', gapMsg: '⛏️ 雪崩の跡を抜けた！北に古い砦の影が見える', wall: [0xe6edf7, 0x8d96a3], ground: 0xb4bcc6, groundK: 0.35, fog: 0.5, map: '#b4bcc6' }),
+  mkReg({ id: 'aurora', ch: 7, ang: -135, gap: 'gap_nw', gapName: '氷壁の道', gapTitle: '🧊 氷壁の道', gapMsg: '🧊 氷壁に道ができた！北西の高原は空が近い', wall: [0x9fc6e6, 0xd7e6f6], ground: 0xdcd8ee, groundK: 0.45, fog: 0.4, map: '#cfc6ee' }),
+  mkReg({ id: 'yeti', ch: 8, ang: 180, gap: 'gap_w', gapName: '雪の壁の道', gapTitle: '🏔️ 雪の壁の道', gapMsg: '🏔️ 雪の壁がくずれた！西の山から地鳴りが聞こえる', wall: [0xf3f7fd, 0xdfe8f2], ground: 0xf6f9fd, groundK: 0.3, cliff: 'rock', fog: 0.7, map: '#e8eef6' }),
+  mkReg({ id: 'city', ch: 9, ang: 135, gap: 'gap_sw', gapName: '凍った川の橋', gapTitle: '🌉 凍った川の橋', gapMsg: '🌉 橋がかかった！南西に凍った都が見える', wall: [0x7a5536, 0x9fc6e6], ground: 0xa9b0ba, groundK: 0.55, fog: 0.6, map: '#a9b0ba' }),
+  mkReg({ id: 'tower', ch: 10, ang: 45, gap: 'gap_se', gapName: '氷の門', gapTitle: '❄️ 氷の門', gapMsg: '❄️ 氷の門がひらいた！氷の塔が空にそびえている', wall: [0x8fc8e6, 0xbfe3f2], ground: 0xc8e4f2, groundK: 0.6, fog: 0.9, map: '#a9d4e8' }),
 ];
 const REG = Object.fromEntries(REGIONS.map((rg) => [rg.id, rg]));
 const alongOf = (rg, x, z) => x * rg.ux + z * rg.uz;
@@ -375,7 +375,7 @@ const PADS = [
   P('pass_se', 'pass', 31.8, 31.8, [{ wood: 150, coal: 60, iron: 20 }], (s) => s.q >= CH2 + 6, { pass: 2 }),
   // ---- 第3章 ----
   P('glacier', 'gap', 0, 126, [{ wood: 300, coal: 150, iron: 60 }], (s) => s.q >= CH3),
-  P('outpost2', 'outpost', 8, 152, [{ wood: 120, coal: 60, iron: 20 }], (s) => s.q >= CH3 + 2, { title: '海岸キャンプ' }),
+  P('outpost2', 'outpost', 8, 152, [{ wood: 120, coal: 60, iron: 20 }], (s) => s.q >= CH3 + 2, { title: '凍った海のキャンプ' }),
   P('beacon1', 'beacon', 20, 94, [{ wood: 100, coal: 50, iron: 15 }], (s) => s.q >= CH3 + 4),
   P('beacon2', 'beacon', 6, 114, [{ wood: 100, coal: 50, iron: 15 }], (s) => s.q >= CH3 + 4),
   P('quarry', 'quarry', -11, 166, [{ wood: 150, coal: 60, iron: 30, crystal: 5 }, { wood: 250, coal: 100, iron: 60, crystal: 15, flv: 11 }, { wood: 350, coal: 160, iron: 90, crystal: 30, flv: 12 }], (s) => s.q >= CH3 + 5),
@@ -409,13 +409,13 @@ const CH_RES = { 4: 'obsidian', 5: 'obsidian', 6: 'gear', 7: 'star', 8: 'star', 
 const chFurn = (c) => [2 * c + 5, 2 * c + 6];
 // 名所の建物（2段階）。warm=完成後に暖かい範囲
 const LANDMARKS = {
-  forge: { qs: ['古い鍛冶場に、大鍛冶炉の炉を組もう', '大鍛冶炉に火を入れよう'], ch: 4, rg: 'volcano', at: [-8, 12], names: ['⚒️ 大鍛冶炉の炉を組む', '⚒️ 大鍛冶炉に火を入れる'], msgs: ['⚒️ 大鍛冶炉が組みあがった！', '⚒️ 大鍛冶炉に火が入った！谷じゅうに槌の音がひびく'], warm: 9 },
-  shrine: { qs: ['森の祠を建て直そう', '森の祠に灯をともそう'], ch: 5, rg: 'forest', at: [-10, -12], names: ['⛩️ 森の祠を建て直す', '⛩️ 森の祠に灯をともす'], msgs: ['⛩️ 森の祠が建ち直った！', '⛩️ 祠に灯がともった！森の木々がやさしく光る'], warm: 7 },
-  engine: { qs: ['砦の古い暖房機関を修理しよう', '暖房機関を動かして、砦を暖めよう'], ch: 6, rg: 'ruins', at: [8, -10], names: ['⚙️ 古い暖房機関を修理する', '⚙️ 暖房機関を動かす'], msgs: ['⚙️ 暖房機関の修理が終わった！', '⚙️ 暖房機関が動きだした！砦じゅうが暖かい'], warm: 17 },
-  observatory: { qs: ['星見の丘に星見台を建てよう', '星見台の望遠鏡をのぞこう'], ch: 7, rg: 'aurora', at: [6, 8], names: ['🔭 星見台を建てる', '🔭 星見台の望遠鏡をのぞく'], msgs: ['🔭 星見台が建った！', '🔭 望遠鏡の向こうに、春の星座が見えた'], warm: 7 },
-  beaconpk: { qs: ['山頂にのろし台を組もう', '山頂ののろしに火をともそう'], ch: 8, rg: 'yeti', at: [10, 16], names: ['⛰️ 山頂ののろし台を組む', '⛰️ 山頂ののろしに火をともす'], msgs: ['⛰️ 山頂にのろし台を組んだ！', '⛰️ 山頂ののろしが燃えあがった！どの地方からも見える'], warm: 8 },
-  clock: { qs: ['時計塔を修理しよう', '時計塔の鐘を鳴らそう'], ch: 9, rg: 'city', at: [12, -12], names: ['🕰️ 時計塔を修理する', '🕰️ 時計塔の鐘を鳴らす'], msgs: ['🕰️ 時計塔の針が動きだした！', '🕰️ 鐘が鳴りひびいた！凍った都がよみがえる'], warm: 9 },
-  flame: { qs: ['塔のふもとに永遠の灯の台座を築こう', '永遠の灯をともそう'], ch: 10, rg: 'tower', at: [-8, 0], names: ['🔥 永遠の灯の台座を築く', '🔥 永遠の灯をともす'], msgs: ['🔥 永遠の灯の台座ができた！', '🔥 永遠の灯がともった！'], warm: 14 },
+  forge: { qs: ['古い鍛冶場に、大鍛冶炉の炉を組もう', '大鍛冶炉に火を入れよう'], ch: 4, rg: 'volcano', at: [-8, 12], name: '⚒️ 大鍛冶炉', msgs: ['⚒️ 大鍛冶炉が組みあがった！', '⚒️ 大鍛冶炉に火が入った！谷じゅうに槌の音がひびく'], warm: 9 },
+  shrine: { qs: ['森の祠を建て直そう', '森の祠に灯をともそう'], ch: 5, rg: 'forest', at: [-10, -12], name: '⛩️ 森の祠', msgs: ['⛩️ 森の祠が建ち直った！', '⛩️ 祠に灯がともった！森の木々がやさしく光る'], warm: 7 },
+  engine: { qs: ['砦の古い暖房機関を修理しよう', '暖房機関を動かして、砦を暖めよう'], ch: 6, rg: 'ruins', at: [8, -10], name: '⚙️ 暖房機関', msgs: ['⚙️ 暖房機関の修理が終わった！', '⚙️ 暖房機関が動きだした！砦じゅうが暖かい'], warm: 17 },
+  observatory: { qs: ['星見の丘に星見台を建てよう', '星見台の望遠鏡をのぞこう'], ch: 7, rg: 'aurora', at: [6, 8], name: '🔭 星見台', msgs: ['🔭 星見台が建った！', '🔭 望遠鏡の向こうに、春の星座が見えた'], warm: 7 },
+  beaconpk: { qs: ['山頂にのろし台を組もう', '山頂ののろしに火をともそう'], ch: 8, rg: 'yeti', at: [10, 16], name: '⛰️ 山頂ののろし台', msgs: ['⛰️ 山頂にのろし台を組んだ！', '⛰️ 山頂ののろしが燃えあがった！どの地方からも見える'], warm: 8 },
+  clock: { qs: ['時計塔を修理しよう', '時計塔の鐘を鳴らそう'], ch: 9, rg: 'city', at: [12, -12], name: '🕰️ 時計塔', msgs: ['🕰️ 時計塔の針が動きだした！', '🕰️ 鐘が鳴りひびいた！凍った都がよみがえる'], warm: 9 },
+  flame: { qs: ['塔のふもとに永遠の灯の台座を築こう', '永遠の灯をともそう'], ch: 10, rg: 'tower', at: [-8, 0], name: '🔥 永遠の灯', msgs: ['🔥 永遠の灯の台座ができた！', '🔥 永遠の灯がともった！'], warm: 14 },
 };
 {
   const sc = (c) => c - 3; // 1..7
@@ -2450,17 +2450,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function padTitle(p) {
     const lv = padLevel(p);
     if (p.kind === 'gap') return REG[p.rg || 'coast'].gapTitle;
-    if (p.kind === 'landmark') return LANDMARKS[p.lm].names[Math.min(lv, 1)];
-    if (p.kind === 'deco') { const D = decoOf(p); return D ? `${D.icon} ${D.name}をおく（飾り）` : '🎀 飾りを3つから選んでおく'; }
-    if (p.kind === 'lighthouse') return ['', '🏮 灯台の土台', '🏮 灯台の塔', '🏮 灯台に火をともす'][lv + 1];
-    // レベルはどのマスも「いまのレベル」だけを出す（名前 Lv5）。まだ建てていない建物は名前だけ、装備・道具は Lv0 から
+    // マスの表示名はどれも「名前」か「名前 Lv（いまのレベル）」だけ（「〜をおく」「〜強化」「→次のLv」などは付けない）
+    // まだ建てていない建物は名前だけ、装備・道具は Lv0 から。何段階かある名所・灯台も同じ
     const lvT = (n) => (n > 0 ? ` Lv${n}` : '');
+    if (p.kind === 'landmark') return LANDMARKS[p.lm].name + lvT(lv);
+    if (p.kind === 'deco') { const D = decoOf(p); return D ? `${D.icon} ${D.name}` : '🎀 飾り'; }
+    if (p.kind === 'lighthouse') return '🏮 灯台' + lvT(lv);
     if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' ? lvT(lv) : ''}`;
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} Lv${lv}`;
     if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} Lv${lv}`;
-    if (p.kind === 'kennel') return `🛷 犬ぞり${lv ? ` Lv${lv}（犬 ${Math.min(dogCount(), lv)}/${lv}）` : ''}`;
+    if (p.kind === 'kennel') return '🛷 犬ぞり' + lvT(lv);
     if (p.kind === 'furnace') return `🔥 かまど Lv${flv()}`;
-    if (p.kind === 'pass') return `🏔️ ${PASSES[p.pass].name}の雪をどかす`;
+    if (p.kind === 'pass') return `🏔️ ${PASSES[p.pass].name}`;
     return `${KIND[p.kind].icon} ${KIND[p.kind].name}${lvT(lv)}`;
   }
   function padHtml(p) {
@@ -4004,7 +4005,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: '生存者をあと3人増やそう', base: () => S.pop, prog: () => [Math.max(0, Math.min(3, S.pop - qBase())), 3], done: () => S.pop - qBase() >= 3, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => p.kind === 'tent' && padActive(p)).map(padPos))) },
     { t: 'かまどを Lv6 に強化しよう', done: () => flv() >= 6, target: padT('furnace') },
     // ---- 第2章「峠の向こうへ」 ----
-    { t: '🏔️ 北の峠の雪をどかそう', done: () => S.built.pass_n > 0, target: padT('pass_n') },
+    { t: '北の峠の雪をどかそう', done: () => S.built.pass_n > 0, target: padT('pass_n') },
     { t: '峠を越えて、北の廃坑を見つけよう', done: () => !!S.found.mine, target: () => AREAS.mine },
     { t: '鉄鉱石を掘って、村の資材置き場へ', prog: () => [Math.min(10, S.ironIn), 10], done: () => S.ironIn >= 10, target: () => (player.carrier.count('iron') ? { x: PILE.iron.x, z: PILE.iron.z + 0.8 } : nearestNode('iron', player, true) || AREAS.mine) },
     { t: '廃坑に前哨キャンプを建てよう', done: () => S.built.outpost > 0, target: padT('outpost') },
@@ -4022,9 +4023,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: '南東の峠もひらこう', done: () => S.built.pass_se > 0, target: padT('pass_se') },
     { t: 'かまどを Lv10 に強化しよう', done: () => flv() >= 10, target: padT('furnace') },
     // ---- 第3章「凍てつく海へ」 ----
-    { t: '🧊 雪原の南の果て、氷河の裂け目の氷をくだこう', done: () => S.built.glacier > 0, target: padT('glacier') },
+    { t: '雪原の南の果て、氷河の裂け目の氷をくだこう', done: () => S.built.glacier > 0, target: padT('glacier') },
     { t: '裂け目を抜けて、南の凍った海へ出よう', done: () => !!S.found.coast, target: () => findT('coast') },
-    { t: '海岸にキャンプを建てよう', done: () => S.built.outpost2 > 0, target: padT('outpost2') },
+    { t: '凍った海にキャンプを建てよう', done: () => S.built.outpost2 > 0, target: padT('outpost2') },
     // 氷晶は氷の塔（第10章）にもあるので、凍った海の中にいるときだけ近くの氷晶を指す（外にいるときは洞窟へ）
     { t: '氷河の洞窟で氷晶を掘って、村の資材置き場へ', prog: () => [Math.min(8, S.crystalIn), 8], done: () => S.crystalIn >= 8, target: () => (player.carrier.count('crystal') ? { x: PILE.crystal.x, z: PILE.crystal.z + 0.8 } : (regAt(player.x, player.z) === REG.coast && nearestNode('crystal', player, true)) || findT('cave')) },
     { t: 'のろし台を2つ建てて、海への道を照らそう', prog: () => [(S.built.beacon1 ? 1 : 0) + (S.built.beacon2 ? 1 : 0), 2], done: () => S.built.beacon1 > 0 && S.built.beacon2 > 0, target: () => nearestOf(['beacon1', 'beacon2'].map((id) => padT(id)()).filter(Boolean)) },
@@ -4036,7 +4037,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     qWatchBoss('白熊をたおそう', 'bear', () => wolves.find((o) => o.bid === 'bear') || BEAR_HOME),
     { t: '灯台の塔を建てよう', done: () => (S.built.lighthouse || 0) >= 2, target: padT('lighthouse') },
     { t: '村を60人にしよう', prog: () => [Math.min(60, S.pop), 60], done: () => S.pop >= 60, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
-    { t: 'かまどを最大 Lv12 にしよう', done: () => flv() >= 12, target: padT('furnace') },
+    { t: 'かまどを Lv12 に強化しよう', done: () => flv() >= 12, target: padT('furnace') },
     { t: '灯台に火をともそう', done: () => (S.built.lighthouse || 0) >= 3, target: padT('lighthouse') },
     { grp: 'travel', t: '灯台の光をたよりに来た旅人たちを迎えよう', prog: () => [5 - S.travel, 5], done: () => S.travel <= 0, target: () => groupT() },
     ...chapterQuests(),
@@ -4051,7 +4052,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 「装備を Lv○ に」の課題名: その Lv まで上げられる装備が1つしかなければ名前を出す（コート・ブーツは Lv10、よろいは Lv5 が最大）
   function upQuestT(lv) {
     const can = Object.keys(UPS).filter((k) => upMax(k) >= lv);
-    if (can.length === 1) return `工房で${UPS[can[0]].icon}${UPS[can[0]].name}を Lv${lv} にしよう`;
+    if (can.length === 1) return `工房で${UPS[can[0]].name}を Lv${lv} にしよう`;
     return `工房で装備のどれかを Lv${lv} にしよう`;
   }
   function chapterQuests() {
@@ -4075,25 +4076,25 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         : [...head, bossT, qPop(pop), qF(f2), qB(LANDMARKS[lmId].qs[1], lmId, 2)];
     };
     return [
-      ...std(4, '🪨 雪原の東の果て、岩の門をくだこう', '門を抜けて、火の谷へ行こう',
+      ...std(4, '雪原の東の果て、岩の門をくだこう', '門を抜けて、火の谷へ行こう',
         qIn('溶岩のそばで黒曜石を掘って、村の資材置き場へ', 'obsidian', 'obsidian', 10, 'lava'), qB('黒曜石の採掘場を建てよう', 'obsmine'),
         qG('火の谷に取り残された鉱夫たちを助けよう', 'miners'), 'forge', qBoss('溶岩の大猪をたおそう', 'boar'), 70),
-      ...std(5, '🌲 北東の凍った倒木をどかそう', '倒木の先の、樹氷の森へ行こう',
-        qFind('森の奥の千年樹を見つけよう', 'bigtree'), qB('森に製材所を建てて、木こりを任せよう', 'lumber2'),
+      ...std(5, '北東の凍った倒木をどかそう', '倒木の先の、樹氷の森へ行こう',
+        qFind('森の奥の千年樹を見つけよう', 'bigtree'), qB('森にも木こり小屋を建てて、伐採を任せよう', 'lumber2'),
         qG('森で迷子になった子どもたちを探そう', 'kids'), 'shrine', qBoss('森の主・大ヘラジカをたおそう', 'elk'), 80),
-      ...std(6, '⛏️ 雪原の北の果て、雪崩の跡を掘りかえそう', '雪崩の跡を越えて、北の古い砦へ行こう',
+      ...std(6, '雪原の北の果て、雪崩の跡を掘りかえそう', '雪崩の跡を越えて、北の古い砦へ行こう',
         qIn('砦のがらくたの山から歯車を集めて、村の資材置き場へ', 'gear', 'scrap', 10, 'ruins'), qB('歯車工房を建てて、歯車集めを任せよう', 'gearworks'),
         qG('砦に立てこもった兵士たちを助けよう', 'soldiers'), 'engine', qBoss('砦を守る氷のゴーレムをたおそう', 'golem'), 90),
-      ...std(7, '🧊 北西の氷壁に道をひらこう', '氷壁を抜けて、オーロラの高原へ行こう',
+      ...std(7, '北西の氷壁に道をひらこう', '氷壁を抜けて、オーロラの高原へ行こう',
         qIn('夜にだけ光る星のかけらを集めて、村の資材置き場へ', 'star', 'star', 8, 'aurora'), qB('星見小屋を建てて、星のかけら拾いを任せよう', 'starhut'),
         qG('吹雪で迷った遊牧の民を助けよう', 'nomads'), 'observatory', qBoss('オーロラの白狐をたおそう', 'fox'), 100),
-      ...std(8, '🏔️ 雪原の西の果て、雪の壁をくずそう', '雪の壁の先の、雪男の山へ行こう',
+      ...std(8, '雪原の西の果て、雪の壁をくずそう', '雪の壁の先の、雪男の山へ行こう',
         qFind('山の奥の、雪男のほら穴を見つけよう', 'cavern'), qB('山小屋を建てよう', 'yhut'),
         qG('雪崩に巻きこまれた登山隊を助けよう', 'climbers'), 'beaconpk', qBoss('雪男をたおそう', 'yeti'), 110),
-      ...std(9, '🌉 南西の凍った川に橋をかけよう', '橋を渡って、凍った都へ行こう',
+      ...std(9, '南西の凍った川に橋をかけよう', '橋を渡って、凍った都へ行こう',
         qFind('都の真ん中の、凍った噴水の広場を見つけよう', 'plaza'), qB('都にも歯車工房を建てよう', 'gearworks2'),
         qG('家に閉じこめられた都の人たちを助けよう', 'citizens'), 'clock', qBoss('都を見張る鋼の番人をたおそう', 'warden'), 125),
-      ...std(10, '❄️ 南東の果て、氷の門をひらこう', '氷の門を抜けて、氷の塔へ行こう',
+      ...std(10, '南東の果て、氷の門をひらこう', '氷の門を抜けて、氷の塔へ行こう',
         qFind('氷の塔の入り口を見つけよう', 'gate'), { t: 'のろし台を2つ建てて、塔のまわりを暖めよう', prog: () => [(S.built.beacon3 ? 1 : 0) + (S.built.beacon4 ? 1 : 0), 2], done: () => S.built.beacon3 > 0 && S.built.beacon4 > 0, target: () => nearestOf(['beacon3', 'beacon4'].map((id) => padT(id)()).filter(Boolean)) },
         qG('塔に囚われた旅人たちを助けよう', 'captives'), 'flame', qBoss('塔の主、冬の王をたおそう', 'king'), 140),
     ];
@@ -5019,7 +5020,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (Math.hypot(d.x, d.z) < Math.max(9, heatR())) {
           d.state = 'home'; S.dogs[d.id] = 1;
           const n = dogCount();
-          say(sledLv() ? (n > sledLv() ? `🐕 犬が仲間になった！（${n}匹）そりを強化すればつなげる` : `🐕 犬が仲間になった！（${n}匹）そりにつないだ`) : `🐕 犬が仲間になった！（${n}匹）犬小屋で犬ぞりを作ろう`, 3.5);
+          say(sledLv() ? (n > sledLv() ? `🐕 犬が仲間になった！（${n}匹）犬ぞりの Lv を上げればつなげる` : `🐕 犬が仲間になった！（${n}匹）そりにつないだ`) : `🐕 犬が仲間になった！（${n}匹）村で犬ぞりを作ろう`, 3.5);
           snd.play('rescue'); burst(d.x, d.z, 0xffe27a, 14);
           save();
         }
