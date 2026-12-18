@@ -100,6 +100,8 @@ window.__frostBot = (e) => {
     const res = reserveOf();
     const ok = (p) => {
       if (!d.padActive(p.id)) return false;
+      // 飾りのマスは、置く物を3つから選んでから（ボットはその日の日付で選ぶ）
+      if (p.kind === 'deco' && !S.decoPick?.[p.id]) e.pickDeco(p.id, p.slot.opts[S.day % p.slot.opts.length]);
       const n = needs(p); if (!n) return false;
       for (const t in n) if ((S.stock[t] || 0) + carried(t) - (res[t] || 0) < n[t]) return false;
       return true;

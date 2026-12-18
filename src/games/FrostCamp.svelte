@@ -16,6 +16,7 @@
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
     story: null, cine: false, credits: null, // 物語のふきだし / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
+    deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
   let hasSave = $state(false);
@@ -29,6 +30,7 @@
   function bagKey(e) {
     if (!started || e.repeat) return;
     const k = e.key.toLowerCase();
+    if (ui.deco && !ui.deco.cur && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) engine.pickDeco(ui.deco.pad, o.id); e.preventDefault(); return; }
     if (k === 'e' || k === 'i') { bagOpen = !bagOpen; e.preventDefault(); }
     else if (k === 'm' && ui.ch >= 2) { mapBig = !mapBig; e.preventDefault(); }
     else if (k === 'escape' && mapBig) { mapBig = false; e.preventDefault(); }
@@ -236,10 +238,26 @@
       {#if ui.riding}
         <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
       {/if}
+      {#if ui.deco?.cur}
+        {@const o = ui.deco.opts.find((x) => x.id === ui.deco.cur)}
+        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.pickDeco(ui.deco.pad, null); }}>🔄 {o?.icon} 選びなおす</button>
+      {/if}
       {#if ui.canUnload}
         <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
       {/if}
     </div>
+    {#if ui.deco && !ui.deco.cur}
+      <div class="decopick" role="dialog" aria-label="置く飾りを選ぶ" onpointerdown={(e) => e.stopPropagation()}>
+        <div class="dh">🎀 どれを置く？ <span class="dc">{ui.deco.cost}</span></div>
+        <div class="dopts">
+          {#each ui.deco.opts as o, i (o.id)}
+            <button class="dopt" onclick={() => engine.pickDeco(ui.deco.pad, o.id)}>
+              <span class="di">{o.icon}</span><b>{o.name}</b><small>{o.desc}</small><kbd>{i + 1}</kbd>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     {#if ui.spring}
       <button class="btn recbtn" aria-label="プレイの記録を見る" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); ui.summaryOpen = true; }}>📜 記録</button>
     {/if}
@@ -512,6 +530,26 @@
   .bagbtn { pointer-events: auto; border: 0; cursor: pointer; font-family: var(--font); font-weight: 800; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
   .bagbtn.open { background: #ff8a3a; }
   .bagbtn:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
+  .decopick {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 58px); z-index: 4;
+    width: min(500px, calc(100vw - 24px)); pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
+    border-radius: 16px; padding: 8px 10px 10px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
+    animation: bagin .15s ease-out;
+  }
+  .decopick .dh { text-align: center; margin-bottom: 6px; }
+  .decopick .dc { font-size: 12px; color: #6a6280; margin-left: 4px; }
+  .dopts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .dopt {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 7px;
+    border: 0; border-radius: 12px; background: #fff; color: #2a2440; font: inherit; cursor: pointer; box-shadow: 0 2px 0 rgba(15, 13, 43, .25);
+  }
+  .dopt:hover { background: #fff3d6; }
+  .dopt:active { transform: translateY(2px); box-shadow: none; }
+  .dopt .di { font-size: 28px; line-height: 1.1; }
+  .dopt b { font-size: 13px; text-align: center; }
+  .dopt small { font-size: 10.5px; font-weight: 700; color: #6a6280; text-align: center; }
+  .dopt kbd { position: absolute; top: 4px; left: 6px; font: 800 10px var(--font); color: #a49cb8; }
+  @media (pointer: coarse) { .dopt kbd { display: none; } }
   .bagpanel {
     position: absolute; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(340px, calc(100vw - 24px));
     max-height: calc(100vh - var(--safe-t) - var(--safe-b) - 70px); overflow-y: auto; pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
