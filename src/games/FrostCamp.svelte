@@ -18,7 +18,7 @@
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
     lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs } → 「背中の荷物を失った」表示
     ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
-    decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, gift, opts }
+    decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts }
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
@@ -344,7 +344,6 @@
     <div class="decoback" role="presentation" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); }}>
       <div class="decopick force" role="dialog" aria-modal="true" aria-label="ごほうびの飾りを選ぶ">
         <div class="dt">🎉 住人が{ui.decoForce.pop}人になった！</div>
-        {#if ui.decoForce.gift}<div class="dg">🎁 {ui.decoForce.gift}</div>{/if}
         <div class="dh">村に置く飾りを選ぼう</div>
         <div class="dopts">
           {#each ui.decoForce.opts as o, i (o.id)}
@@ -635,7 +634,6 @@
   .decoback { position: absolute; inset: 0; z-index: 20; background: rgba(15, 13, 43, .45); display: grid; place-items: center; animation: bagin .2s ease-out; }
   .decopick.force { position: relative; left: auto; bottom: auto; transform: none; padding: 12px 12px 10px; }
   .decopick .dt { text-align: center; font-size: 18px; margin-bottom: 2px; }
-  .decopick .dg { width: fit-content; margin: 4px auto 8px; padding: 3px 12px; border-radius: 99px; background: #fff3d6; font-size: 14px; }
   .dclose { position: absolute; top: 4px; right: 6px; border: 0; background: none; font: 800 16px var(--font); color: #6a6280; cursor: pointer; padding: 2px 6px; }
   .dopt.cur { outline: 3px solid #ffb347; background: #fff3d6; }
   .dopts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }

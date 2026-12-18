@@ -2872,25 +2872,115 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     }
   }
   const fuelPop = () => Math.min(S.pop, FUEL_POP_MAX);
-  // 村の人数が節目を越えたら、住人たちからの贈り物を資材置き場へ（古いセーブで越えていた分もまとめて届く）
-  let giftNote = null;
-  function checkPopGift(delay = 1.2) {
+  // 村の人数が節目を越えたら、春の妖精が贈り物を資材置き場へ届けに来る（古いセーブで越えていた分もまとめて届く）。
+  // 受け取り（S.popGift と在庫）は妖精が杖をふった瞬間。途中でやめても次に遊んだとき届く
+  let giftWait = 0, fairy = null;
+  const giftDue = () => (S.popGift || 0) < POP_GIFT_AT.length && S.pop >= POP_GIFT_AT[S.popGift || 0];
+  function checkPopGift(delay = 1.2) { if (giftDue() && !fairy) giftWait = Math.max(giftWait, delay); }
+  function claimGift() {
     const got = {};
     let n = 0;
-    while ((S.popGift || 0) < POP_GIFT_AT.length && S.pop >= POP_GIFT_AT[S.popGift || 0]) {
+    while (giftDue()) {
       S.popGift = (S.popGift || 0) + 1; n = POP_GIFT_AT[S.popGift - 1];
       const g = popGift(S.popGift, chOf(S.q));
-      for (const t in g) { S.stock[t] += g[t]; got[t] = (got[t] || 0) + g[t]; }
+      for (const t in g) got[t] = (got[t] || 0) + g[t];
     }
-    if (!n) return;
-    save();
-    const txt = TYPES.filter((t) => got[t]).map((t) => `${ICON[t]}${got[t]}`).join(' ');
-    const note = giftNote = { n, txt, shown: false }; // 同じ人数の飾りのダイアログが出たら、そちらに載せてお知らせは出さない
-    wait(delay, () => {
-      if (!note.shown) { note.shown = true; say(`🎁 村が${n}人になったお祝いに、住人たちから贈り物が届いた！（${txt}）`, 6); }
-      snd.play('rescue');
-      if (S.built.pile) for (const t in got) burst(PILE[t].x, PILE[t].z, 0xffe27a, 10);
+    return { n, got };
+  }
+  function makeFairy() {
+    const g = new THREE.Group();
+    const body = meshOf(merged([
+      part(Cone(0.32, 0.62, 10), 0xff9ec0, [0, 0.31, 0]), // ふわっとした服
+      part(Cyl(0.11, 0.13, 0.22, 8), 0xffe0c8, [0, 0.66, 0]),
+      part(Sph(0.2), 0xffe0c8, [0, 0.9, 0]), // 頭
+      part(Sph(0.22), 0xffd36e, [0, 0.97, -0.05], [0, 0, 0], [1, 0.85, 1]), // 髪
+      part(Sph(0.05, 6, 4), 0xff6f9a, [-0.12, 1.12, 0.06]), part(Sph(0.05, 6, 4), 0xff6f9a, [0.12, 1.12, 0.06]), // 花かざり
+      part(Sph(0.025, 6, 4), 0x2a2440, [-0.07, 0.9, 0.18]), part(Sph(0.025, 6, 4), 0x2a2440, [0.07, 0.9, 0.18]), // 目
+      part(Cyl(0.04, 0.04, 0.34, 6), 0xffe0c8, [-0.24, 0.5, 0.02], [0, 0, -0.5]), // 左うで
+    ]));
+    body.castShadow = false;
+    const wingMat = new THREE.MeshBasicMaterial({ color: 0xd8f3ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
+    const wings = [-1, 1].map((sd) => {
+      const w = new THREE.Group(), m = new THREE.Mesh(new THREE.CircleGeometry(0.34, 12), wingMat);
+      m.scale.set(1, 1.5, 1); m.position.set(sd * 0.28, 0.12, 0); m.rotation.z = sd * 0.5;
+      w.add(m); w.position.set(sd * 0.04, 0.6, -0.12); g.add(w); return w;
     });
+    const arm = new THREE.Group(); arm.position.set(0.14, 0.62, 0.02); // 右うで＋杖（肩で回す）
+    const armM = meshOf(merged([
+      part(Cyl(0.04, 0.04, 0.32, 6), 0xffe0c8, [0.14, -0.08, 0], [0, 0, 1.1]),
+      part(Cyl(0.025, 0.025, 0.6, 6), 0xb07a4a, [0.3, 0.1, 0.06]),
+    ]));
+    armM.castShadow = false;
+    const star = new THREE.Mesh(Ico(0.1), new THREE.MeshBasicMaterial({ color: 0xfff2a0 }));
+    star.position.set(0.3, 0.44, 0.06); arm.add(armM, star);
+    g.add(body, arm);
+    g.scale.setScalar(1.25);
+    return { g, wings, arm, star };
+  }
+  const FAIRY_AT = new V3(PILE.coal.x, 2.5, PILE.gear.z + 1.6); // 資材置き場の手前（カメラ側）に浮かぶ
+  function startFairy() {
+    const f = makeFairy();
+    f.t = 0; f.from = new V3(FAIRY_AT.x - 10, 9, FAIRY_AT.z - 8); f.sparkT = 0;
+    f.g.position.copy(f.from); scene.add(f.g);
+    fairy = f; snd.play('found');
+  }
+  function fairyDeliver() {
+    const { n, got } = claimGift();
+    if (!n) return;
+    const tip = new V3(); fairy.star.getWorldPosition(tip);
+    for (const t of TYPES) {
+      if (!got[t]) continue;
+      for (let i = 0; i < Math.min(6, Math.ceil(got[t] / 10)); i++) {
+        const m = makeItem(t);
+        wait(i * 0.09, () => fly(m, tip, pileTop(t), 0.55, () => scene.remove(m), 1.6));
+      }
+      wait(0.6, () => { S.stock[t] += got[t]; burst(PILE[t].x, PILE[t].z, 0xffe27a, 10); });
+    }
+    wait(0.65, () => {
+      save();
+      const txt = TYPES.filter((t) => got[t]).map((t) => `${ICON[t]}${got[t]}`).join(' ');
+      say(`🧚 春の妖精から${n}人のお祝い！ ${txt}`, 5);
+    });
+    snd.play('rescue');
+    burst(tip.x, tip.z, 0xfff2a0, 14, tip.y);
+  }
+  // 妖精: 空から飛んできて（2.2秒）、杖をふって資材を積み（2.2〜3.4秒）、少し浮かんでから空へ帰る
+  function updFairy(dt) {
+    if (!fairy) {
+      if (!giftDue() || ui.cine || ui.credits || chSafe > 0) return;
+      if ((giftWait -= dt) > 0) return;
+      if (!S.built.pile) { const { n, got } = claimGift(); for (const t in got) S.stock[t] += got[t]; if (n) { save(); say(`🧚 春の妖精から${n}人のお祝い！`, 4); } return; }
+      startFairy();
+    }
+    const f = fairy; f.t += dt;
+    const t = f.t, bob = Math.sin(t * 4) * 0.12;
+    for (const [i, w] of f.wings.entries()) w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 28) * 0.5);
+    f.star.rotation.y += dt * 4;
+    if (t < 2.2) {
+      const k = 1 - (1 - t / 2.2) ** 2;
+      f.g.position.lerpVectors(f.from, FAIRY_AT, k); f.g.position.y += Math.sin(k * Math.PI) * 1.5 + bob;
+      f.g.rotation.y = Math.atan2(FAIRY_AT.x - f.from.x, FAIRY_AT.z - f.from.z) * (1 - k);
+    } else if (t < 5) {
+      f.g.position.set(FAIRY_AT.x, FAIRY_AT.y + bob, FAIRY_AT.z); f.g.rotation.y = 0;
+      const w = t - 2.2;
+      f.arm.rotation.z = w < 1.2 ? Math.sin(w * 14) * 0.6 + 0.3 : 0.3; // 杖をくるくるふる
+      if (w >= 0.7 && !f.done) { f.done = true; fairyDeliver(); }
+    } else {
+      const k = (t - 5) / 1.6;
+      f.g.position.set(FAIRY_AT.x + k * 6, FAIRY_AT.y + bob + k * k * 10, FAIRY_AT.z - k * 6);
+      f.g.scale.setScalar(1.25 * (1 - k * 0.7));
+      if (k >= 1) {
+        scene.remove(f.g); f.g.traverse((o) => { o.geometry?.dispose(); });
+        fairy = null; if (giftDue()) giftWait = 1.5;
+        return;
+      }
+    }
+    if ((f.sparkT -= dt) <= 0) { // きらきらの尾
+      f.sparkT = 0.07;
+      const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: R() < 0.5 ? 0xfff2a0 : 0xffc3dc, transparent: true, depthWrite: false }));
+      const p = new V3(); f.star.getWorldPosition(p); m.position.copy(p); scene.add(m);
+      tween(0.8, (k) => { m.position.y = p.y - k * 0.6; m.scale.setScalar(0.35 * (1 - k)); m.material.opacity = 1 - k; }, () => { scene.remove(m); m.material.dispose(); });
+    }
   }
   const freeBeds = () => beds() - S.pop - people.filter((o) => o.state === 'follow').length;
   // あと何人、通りすがりの生存者を迎えられるか（課題の団体のぶんはとっておく。団体の人はついてきている間も S[key] に数えられている）
@@ -4678,6 +4768,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
 
     updFlights(dt);
     updTweens(dt);
+    updFairy(dt);
     updFinale(dt);
     updStory(dt);
 
@@ -4702,14 +4793,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 飾りのマスが出たら（住人の節目のご褒美）、置く物を選ぶまでゲームを止めてダイアログで選ばせる（古いセーブで選んでいないマスも）
   function decoForceCheck() {
     const p = ui.cine || ui.credits ? null : decoPads.find((q) => !padLevel(q) && !S.decoPick[q.id] && padActive(q));
-    const D = ui.decoForce;
-    if (D && !D.gift && giftNote && !giftNote.shown && giftNote.n === D.pop) { D.gift = giftNote.txt; giftNote.shown = true; } // 同じ節目の贈り物はダイアログの中で知らせる
-    if ((D?.pad || null) === (p?.id || null)) return;
+    if ((ui.decoForce?.pad || null) === (p?.id || null)) return;
     ui.decoForce = p ? {
-      pad: p.id, pop: p.slot.pop, gift: '',
+      pad: p.id, pop: p.slot.pop,
       opts: p.slot.opts.map((id) => ({ id, icon: DECO[id].icon, name: DECO[id].name, desc: DECO[id].desc })),
     } : null;
-    if (p) { joy.x = 0; joy.z = 0; keys.clear(); snd.play('level'); decoForceCheck(); }
+    if (p) { joy.x = 0; joy.z = 0; keys.clear(); snd.play('level'); giftWait = Math.min(giftWait, 0.6); } // 閉じたらすぐ妖精が贈り物を届けに来る
   }
   function visuals(dt, night, t) {
     for (const p of decoPads) p.bld?.userData.tick?.(t);
@@ -5224,7 +5313,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35),
+    debug: { S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
       // 自動プレイ（tools/frost-playthrough.mjs）用
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS } },
     destroy(wipe) {
