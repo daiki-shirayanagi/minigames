@@ -2318,7 +2318,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const p = padById[padId];
     if (!p || p.kind !== 'deco' || padLevel(p) || !p.slot.opts.includes(id)) return;
     S.decoPick[p.id] = id;
-    const D = DECO[id]; say(`${D.icon} ${D.name}にした！材料を置こう`, 2.5); snd.play('put');
+    const D = DECO[id]; say(`${D.icon} ${D.name}にした！暖かい範囲のふちの🎀のマスに材料を置こう`, 3.5); snd.play('put');
     save();
   }
   const vtLv = (k) => S.built['vt_' + k] || 0;
@@ -4644,15 +4644,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     }
 
     // ---- クエスト ----
-    // ほっこり飾りのマスが新しく出たら一度だけ知らせる（S.decoSeen = 知らせた数）
-    {
-      const n = decoPads.filter((p) => padLevel(p) > 0 || p.gate(S)).length;
-      if (n > (S.decoSeen || 0)) {
-        const p = decoPads.find((q) => !padLevel(q) && q.gate(S));
-        if (p && toastT <= 0) { say(`🎉 住人が${p.slot.pop}人に！ごほうびに飾りを置けるマスが出た！${p.slot.opts.map((id) => DECO[id].icon + DECO[id].name).join('・')}から1つ選べる（役には立たないけど、ほっこりする）`, 5.5); S.decoSeen = n; }
-        else if (!p) S.decoSeen = n;
-      }
-    }
     while (S.q < QUESTS.length && QUESTS[S.q].done()) {
       const dq = QUESTS[S.q];
       if (dq.story && S.q + 1 < QUESTS.length) tell(STORY[chOf(S.q)]?.[dq.story]);
@@ -4689,6 +4680,17 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const PETAL = new THREE.Color(0xff9ec0), SPRING_SKY = new THREE.Color(0xffd3e2), DUSK_SKY = new THREE.Color(0xe9a88c), DUSK_SUN = new THREE.Color(0xffa860);
   let nightK = -1, blizK = 0, seaK = 0;
   const decoPads = pads.filter((p) => p.kind === 'deco');
+  // 飾りのマスが出たら（住人の節目のご褒美）、置く物を選ぶまでゲームを止めてダイアログで選ばせる（古いセーブで選んでいないマスも）
+  function decoForceCheck() {
+    const p = ui.cine || ui.credits ? null : decoPads.find((q) => !padLevel(q) && !S.decoPick[q.id] && padActive(q));
+    if ((ui.decoForce?.pad || null) === (p?.id || null)) return;
+    ui.decoForce = p ? {
+      pad: p.id, pop: p.slot.pop,
+      opts: p.slot.opts.map((id) => ({ id, icon: DECO[id].icon, name: DECO[id].name, desc: DECO[id].desc })),
+      cost: TYPES.filter((t) => p.slot.cost[t]).map((t) => ICON[t] + p.slot.cost[t]).join(' '),
+    } : null;
+    if (p) { joy.x = 0; joy.z = 0; keys.clear(); snd.play('level'); }
+  }
   function visuals(dt, night, t) {
     for (const p of decoPads) p.bld?.userData.tick?.(t);
     const dk = darkOf(S.time);
@@ -5115,7 +5117,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const t = now / 1000;
     let night = S.time > NIGHT_START && S.time < NIGHT_END;
-    if (running) { night = update(dt).night; if (!document.hidden) S.playSec = (S.playSec || 0) + dt; }
+    if (running) decoForceCheck();
+    if (running && !ui.decoForce) { night = update(dt).night; if (!document.hidden) S.playSec = (S.playSec || 0) + dt; }
     else { updTweens(dt); updFlights(dt); }
     visuals(dt, night, t);
     scene.updateMatrixWorld();
