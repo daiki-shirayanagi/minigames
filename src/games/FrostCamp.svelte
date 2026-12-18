@@ -25,13 +25,18 @@
   let joyUI = $state(null); // { ox, oy, kx, ky }
   let bagOpen = $state(false); // リュックの中身パネル
   let mapBig = $state(false); // ミニマップの拡大表示
+  let decoRe = $state(''); // 「選びなおす」で選ぶ画面をひらいた飾りのマス（閉じれば今の飾りのまま）
+  $effect(() => { if (decoRe && ui.deco?.pad !== decoRe) decoRe = ''; }); // マスから離れたら閉じる
+  const decoShow = $derived(!!ui.deco && (!ui.deco.cur || decoRe === ui.deco.pad));
+  function pickDeco(id) { if (id !== ui.deco.cur) engine.pickDeco(ui.deco.pad, id); decoRe = ''; }
   // 表に出す資材：解放済みのもの＋（まだでも）手元・置き場にあるもの
   const invRows = $derived(ORDER.filter((t) => ui.ch >= UNLOCK[t] || ui.carry[t] > 0 || ui.stock[t] > 0)
     .map((t) => { const c = ui.carry[t] || 0, s = ui.stock[t] || 0; return { t, c, s, sum: c + s }; }));
   function bagKey(e) {
     if (!started || e.repeat) return;
     const k = e.key.toLowerCase();
-    if (ui.deco && !ui.deco.cur && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) engine.pickDeco(ui.deco.pad, o.id); e.preventDefault(); return; }
+    if (decoShow && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) pickDeco(o.id); e.preventDefault(); return; }
+    if (decoShow && ui.deco.cur && k === 'escape') { decoRe = ''; e.preventDefault(); return; }
     if (k === 'e' || k === 'i') { bagOpen = !bagOpen; e.preventDefault(); }
     else if (k === 'm' && ui.ch >= 2) { mapBig = !mapBig; e.preventDefault(); }
     else if (k === 'escape' && mapBig) { mapBig = false; e.preventDefault(); }
@@ -264,20 +269,21 @@
       {#if ui.riding}
         <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
       {/if}
-      {#if ui.deco?.cur}
+      {#if ui.deco?.cur && !decoShow}
         {@const o = ui.deco.opts.find((x) => x.id === ui.deco.cur)}
-        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.pickDeco(ui.deco.pad, null); }}>🔄 {o?.icon} 選びなおす</button>
+        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); decoRe = ui.deco.pad; }}>🔄 {o?.icon} 選びなおす</button>
       {/if}
       {#if ui.canUnload}
         <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
       {/if}
     </div>
-    {#if ui.deco && !ui.deco.cur}
+    {#if decoShow}
       <div class="decopick" role="dialog" aria-label="置く飾りを選ぶ" onpointerdown={(e) => e.stopPropagation()}>
         <div class="dh">🎀 どれを置く？ <span class="dc">{ui.deco.cost}</span></div>
+        {#if ui.deco.cur}<button class="dclose" aria-label="閉じる（今の飾りのまま）" onclick={() => (decoRe = '')}>✕</button>{/if}
         <div class="dopts">
           {#each ui.deco.opts as o, i (o.id)}
-            <button class="dopt" onclick={() => engine.pickDeco(ui.deco.pad, o.id)}>
+            <button class="dopt" class:cur={o.id === ui.deco.cur} onclick={() => pickDeco(o.id)}>
               <span class="di">{o.icon}</span><b>{o.name}</b><small>{o.desc}</small><kbd>{i + 1}</kbd>
             </button>
           {/each}
@@ -575,6 +581,8 @@
     animation: bagin .15s ease-out;
   }
   .decopick .dh { text-align: center; margin-bottom: 6px; }
+  .dclose { position: absolute; top: 4px; right: 6px; border: 0; background: none; font: 800 16px var(--font); color: #6a6280; cursor: pointer; padding: 2px 6px; }
+  .dopt.cur { outline: 3px solid #ffb347; background: #fff3d6; }
   .decopick .dc { font-size: 12px; color: #6a6280; margin-left: 4px; }
   .dopts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .dopt {
