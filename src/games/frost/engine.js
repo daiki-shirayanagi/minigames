@@ -286,7 +286,7 @@ const popGift = (k, ch) => { // k = 1..7 番目の節目、ch = 今の章
 };
 // ダイナマイト（廃止）: 古いセーブに残った本数と途中まで払った材料を返すための1本の材料
 const DYN_OLD_COST = { iron: 10, gear: 4, star: 2 };
-// ほっこり飾り: 置いても何も起きない。かまどの Lv で順に3つの場所が出て、それぞれ3つの中から1つ選んで置く（村の雰囲気にプレイヤーの好みが出る）
+// ほっこり飾り: 置いても何も起きない。住人が増えたご褒美に（20・50・100人で）順に3つの場所が出て、それぞれ3つの中から1つ選んで置く（村の雰囲気にプレイヤーの好みが出る）
 // 場所は建物から 10m 以上、地方への道（45度おき）の間。clear = 木や岩・見張り台を離す半径（その場所の選択肢のうち一番大きいものに合わせる）
 const DECO_AT = (deg, r) => ({ x: Math.cos(deg * Math.PI / 180) * r, z: Math.sin(deg * Math.PI / 180) * r });
 // col = 建ったあとの当たり判定の半径、desc = 選ぶときの一言
@@ -304,9 +304,9 @@ const DECO = {
 // 置く向き（y 軸の回転）。0 = 正面が南のカメラを向く。少しななめにすると立体感が出るものはななめに
 const DECO_ROT = { slide: Math.PI / 2 + 0.35, kamakura: 0.35, swing: 0.3, sauna: -0.35, snowmen: 0, onsen: 0, rink: 0, xtree: 0, icecastle: 0.25 };
 const DECO_SLOTS = [
-  { id: 'deco1', ...DECO_AT(-67.5, 23), clear: 6.5, opts: ['slide', 'onsen', 'kamakura'], cost: { wood: 160, coal: 80, meat: 30 }, gate: (s) => s.q >= 12 && flvOf(s) >= 6 },
-  { id: 'deco2', ...DECO_AT(112.5, 32), clear: 6.5, opts: ['swing', 'sauna', 'snowmen'], cost: { wood: 300, coal: 140, iron: 60, crystal: 20 }, gate: (s) => flvOf(s) >= 10 },
-  { id: 'deco3', ...DECO_AT(67.5, 41), clear: 6.5, opts: ['rink', 'xtree', 'icecastle'], cost: { wood: 500, coal: 250, iron: 150, obsidian: 40, gear: 15 }, gate: (s) => flvOf(s) >= 17 },
+  { id: 'deco1', ...DECO_AT(-67.5, 23), clear: 6.5, opts: ['slide', 'onsen', 'kamakura'], pop: 20, cost: { wood: 160, coal: 80, meat: 30 }, gate: (s) => s.q >= 12 && s.pop >= 20 },
+  { id: 'deco2', ...DECO_AT(112.5, 32), clear: 6.5, opts: ['swing', 'sauna', 'snowmen'], pop: 50, cost: { wood: 300, coal: 140, iron: 60, crystal: 20 }, gate: (s) => s.pop >= 50 },
+  { id: 'deco3', ...DECO_AT(67.5, 41), clear: 6.5, opts: ['rink', 'xtree', 'icecastle'], pop: 100, cost: { wood: 550, coal: 250, iron: 150, obsidian: 40 }, gate: (s) => s.pop >= 100 },
 ];
 // 前の飾り（場所ごとに決まった1つ）の材料。古いセーブで新しい場所に移せなかった分を返す
 const DECO_OLD = { slide: { wood: 30, coal: 10 }, xtree: { wood: 80, iron: 30, crystal: 10 }, onsen: { wood: 100, iron: 80, obsidian: 15 } };
@@ -370,7 +370,7 @@ const PADS = [
     { wood: 320, iron: 80, crystal: 20, obsidian: 20, meat: 80, flv: 15 },
     { wood: 380, iron: 100, crystal: 25, gear: 10, meat: 100, flv: 17 },
   ], (s) => s.q >= CH3 + 2),
-  // ほっこり飾り（何の役にも立たない）: かまどが大きくなると、暖かい範囲のふち近くの決まった場所に1つずつ、3つの中から選んで置ける
+  // ほっこり飾り（何の役にも立たない）: 住人が増えるたびのご褒美に、暖かい範囲のふち近くの決まった場所に1つずつ、3つの中から選んで置ける
   ...DECO_SLOTS.map((d) => P(d.id, 'deco', d.x, d.z, [d.cost], d.gate, { slot: d })),
   P('lighthouse', 'lighthouse', 17, 191, [{ wood: 250, coal: 100, iron: 50 }, { wood: 350, coal: 150, iron: 90, crystal: 20 }, { coal: 300, iron: 80, crystal: 40, flv: 12 }], (s) => s.q >= CH3 + 8),
 ];
@@ -4434,7 +4434,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const n = decoPads.filter((p) => padLevel(p) > 0 || p.gate(S)).length;
       if (n > (S.decoSeen || 0)) {
         const p = decoPads.find((q) => !padLevel(q) && q.gate(S));
-        if (p && toastT <= 0) { say(`🎀 暖かい範囲のふち近くに飾りを置けるマスが出た！${p.slot.opts.map((id) => DECO[id].icon + DECO[id].name).join('・')}から1つ選べる（役には立たないけど、ほっこりする）`, 5.5); S.decoSeen = n; }
+        if (p && toastT <= 0) { say(`🎉 住人が${p.slot.pop}人に！ごほうびに飾りを置けるマスが出た！${p.slot.opts.map((id) => DECO[id].icon + DECO[id].name).join('・')}から1つ選べる（役には立たないけど、ほっこりする）`, 5.5); S.decoSeen = n; }
         else if (!p) S.decoSeen = n;
       }
     }
