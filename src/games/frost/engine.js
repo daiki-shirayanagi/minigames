@@ -2258,12 +2258,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const warmPads = pads.filter((p) => p.kind === 'outpost' || p.kind === 'beacon' || p.kind === 'lighthouse' || p.kind === 'landmark');
   const padLevel = (p) => S.built[p.id] || 0;
   const decoOf = (p) => DECO[S.decoPick[p.id]] || null; // 飾りのマスで選んだ物
-  // 飾りのマスで置く物を選ぶ（id = null で選びなおし）。建ったあとは変えられない。材料はどれも同じなので払った分はそのまま
+  // 飾りのマスで置く物を選ぶ（選びなおすと別の物に変わる。何も選ばなければ前のまま）。建ったあとは変えられない。材料はどれも同じなので払った分はそのまま
   function pickDeco(padId, id) {
     const p = padById[padId];
-    if (!p || p.kind !== 'deco' || padLevel(p) || (id && !p.slot.opts.includes(id))) return;
-    if (id) S.decoPick[p.id] = id; else delete S.decoPick[p.id];
-    if (id) { const D = DECO[id]; say(`${D.icon} ${D.name}にした！材料を置こう`, 2.5); snd.play('put'); }
+    if (!p || p.kind !== 'deco' || padLevel(p) || !p.slot.opts.includes(id)) return;
+    S.decoPick[p.id] = id;
+    const D = DECO[id]; say(`${D.icon} ${D.name}にした！材料を置こう`, 2.5); snd.play('put');
     save();
   }
   const vtLv = (k) => S.built['vt_' + k] || 0;
