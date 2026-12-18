@@ -385,12 +385,6 @@
       <ul class="how">
         <li>🕹️ ドラッグ（キーボードは WASD）で移動</li>
         <li>🪓 木や岩のそばに行くと自動で集める</li>
-        <li>🔥 かまどに燃料を運んで、暖かい範囲を守ろう</li>
-        <li>🏗️ 光るマスに資材を運ぶと建物が建つ</li>
-        <li>🎒 左下のボタン（キーは E）で、リュックと資材置き場の数を表で見られる</li>
-        <li>🤝 第3章からは 🤝 ボタン（キーは T）で住人を仲間に呼んで、いっしょにボスと戦える。温泉や滝の修行で強くなる</li>
-        <li>🗺️ 右下の地図（キーは M）を押すと大きく見られる</li>
-        <li>🎒 資材置き場の近くで「降ろす」（キーは Q）を押すと、背中の荷物を置き場に置ける</li>
       </ul>
     </div>
   {/if}
@@ -727,7 +721,7 @@
   .logo p { margin: 8px 0 0; color: #cfe0ff; font-weight: 700; }
   .flame { font-size: 64px; animation: flick 1.2s ease-in-out infinite alternate; filter: drop-shadow(0 0 18px rgba(255, 140, 40, .9)); }
   @keyframes flick { to { transform: scale(1.08) rotate(-3deg); } }
-  .menu { display: flex; flex-direction: column; gap: 10px; width: min(260px, 80vw); }
+  .menu { display: flex; flex-direction: column; gap: 22px; width: min(260px, 80vw); }
   .go { background: linear-gradient(180deg, #ffb347, #ff7a2a); color: #fff; font-size: 20px; min-height: 56px; box-shadow: 0 5px 0 #a8461a; }
   .sub { background: rgba(255, 255, 255, .15); color: #fff; }
   .sub.danger { background: #d8455f; font-size: 13px; }
