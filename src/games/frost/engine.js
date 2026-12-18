@@ -3415,8 +3415,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (Math.hypot(o.x, o.z) < Math.max(9, heatR()) && (lit() || Math.hypot(o.x, o.z) < 7)) {
         o.state = 'idle'; S.pop++; S.rescued++;
         if (o.caravan) { S[o.caravan] = Math.max(0, S[o.caravan] - 1); o.caravan = false; }
-        const nx = POP_GIFT_AT[S.popGift || 0];
-        say(`🎉 仲間が増えた！（${S.pop}人${nx && S.pop < nx ? `・あと${nx - S.pop}人で村から贈り物` : ''}）`); snd.play('rescue');
+        say(`🎉 仲間が増えた！（${S.pop}人）`); snd.play('rescue');
         burst(o.x, o.z, 0xffe27a, 14);
         save(); checkPopGift(2.6);
       }
