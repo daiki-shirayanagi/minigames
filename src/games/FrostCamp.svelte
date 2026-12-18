@@ -18,7 +18,7 @@
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
     lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs } → 「背中の荷物を失った」表示
     ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
-    decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts, cost }
+    decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, gift, opts }
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
@@ -312,7 +312,7 @@
     </div>
     {#if decoShow}
       <div class="decopick" role="dialog" aria-label="置く飾りを選ぶ" onpointerdown={(e) => e.stopPropagation()}>
-        <div class="dh">🎀 どれを置く？ <span class="dc">{ui.deco.cost}</span></div>
+        <div class="dh">🎀 どれを置く？</div>
         {#if ui.deco.cur}<button class="dclose" aria-label="閉じる（今の飾りのまま）" onclick={() => (decoRe = '')}>✕</button>{/if}
         <div class="dopts">
           {#each ui.deco.opts as o, i (o.id)}
@@ -344,7 +344,8 @@
     <div class="decoback" role="presentation" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); }}>
       <div class="decopick force" role="dialog" aria-modal="true" aria-label="ごほうびの飾りを選ぶ">
         <div class="dt">🎉 住人が{ui.decoForce.pop}人になった！</div>
-        <div class="dh">ごほうびに、村に置く飾りを1つ選ぼう <span class="dc">{ui.decoForce.cost}</span></div>
+        {#if ui.decoForce.gift}<div class="dg">🎁 {ui.decoForce.gift}</div>{/if}
+        <div class="dh">村に置く飾りを選ぼう</div>
         <div class="dopts">
           {#each ui.decoForce.opts as o, i (o.id)}
             <button class="dopt" onclick={() => engine.pickDeco(ui.decoForce.pad, o.id)}>
@@ -352,7 +353,6 @@
             </button>
           {/each}
         </div>
-        <div class="dn">あとから🎀のマスで選びなおせるよ（置くまで）</div>
       </div>
     </div>
   {/if}
@@ -635,10 +635,9 @@
   .decoback { position: absolute; inset: 0; z-index: 20; background: rgba(15, 13, 43, .45); display: grid; place-items: center; animation: bagin .2s ease-out; }
   .decopick.force { position: relative; left: auto; bottom: auto; transform: none; padding: 12px 12px 10px; }
   .decopick .dt { text-align: center; font-size: 18px; margin-bottom: 2px; }
-  .decopick .dn { text-align: center; font-size: 11px; font-weight: 700; color: #6a6280; margin-top: 8px; }
+  .decopick .dg { width: fit-content; margin: 4px auto 8px; padding: 3px 12px; border-radius: 99px; background: #fff3d6; font-size: 14px; }
   .dclose { position: absolute; top: 4px; right: 6px; border: 0; background: none; font: 800 16px var(--font); color: #6a6280; cursor: pointer; padding: 2px 6px; }
   .dopt.cur { outline: 3px solid #ffb347; background: #fff3d6; }
-  .decopick .dc { font-size: 12px; color: #6a6280; margin-left: 4px; }
   .dopts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .dopt {
     position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 7px;
