@@ -997,7 +997,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const wait = (s, fn) => tween(s, () => {}, fn);
   // 章の演出: 花火・カメラの揺れとズーム・ファンファーレ・画面のタイトル（UI 側）
   let camShake = 0, camPulse = 0;
+  // 章の演出が出ているあいだ（約6秒）は、魔物に襲われず、寒さでも減らない
+  let chSafe = 0;
   function chapterFx(n, clear, at) {
+    chSafe = 6.5;
     if (n >= 2 && n <= 10 && STORY[n]?.start) wait(5.8, () => tell(STORY[n].start));
     const cx = at ? at.x : player.x, cz = at ? at.z : player.z;
     ui.chapter = { k: (ui.chapter?.k || 0) + 1, n, clear, icon: n > 10 ? '🌸' : CH_ICON[n], name: n > 10 ? '春が来た' : CH_NAME[n], intro: n > 10 ? '永遠の灯がともり、長い冬が終わった' : CH_INTRO[n] };
@@ -3633,7 +3636,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (o.scared > 0) o.scared -= dt;
         let tgt = null, bd = 15;
         for (const c of [player, ...people.filter((p) => ((p.state === 'work' && !(o.scared > 0) && p.job.kind !== 'watch') || p.state === 'follow') && p.g.visible)]) {
-          if ((c === player && player.down) || inHeat(c.x, c.z) || Math.hypot(c.x - o.home.x, c.z - o.home.z) > 26) continue;
+          if ((c === player && (player.down || chSafe > 0)) || inHeat(c.x, c.z) || Math.hypot(c.x - o.home.x, c.z - o.home.z) > 26) continue;
           const d = Math.hypot(c.x - o.x, c.z - o.z);
           if (d < bd) { bd = d; tgt = c; }
         }
@@ -3667,7 +3670,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         let tgt = null, bd = o.boss ? 15 : 18;
         const cands = [player, ...people.filter((p) => (p.state === 'work' || p.state === 'follow') && p.g.visible)];
         for (const c of cands) {
-          if (c === player && player.down) continue;
+          if (c === player && (player.down || chSafe > 0)) continue;
           if (inHeat(c.x, c.z)) continue;
           const d = Math.hypot(c.x - o.x, c.z - o.z);
           if (d < bd) { bd = d; tgt = c; }
@@ -4126,6 +4129,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   function collapse(why) {
+    // 背中の荷物は失う（何を失ったかを画面に出す）
+    const lost = {};
+    for (const it of player.carrier.items) lost[it.type] = (lost[it.type] || 0) + 1;
+    const dogs = DOGS.filter((d) => d.state === 'follow').length;
     player.carrier.clear(); player.dump = null;
     dogsLost();
     // 雪原で倒れたら、前哨キャンプがあればそこで目覚める
@@ -4135,7 +4142,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     player.warmth = 70; player.hp = hpMax();
     ui.faint++; S.faints = (S.faints || 0) + 1;
     snd.play('faint');
-    say(atOp ? why.replace('かまどのそば', op.title || '前哨キャンプ') : why, 3.5);
+    const msg = atOp ? why.replace('かまどのそば', op.title || '前哨キャンプ') : why;
+    ui.lost = { k: (ui.lost?.k || 0) + 1, why: msg, items: TYPES.filter((t) => lost[t]).map((t) => ({ icon: ICON[t], n: lost[t] })), dogs };
   }
   // 今いる場所（名所 / 村 / 峠 / 雪原）
   function areaAt(x, z) {
@@ -4151,11 +4159,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   let iceWolfT = 6;
   function knock(o, fx, fz, k) { const d = Math.hypot(o.x - fx, o.z - fz) || 1; o.x += ((o.x - fx) / d) * k; o.z += ((o.z - fz) / d) * k; pushOut(o, 0.35); }
   function hitPlayer(fx, fz, k = 2.5) {
-    if (player.hurtCd > 0) return;
+    if (player.hurtCd > 0 || chSafe > 0) return;
     player.hp -= 1; player.hurt = 0.3; player.hurtCd = 1; ui.hit++; snd.play('hurt');
     knock(player, fx, fz, k);
   }
   function updRegions(dt, night) {
+    chSafe = Math.max(0, chSafe - dt);
     player.hurtCd = Math.max(0, (player.hurtCd || 0) - dt);
     const rg = regAt(player.x, player.z);
     // 噴き出し口（9 秒周期: 0〜1.4 秒ぼこぼこ、1.4〜3 秒噴く）
@@ -4290,7 +4299,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       inBath = false;
       const shelter = Math.hypot(player.x, player.z) < 9 && !S.everLit ? 0.45 : 1;
       const ar = areaAt(player.x, player.z), wild = zoneOf(player.x, player.z) === 2 ? (ar ? AREAS[ar].cold : 1.25) : 1;
-      player.warmth -= 2.1 * (night ? 1.3 : 1) * (blizz ? 2.2 : 1) * (1 - coatK(up('coat'))) * shelter * wild * (S.spring ? 0.4 : 1) * dt;
+      if (!(chSafe > 0)) player.warmth -= 2.1 * (night ? 1.3 : 1) * (blizz ? 2.2 : 1) * (1 - coatK(up('coat'))) * shelter * wild * (S.spring ? 0.4 : 1) * dt;
     }
     // 名所の発見
     {
@@ -4972,7 +4981,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { S, player, people, wolves, pads, nodes, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35),
+    debug: { S, player, people, wolves, pads, nodes, spawnWolf, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35),
       // 自動プレイ（tools/frost-playthrough.mjs）用
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS } },
     destroy(wipe) {

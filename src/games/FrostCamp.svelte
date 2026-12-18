@@ -16,6 +16,7 @@
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
     story: null, cine: false, credits: null, // 物語のふきだし / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
+    lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs } → 「背中の荷物を失った」表示
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
@@ -105,6 +106,14 @@
     lastCh = c.k; chFx = null; clearTimeout(chTimer);
     requestAnimationFrame(() => { chFx = { ...c }; chTimer = setTimeout(() => (chFx = null), 5600); });
   });
+  // 倒れたとき: 何を失ったかを約4秒出す
+  let lostFx = $state(null), lostTimer, lastLost = 0;
+  $effect(() => {
+    const l = ui.lost;
+    if (!l || l.k === lastLost) return;
+    lastLost = l.k; clearTimeout(lostTimer);
+    lostFx = { ...l }; lostTimer = setTimeout(() => (lostFx = null), 4200);
+  });
   const KANJI = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   const CONF = Array.from({ length: 36 }, (_, i) => ({
     x: (i * 37) % 100, d: (i * 0.13) % 1.4, s: 0.8 + ((i * 7) % 5) * 0.15, c: ['#ffd24a', '#ff6a8a', '#7cf0ff', '#9dff7a', '#ffa04a', '#c89bff'][i % 6], r: (i * 53) % 360,
@@ -145,6 +154,23 @@
           <div class="chname">{#each [...chFx.name] as ch, i}<span style="animation-delay:{1.15 + i * 0.07}s">{ch}</span>{/each}</div>
           <div class="chline"></div>
           <div class="chintro">{chFx.intro}</div>
+        </div>
+      </div>
+    {/key}
+  {/if}
+
+  {#if lostFx && !chFx}
+    {#key lostFx.k}
+      <div class="lostfx">
+        <div class="lostbox">
+          <div class="lostwhy">{lostFx.why}</div>
+          {#if lostFx.items.length}
+            <div class="losttitle">🎒 背中の荷物を失った…</div>
+            <div class="lostitems">{#each lostFx.items as it, i}<span style="animation-delay:{0.5 + i * 0.12}s">{it.icon}<b>×{it.n}</b></span>{/each}</div>
+          {:else}
+            <div class="losttitle empty">🎒 荷物は空だったので、なにも失わなかった</div>
+          {/if}
+          {#if lostFx.dogs}<div class="lostdog">🐕 ついてきていた犬は、元いた場所へ帰ってしまった</div>{/if}
         </div>
       </div>
     {/key}
@@ -403,6 +429,18 @@
   .fin { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; animation: credin 1.6s ease-out; }
   .finw { font: 900 40px/1 var(--font); letter-spacing: .25em; text-shadow: 0 0 24px rgba(255, 190, 210, .9); }
 
+  .lostfx { position: absolute; inset: 0; pointer-events: none; z-index: 5; display: flex; align-items: center; justify-content: center; animation: lostout 4.2s linear forwards; }
+  @keyframes lostout { 0% { opacity: 0; } 6%, 85% { opacity: 1; } 100% { opacity: 0; } }
+  .lostbox { background: rgba(15, 13, 43, .88); color: #fff; border-radius: 18px; padding: 16px 22px; text-align: center; max-width: min(88vw, 420px); box-shadow: 0 8px 30px rgba(0, 0, 0, .35); animation: lostin .45s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes lostin { from { transform: scale(.8) translateY(10px); } }
+  .lostwhy { font-size: 13px; font-weight: 700; opacity: .85; }
+  .losttitle { margin-top: 8px; font-size: 18px; font-weight: 900; color: #ffb4b4; }
+  .losttitle.empty { font-size: 14px; color: #cfe3ff; }
+  .lostitems { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: center; font-size: 26px; }
+  .lostitems span { display: inline-flex; align-items: baseline; gap: 2px; animation: lostdrop .9s ease-in both; }
+  .lostitems b { font-size: 15px; }
+  @keyframes lostdrop { 0% { opacity: 1; transform: none; } 60% { opacity: 1; } 100% { opacity: .35; transform: translateY(8px); filter: grayscale(1); } }
+  .lostdog { margin-top: 10px; font-size: 13px; font-weight: 700; color: #ffe2a8; }
   .chfx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; animation: chout 5.6s linear forwards; }
   @keyframes chout { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
   .chdim { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(11, 10, 34, .55), rgba(11, 10, 34, .15) 70%); animation: rise .5s ease-out both; }
