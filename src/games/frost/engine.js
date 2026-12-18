@@ -301,6 +301,8 @@ const DECO = {
   xtree: { icon: '🎄', name: '大きなツリー', col: 1.4, desc: 'てっぺんの星がきらきら', msg: '🎄 大きなツリーが立った！てっぺんの星がきらきらしている' },
   icecastle: { icon: '🏰', name: '氷のお城', col: 2.4, desc: '夜はぼんやり青く光る', msg: '🏰 氷のお城ができた！ぼんやり青く光っている' },
 };
+// 置く向き（y 軸の回転）。0 = 正面が南のカメラを向く。少しななめにすると立体感が出るものはななめに
+const DECO_ROT = { slide: Math.PI / 2 + 0.35, kamakura: 0.35, swing: 0.3, sauna: -0.35, snowmen: 0, onsen: 0, rink: 0, xtree: 0, icecastle: 0.25 };
 const DECO_SLOTS = [
   { id: 'deco1', ...DECO_AT(-67.5, 23), clear: 6.5, opts: ['slide', 'onsen', 'kamakura'], cost: { wood: 160, coal: 80, meat: 30 }, gate: (s) => s.q >= 12 && flvOf(s) >= 6 },
   { id: 'deco2', ...DECO_AT(112.5, 32), clear: 6.5, opts: ['swing', 'sauna', 'snowmen'], cost: { wood: 300, coal: 140, iron: 60, crystal: 20 }, gate: (s) => flvOf(s) >= 10 },
@@ -2332,7 +2334,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     else if (p.kind === 'beacon') o = makeBeacon();
     else if (p.kind === 'lighthouse') { o = makeLighthouse(); o.userData.set(padLevel(p)); }
     else if (p.kind === 'landmark') { o = makeLandmark(p.lm); o.userData.set(padLevel(p)); }
-    else if (p.kind === 'deco') { const id = S.decoPick[p.id]; o = makeDeco(id); o.rotation.y = Math.atan2(-p.x, -p.z) + (id === 'slide' ? Math.PI / 2 : 0); }
+    else if (p.kind === 'deco') { const id = S.decoPick[p.id]; o = makeDeco(id); o.rotation.y = DECO_ROT[id] || 0; } // カメラはいつも南（+z）から見下ろすので、正面（モデルの +z）を南へ向ける
     else if (BLD[p.kind]) o = meshOf(BLD[p.kind]());
     else return;
     o.position.set(p.x, 0, p.z);
