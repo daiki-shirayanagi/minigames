@@ -115,39 +115,9 @@ const inSouthArea = (x, z, m = 0) => inReg(REG.coast, x, z, m);
 const CH = [0, 0, 20, 37, 53, 66, 79, 92, 105, 118, 131, 144];
 const CH_NAME = ['', '', '峠の向こうへ', '凍てつく海へ', '火の谷', '樹氷の森', '北の古い砦', 'オーロラの高原', '雪男の山', '凍った都', '氷の塔'];
 const CH_ICON = ['', '', '🏔️', '🌊', '🌋', '🌲', '🏰', '🌌', '🏔️', '🏙️', '❄️'];
-const CH_INTRO = ['', '', '北の峠の先に、まだ見ぬ雪原が広がっている', '雪原の南の果て、氷河の向こうに海があるという',
-  '雪原の東の果て、岩の門の向こうから暖かい風が吹いてくる', '北東の倒木の先に、白く凍った森があるという',
-  '北の雪崩の跡の先に、古い砦が眠っている', '北西の氷壁の上に、オーロラの見える高原がある',
-  '西の雪の壁の向こうの山に、雪男がすむという', '南西の凍った川の向こうに、むかしの都が凍りついている',
-  '南東の果てに氷の塔がそびえる。冬の王をたおし、永遠の灯をともせ'];
-// 章ごとの物語: 章の始まり（start）・仲間を助けたとき（grp）・ボスをたおしたとき（boss）に出る短い語り [話し手, 文]
-// 南東の氷の塔の「永遠の灯」が消え、灯守りの王が「冬の王」になった…という話が、章を進めるごとに少しずつ明かされる
-const ELDER = '🧓 長老';
-const STORY = {
-  2: { start: [ELDER, 'この冬は、ただの冬ではない…むかし話をしよう。南東の果ての塔に「永遠の灯」という火があって、この地をまるごと暖めていたそうな'] },
-  3: { start: [ELDER, '永遠の灯が消えた日から、冬が終わらなくなったのじゃ。海を渡ってきた者なら、塔のことを何か知っておるかもしれん'] },
-  4: { start: [ELDER, '火の谷の大鍛冶炉は、むかし塔の灯をともす火打ち金を打っていたという。谷の火を取りもどせば、塔への道も見えてこよう'],
-    grp: ['⛏️ 鉱夫', '助かった…！冬が来た日、南東の空に青白い光の柱が立ったんだ。あれから谷の獣たちが荒れはじめた'],
-    boss: ['⛏️ 鉱夫', '大猪の牙に、青白い霜がこびりついている…塔から吹く冷たい風に当てられて、荒れていたんだな'] },
-  5: { start: [ELDER, '樹氷の森の祠では、灯を守る者たちが祈りをささげていた。千年樹なら、灯が消えた日のことを覚えておろう'],
-    grp: ['🧒 子どもたち', 'こわかった…！森の奥でね、青いマントの人を見たの。「灯を守れなかった」って、泣いてたよ'],
-    boss: [ELDER, '森の主まで冷気に当てられておったか。青いマントの男…まさか、灯守りの王さまか'] },
-  6: { start: [ELDER, '北の砦は、灯守りの王に仕えた兵たちの砦じゃった。王に何があったのか、兵士たちなら知っておろう'],
-    grp: ['🛡️ 砦の兵士', '王さまは、消えかけた灯を守ろうと、ひとり塔にこもられた。それきり、塔からは冷たい風しか吹いてこない'],
-    boss: ['🛡️ 砦の兵士', 'ゴーレムの胸に王さまの紋章が…！王さまは灯を守るために、氷の番兵まで作っておられたのか'] },
-  7: { start: [ELDER, 'オーロラの高原の星見台からは、塔のてっぺんが見えるという。灯がまだ残っているか、たしかめておくれ'],
-    grp: ['🏕️ 遊牧の民', '夜空のオーロラは、塔の灯の名残りなんだ。灯がすっかり消えたら、オーロラも消えてしまうと言い伝えられている'],
-    boss: ['🏕️ 遊牧の民', '白狐はオーロラの光を守っていたんだね。…ほら、空の光がまた少し強くなった。塔の火は、まだ消えきっていない'] },
-  8: { start: [ELDER, '雪男の山の頂からは、すべての地方が見わたせる。のろしを上げれば、散らばった人々にも塔へ向かうと知らせられよう'],
-    grp: ['🧗 登山隊', '山頂から見たよ。塔のまわりだけ、雲がぐるぐると渦を巻いていた。あそこが冬の真ん中だ'],
-    boss: ['🧗 登山隊', '雪男のほら穴に、古い火打ち金がしまってあった…これ、火の谷の鍛冶場の刻印じゃないか？'] },
-  9: { start: [ELDER, '凍った都は、灯のおかげで栄えた都じゃ。時計塔の鐘は、塔に灯をともす合図だったと聞く'],
-    grp: ['🏙️ 都の人', '王さまは灯をなくして、心まで凍らせてしまったの。いまは「冬の王」と呼ばれているわ。どうか、王さまを救ってあげて'],
-    boss: ['🏙️ 都の人', '鐘を鳴らせば、塔に合図が届くはず。冬の王にも、きっと聞こえるわ'] },
-  10: { start: [ELDER, 'いよいよ氷の塔じゃ。冬の王の胸には、灯の最後のひとかけらが眠っておる。王を眠りから覚まし、その火で永遠の灯をもう一度ともすのじゃ'],
-    grp: ['🧳 塔の旅人', '塔の上で冬の王が待っている。王は灯の最後のひとかけらを胸に抱いたまま、凍りついているんだ'],
-    boss: ['👑 冬の王', '…あたたかい。そうか、おまえたちが各地の火を守ってくれたのか。この最後の火を、台座へ…灯を、たのむ'] },
-};
+// 物語: 毎章ではなく、節目の章をクリアしたあとだけ短いアニメ（StoryScene.svelte）で見せる。キー = 新しく始まる章
+// 2: 灯が消えて冬が始まった / 5: 灯守りの王が最後の火を抱いて塔へ / 8: オーロラは灯の名残り / 10: 王は冬の王に、塔へ向かおう
+const STORY_AT = [2, 5, 8, 10];
 // 地方のボスが出てくるクエスト番号（最終章だけ、人数・かまどのあと）
 const REG_BOSS_Q = (c) => CH[c] + (c === 10 ? 11 : 9);
 const chOf = (q) => { let c = 1; for (let i = 2; i <= 10; i++) if (q >= CH[i]) c = i; return c; };
@@ -1031,9 +1001,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   let chSafe = 0;
   function chapterFx(n, clear, at) {
     chSafe = 6.5;
-    if (n >= 2 && n <= 10 && STORY[n]?.start) wait(5.8, () => tell(STORY[n].start));
+    if (clear && STORY_AT.includes(n) && !S.ended) wait(5.7, () => { ui.scene = { k: (ui.scene?.k || 0) + 1, n }; joy.x = 0; joy.z = 0; keys.clear(); });
     const cx = at ? at.x : player.x, cz = at ? at.z : player.z;
-    ui.chapter = { k: (ui.chapter?.k || 0) + 1, n, clear, icon: n > 10 ? '🌸' : CH_ICON[n], name: n > 10 ? '春が来た' : CH_NAME[n], intro: n > 10 ? '永遠の灯がともり、長い冬が終わった' : CH_INTRO[n] };
+    ui.chapter = { k: (ui.chapter?.k || 0) + 1, n, clear, icon: n > 10 ? '🌸' : CH_ICON[n], name: n > 10 ? '春が来た' : CH_NAME[n] };
     snd.play('chapter');
     camShake = 0.6; camPulse = 1;
     const cnt = n > 10 ? 16 : 10;
@@ -4154,8 +4124,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       t, prog: () => [Math.min(n, S[IN_KEY[res]]), n], done: () => S[IN_KEY[res]] >= n,
       target: () => (player.carrier.count(res) ? { x: PILE[res].x, z: PILE[res].z + 0.8 } : (regAt(player.x, player.z) === regAt(AREAS[area].x, AREAS[area].z) && nearestNode(node, player, true)) || findT(area)),
     });
-    const qG = (t, key) => ({ grp: key, story: 'grp', t, prog: () => [GROUPS[key].n - S[key], GROUPS[key].n], done: () => S[key] <= 0, target: () => groupT() });
-    const qBoss = (t, id) => ({ ...qWatchBoss(t, id, () => wolves.find((o) => o.bid === id) || (regAt(player.x, player.z) === REG[BOSSES[id].rg] ? BOSSES[id].home : rOut(REG[BOSSES[id].rg]))), story: 'boss' });
+    const qG = (t, key) => ({ grp: key, t, prog: () => [GROUPS[key].n - S[key], GROUPS[key].n], done: () => S[key] <= 0, target: () => groupT() });
+    const qBoss = (t, id) => ({ ...qWatchBoss(t, id, () => wolves.find((o) => o.bid === id) || (regAt(player.x, player.z) === REG[BOSSES[id].rg] ? BOSSES[id].home : rOut(REG[BOSSES[id].rg]))) });
     const qPop = (n) => ({ t: `村を${n}人にしよう`, prog: () => [Math.min(n, S.pop), n], done: () => S.pop >= n, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) });
     const std = (c, gapT, findTxt, a3, a4, grp, lmId, bossT, pop) => {
       const rg = REGIONS.find((r) => r.ch === c), [f1, f2] = chFurn(c);
@@ -4215,18 +4185,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   let toastT = 0;
   function say(msg, s = 2.8) { ui.toast = msg; toastT = s; }
 
-  // ---- 物語の語り（画面下のふきだし。時間がたつか、タップで次へ） ----
-  const storyQ = [];
-  let storyT = 0, storyK = 0;
-  function tell(line) { if (line && !S.ended) storyQ.push(line); }
-  function updStory(dt) {
-    if (ui.story) { storyT -= dt; if (storyT <= 0) ui.story = null; return; }
-    if (cine || !storyQ.length) return;
-    const [who, text] = storyQ.shift();
-    ui.story = { k: ++storyK, who, text };
-    storyT = Math.max(6, text.length * 0.14);
-  }
-  function nextStory() { ui.story = null; storyT = 0; }
 
   // ---- 最後: 永遠の灯がともる場面 → 春が来た → エンドロール ----
   // cine: 場面の経過秒と、灯の位置。カメラは灯へ寄ってから、雪原を見わたす高さまで上がる
@@ -4336,7 +4294,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     // プレイの記録（まとめ画面）。クリア済みのセーブで場面を見なおすときは上書きしない
     S.chDay = { ...(S.chDay || {}) }; if (S.chDay[10] == null) S.chDay[10] = S.day; if (!S.clearAt) S.clearAt = Date.now();
     springK = 0;
-    storyQ.length = 0; ui.story = null;
+    ui.scene = null;
     ui.cine = true;
     snd.play('ignite');
   }
@@ -4755,7 +4713,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     // ---- クエスト ----
     while (S.q < QUESTS.length && (markQBase(), QUESTS[S.q].done())) {
       const dq = QUESTS[S.q];
-      if (dq.story && S.q + 1 < QUESTS.length) tell(STORY[chOf(S.q)]?.[dq.story]);
       S.q++;
       ui.questDone++;
       snd.play('quest');
@@ -4770,7 +4727,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     updTweens(dt);
     updFairy(dt);
     updFinale(dt);
-    updStory(dt);
 
     saveT -= dt;
     if (saveT <= 0) { saveT = 5; save(); }
@@ -4792,7 +4748,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const decoPads = pads.filter((p) => p.kind === 'deco');
   // 飾りのマスが出たら（住人の節目のご褒美）、置く物を選ぶまでゲームを止めてダイアログで選ばせる（古いセーブで選んでいないマスも）
   function decoForceCheck() {
-    const p = ui.cine || ui.credits ? null : decoPads.find((q) => !padLevel(q) && !S.decoPick[q.id] && padActive(q));
+    const p = ui.cine || ui.credits || ui.scene ? null : decoPads.find((q) => !padLevel(q) && !S.decoPick[q.id] && padActive(q));
     if ((ui.decoForce?.pad || null) === (p?.id || null)) return;
     ui.decoForce = p ? {
       pad: p.id, pop: p.slot.pop,
@@ -5226,7 +5182,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const t = now / 1000;
     let night = S.time > NIGHT_START && S.time < NIGHT_END;
     if (running) decoForceCheck();
-    if (running && !ui.decoForce) { night = update(dt).night; if (!document.hidden) S.playSec = (S.playSec || 0) + dt; }
+    if (running && !ui.decoForce && !ui.scene) { night = update(dt).night; if (!document.hidden) S.playSec = (S.playSec || 0) + dt; }
     else { updTweens(dt); updFlights(dt); }
     visuals(dt, night, t);
     scene.updateMatrixWorld();
@@ -5299,7 +5255,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     toggleSled,
     callAllies,
     dismissAllies,
-    nextStory,
+    closeScene() { ui.scene = null; },
     endCredits,
     // クリア後のプレイサマリ（Summary.svelte が表示・画像化する）
     summary() {
@@ -5313,7 +5269,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
+    debug: { S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
       // 自動プレイ（tools/frost-playthrough.mjs）用
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS } },
     destroy(wipe) {
