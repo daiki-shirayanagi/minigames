@@ -14,7 +14,7 @@
   <div class="upd-back" role="presentation">
     <div class="upd-box" role="dialog" aria-modal="true" aria-labelledby="upd-title">
       <h2 id="upd-title">新しいバージョンがあります</h2>
-      <p>アップデートしますか？<br /><small>セーブデータはそのまま残ります。あとでにしても今のバージョンで遊べます。</small></p>
+      <p>アップデートしますか？<br /><small>セーブデータはそのまま残ります。「あとで」なら今のバージョンのまま遊べます。</small></p>
       <div class="upd-act">
         <button class="btn btn--icon later" onclick={dismissUpdate} disabled={busy}>あとで</button>
         <button class="btn" onclick={yes} disabled={busy}>{busy ? '更新中…' : 'アップデート'}</button>

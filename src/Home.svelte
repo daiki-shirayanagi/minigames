@@ -1,5 +1,4 @@
 <script>
-  import { pwa, forceUpdate } from './pwa.svelte.js';
   import { games, genres } from './games/index.js';
 
   const originals = games.filter((g) => g.original);
@@ -13,34 +12,9 @@
   let filter = $state(sessionStorage.getItem('home-genre') ?? 'all');
   $effect(() => sessionStorage.setItem('home-genre', filter));
   const shown = $derived(filter === 'all' ? sections : sections.filter((sec) => sec.id === filter));
-
-  // 最新版に更新: 誤タップ防止のため2回タップで実行
-  let upd = $state('idle'); // idle | confirm | busy | offline
-  let updTimer;
-  async function onUpdate() {
-    clearTimeout(updTimer);
-    if (upd === 'confirm') {
-      upd = 'busy';
-      if (!(await forceUpdate())) upd = 'offline';
-    } else if (upd !== 'busy') {
-      upd = navigator.onLine ? 'confirm' : 'offline';
-    }
-    if (upd !== 'busy') updTimer = setTimeout(() => (upd = 'idle'), 3000);
-  }
-  const updLabel = $derived({ idle: '↻ 最新版に更新', confirm: 'もう一度タップで更新', busy: '更新中…', offline: 'オフラインです' }[upd]);
 </script>
 
 <main class="wrap">
-  <div class="topbar">
-    {#if pwa.dl}
-      <!-- ファイル数で進む進捗（容量ではないので、大きいファイルの間は少し止まって見える） -->
-      <span class="pill dl" role="progressbar" aria-valuemin="0" aria-valuemax={pwa.dl.total} aria-valuenow={pwa.dl.done}
-        style="--p:{(pwa.dl.done / pwa.dl.total) * 100}%">
-        {pwa.dl.update ? '新しい版をDL中' : 'オフライン用に保存中'} <b>{pwa.dl.done}/{pwa.dl.total}</b>
-      </span>
-    {:else if pwa.offlineReady}<span class="pill pill--ok">オフラインで遊べます</span>{/if}
-    <button class="pill upd" class:is-on={upd === 'confirm'} onclick={onUpdate} disabled={upd === 'busy'}>{updLabel}</button>
-  </div>
   <header class="head">
     <h1>Mini Games</h1>
     <p>暇つぶし用の自作ミニゲーム集</p>
@@ -84,11 +58,6 @@
 
 <style>
   .wrap { max-width: 720px; margin: 0 auto; }
-  .topbar { min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
-  .upd { margin-left: auto; border: 0; font-family: inherit; cursor: pointer; }
-  .dl { white-space: nowrap; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, var(--surface)) var(--p), var(--surface) var(--p));
-    box-shadow: inset 0 0 0 1px var(--line); }
-  .upd.is-on { background: var(--accent); color: var(--on-accent); }
   .head { padding: var(--s-6) 0 var(--s-5); }
   .head h1 { font-size: var(--fs-xl); font-weight: 900; line-height: 1.1; letter-spacing: -.01em; }
   .head p { margin-top: var(--s-2); color: var(--text-dim); }
