@@ -535,7 +535,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // セーブデータ
   // =====================================================================
   const fresh = () => ({
-    v: 1, q: 0, day: 1, time: 6, fuel: 0, everLit: false, built: {}, paid: {}, decoPick: {}, // decoPick = 飾りのマスごとに選んだ物
+    v: 1, q1v: 2, q: 0, day: 1, time: 6, fuel: 0, everLit: false, built: {}, paid: {}, decoPick: {}, // decoPick = 飾りのマスごとに選んだ物
     stock: Object.fromEntries(TYPES.map((t) => [t, 0])), pop: 2, rescued: 0, kills: 0, coalFed: 0,
     blizzDone: 0, nextBlizz: 0, best: 1,
     // 第2章（古いセーブにはないので、読み込み時にこの初期値で補われる）
@@ -574,6 +574,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
         // 最終章の「ボス・人数・かまど」の順を入れかえた: そのあたりにいたセーブは、ボスの手前からやり直す（済んだものは自動で進む）
         if (o.q >= CH[10] + 9 && o.q <= CH[10] + 11) o.q = CH[10] + 9;
+        // 第1章の後半（オオカミ〜かまど Lv6）の順を入れかえ、寒波のクエストをかまど Lv5 にした: そのあたりにいた古いセーブはオオカミのクエストからやり直す（済んだものは自動で進む）
+        if (s.q1v == null && o.q >= 11 && o.q < CH[2]) o.q = 11;
+        o.q1v = 2;
         // ブーツとコートは Lv10、斧は Lv20、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
         for (const k of ['boots', 'coat', 'axe', 'sled', 'basket', 'pick', 'shoes']) {
@@ -3975,15 +3978,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: 'かまどを Lv2 に強化しよう', done: () => flv() >= 2, target: padT('furnace') },
     { t: '火夫小屋で燃料補給を自動化しよう', done: () => S.built.stoker > 0, target: padT('stoker') },
     { t: '狩猟小屋を建てよう', done: () => S.built.hunter > 0, target: padT('hunter') },
+    // かまどのクエストが続かないように、1段ずつ・あいだに別のクエストをはさむ（寒波のクエストはなくした。寒波そのものは来る）
     { t: '夜に来るオオカミを3匹たおそう', prog: () => [Math.min(3, S.kills), 3], done: () => S.kills >= 3, target: () => nearestOf(wolves) },
+    { t: 'かまどを Lv3 に強化しよう', done: () => flv() >= 3, target: padT('furnace') },
     { t: '見張り台を建てて夜に備えよう', done: () => S.built.tower1 > 0, target: padT('tower1') },
     { t: '工房を建てよう', done: () => S.built.workshop > 0, target: padT('workshop') },
-    { t: '工房で装備を強化しよう', done: () => Object.keys(UPS).some((k) => up(k) > 0), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
-    { t: 'かまどを Lv3 に強化しよう', done: () => flv() >= 3, target: padT('furnace') },
-    { t: '生存者を10人に増やそう', prog: () => [Math.min(10, S.pop), 10], done: () => S.pop >= 10, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => p.kind === 'tent' && padActive(p)).map(padPos))) },
     { t: 'かまどを Lv4 に強化しよう', done: () => flv() >= 4, target: padT('furnace') },
-    { t: '寒波を乗りこえよう', done: () => S.blizzDone >= 1, target: () => null },
-    { t: 'かまどを Lv6 にしよう', done: () => flv() >= 6, target: padT('furnace') },
+    { get t() { return upQuestT(3); }, prog: () => [Math.min(3, Math.max(...Object.keys(UPS).map(up))), 3], done: () => Object.keys(UPS).some((k) => up(k) >= 3), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
+    { t: 'かまどを Lv5 に強化しよう', done: () => flv() >= 5, target: padT('furnace') },
+    { t: '生存者を15人に増やそう', prog: () => [Math.min(15, S.pop), 15], done: () => S.pop >= 15, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => p.kind === 'tent' && padActive(p)).map(padPos))) },
+    { t: 'かまどを Lv6 に強化しよう', done: () => flv() >= 6, target: padT('furnace') },
     // ---- 第2章「峠の向こうへ」 ----
     { t: '🏔️ 北の峠の雪をどかそう', done: () => S.built.pass_n > 0, target: padT('pass_n') },
     { t: '峠を越えて、北の廃坑を見つけよう', done: () => !!S.found.mine, target: () => AREAS.mine },
