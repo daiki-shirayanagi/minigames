@@ -2,12 +2,9 @@
   import { pwa, canPrompt, acceptUpdate, dismissUpdate } from './pwa.svelte.js';
   let { hash } = $props();
   // ゲーム中にリロードすると進行が途切れるので、確認は一覧画面かゲームのタイトル画面でだけ出す
-  const show = $derived(pwa.needRefresh && canPrompt(hash));
-  let busy = $state(false);
-  function yes() {
-    busy = true;
-    acceptUpdate();
-  }
+  // 切り替え中（updating）はリロードされるまで出し続ける
+  const show = $derived(pwa.updating || (pwa.needRefresh && canPrompt(hash)));
+  const busy = $derived(pwa.updating);
 </script>
 
 {#if show}
@@ -17,7 +14,7 @@
       <p>アップデートしますか？<br /><small>セーブデータはそのまま残ります。「あとで」なら今のバージョンのまま遊べます。</small></p>
       <div class="upd-act">
         <button class="btn btn--icon later" onclick={dismissUpdate} disabled={busy}>あとで</button>
-        <button class="btn" onclick={yes} disabled={busy}>{busy ? '更新中…' : 'アップデート'}</button>
+        <button class="btn" onclick={acceptUpdate} disabled={busy}>{busy ? '更新中…' : 'アップデート'}</button>
       </div>
     </div>
   </div>
