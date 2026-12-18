@@ -2320,12 +2320,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const warmPads = pads.filter((p) => p.kind === 'outpost' || p.kind === 'beacon' || p.kind === 'lighthouse' || p.kind === 'landmark');
   const padLevel = (p) => S.built[p.id] || 0;
   const decoOf = (p) => DECO[S.decoPick[p.id]] || null; // 飾りのマスで選んだ物
+  // かまどから見た方角（8方位。北 = -z、東 = +x）。ちょうど境目（飾りの場所は 22.5° ずれ）はななめの方角にする
+  const dirName = (x, z) => {
+    const k = Math.atan2(-z, x) / (Math.PI / 4), f = Math.floor(k);
+    const i = Math.abs(k - f - 0.5) < 0.05 ? (f % 2 ? f : f + 1) : Math.round(k);
+    return ['東', '北東', '北', '北西', '西', '南西', '南', '南東'][((i % 8) + 8) % 8];
+  };
   // 飾りのマスで置く物を選ぶ（選びなおすと別の物に変わる。何も選ばなければ前のまま）。建ったあとは変えられない。材料はどれも同じなので払った分はそのまま
   function pickDeco(padId, id) {
     const p = padById[padId];
     if (!p || p.kind !== 'deco' || padLevel(p) || !p.slot.opts.includes(id)) return;
     S.decoPick[p.id] = id;
-    const D = DECO[id]; say(`${D.icon} ${D.name}にした！暖かい範囲のふちの飾りのマスに材料を置こう`, 3.5); snd.play('put');
+    const D = DECO[id]; say(`${D.icon} ${D.name}は村の${dirName(p.x, p.z)}に！`, 3); snd.play('put');
     save();
   }
   const vtLv = (k) => S.built['vt_' + k] || 0;
@@ -2867,6 +2873,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   const fuelPop = () => Math.min(S.pop, FUEL_POP_MAX);
   // 村の人数が節目を越えたら、住人たちからの贈り物を資材置き場へ（古いセーブで越えていた分もまとめて届く）
+  let giftNote = null;
   function checkPopGift(delay = 1.2) {
     const got = {};
     let n = 0;
@@ -2878,8 +2885,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (!n) return;
     save();
     const txt = TYPES.filter((t) => got[t]).map((t) => `${ICON[t]}${got[t]}`).join(' ');
+    const note = giftNote = { n, txt, shown: false }; // 同じ人数の飾りのダイアログが出たら、そちらに載せてお知らせは出さない
     wait(delay, () => {
-      say(`🎁 村が${n}人になったお祝いに、住人たちから贈り物が届いた！（${txt}）`, 6);
+      if (!note.shown) { note.shown = true; say(`🎁 村が${n}人になったお祝いに、住人たちから贈り物が届いた！（${txt}）`, 6); }
       snd.play('rescue');
       if (S.built.pile) for (const t in got) burst(PILE[t].x, PILE[t].z, 0xffe27a, 10);
     });
@@ -4694,13 +4702,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 飾りのマスが出たら（住人の節目のご褒美）、置く物を選ぶまでゲームを止めてダイアログで選ばせる（古いセーブで選んでいないマスも）
   function decoForceCheck() {
     const p = ui.cine || ui.credits ? null : decoPads.find((q) => !padLevel(q) && !S.decoPick[q.id] && padActive(q));
-    if ((ui.decoForce?.pad || null) === (p?.id || null)) return;
+    const D = ui.decoForce;
+    if (D && !D.gift && giftNote && !giftNote.shown && giftNote.n === D.pop) { D.gift = giftNote.txt; giftNote.shown = true; } // 同じ節目の贈り物はダイアログの中で知らせる
+    if ((D?.pad || null) === (p?.id || null)) return;
     ui.decoForce = p ? {
-      pad: p.id, pop: p.slot.pop,
+      pad: p.id, pop: p.slot.pop, gift: '',
       opts: p.slot.opts.map((id) => ({ id, icon: DECO[id].icon, name: DECO[id].name, desc: DECO[id].desc })),
-      cost: TYPES.filter((t) => p.slot.cost[t]).map((t) => ICON[t] + p.slot.cost[t]).join(' '),
     } : null;
-    if (p) { joy.x = 0; joy.z = 0; keys.clear(); snd.play('level'); }
+    if (p) { joy.x = 0; joy.z = 0; keys.clear(); snd.play('level'); decoForceCheck(); }
   }
   function visuals(dt, night, t) {
     for (const p of decoPads) p.bld?.userData.tick?.(t);
@@ -5112,7 +5121,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         ui.deco = dp ? {
           key, pad: dp.id, cur: S.decoPick[dp.id] || '',
           opts: dp.slot.opts.map((id) => ({ id, icon: DECO[id].icon, name: DECO[id].name, desc: DECO[id].desc })),
-          cost: TYPES.filter((t) => dp.slot.cost[t]).map((t) => ICON[t] + dp.slot.cost[t]).join(' '),
         } : null;
       }
     }
