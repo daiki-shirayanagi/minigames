@@ -656,6 +656,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const maxFuel = () => FURN[flv()].max;
   const lit = () => S.fuel > 0;
   const up = (k) => S.built['up_' + k] || 0;
+  const upSum = () => Object.keys(UPS).reduce((n, k) => n + up(k), 0);
+  // 「このクエストが出てから」数えるクエスト用: 出たときの値を S.qBase に覚えておく
+  const qBase = () => (S.qBaseQ === S.q ? S.qBase : 0);
+  const markQBase = () => { const q = QUESTS[S.q]; if (q?.base && S.qBaseQ !== S.q) { S.qBaseQ = S.q; S.qBase = q.base(); } };
   // 寝床は POP_MAX で頭打ち（村に住めるのは POP_MAX 人まで）
   const beds = () => Math.min(POP_MAX, 2 + PADS.reduce((n, p) => n + (S.built[p.id] ? (p.kind === 'tent' ? 3 : p.kind === 'lodge' ? 6 : p.kind === 'manor' ? 20 : 0) : 0), 0));
   const passOpen = (i) => S.built[PASSES[i].id] > 0;
@@ -2447,7 +2451,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
     if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
     if (p.kind === 'kennel') return lv ? `🛷 犬ぞり Lv${lv + 1}（犬 ${Math.min(dogCount(), lv + 1)}/${lv + 1}）` : '🛷 犬ぞりを作る';
-    if (p.kind === 'furnace') return `🔥 かまど強化 Lv${flv() + 1}`;
+    if (p.kind === 'furnace') return `🔥 かまど強化 Lv${flv()}→${flv() + 1}`;
     if (p.kind === 'pass') return `🏔️ ${PASSES[p.pass].name}の雪をどかす`;
     return `${KIND[p.kind].icon} ${KIND[p.kind].name}${lv > 0 ? ` Lv${lv + 1}` : ''}`;
   }
@@ -3984,9 +3988,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: '見張り台を建てて夜に備えよう', done: () => S.built.tower1 > 0, target: padT('tower1') },
     { t: '工房を建てよう', done: () => S.built.workshop > 0, target: padT('workshop') },
     { t: 'かまどを Lv4 に強化しよう', done: () => flv() >= 4, target: padT('furnace') },
-    { get t() { return upQuestT(3); }, prog: () => [Math.min(3, Math.max(...Object.keys(UPS).map(up))), 3], done: () => Object.keys(UPS).some((k) => up(k) >= 3), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
+    // あいだのクエストは「このクエストが出てから」数える（先に済ませていて、かまどのクエストが続けて出ることがないように）
+    { t: '工房で装備を2回強化しよう', base: () => upSum(), prog: () => [Math.min(2, upSum() - qBase()), 2], done: () => upSum() - qBase() >= 2, target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
     { t: 'かまどを Lv5 に強化しよう', done: () => flv() >= 5, target: padT('furnace') },
-    { t: '生存者を15人に増やそう', prog: () => [Math.min(15, S.pop), 15], done: () => S.pop >= 15, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => p.kind === 'tent' && padActive(p)).map(padPos))) },
+    { t: '生存者をあと3人増やそう', base: () => S.pop, prog: () => [Math.max(0, Math.min(3, S.pop - qBase())), 3], done: () => S.pop - qBase() >= 3, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => p.kind === 'tent' && padActive(p)).map(padPos))) },
     { t: 'かまどを Lv6 に強化しよう', done: () => flv() >= 6, target: padT('furnace') },
     // ---- 第2章「峠の向こうへ」 ----
     { t: '🏔️ 北の峠の雪をどかそう', done: () => S.built.pass_n > 0, target: padT('pass_n') },
@@ -4647,7 +4652,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     }
 
     // ---- クエスト ----
-    while (S.q < QUESTS.length && QUESTS[S.q].done()) {
+    while (S.q < QUESTS.length && (markQBase(), QUESTS[S.q].done())) {
       const dq = QUESTS[S.q];
       if (dq.story && S.q + 1 < QUESTS.length) tell(STORY[chOf(S.q)]?.[dq.story]);
       S.q++;
