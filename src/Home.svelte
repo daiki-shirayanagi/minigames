@@ -1,4 +1,5 @@
 <script>
+  import { checkForUpdate } from './pwa.svelte.js';
   import { games, genres } from './games/index.js';
 
   const originals = games.filter((g) => g.original);
@@ -12,6 +13,19 @@
   let filter = $state(sessionStorage.getItem('home-genre') ?? 'all');
   $effect(() => sessionStorage.setItem('home-genre', filter));
   const shown = $derived(filter === 'all' ? sections : sections.filter((sec) => sec.id === filter));
+
+  // 手動の更新確認（控えめに一番下）。新しい版があればいつもの確認ダイアログが出る
+  let upd = $state('idle'); // idle | busy | latest | offline | error | found
+  let updTimer;
+  async function onCheck() {
+    if (upd === 'busy') return;
+    clearTimeout(updTimer);
+    upd = 'busy';
+    upd = await checkForUpdate();
+    updTimer = setTimeout(() => (upd = 'idle'), 3000);
+  }
+  const updLabel = $derived({ idle: '↻ 更新を確認', busy: '確認中…', latest: '最新版です', offline: 'オフラインのため確認できません',
+    error: '確認できませんでした', found: '↻ 更新を確認' }[upd]);
 </script>
 
 <main class="wrap">
@@ -53,7 +67,10 @@
       </section>
     {/each}
   {/if}
-  <footer><a href="#/design">デザインシステム</a></footer>
+  <footer>
+    <a href="#/design">デザインシステム</a>
+    <button class="upd" onclick={onCheck} disabled={upd === 'busy'} aria-live="polite">{updLabel}</button>
+  </footer>
 </main>
 
 <style>
@@ -75,6 +92,9 @@
   .genre__title { font-size: var(--fs-lg); font-weight: 900; margin-bottom: var(--s-3); }
   .list { display: grid; gap: var(--s-4); grid-template-columns: 1fr; }
   @media (min-width: 600px) { .list { grid-template-columns: 1fr 1fr; } }
-  footer { margin-top: var(--s-6); font-size: var(--fs-sm); }
+  footer { margin-top: var(--s-6); font-size: var(--fs-sm); display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: var(--s-3); }
+  .upd { min-height: 40px; padding: 0; border: 0; background: none; color: var(--text-dim); font: inherit; cursor: pointer; }
+  .upd:disabled { cursor: default; opacity: .7; }
   footer a { color: var(--text-dim); }
 </style>
