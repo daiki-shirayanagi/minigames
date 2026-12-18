@@ -3723,30 +3723,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     p.legL.rotation.x = p.legR.rotation.x = 0;
     if (t <= 0.05) p.armL.rotation.z = p.armR.rotation.z = 0;
   }
-  // ボスをたおしたら、プレイヤーも仲間もみんなで喜ぶ（花火・ばんざい・かけ声）
-  const WIN_CHEERS = ['やったー！', '🎉 勝った！', 'ばんざい！', '💪 修行のおかげ！', 'みんなの力だ！', 'ありがとう！', '🙌 やった！', 'すごい！'];
-  let cheerFx = null;
+  // ボスをたおしたら、プレイヤーも仲間もみんなで喜ぶ（花火・ばんざい）
   function celebrate(x, z, secs = 5) {
     const team = allies();
     for (const o of team) { if (o.state === 'stun') o.t = 0; o.cheer = secs; o.cheerPh = R() * TAU; }
     player.cheer = secs;
     for (let i = 0; i < 6; i++) wait(0.3 + i * 0.5, () => firework(x + (R() - 0.5) * 12, z + (R() - 0.5) * 12, FW_COL[Math.floor(R() * FW_COL.length)]));
     snd.play('rescue');
-    if (cheerFx) for (const C of cheerFx.labels) C.L.kill();
-    cheerFx = { t: secs, labels: Array.from({ length: Math.min(4, team.length + 1) }, (_, i) => ({ L: mkLabel('cheer'), who: null, t: i * 0.4 })) };
   }
   function updCheer(dt) {
     if (player.cheer > 0) { player.cheer -= dt; if (!player.moving) cheerPose(pl, player.cheer, 0); else if (player.cheer <= 0.05) cheerPose(pl, 0, 0); }
-    if (!cheerFx) return;
-    cheerFx.t -= dt;
-    if (cheerFx.t <= 0) { for (const C of cheerFx.labels) C.L.kill(); cheerFx = null; return; }
-    const who = [player, ...allies()];
-    for (const C of cheerFx.labels) {
-      C.t -= dt;
-      if (C.t <= 0) { const free = who.filter((w) => !cheerFx.labels.some((D) => D !== C && D.who === w)); C.who = (free.length ? free : who)[Math.floor(R() * (free.length || who.length))]; C.L.set(WIN_CHEERS[Math.floor(R() * WIN_CHEERS.length)]); C.t = 1.3 + R() * 1.2; }
-      if (!C.who) { C.L.show = false; continue; }
-      C.L.pos.set(C.who.x, 2.5, C.who.z); C.L.show = true;
-    }
   }
   // 修行: いまの修行の条件を満たしている間、進みがたまる
   const curTrain = () => { const T = TRAIN[allyLv()]; return T && chOf(S.q) >= T.ch ? T : null; };
