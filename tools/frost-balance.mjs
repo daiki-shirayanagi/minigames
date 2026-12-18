@@ -26,7 +26,7 @@ const costs = await pg0.evaluate(({ CH, POP }) => {
   const out = {}; const seen = {};
   for (let c = 1; c <= 10; c++) {
     const s = { q: CH[c + 1] - 1, built: {}, pop: POP[c] };
-    for (let k = 0; k < 4; k++) for (const p of d.pads) { let ok = false; try { ok = !p.gate || p.gate(s); } catch {} if (ok) s.built[p.id] = p.kind === 'up' ? 10 : (p.levels || []).length; }
+    for (let k = 0; k < 4; k++) for (const p of d.pads) { let ok = false; try { ok = !p.gate || p.gate(s); } catch {} if (ok && p.kind !== 'deco') s.built[p.id] = p.kind === 'up' ? 10 : (p.levels || []).length; }
     s.built.furnace = FMAX(c) - 1; s.built.up_coat = 10;
     const tot = {}, furn = {}, eq = {};
     for (const p of d.pads) {
@@ -69,7 +69,7 @@ async function run(ch) {
   const save = await pg.evaluate(({ ch, CH, pop, fmax, vt }) => {
     const d = window.__frost.debug;
     const s = { v: 1, q: Math.min(CH[11] - 1, CH[ch] + 6), chSeen: ch, ch2: true, ch3: true, day: 30, time: 0, fuel: 400, everLit: true, built: {}, stock: {}, pop };
-    for (let k = 0; k < 3; k++) for (const p of d.pads) { let ok = false; try { ok = !p.gate || p.gate(s); } catch {} if (ok) s.built[p.id] = p.kind === 'up' ? 1 : (p.levels || []).length; }
+    for (let k = 0; k < 3; k++) for (const p of d.pads) { let ok = false; try { ok = !p.gate || p.gate(s); } catch {} if (ok && p.kind !== 'deco') s.built[p.id] = p.kind === 'up' ? 1 : (p.levels || []).length; }
     s.built.furnace = fmax - 1;
     for (const k of ['basket', 'pick', 'shoes']) s.built['vt_' + k] = Math.min(vt, 3); // 村の道具はどれも Lv3 まで
     for (const t of ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star']) s.stock[t] = 5000;

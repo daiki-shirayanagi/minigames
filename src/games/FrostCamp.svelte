@@ -17,6 +17,7 @@
     story: null, cine: false, credits: null, // 物語のふきだし / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
     lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs } → 「背中の荷物を失った」表示
+    ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
     decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts, cost }
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
@@ -25,6 +26,7 @@
   let resetArm = $state(false);
   let joyUI = $state(null); // { ox, oy, kx, ky }
   let bagOpen = $state(false); // リュックの中身パネル
+  let allyOpen = $state(false); // 仲間と修行のパネル
   let mapBig = $state(false); // ミニマップの拡大表示
   let decoRe = $state(''); // 「選びなおす」で選ぶ画面をひらいた飾りのマス（閉じれば今の飾りのまま）
   $effect(() => { if (decoRe && ui.deco?.pad !== decoRe) decoRe = ''; }); // マスから離れたら閉じる
@@ -39,7 +41,9 @@
     if (ui.decoForce && ['1', '2', '3'].includes(k)) { const o = ui.decoForce.opts[+k - 1]; if (o) engine.pickDeco(ui.decoForce.pad, o.id); e.preventDefault(); return; }
     if (decoShow && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) pickDeco(o.id); e.preventDefault(); return; }
     if (decoShow && ui.deco.cur && k === 'escape') { decoRe = ''; e.preventDefault(); return; }
-    if (k === 'e' || k === 'i') { bagOpen = !bagOpen; e.preventDefault(); }
+    if (k === 'e' || k === 'i') { bagOpen = !bagOpen; allyOpen = false; e.preventDefault(); }
+    else if (k === 't' && ui.ally) { allyOpen = !allyOpen; bagOpen = false; e.preventDefault(); }
+    else if (k === 'escape' && allyOpen) { allyOpen = false; e.preventDefault(); }
     else if (k === 'm' && ui.ch >= 2) { mapBig = !mapBig; e.preventDefault(); }
     else if (k === 'escape' && mapBig) { mapBig = false; e.preventDefault(); }
     else if (k === 'escape' && bagOpen) { bagOpen = false; e.preventDefault(); }
@@ -267,7 +271,34 @@
           </table>
         </div>
       {/if}
-      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; if (e.detail) e.currentTarget.blur(); }}>🎒<span class="bagsep">📦</span></button>
+      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<span class="bagsep">📦</span></button>
+      {#if ui.ally}
+        {@const a = ui.ally}
+        {#if allyOpen}
+          <div class="bagpanel allypanel" id="frost-ally" role="dialog" aria-label="仲間と修行" onpointerdown={(e) => e.stopPropagation()}>
+            <div class="ah">🤝 仲間 <b>{a.n}/{a.max}人</b><span class="alv">仲間の力 Lv{a.lv}/{a.lvMax}・攻撃 {a.dmg}</span></div>
+            {#if a.train}
+              <div class="atrain" class:on={a.train.on}>
+                <div class="att">{a.train.icon} 修行：{a.train.t}</div>
+                {#if a.train.lock}
+                  <small>第{a.train.lock}章からできる</small>
+                {:else}
+                  <div class="abar"><i style="width:{Math.min(100, (a.train.cur / a.train.need) * 100)}%"></i></div>
+                  <small><b>{a.train.cur}/{a.train.need}{a.train.unit}</b>　{a.train.hint}</small>
+                {/if}
+              </div>
+            {:else}
+              <div class="atrain"><div class="att">💪 修行はすべてやりとげた！</div></div>
+            {/if}
+            <div class="atip">修行で仲間の力が上がると、攻撃が強くなり、連れていける人数も増える。ボスは章が進むほど大きく、強くなる</div>
+            <div class="abtns">
+              <button class="btn dropbtn" disabled={!a.inVillage || a.n >= a.max} onclick={() => engine.callAllies()}>{a.inVillage ? (a.n >= a.max ? '満員' : '🙋 仲間を呼ぶ') : '村の中で呼べる'}</button>
+              {#if a.n}<button class="btn dropbtn" onclick={() => engine.dismissAllies()}>🏠 村に帰す</button>{/if}
+            </div>
+          </div>
+        {/if}
+        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
+      {/if}
       {#if ui.riding}
         <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
       {/if}
@@ -358,6 +389,7 @@
         <li>🔥 かまどに燃料を運んで、暖かい範囲を守ろう</li>
         <li>🏗️ 光るマスに資材を運ぶと建物が建つ</li>
         <li>🎒 左下のボタン（キーは E）で、リュックと資材置き場の数を表で見られる</li>
+        <li>🤝 第3章からは 🤝 ボタン（キーは T）で住人を仲間に呼んで、いっしょにボスと戦える。温泉や滝の修行で強くなる</li>
         <li>🗺️ 右下の地図（キーは M）を押すと大きく見られる</li>
         <li>🎒 資材置き場の近くで「降ろす」（キーは Q）を押すと、背中の荷物を置き場に置ける</li>
       </ul>
@@ -627,6 +659,22 @@
   }
   @keyframes bagin { from { transform: translateY(8px); opacity: 0; } }
   .bagsep { font-size: 13px; margin-left: 2px; }
+  .allybtn .amax { font-size: 12px; opacity: .8; }
+  .allybtn.on { box-shadow: 0 0 0 3px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); }
+  .allypanel { width: min(320px, calc(100vw - 24px)); padding: 10px 12px 12px; }
+  .allypanel .ah { font-size: 15px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .allypanel .ah b { font-size: 17px; color: #b8440f; }
+  .allypanel .alv { font-size: 12px; color: #6a6580; }
+  .atrain { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(15, 13, 43, .06); }
+  .atrain.on { background: rgba(255, 210, 74, .3); }
+  .atrain .att { font-size: 14px; }
+  .atrain small { display: block; margin-top: 4px; font-size: 11.5px; color: #5a5570; font-weight: 700; }
+  .atrain small b { color: #2a2440; font-size: 13px; }
+  .abar { margin-top: 6px; height: 8px; border-radius: 4px; background: rgba(15, 13, 43, .15); overflow: hidden; }
+  .abar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb340, #ff7a2a); transition: width .2s; }
+  .atip { margin-top: 8px; font-size: 11px; color: #6a6580; font-weight: 700; }
+  .abtns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .abtns .dropbtn:disabled { opacity: .5; }
   .inv { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
   .inv th, .inv td { padding: 4px 7px; white-space: nowrap; }
   .inv thead th { font-size: 16px; color: #6a6580; font-weight: 800; text-align: right; border-bottom: 2px solid rgba(15, 13, 43, .15); }

@@ -59,6 +59,8 @@ const AREAS = {
   mine: { name: '北の廃坑', icon: '⛏️', x: 0, z: -102, r: 16, temp: -14, cold: 1.35 },
   lake: { name: '凍った湖', icon: '🧊', x: -100, z: 8, r: 24, temp: -6, cold: 1.1 },
   spring: { name: '雪原の温泉', icon: '♨️', x: 82, z: 80, r: 12, temp: 0, cold: 1 },
+  // 仲間との滝修行の場所（温泉の東、雪原の果ての崖から湯が落ちる）
+  falls: { name: '湯けむりの滝', icon: '🏞️', x: 103.5, z: 64.7, r: 8, temp: 0, cold: 1 },
   den: { name: '大狼の巣', icon: '🐺', x: -72, z: -80, r: 14, temp: -8, cold: 1.15 },
   // 第3章: 氷河の裂け目の先の凍った海（小さい名所を先に。最後の coast が全体）
   cave: { name: '氷河の洞窟', icon: '💎', x: -22, z: 160, r: 10, temp: -16, cold: 1.8 },
@@ -86,6 +88,24 @@ const AREAS = {
   tower: { name: '氷の塔', icon: '❄️', ...W(REG.tower, 0, 0), r: 30, temp: -26, cold: 2.7 },
 };
 const LAKE_R = 21, SPRING_R = 7.5, OUTPOST_R = 6;
+const FALLS_R = 3.2; // 滝つぼ（ここに立つと滝に打たれる）
+// 仲間との共闘: 第3章から、村の暇な住人を何人か連れて歩ける。いっしょにボスやオオカミと戦う。
+// 資材のいらない「修行」を1つ終えるごとに仲間の力が Lv+1（最大10）: 攻撃が強くなり、連れていける人数が増え、倒れても早く起きる。
+// ch = その修行ができるようになる章（ボスは章ごとに強くなるので、その章の修行を終えるとちょうど倒しやすくなる）
+const TRAIN = [
+  { k: 'bath', n: 8, ch: 3 }, { k: 'run', n: 300, ch: 3 }, { k: 'fall', n: 8, ch: 4 }, { k: 'wolf', n: 3, ch: 4 },
+  { k: 'fire', n: 15, ch: 5 }, { k: 'bath', n: 15, ch: 6 }, { k: 'fall', n: 15, ch: 7 }, { k: 'run', n: 800, ch: 8 },
+  { k: 'wolf', n: 8, ch: 9 }, { k: 'fall', n: 25, ch: 10 },
+];
+const TRAIN_T = {
+  bath: ['♨️', '仲間と雪原の温泉につかる', '秒', '温泉の湯の中に、仲間といっしょに立っていよう'],
+  fall: ['🏞️', '仲間と湯けむりの滝に打たれる', '秒', '温泉の東の崖にある滝つぼに、仲間といっしょに立っていよう'],
+  run: ['🏃', '仲間と雪原を走る', 'm', '犬ぞりには乗らずに、村の外の雪原を仲間と歩こう'],
+  fire: ['🔥', '夜、仲間とかまどを囲む', '秒', '夜のあいだ、火のついたかまどのそばに仲間といよう'],
+  wolf: ['🐺', '仲間といっしょにオオカミをたおす', '匹', '仲間を連れて、オオカミをたおそう（だれがたおしてもよい）'],
+};
+const ALLY_N = [2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 5]; // 仲間の力 Lv ごとの、連れていける人数
+const allyDmg = (lv) => 2 + 1.6 * lv; // 仲間の1撃（0.9秒ごと）
 // 第3章: 雪原の南の果ての「氷河の裂け目」と、その先の凍った海
 const CH3 = 37;
 const COAST = { x: 0, z: 175 }, COAST_R = 34, SEA_Z = 181;
@@ -534,6 +554,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     playSec: 0, faints: 0, chDay: {}, clearAt: 0,
     // プレイヤー自身の行動の記録: 自分で集めた資材（種類別）、自分でたおしたオオカミ・ボス、温泉に浸かった回数、歩いた・犬ぞりで走った距離（m）
     me: { got: {}, kills: 0, boss: 0, baths: 0, walk: 0, sled: 0 },
+    // 仲間の力（修行で上がる Lv と、いまの修行の進み）
+    ally: { lv: 0, p: 0 },
   });
   let upRefund = null; // 打ち止めより上の Lv だった古いセーブに返した装備と材料
   const load = () => {
@@ -546,6 +568,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 自分の記録を取りはじめる前のセーブ: 記録はこの日から数える（サマリに「◯月◯日から」と出す）
         if (s.me == null) o.recFrom = Date.now();
         o.me = { ...fresh().me, ...o.me, got: { ...(o.me?.got || {}) } };
+        o.ally = { ...fresh().ally, ...o.ally };
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
@@ -1847,6 +1870,38 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         const m = new THREE.Mesh(Ico(0.35 + rnd() * 0.3), sm.clone());
         const a = rnd() * TAU, r = rnd() * (SPRING_R - 1.5);
         m.userData = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, ph: rnd() * 4 };
+        scene.add(m); steam.push(m);
+      }
+    }
+    // 湯けむりの滝: 岩の崖から、温泉の湯が滝つぼへ落ちる（仲間との滝修行の場所）
+    // カメラはいつも南から見下ろすので、崖は滝つぼの北側に置き、落ちる湯は南を向ける
+    {
+      const { x, z } = AREAS.falls;
+      // 崖: 滝つぼの北に、まん中が高い岩の壁
+      for (let i = -3; i <= 3; i++) {
+        const cx = x + i * 1.9, cz = z - 4.4 - Math.abs(i) * 0.45, h = 7 - Math.abs(i) * 0.9, w = 2.3 + rnd() * 0.4;
+        parts.push(part(Box(w, h, 2.6), STONE, [cx, h / 2, cz], [0, (rnd() - 0.5) * 0.25, 0]));
+        parts.push(part(Box(w + 0.1, 0.45, 2.7), SNOW, [cx, h + 0.1, cz], [0, 0, 0]));
+        extraCol.push({ x: cx, z: cz, r: 1.5 });
+      }
+      for (const sx of [-1, 1]) rock(x + sx * 4.3, z - 1.2, 1.0 + rnd() * 0.4);
+      // 滝つぼ
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(FALLS_R + 0.4, 24).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x7fd0e0, emissive: 0x1a4a55 }));
+      pool.position.set(x, 0.05, z); scene.add(pool);
+      // 落ちる湯（崖の前に、すこし透ける帯）と流れる白いすじ
+      const fallMat = new THREE.MeshLambertMaterial({ color: 0xbfeaf5, emissive: 0x3a8a9a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 7), fallMat);
+      sheet.position.set(x, 3.5, z - 2.95); scene.add(sheet);
+      const streakMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false });
+      for (let i = 0; i < 8; i++) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 1.3), streakMat);
+        m.userData = { fall: true, x: x + (i - 3.5) * 0.3, z: z - 2.9, ph: rnd() };
+        scene.add(m); steam.push(m);
+      }
+      const sm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
+      for (let i = 0; i < 7; i++) {
+        const m = new THREE.Mesh(Ico(0.35 + rnd() * 0.3), sm.clone());
+        m.userData = { x: x + (rnd() - 0.5) * 3, z: z - 2.2 + rnd() * 1.5, ph: rnd() * 4 };
         scene.add(m); steam.push(m);
       }
     }
@@ -3370,7 +3425,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (lit()) { o.state = 'idle'; setLying(p, false); tween(0.6, (k) => { p.inner.position.y = Math.sin(k * Math.PI) * 0.6; }); }
     } else if (o.state === 'stun') {
       o.moving = false; o.t -= dt;
-      if (o.t <= 0) { setLying(p, false); o.state = o.prev === 'follow' ? 'follow' : o.job ? 'work' : 'idle'; o.task = ''; }
+      if (o.t <= 0) { setLying(p, false); o.state = ['follow', 'ally', 'home'].includes(o.prev) ? o.prev : o.job ? 'work' : 'idle'; o.task = ''; }
+    } else if (o.state === 'ally') {
+      updAlly(o, dt);
+    } else if (o.state === 'home') {
+      // 村へ帰る仲間（道に引っかかったら村へ）
+      o.homeT = (o.homeT || 0) + dt;
+      if (go(o, 0, 3.2, 6, dt, 1.5) || (zoneOf(o.x, o.z) === 0 && Math.hypot(o.x, o.z) < Math.max(8, heatR() - 2)) || o.homeT > 60) {
+        if (o.homeT > 60) { o.x = R() * 4 - 2; o.z = 3 + R() * 3; }
+        o.state = 'idle'; o.moving = false; o.homeT = 0;
+      }
     } else if (!lit() && S.everLit) {
       // 火が消えた: かまどのそばで震える
       endIdle(o);
@@ -3385,6 +3449,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     p.g.rotation.y = o.face;
     animPerson(p, o.moving, dt);
     if (o.state === 'idle') poseIdle(o);
+    if (o.cheer > 0) cheerPose(p, o.cheer, o.cheerPh || 0);
     o.carrier.update(dt);
   }
 
@@ -3508,8 +3573,136 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (o.node) { o.node.res = null; o.node = null; }
     o.g.visible = true;
     o.prev = o.state;
-    o.state = 'stun'; o.t = 6; o.task = '';
+    o.state = 'stun'; o.t = o.prev === 'ally' ? Math.max(2, 5 - 0.3 * allyLv()) : 6; o.task = ''; // 仲間は修行するほど早く起きる
     setLying(o.p, true);
+  }
+
+  // =====================================================================
+  // 仲間との共闘と修行
+  // =====================================================================
+  const allyOpen = () => S.q >= CH3;
+  const allyLv = () => Math.min(TRAIN.length, S.ally.lv || 0);
+  const allyMax = () => ALLY_N[allyLv()];
+  const allies = () => people.filter((o) => o.state === 'ally' || (o.state === 'stun' && o.prev === 'ally'));
+  // 村の暇な住人を、連れていける人数まで呼ぶ（村の中でだけ呼べる）
+  function callAllies() {
+    if (!allyOpen()) return 0;
+    if (zoneOf(player.x, player.z) !== 0) { say('🤝 仲間は村の中で呼べる'); return 0; }
+    const want = allyMax() - allies().length;
+    if (want <= 0) { say(`🤝 いまは ${allyMax()}人まで連れていける（修行で増える）`); return 0; }
+    const free = people.filter((o) => o.state === 'idle' && !o.job && o.p)
+      .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z)).slice(0, want);
+    if (!free.length) { say('🤝 手のあいている住人がいない…'); return 0; }
+    for (const o of free) {
+      if (o.door) { const c = doorOut(o.door.b); o.x = c.x; o.z = c.z; o.door = null; o.g.scale.setScalar(1); } // 家の中・戸口にいた人は外へ
+      endIdle(o); o.state = 'ally'; o.task = ''; o.atk = 0; o.g.visible = true; burst(o.x, o.z, 0xffe27a, 8);
+    }
+    say(`🤝 ${free.length}人の仲間がついてきた！（${allies().length}/${allyMax()}人）`); snd.play('found');
+    return free.length;
+  }
+  function dismissAllies() {
+    const a = allies();
+    for (const o of a) { if (o.state === 'stun') o.prev = 'home'; else { o.state = 'home'; o.homeT = 0; } o.cheer = 0; }
+    if (a.length) say('🏠 仲間は村へ帰っていった');
+    return a.length;
+  }
+  function updAlly(o, dt) {
+    o.atk = (o.atk || 0) - dt;
+    // 遠くに離れたら（犬ぞり・倒れて村で目覚めたとき）すぐそばへ駆けつける
+    if (Math.hypot(player.x - o.x, player.z - o.z) > 30) {
+      const a = R() * TAU; o.x = player.x + Math.cos(a) * 2; o.z = player.z + Math.sin(a) * 2;
+      burst(o.x, o.z, 0xffffff, 8);
+    }
+    if (o.cheer > 0) { o.cheer -= dt; o.moving = false; faceTo(o, player.x, player.z, dt); return; }
+    // プレイヤーの近くの魔物と戦う（ボスを優先）
+    let tgt = null, bd = 1e9;
+    for (const w of wolves) {
+      if (Math.hypot(w.x - player.x, w.z - player.z) > 14) continue;
+      const d = Math.hypot(w.x - o.x, w.z - o.z) - (w.bid ? 8 : 0);
+      if (d < bd) { bd = d; tgt = w; }
+    }
+    if (tgt) {
+      const reach = 1.4 + (tgt.rad || (tgt.boss ? 1.3 : 0)), d = Math.hypot(tgt.x - o.x, tgt.z - o.z);
+      if (d > reach) go(o, tgt.x, tgt.z, 6.6, dt, reach - 0.1);
+      else {
+        o.moving = false; faceTo(o, tgt.x, tgt.z, dt);
+        if (o.atk <= 0) { o.atk = 0.9; o.p.swing = 0.28; hurtWolf(tgt, allyDmg(allyLv()), o.x, o.z); }
+      }
+      return;
+    }
+    // プレイヤーのうしろに扇形に並んでついていく
+    const team = allies(), i = team.indexOf(o), n = team.length;
+    const a = player.face + Math.PI + (i - (n - 1) / 2) * 0.6, r = 2.0 + (i % 2) * 0.6;
+    const tx = player.x + Math.sin(a) * r, tz = player.z + Math.cos(a) * r;
+    if (Math.hypot(tx - o.x, tz - o.z) > 0.5) go(o, tx, tz, (riding ? 17 : 6.4 * bootK(up('boots'))), dt, 0.3);
+    else { o.moving = false; faceTo(o, player.x + Math.sin(player.face) * 6, player.z + Math.cos(player.face) * 6, dt); }
+  }
+  // ばんざいして跳ねる
+  function cheerPose(p, t, ph) {
+    const k = performance.now() / 1000;
+    p.inner.position.y = Math.abs(Math.sin(k * 6 + ph)) * 0.5;
+    p.armL.rotation.x = p.armR.rotation.x = -2.7;
+    p.armL.rotation.z = -0.3 - Math.sin(k * 9 + ph) * 0.25; p.armR.rotation.z = -p.armL.rotation.z;
+    p.legL.rotation.x = p.legR.rotation.x = 0;
+    if (t <= 0.05) p.armL.rotation.z = p.armR.rotation.z = 0;
+  }
+  // ボスをたおしたら、プレイヤーも仲間もみんなで喜ぶ（花火・ばんざい・かけ声）
+  const WIN_CHEERS = ['やったー！', '🎉 勝った！', 'ばんざい！', '💪 修行のおかげ！', 'みんなの力だ！', 'ありがとう！', '🙌 やった！', 'すごい！'];
+  let cheerFx = null;
+  function celebrate(x, z, secs = 5) {
+    const team = allies();
+    for (const o of team) { if (o.state === 'stun') o.t = 0; o.cheer = secs; o.cheerPh = R() * TAU; }
+    player.cheer = secs;
+    for (let i = 0; i < 6; i++) wait(0.3 + i * 0.5, () => firework(x + (R() - 0.5) * 12, z + (R() - 0.5) * 12, FW_COL[Math.floor(R() * FW_COL.length)]));
+    snd.play('rescue');
+    if (cheerFx) for (const C of cheerFx.labels) C.L.kill();
+    cheerFx = { t: secs, labels: Array.from({ length: Math.min(4, team.length + 1) }, (_, i) => ({ L: mkLabel('cheer'), who: null, t: i * 0.4 })) };
+  }
+  function updCheer(dt) {
+    if (player.cheer > 0) { player.cheer -= dt; if (!player.moving) cheerPose(pl, player.cheer, 0); else if (player.cheer <= 0.05) cheerPose(pl, 0, 0); }
+    if (!cheerFx) return;
+    cheerFx.t -= dt;
+    if (cheerFx.t <= 0) { for (const C of cheerFx.labels) C.L.kill(); cheerFx = null; return; }
+    const who = [player, ...allies()];
+    for (const C of cheerFx.labels) {
+      C.t -= dt;
+      if (C.t <= 0) { const free = who.filter((w) => !cheerFx.labels.some((D) => D !== C && D.who === w)); C.who = (free.length ? free : who)[Math.floor(R() * (free.length || who.length))]; C.L.set(WIN_CHEERS[Math.floor(R() * WIN_CHEERS.length)]); C.t = 1.3 + R() * 1.2; }
+      if (!C.who) { C.L.show = false; continue; }
+      C.L.pos.set(C.who.x, 2.5, C.who.z); C.L.show = true;
+    }
+  }
+  // 修行: いまの修行の条件を満たしている間、進みがたまる
+  const curTrain = () => { const T = TRAIN[allyLv()]; return T && chOf(S.q) >= T.ch ? T : null; };
+  const nearAllies = () => allies().filter((o) => o.state === 'ally' && Math.hypot(o.x - player.x, o.z - player.z) < 9);
+  let trainPos = null, trainOn = false;
+  function trainAdd(v) {
+    const T = curTrain();
+    if (!T) return;
+    S.ally.p = (S.ally.p || 0) + v;
+    if (S.ally.p < T.n) return;
+    S.ally.lv = allyLv() + 1; S.ally.p = 0;
+    const lv = allyLv(), more = ALLY_N[lv] > ALLY_N[lv - 1];
+    say(`💪 修行をやりとげた！仲間の力が Lv${lv} に（攻撃 ${allyDmg(lv).toFixed(0)}${more ? `・連れていける仲間 ${ALLY_N[lv]}人` : ''}）`, 4.5);
+    snd.play('level');
+    for (const o of allies()) { burst(o.x, o.z, 0xffe27a, 10); if (o.state === 'ally') { o.cheer = 2.5; o.cheerPh = R() * TAU; } }
+    player.cheer = 2.5;
+    save();
+  }
+  function updTrain(dt, night) {
+    const T = curTrain();
+    const near = T ? nearAllies() : [];
+    trainOn = false;
+    if (!T || !near.length) { trainPos = null; return; }
+    const inR = (q, A, r) => Math.hypot(q.x - A.x, q.z - A.z) < r;
+    let add = 0;
+    if (T.k === 'bath') { if (inR(player, AREAS.spring, SPRING_R + 1) && near.some((o) => inR(o, AREAS.spring, SPRING_R + 1))) add = dt; }
+    else if (T.k === 'fall') { if (inR(player, AREAS.falls, FALLS_R) && near.some((o) => inR(o, AREAS.falls, FALLS_R + 2))) add = dt; }
+    else if (T.k === 'fire') { if (night && lit() && Math.hypot(player.x, player.z) < 7) add = dt; }
+    else if (T.k === 'run') {
+      if (!riding && zoneOf(player.x, player.z) === 2 && trainPos) add = Math.min(2, Math.hypot(player.x - trainPos.x, player.z - trainPos.z));
+      trainPos = { x: player.x, z: player.z };
+    }
+    if (add > 0) { trainOn = true; trainAdd(add); }
   }
 
   // =====================================================================
@@ -3549,20 +3742,25 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const wolvesOn = () => S.q >= 11;
   // kind: 'den'=村を囲む（従来）/ 'wild'=雪原でプレイヤーを狙う / 'boss'=大狼 / 'bear'=海岸の白熊
   // 地方のボス（昼も夜も縄張りをうろつく）。q=出てくるクエスト番号, hp=体力（たおすたびに hpK ずつ増える）
+  // sz = 見た目の大きさ（いちばん長い辺の m）。後の章のボスほど大きく、体力も多い（仲間と修行して倒す）
   const BOSSES = {
-    bear: { name: '🐻‍❄️ 白熊', home: BEAR_HOME, rg: 'coast', q: BEAR_Q, hp: 120, hpK: 50, drop: 'crystal', make: () => makeBear() },
-    boar: { name: '🐗 溶岩の大猪', home: W(REG.volcano, 12, 2), rg: 'volcano', q: CH[4] + 9, hp: 220, hpK: 60, drop: 'obsidian', speed: 4.7, make: () => makeBear({ color: 0x3a2e2a, tusks: true, eye: 0xff6a2a, mane: 0x5a3a2a, scale: 1.6 }) },
-    elk: { name: '🦌 森の主・大ヘラジカ', home: W(REG.forest, 14, -6), rg: 'forest', q: CH[5] + 9, hp: 260, hpK: 60, drop: 'wood', speed: 5.4, make: makeElk },
-    golem: { name: '🗿 氷のゴーレム', home: W(REG.ruins, 6, 4), rg: 'ruins', q: CH[6] + 9, hp: 360, hpK: 80, drop: 'gear', speed: 3.4, cd: 2, make: () => makeGiant({ color: 0xa9d8ec, rock: true, scale: 2.6, eye: 0x4ad8ff }) },
-    fox: { name: '🦊 オーロラの白狐', home: W(REG.aurora, 10, -4), rg: 'aurora', q: CH[7] + 9, hp: 300, hpK: 70, drop: 'star', speed: 6.2, cd: 1.1, make: () => makeWolf(false, { color: 0xfafcff, scale: 1.9, tail: true }) },
-    yeti: { name: '❄️ 雪男', home: W(REG.yeti, 16, -4), rg: 'yeti', q: CH[8] + 9, hp: 420, hpK: 90, drop: 'star', speed: 4.6, make: () => makeGiant({ color: 0xf3f6fa, scale: 2.5, face: 0x8a9aa8 }) },
-    warden: { name: '⚙️ 鋼の番人', home: W(REG.city, 4, 12), rg: 'city', q: CH[9] + 9, hp: 480, hpK: 100, drop: 'gear', speed: 3.8, make: () => makeGiant({ color: 0x6d7584, scale: 2.6, eye: 0xff5a3a, face: 0x2c3038 }) },
-    king: { name: '👑 冬の王', home: W(REG.tower, 10, -10), rg: 'tower', q: REG_BOSS_Q(10), hp: 600, hpK: 120, drop: 'star', speed: 5, cd: 1.2, summon: true, make: makeKing },
+    bear: { name: '🐻‍❄️ 白熊', home: BEAR_HOME, rg: 'coast', q: BEAR_Q, hp: 250, hpK: 50, sz: 3.6, drop: 'crystal', make: () => makeBear() },
+    boar: { name: '🐗 溶岩の大猪', home: W(REG.volcano, 12, 2), rg: 'volcano', q: CH[4] + 9, hp: 600, hpK: 60, sz: 4.4, drop: 'obsidian', speed: 4.7, make: () => makeBear({ color: 0x3a2e2a, tusks: true, eye: 0xff6a2a, mane: 0x5a3a2a, scale: 1.6 }) },
+    elk: { name: '🦌 森の主・大ヘラジカ', home: W(REG.forest, 14, -6), rg: 'forest', q: CH[5] + 9, hp: 850, hpK: 80, sz: 5.3, drop: 'wood', speed: 5.4, make: makeElk },
+    golem: { name: '🗿 氷のゴーレム', home: W(REG.ruins, 6, 4), rg: 'ruins', q: CH[6] + 9, hp: 1100, hpK: 100, sz: 6.2, drop: 'gear', speed: 3.4, cd: 2, make: () => makeGiant({ color: 0xa9d8ec, rock: true, scale: 2.6, eye: 0x4ad8ff }) },
+    fox: { name: '🦊 オーロラの白狐', home: W(REG.aurora, 10, -4), rg: 'aurora', q: CH[7] + 9, hp: 1700, hpK: 150, sz: 7.0, drop: 'star', speed: 6.2, cd: 1.1, make: () => makeWolf(false, { color: 0xfafcff, scale: 1.9, tail: true }) },
+    yeti: { name: '❄️ 雪男', home: W(REG.yeti, 16, -4), rg: 'yeti', q: CH[8] + 9, hp: 2100, hpK: 200, sz: 7.4, drop: 'star', speed: 4.6, make: () => makeGiant({ color: 0xf3f6fa, scale: 2.5, face: 0x8a9aa8 }) },
+    warden: { name: '⚙️ 鋼の番人', home: W(REG.city, 4, 12), rg: 'city', q: CH[9] + 9, hp: 2600, hpK: 250, sz: 8.1, drop: 'gear', speed: 3.8, make: () => makeGiant({ color: 0x6d7584, scale: 2.6, eye: 0xff5a3a, face: 0x2c3038 }) },
+    king: { name: '👑 冬の王', home: W(REG.tower, 10, -10), rg: 'tower', q: REG_BOSS_Q(10), hp: 3300, hpK: 300, sz: 9.0, drop: 'star', speed: 5, cd: 1.2, summon: true, make: makeKing },
   };
   function spawnWolf(kind = 'den', px, pz) {
     if (BOSSES[kind]) {
       const B = BOSSES[kind], w = B.make(), hp = B.hp + (S['k_' + kind] || 0) * B.hpK, { x, z } = B.home;
-      const o = { w, kind: 'beast', bid: kind, boss: true, name: B.name, x, z, face: 0, hp, hp0: hp, atk: 0, flash: 0, ang: 0, moving: false, home: { x, z } };
+      // 見た目の大きさを sz にそろえる（モデルごとの元の大きさは1度だけ測る）
+      if (!B.box) { const b = new THREE.Box3().setFromObject(w.g), v = b.getSize(new V3()); B.box = { l: Math.max(v.x, v.y, v.z), w: Math.max(v.x, v.z), h: v.y }; }
+      const sc = B.sz / B.box.l;
+      w.g.scale.setScalar(sc); w.labelY = B.box.h * sc + 0.7;
+      const o = { w, kind: 'beast', bid: kind, boss: true, name: B.name, x, z, face: 0, hp, hp0: hp, atk: 0, flash: 0, ang: 0, moving: false, home: { x, z }, rad: (B.box.w / 2) * sc * 0.75 };
       w.g.position.set(x, 0, z); scene.add(w.g); wolves.push(o);
       return o;
     }
@@ -3619,6 +3817,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       }
       S.kills++;
       if (mine) { if (o.boss) S.me.boss++; else S.me.kills++; }
+      if (o.boss) celebrate(o.x, o.z);
+      else if (curTrain()?.k === 'wolf' && nearAllies().length) trainAdd(1);
       sAt('yelp', o.x, o.z);
       burst(o.x, o.z, 0xdfe6f0, 10);
     }
@@ -3635,14 +3835,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 見張り小屋の護衛に追い払われている間は、働き場の仲間を襲わない（護衛自身はいつも襲わない）
         if (o.scared > 0) o.scared -= dt;
         let tgt = null, bd = 15;
-        for (const c of [player, ...people.filter((p) => ((p.state === 'work' && !(o.scared > 0) && p.job.kind !== 'watch') || p.state === 'follow') && p.g.visible)]) {
+        for (const c of [player, ...people.filter((p) => ((p.state === 'work' && !(o.scared > 0) && p.job.kind !== 'watch') || p.state === 'follow' || p.state === 'ally') && p.g.visible)]) {
           if ((c === player && (player.down || chSafe > 0)) || inHeat(c.x, c.z) || Math.hypot(c.x - o.home.x, c.z - o.home.z) > 26) continue;
           const d = Math.hypot(c.x - o.x, c.z - o.z);
           if (d < bd) { bd = d; tgt = c; }
         }
         o.hitWorker = !!tgt && tgt !== player && tgt.state === 'work';
         o.atk -= dt;
-        if (tgt && bd > 2.6) moveTo(o, tgt.x, tgt.z, B.speed || 4.3, dt, 2.55);
+        const reach = 1.3 + o.rad; // 大きいボスほど遠くまで届く
+        if (tgt && bd > reach) moveTo(o, tgt.x, tgt.z, B.speed || 4.3, dt, reach - 0.05);
         else if (tgt) {
           moving = false; faceTo(o, tgt.x, tgt.z, dt);
           if (o.atk <= 0) {
@@ -3655,7 +3856,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           o.ang += dt * 0.2;
           moveTo(o, o.home.x + Math.cos(o.ang) * 6, o.home.z + Math.sin(o.ang) * 6, 1.8, dt, 0.5);
         }
-        if (!o.growl && pd < 18) { o.growl = true; snd.play('howl', 0.7); say(`${o.name}だ！火のそばまで逃げれば追ってこない`, 3.5); }
+        if (!o.growl && pd < 18) {
+          o.growl = true; snd.play('howl', 0.7);
+          say(allyOpen() && !allies().length ? `${o.name}だ！ひとりでは手ごわい。🤝 村で仲間を呼んで、いっしょに戦おう` : `${o.name}だ！火のそばまで逃げれば追ってこない`, 3.5);
+        }
         else if (pd > 30) o.growl = false;
       } else if (!night && o.kind === 'wild' && !o.ice) {
         // 朝になったら雪原の奥へ去る
@@ -3668,7 +3872,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (Math.hypot(o.x, o.z) > WORLD_R - 0.5) { removeWolf(o); continue; }
       } else {
         let tgt = null, bd = o.boss ? 15 : 18;
-        const cands = [player, ...people.filter((p) => (p.state === 'work' || p.state === 'follow') && p.g.visible)];
+        const cands = [player, ...people.filter((p) => (p.state === 'work' || p.state === 'follow' || p.state === 'ally') && p.g.visible)];
         for (const c of cands) {
           if (c === player && (player.down || chSafe > 0)) continue;
           if (inHeat(c.x, c.z)) continue;
@@ -4318,7 +4522,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     player.swingCd -= dt;
     if (player.swingCd <= 0) {
       let tgt = null, bd = 1e9;
-      for (const w of wolves) { const d = Math.hypot(w.x - player.x, w.z - player.z) - (w.boss ? 1.3 : 0); if (d < 2.3 && d < bd) { bd = d; tgt = w; } }
+      for (const w of wolves) { const d = Math.hypot(w.x - player.x, w.z - player.z) - (w.rad || (w.boss ? 1.3 : 0)); if (d < 2.3 && d < bd) { bd = d; tgt = w; } }
       if (tgt) {
         player.swingCd = 0.45; pl.swing = 0.28;
         if (!player.moving) player.face = Math.atan2(tgt.x - player.x, tgt.z - player.z);
@@ -4376,6 +4580,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     pl.g.position.set(player.x, 0, player.z);
     pl.g.rotation.y = player.face;
     animPerson(pl, player.moving && !riding, dt);
+    updCheer(dt);
     player.carrier.update(dt);
     updDogs(dt, spd);
 
@@ -4417,6 +4622,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     updRegions(dt, night);
     updWolves(dt, night);
     updTowers(dt);
+    updTrain(dt, night);
 
     // ---- 資源の再生 ----
     for (const n of nodes) {
@@ -4562,7 +4768,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const m of steam) {
       m.visible = nearSpring;
       if (!nearSpring) continue;
-      const u = m.userData, k = ((t * 0.35 + u.ph) % 1.6) / 1.6;
+      const u = m.userData;
+      if (u.fall) { const k = (t * 1.3 + u.ph) % 1; m.position.set(u.x, 6.4 - k * 5.9, u.z); continue; } // 滝の白いすじ
+      const k = ((t * 0.35 + u.ph) % 1.6) / 1.6;
       m.position.set(u.x + Math.sin(t * 0.7 + u.ph) * 0.6 + k * 1.5, 0.3 + k * 5, u.z);
       m.scale.setScalar(0.5 + k * 1.6);
       m.material.opacity = 0.32 * Math.sin(k * Math.PI);
@@ -4704,7 +4912,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (S.found.lake) { g.fillStyle = '#9fd4ea'; g.beginPath(); g.arc(X(AREAS.lake.x), Z(AREAS.lake.z), LAKE_R * k, 0, TAU); g.fill(); }
     if (lit()) { g.fillStyle = 'rgba(255,150,60,.55)'; g.beginPath(); g.arc(X(0), Z(0), heat.cur * k, 0, TAU); g.fill(); }
     g.font = `${Math.round(u * 0.09)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const key in AREAS) if (S.found[key] && key !== 'coast') g.fillText(AREAS[key].icon, X(AREAS[key].x), Z(AREAS[key].z));
+    for (const key in AREAS) if ((S.found[key] || (key === 'falls' && curTrain()?.k === 'fall')) && key !== 'coast') g.fillText(AREAS[key].icon, X(AREAS[key].x), Z(AREAS[key].z));
     for (const p of warmPads) if (S.built[p.id] && p.kind !== 'lighthouse') g.fillText('🔥', X(p.x), Z(p.z));
     g.fillStyle = '#5fd0ff';
     for (const o of people) if (o.state === 'wild') { g.beginPath(); g.arc(X(o.x), Z(o.z), u * 0.018, 0, TAU); g.fill(); }
@@ -4847,6 +5055,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     save();
   }
 
+  let allyKey = '';
   function syncUI(night) {
     const q = QUESTS[S.q];
     ui.day = S.day; ui.best = S.best; ui.night = night;
@@ -4874,6 +5083,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.workers = people.filter((o) => o.job).length;
     ui.sled = hitched() > 0; ui.sledOff = !!S.sledOff; ui.riding = riding; ui.dogs = hitched();
     ui.meat = player.carrier.count('meat'); ui.hungry = riding && hungry;
+    // 仲間（🤝 ボタンとパネル）
+    {
+      const T = TRAIN[allyLv()], tt = T && TRAIN_T[T.k];
+      const a = allyOpen() ? {
+        n: allies().length, max: allyMax(), lv: allyLv(), lvMax: TRAIN.length, dmg: Math.round(allyDmg(allyLv())), inVillage: zoneOf(player.x, player.z) === 0,
+        train: T ? { icon: tt[0], t: tt[1], hint: tt[3], cur: Math.floor(S.ally.p || 0), need: T.n, unit: tt[2], lock: chOf(S.q) < T.ch ? T.ch : 0, on: trainOn } : null,
+      } : null;
+      const key = JSON.stringify(a);
+      if (key !== allyKey) { allyKey = key; ui.ally = a; }
+    }
     // 飾りのマス（まだ建っていない）に立っているときは、3つの中から選ぶ画面を出す
     {
       const p = padAt(player.x, player.z), dp = p && p.kind === 'deco' && !padLevel(p) ? p : null;
@@ -4970,6 +5189,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     dropAll,
     pickDeco,
     toggleSled,
+    callAllies,
+    dismissAllies,
     nextStory,
     endCredits,
     // クリア後のプレイサマリ（Summary.svelte が表示・画像化する）
@@ -4984,7 +5205,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { S, player, people, wolves, pads, nodes, spawnWolf, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35),
+    debug: { S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, tell, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35),
       // 自動プレイ（tools/frost-playthrough.mjs）用
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS } },
     destroy(wipe) {

@@ -167,6 +167,15 @@ window.__frostBot = (e) => {
       if (warm && P.warmth >= 97 && P.hp >= B.hpMax() - 0.05) st.warmUntil = false;
       else { st.act = 'warm'; if (warm) e.setJoy(0, 0); else steer(W.x, W.z, 0.5, dt); return; }
     }
+    // 仲間（第3章〜）: 村にいるときに呼ぶ。ボスのクエストでは、仲間を連れて、いまできる修行（温泉・滝・夜のかまど）を先にすませる
+    st.allyT = (st.allyT || 0) - dt;
+    if (S.q >= 37 && st.allyT <= 0 && Math.hypot(P.x, P.z) < 30 && d.allies().length < d.allyMax()) { st.allyT = 5; e.callAllies(); }
+    if (/たおそう/.test(d.quests[S.q]?.t || '') && S.q >= 37) {
+      const T = d.curTrain();
+      if (!d.allies().length) { st.act = 'call allies'; steer(0, 3, 2, dt); return; }
+      if (T && (T.k === 'bath' || T.k === 'fall')) { const A = B.AREAS[T.k === 'bath' ? 'spring' : 'falls']; st.act = 'train ' + T.k; steer(A.x, A.z - (T.k === 'fall' ? 1.5 : 0), 1, dt); return; }
+      if (T && T.k === 'fire' && isNight()) { st.act = 'train fire'; steer(0, 3, 1.5, dt); return; }
+    }
     // かまどの火（火夫小屋ができるまで）
     if (S.everLit && !S.built.stoker && S.fuel < B.maxFuel() * 0.35) {
       st.act = 'fuel';
