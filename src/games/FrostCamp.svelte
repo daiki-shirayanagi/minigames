@@ -3,6 +3,7 @@
   import { createGame, SAVE_KEY, ICON, UNLOCK } from './frost/engine.js';
   import { pwa } from '../pwa.svelte.js';
   import Summary from './frost/Summary.svelte';
+  import StoryScene from './frost/StoryScene.svelte';
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
 
@@ -14,7 +15,7 @@
     toast: '', day: 1, best: 1, night: false, fuel: 0, lit: false, flv: 1, warmth: 100, hp: 5, hpMax: 5,
     bag: 0, cap: 8, carry: {}, canUnload: false, pop: 2, beds: 2, quest: '', qprog: '', qn: 1, qmax: 1, temp: -22, blizz: '', cold: 0,
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
-    story: null, cine: false, credits: null, // 物語のふきだし / 点火の場面中 / エンドロール
+    scene: null, cine: false, credits: null, // 節目の章の物語アニメ { k, n } / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
     lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs } → 「背中の荷物を失った」表示
     ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
@@ -159,12 +160,10 @@
         <div class="chbar top"></div><div class="chbar bot"></div>
         {#each CONF as p}<i class="conf" style="left:{p.x}%;background:{p.c};animation-delay:{p.d}s;--s:{p.s};--r:{p.r}deg"></i>{/each}
         <div class="chbox">
-          {#if chFx.clear}<div class="chclear">🏆 第{KANJI[chFx.clear]}章 クリア！</div>{/if}
+          {#if chFx.clear}<div class="chclear">🏆 クリア！</div>{/if}
           <div class="chicon">{chFx.icon}</div>
           <div class="chnum">{chFx.n > 10 ? 'ENDING' : `第${KANJI[chFx.n]}章`}</div>
           <div class="chname">{#each [...chFx.name] as ch, i}<span style="animation-delay:{1.15 + i * 0.07}s">{ch}</span>{/each}</div>
-          <div class="chline"></div>
-          <div class="chintro">{chFx.intro}</div>
         </div>
       </div>
     {/key}
@@ -187,14 +186,8 @@
     {/key}
   {/if}
 
-  {#if ui.story && !chFx}
-    {#key ui.story.k}
-      <button class="story" class:up={ui.cine} onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.nextStory(); }} aria-label="次へ">
-        <span class="who">{ui.story.who}</span>
-        <span class="say">{ui.story.text}</span>
-        <span class="nx">▼</span>
-      </button>
-    {/key}
+  {#if ui.scene && !chFx}
+    {#key ui.scene.k}<StoryScene n={ui.scene.n} onclose={() => engine.closeScene()} />{/key}
   {/if}
 
   {#if ui.cine}<div class="cinebar top"></div><div class="cinebar bot"></div>{/if}
@@ -445,18 +438,6 @@
   @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
 
   /* ---- 章の演出 ---- */
-  /* ---- 物語のふきだし ---- */
-  .story {
-    position: absolute; left: 50%; bottom: calc(var(--safe-b) + 132px); transform: translateX(-50%); z-index: 4;
-    width: min(560px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 4px; text-align: left;
-    background: rgba(20, 18, 44, .9); color: #fff; border: 2px solid rgba(255, 226, 160, .7); border-radius: 16px;
-    padding: 10px 14px 12px; font: 700 14px/1.6 var(--font); cursor: pointer; pointer-events: auto;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: storyin .45s ease-out;
-  }
-  .story.up { bottom: calc(var(--safe-b) + 16vh); }
-  .story .who { color: #ffd27a; font-weight: 900; font-size: 13px; }
-  .story .nx { position: absolute; right: 12px; bottom: 6px; font-size: 10px; color: #ffd27a; animation: blink .8s steps(2) infinite; }
-  @keyframes storyin { from { opacity: 0; transform: translate(-50%, 14px); } }
 
   /* ---- 点火の場面の黒帯とエンドロール ---- */
   .cinebar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; z-index: 4; pointer-events: none; animation: barin 1.2s ease-out; }
@@ -538,12 +519,6 @@
   .spring .chname { text-shadow: 0 4px 0 #7a2550, 0 0 26px rgba(255, 160, 200, .95); }
   .chname span { display: inline-block; animation: drop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
   @keyframes drop { from { transform: translateY(-60px) scale(1.6); opacity: 0; } to { transform: none; opacity: 1; } }
-  .chline { width: 0; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, #ffe27a, transparent); animation: line .6s 1.7s ease-out forwards; }
-  @keyframes line { to { width: 80%; } }
-  .chintro {
-    font: 800 clamp(13px, 3.6vw, 16px)/1.45 var(--font); color: #e6efff; background: rgba(11, 10, 34, .6);
-    padding: 7px 14px; border-radius: 12px; animation: rise .5s 1.9s ease-out both;
-  }
   @keyframes rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
 
   /* ---- HUD ---- */
