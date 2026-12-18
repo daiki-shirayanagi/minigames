@@ -352,7 +352,7 @@
             </button>
           {/each}
         </div>
-        <div class="dn">あとから🎀のマスで選びなおせるよ（置くまで）</div>
+        <div class="dn">置くまでは、あとから飾りのマスで選びなおせるよ</div>
       </div>
     </div>
   {/if}
