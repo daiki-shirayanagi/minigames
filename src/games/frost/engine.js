@@ -2447,13 +2447,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (p.kind === 'landmark') return LANDMARKS[p.lm].names[Math.min(lv, 1)];
     if (p.kind === 'deco') { const D = decoOf(p); return D ? `${D.icon} ${D.name}をおく（飾り）` : '🎀 飾りを3つから選んでおく'; }
     if (p.kind === 'lighthouse') return ['', '🏮 灯台の土台', '🏮 灯台の塔', '🏮 灯台に火をともす'][lv + 1];
-    if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' && lv ? ` Lv${lv + 1}` : ''}`;
-    if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
-    if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} ${lv ? `Lv${lv}→${lv + 1}` : `Lv${lv + 1}`}`;
-    if (p.kind === 'kennel') return lv ? `🛷 犬ぞり Lv${lv + 1}（犬 ${Math.min(dogCount(), lv + 1)}/${lv + 1}）` : '🛷 犬ぞりを作る';
-    if (p.kind === 'furnace') return `🔥 かまど強化 Lv${flv()}→${flv() + 1}`;
+    // レベルはどのマスも「いまのレベル」だけを出す（名前 Lv5）。まだ建てていない建物は名前だけ、装備・道具は Lv0 から
+    const lvT = (n) => (n > 0 ? ` Lv${n}` : '');
+    if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' ? lvT(lv) : ''}`;
+    if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} Lv${lv}`;
+    if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} Lv${lv}`;
+    if (p.kind === 'kennel') return `🛷 犬ぞり${lv ? ` Lv${lv}（犬 ${Math.min(dogCount(), lv)}/${lv}）` : ''}`;
+    if (p.kind === 'furnace') return `🔥 かまど Lv${flv()}`;
     if (p.kind === 'pass') return `🏔️ ${PASSES[p.pass].name}の雪をどかす`;
-    return `${KIND[p.kind].icon} ${KIND[p.kind].name}${lv > 0 ? ` Lv${lv + 1}` : ''}`;
+    return `${KIND[p.kind].icon} ${KIND[p.kind].name}${lvT(lv)}`;
   }
   function padHtml(p) {
     const c = padCost(p), paid = paidOf(p);
