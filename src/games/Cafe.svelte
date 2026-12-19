@@ -517,6 +517,17 @@
               {/if}
             {/if}
           {/each}
+          <!-- マシンに出ているエスプレッソと泡ミルクの鮮度 -->
+          {#each [S.st.espresso.out > 0 && { k: 'src:shotOut', r: G.shotR(S) }, S.st.pitcher.foam && !G.has(S, 'steamer') && { k: 'src:pitcher', r: G.foamR(S) }].filter(Boolean) as g (g.k)}
+            {@const p = pr(g.k)}
+            {#if p}
+              {#if g.r > 0}
+                <div class="fresh" style="left:{p.x}px;top:{p.y}px"><i style="transform:scaleX({g.r});background:{patColor(g.r)}"></i></div>
+              {:else}
+                <div class="stale" style="left:{p.x}px;top:{p.y}px">時間切れ</div>
+              {/if}
+            {/if}
+          {/each}
           {#each cntOf() as c (c.k)}
             {@const p = pr(c.k)}
             {#if p}<b class="cnt" style="left:{p.x}px;top:{p.y}px">×{c.n}</b>{/if}
