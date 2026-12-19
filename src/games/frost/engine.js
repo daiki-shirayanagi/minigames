@@ -1386,7 +1386,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         ])));
         return piv;
       });
-      g.userData.tick = (t) => { seats[0].rotation.x = Math.sin(t * 1.6) * 0.35; seats[1].rotation.x = Math.sin(t * 1.6 + 2.2) * 0.22; };
+      g.userData.seat0 = seats[0]; // 主人公が乗っている間は、遊ぶ処理がこの座面をこぐ
+      g.userData.tick = (t) => { if (!g.userData.ride) seats[0].rotation.x = Math.sin(t * 1.6) * 0.35; seats[1].rotation.x = Math.sin(t * 1.6 + 2.2) * 0.22; };
     } else if (id === 'sauna') {
       // 奥にサウナ小屋（煙突から湯気）、手前に外気浴のいすと水風呂の樽
       add([
@@ -2751,6 +2752,192 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   if (S.carry) for (const t in S.carry) if (TYPES.includes(t)) for (let i = 0; i < Math.min(S.carry[t] | 0, 999); i++) player.carrier.add(t);
   const keys = new Set();
   const joy = { x: 0, z: 0 };
+
+  // =====================================================================
+  // 飾りで遊ぶ: 建った飾りのそばでその飾りをタップすると主人公が遊ぶ（すべる・つかる・こぐ…）。
+  //   飾りの外をタップ（または移動）でやめる。座標は飾りのモデルの中（拡大前）の値
+  // =====================================================================
+  const lerp = (a, b, k) => a + (b - a) * k;
+  // 折れ線の上を u (0..1) だけ進んだ位置と向き
+  const along = (pts, u) => {
+    const seg = []; let tot = 0;
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); tot += l; }
+    let d = Math.max(0, Math.min(1, u)) * tot, i = 0;
+    while (i < seg.length - 1 && d > seg[i]) { d -= seg[i]; i++; }
+    const a = pts[i], b = pts[i + 1], k = seg[i] ? d / seg[i] : 0;
+    return { x: lerp(a[0], b[0], k), z: lerp(a[1], b[1], k), face: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+  };
+  const pose = (P, o = {}) => {
+    P.legL.rotation.x = o.legL ?? 0; P.legR.rotation.x = o.legR ?? 0;
+    P.armL.rotation.x = o.armL ?? 0; P.armR.rotation.x = o.armR ?? 0;
+    P.armL.rotation.z = o.armZ ? -o.armZ : 0; P.armR.rotation.z = o.armZ || 0;
+    P.inner.rotation.x = o.lean || 0; P.inner.position.y = o.bob || 0; P.inner.position.z = 0;
+  };
+  const walkPose = (P, t, sp = 11) => { const s = Math.sin(t * sp) * 0.7; pose(P, { legL: s, legR: -s, armL: -s * 0.7, armR: s * 0.7, bob: Math.abs(Math.sin(t * sp)) * 0.06 }); };
+  const SIT = -1.5; // 足を前に出して座る
+  // 遊び方: door = やめたときに出る場所、at(t) = 遊んでいる t 秒目の位置 [x, y, z]・向き・dy（ワールドでの上下のずれ）。ポーズもここでつける
+  const PLAYS = {
+    slide: {
+      door: [1.7, 2.8],
+      at(t, P, st) {
+        const T = 5.6, k = t % T;
+        if (k < 1.5) { // 雪の階段をのぼる
+          const u = k / 1.5, z = lerp(-3.6, -1.3, u), y = Math.min(1.7, Math.max(0, (z + 3.3) / 1.65 * 1.7));
+          walkPose(P, t, 9); return { x: 0, y, z, face: 0 };
+        }
+        if (k < 1.9) { pose(P, { legL: SIT, legR: SIT, armL: -0.4, armR: -0.4 }); return { x: 0, y: 1.7, z: -1.2, dy: -0.5, face: 0 }; }
+        if (k < 2.75) { // すべりおりる（だんだん速く、ばんざい）
+          const u = Math.pow((k - 1.9) / 0.85, 1.7), z = lerp(-1.2, 2.25, u);
+          if (!st.whee) { st.whee = 1; snd.play('pick'); }
+          pose(P, { legL: SIT, legR: SIT, armL: -2.8, armR: -2.8, armZ: 0.35, lean: -0.35 });
+          return { x: 0, y: Math.max(0, 1.7 * (1 - (z + 1.2) / 3.4)) + 0.1, z, dy: -0.5, face: 0 };
+        }
+        st.whee = 0;
+        if (k < 3.3) { const u = (k - 2.75) / 0.55; pose(P, { legL: SIT, legR: SIT, armL: -1.2, armR: -1.2 }); return { x: 0, y: 0, z: lerp(2.25, 2.9, Math.sin(u * Math.PI / 2)), dy: -0.48, face: 0 }; }
+        const a = along([[0, 2.9], [1.5, 2.5], [1.5, -3.3], [0, -3.6]], (k - 3.3) / (T - 3.3));
+        walkPose(P, t, 11); return { x: a.x, y: 0, z: a.z, face: a.face };
+      },
+    },
+    onsen: {
+      door: [0, 3.0], heal: true,
+      at(t, P) {
+        pose(P, { legL: SIT, legR: SIT, armL: -0.3, armR: -0.3, armZ: 0.5, bob: Math.sin(t * 0.9) * 0.03 });
+        return { x: -0.7, y: 0, z: 0.55, dy: -0.62, face: 0.35 + Math.sin(t * 0.3) * 0.15 };
+      },
+    },
+    kamakura: {
+      door: [0, 2.7],
+      at(t, P) {
+        // 入口にちょこんと座って、ろうそくの明かりで手をあたためる（小さめにして、入口におさまるように）
+        pose(P, { legL: SIT, legR: SIT, armL: -1.1 + Math.sin(t * 2) * 0.08, armR: -1.1 - Math.sin(t * 2) * 0.08, lean: Math.sin(t * 0.7) * 0.05 });
+        return { x: 0, y: 0.25, z: 1.72, dy: -0.42, face: 0, s: 0.8 };
+      },
+    },
+    swing: {
+      door: [-0.75, 1.9],
+      at(t, P, st, g) {
+        const amp = Math.min(0.75, 0.15 + t * 0.12), a = Math.sin(t * 1.7) * amp, L = 1.84;
+        if (g.userData.seat0) g.userData.seat0.rotation.x = a;
+        pose(P, { legL: SIT + Math.cos(t * 1.7) * 0.45, legR: SIT + Math.cos(t * 1.7) * 0.45, armL: -2.75, armR: -2.75, lean: a });
+        return { x: -0.75, y: 2.55 - L * Math.cos(a), z: L * Math.sin(a), dy: -0.5, face: 0 };
+      },
+      ride: true,
+    },
+    sauna: {
+      door: [-0.45, 0.9],
+      at(t, P, st) {
+        const T = 13, k = t % T;
+        if (k < 0.8) { // いすから小屋の戸へ
+          const a = along([[st.k0 ? -1.1 : -0.45, st.k0 ? 1.4 : 0.9], [-0.45, 0.6], [-0.45, 0.1]], k / 0.8);
+          walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: Math.PI };
+        }
+        if (k < 5) { P.g.visible = false; st.k0 = 1; pose(P); return { x: -0.45, y: 0, z: -0.3, face: Math.PI }; }
+        P.g.visible = true;
+        if (k < 6.0) { const a = along([[-0.45, 0.1], [0.6, 0.9], [1.35, 2.25]], (k - 5) / 1.0); walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: a.face }; }
+        if (k < 8.2) { // 水風呂の樽につかる（ぶるぶる）
+          pose(P, { legL: SIT, legR: SIT, armL: -0.4, armR: -0.4, armZ: 0.2, bob: Math.sin(t * 40) * 0.012 });
+          return { x: 1.35, y: 0, z: 1.5, dy: -0.95, face: 0.3 };
+        }
+        if (k < 9.0) { const a = along([[1.35, 2.25], [0, 2.6], [-1.1, 2.0]], (k - 8.2) / 0.8); walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: a.face }; }
+        // 外気浴のいすでととのう
+        if (!st.said) { st.said = 1; say('🧖 ととのった…', 2.2); }
+        pose(P, { legL: SIT + 0.25, legR: SIT + 0.25, armL: -0.3, armR: -0.3, armZ: 0.45, lean: -0.75, bob: Math.sin(t * 0.8) * 0.015 });
+        return { x: -1.1, y: 0.42, z: 1.55, dy: -0.47, face: Math.PI };
+      },
+    },
+    rink: {
+      door: [0, 3.0],
+      at(t, P) {
+        const a = Math.PI / 2 + t * 0.85, rx = 2.85, rz = 1.85;
+        const s = Math.sin(t * 3.4) * 0.45;
+        pose(P, { legL: s, legR: -s, armL: -0.25, armR: -0.25, armZ: 1.15, bob: 0.02 });
+        return { x: Math.cos(a) * rx, y: 0.1, z: Math.sin(a) * rz, face: Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz) };
+      },
+    },
+  };
+  const playPads = pads.filter((p) => p.kind === 'deco');
+  const playOf = (p) => p && S.built[p.id] && p.bld && PLAYS[S.decoPick[p.id]] ? PLAYS[S.decoPick[p.id]] : null;
+  const playR = (p) => (decoOf(p)?.col || 3.3) * (p.bld.children[0]?.scale.x || 1); // 飾りの大きさ（当たり判定の半径。リンクは歩ける氷なので氷の広さ）
+  const playReach = (p) => playOf(p) && Math.hypot(p.x - player.x, p.z - player.z) < playR(p) + 4.2;
+  let play = null; // { p, P: 遊び方, t, enter: { x, z, k, n } }
+  const playLbl = new Map();
+  const _pv = new V3();
+  const playWorld = (p, x, y, z) => { const g = p.bld.children[0]; p.bld.updateMatrixWorld(true); return g.localToWorld(_pv.set(x, y, z)); };
+  function startPlay(p) {
+    const P = playOf(p);
+    if (!P || play) return;
+    const g = p.bld.children[0];
+    if (P.ride) g.userData.ride = true;
+    const st = {}, a = P.at(0, pl, st, g), w = playWorld(p, a.x, a.y, a.z);
+    const n = Math.min(1.1, Math.max(0.25, Math.hypot(w.x - player.x, w.z - player.z) / 5));
+    play = { p, P, t: 0, st, from: { x: player.x, z: player.z }, n };
+    player.vx = player.vz = 0; player.dump = null;
+    snd.play('put');
+  }
+  function stopPlay() {
+    if (!play) return;
+    const { p, P } = play, g = p.bld.children[0];
+    if (P.ride) { g.userData.ride = false; }
+    play = null;
+    pose(pl); pl.g.visible = true; pl.g.position.y = 0; pl.g.scale.setScalar(1);
+    const d = playWorld(p, P.door[0], 0, P.door[1]);
+    player.x = d.x; player.z = d.z; player.vx = player.vz = 0;
+    pushOut(player, 0.35);
+  }
+  function updPlay(dt) {
+    const { p, P, st } = play, g = p.bld.children[0];
+    let x, y, z, face;
+    const a = P.at(Math.max(0, play.t - play.n), pl, st, g), w = playWorld(p, a.x, a.y, a.z);
+    const rot = p.bld.rotation.y;
+    if (play.t < play.n) { // 飾りの遊ぶ位置まで歩いていく
+      const k = play.t / play.n;
+      x = lerp(play.from.x, w.x, k); z = lerp(play.from.z, w.z, k); y = 0;
+      face = Math.atan2(w.x - play.from.x, w.z - play.from.z);
+      pl.g.visible = true; walkPose(pl, play.t);
+    } else { x = w.x; y = w.y + (a.dy || 0); z = w.z; face = rot + a.face; }
+    pl.g.scale.setScalar(play.t < play.n ? 1 : a.s || 1);
+    play.t += dt;
+    player.x = x; player.z = z; player.face = face; player.moving = false;
+    pl.g.position.set(x, y, z);
+    pl.g.rotation.y = face;
+  }
+  // 画面のタップ（px、ゲーム画面の左上から）。遊んでいる間は飾りの外でやめる。遊んでいないときは、そばの飾りに当たれば遊ぶ
+  const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _gp = new THREE.Plane(new V3(0, 1, 0), 0), _hit = new V3();
+  _ray.layers.enableAll(); // まとめ描き（batcher）に回した元のメッシュはレイヤー1にある
+  function decoHit(p, sx, sy) {
+    if (!p.bld) return false;
+    _ndc.set((sx / root.clientWidth) * 2 - 1, -(sy / root.clientHeight) * 2 + 1);
+    _ray.setFromCamera(_ndc, camera);
+    if (_ray.intersectObject(p.bld, true).length) return true;
+    if (_ray.ray.intersectPlane(_gp, _hit) && Math.hypot(_hit.x - p.x, _hit.z - p.z) < playR(p) + 0.3) return true;
+    // 頭の上の「あそぶ」の札
+    const L = playLbl.get(p.id);
+    if (L?.show) { _a.copy(L.pos).project(camera); const lx = ((_a.x + 1) / 2) * root.clientWidth, ly = ((1 - _a.y) / 2) * root.clientHeight; if (Math.hypot(sx - lx, sy - ly + 14) < 40) return true; }
+    return false;
+  }
+  function tapAt(sx, sy) {
+    if (!running || cine || ui.decoForce || ui.scene) return false;
+    if (play) { if (!decoHit(play.p, sx, sy)) { stopPlay(); return true; } return false; }
+    const p = playPads.find((q) => playReach(q) && decoHit(q, sx, sy));
+    if (p) { startPlay(p); return true; }
+    return false;
+  }
+  function playKey() {
+    if (play) { stopPlay(); return; }
+    let best = null, bd = 1e9;
+    for (const q of playPads) if (playReach(q)) { const d = Math.hypot(q.x - player.x, q.z - player.z); if (d < bd) { bd = d; best = q; } }
+    if (best) startPlay(best);
+  }
+  function updPlayLabels() {
+    for (const p of playPads) {
+      const near = !play && playReach(p);
+      let L = playLbl.get(p.id);
+      if (!L && near) { L = mkLabel('pile play'); L.set('👆 あそぶ'); playLbl.set(p.id, L); }
+      if (!L) continue;
+      L.show = near;
+      if (near) { if (p.playH == null) { const bx = new THREE.Box3(); p.bld.traverse((o) => { if (o.isMesh && !o.material.transparent) bx.expandByObject(o); }); p.playH = bx.max.y; } L.pos.set(p.x, p.playH + 0.3, p.z); } // 札の高さ: 湯気（半透明）は除いた飾りのてっぺん
+    }
+  }
 
   // =====================================================================
   // 生存者
@@ -4490,6 +4677,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   function collapse(why) {
+    stopPlay();
     // 背中の荷物は失う（何を失ったかを画面に出す）
     const lost = {};
     for (const it of player.carrier.items) lost[it.type] = (lost[it.type] || 0) + 1;
@@ -4521,6 +4709,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function knock(o, fx, fz, k) { const d = Math.hypot(o.x - fx, o.z - fz) || 1; o.x += ((o.x - fx) / d) * k; o.z += ((o.z - fz) / d) * k; pushOut(o, 0.35); }
   function hitPlayer(fx, fz, k = 2.5) {
     if (player.hurtCd > 0 || chSafe > 0) return;
+    stopPlay();
     player.hp -= 1; player.hurt = 0.3; player.hurtCd = 1; ui.hit++; snd.play('hurt');
     knock(player, fx, fz, k);
   }
@@ -4617,6 +4806,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (keys.has('w') || keys.has('arrowup')) jz -= 1;
     if (keys.has('s') || keys.has('arrowdown')) jz += 1;
     if (cine || fairy) jx = jz = 0; // 点火の場面・エンドロール・妖精が贈り物を届ける間は動かない
+    if (play && (cine || Math.hypot(jx, jz) > 0.1)) stopPlay(); // 飾りで遊んでいる間に動かしたらやめる
+    if (play) { jx = jz = 0; player.vx = player.vz = 0; }
     const jl = Math.hypot(jx, jz);
     if (jl > 1) { jx /= jl; jz /= jl; }
     const cold = player.warmth < 25;
@@ -4647,11 +4838,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       stepT -= dt;
       if (stepT <= 0) { stepT = (riding ? 0.22 : 0.3) / player.spK; snd.play('step', (riding ? 0.5 : 0.8) + R() * 0.4); }
     }
-    const warm = inHeat(player.x, player.z);
+    const warm = !!play || inHeat(player.x, player.z);
     if (warm) {
       player.warmth = Math.min(100, player.warmth + 30 * dt);
       // 温泉に浸かるとハートが爆速で回復する（1秒で約3個）
-      const bath = Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1;
+      const bath = Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1 || !!(play && play.P.heal && play.t > play.n); // 村の温泉につかっても同じ
       const hp0 = player.hp;
       player.hp = Math.min(hpMax(), player.hp + (bath ? 3 : 0.5) * dt);
       if (bath && !inBath) S.me.baths++;
@@ -4678,7 +4869,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
 
     // 攻撃 > 採取
     player.swingCd -= dt;
-    if (player.swingCd <= 0) {
+    if (player.swingCd <= 0 && !play) {
       let tgt = null, bd = 1e9;
       for (const w of wolves) { const d = Math.hypot(w.x - player.x, w.z - player.z) - (w.rad || (w.boss ? 1.3 : 0)); if (d < 2.3 && d < bd) { bd = d; tgt = w; } }
       if (tgt) {
@@ -4735,10 +4926,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (!d.mine) S.me.got[d.type] = (S.me.got[d.type] || 0) + 1; // オオカミやボスが落とした物を拾った
       } else if (d.t > (d.mine ? 600 : 90)) { scene.remove(d.m); drops.splice(i, 1); }
     }
-    pl.g.position.set(player.x, 0, player.z);
-    pl.g.rotation.y = player.face;
-    animPerson(pl, player.moving && !riding, dt);
-    updCheer(dt);
+    if (play) updPlay(dt);
+    else {
+      pl.g.position.set(player.x, 0, player.z);
+      pl.g.rotation.y = player.face;
+      animPerson(pl, player.moving && !riding, dt);
+      updCheer(dt);
+    }
+    updPlayLabels();
     player.carrier.update(dt);
     updDogs(dt, spd);
 
@@ -5306,7 +5501,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   };
   resize();
   addEventListener('resize', resize);
-  const kd = (e) => { const k = e.key.toLowerCase(); if (running && (k === 'q' || k === ' ') && !e.repeat) { dropAll(); e.preventDefault(); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); } };
+  const kd = (e) => { const k = e.key.toLowerCase(); if (running && (k === 'q' || k === ' ') && !e.repeat) { dropAll(); e.preventDefault(); return; } if (running && k === 'enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) { playKey(); e.preventDefault(); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); } };
   const ku = (e) => keys.delete(e.key.toLowerCase());
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   const vis = () => { if (document.hidden) save(); snd.suspend(document.hidden); };
@@ -5353,6 +5548,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       }
     },
     setJoy(x, z) { joy.x = x; joy.z = z; },
+    tap: tapAt,
     dropAll,
     pickDeco,
     toggleSled,
@@ -5374,6 +5570,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     perf: { batcher, renderer, scene, DPR_MAX },
     debug: { S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
       // 自動プレイ（tools/frost-playthrough.mjs）用
+      play: () => play && { id: S.decoPick[play.p.id], t: play.t }, playKey, startPlay: (id) => startPlay(padById[id]), stopPlay,
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS, shop: () => shop.st } },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
