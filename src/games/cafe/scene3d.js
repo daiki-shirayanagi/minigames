@@ -572,7 +572,7 @@ export function createScene(canvas) {
   const people = new Map(); // cust id → { P, x, born }
   const flying = new Map(); // ホール係が運んでいる物: fly id → group
   const anchors = {}; // 画面に重ねる表示の位置（名前 → Vector3）
-  let carry = null, carryKey = '';
+  const carries = new Map(); // 指（pointer id）→ { obj, key, pos, stream }
   let pos = {}; // id → Vector3（道具の置き場所）
 
   function layoutOf(S) {
@@ -621,7 +621,8 @@ export function createScene(canvas) {
     const { L, P, pads } = layoutOf(S); pos = P;
     for (const z of zones.values()) z.used = false;
     const shown = new Set([...L.shelf, ...L.row1, ...L.row2, ...L.srv]);
-    const dragSrc = V.drag?.moved ? V.drag.src : null;
+    const DR = V.drags || []; // 持っている物（指ごと）
+    const held = new Set(DR.map((d) => d.src));
     // 置き場所
     for (const id of Object.keys(B)) {
       const o = B[id];
@@ -639,14 +640,14 @@ export function createScene(canvas) {
     const gr = B.grinder;
     if (st.grinder.busy) { gr.crank.rotation.y += dt * 6; gr.g.rotation.z = Math.sin(t * 40) * 0.01; } else gr.g.rotation.z = 0;
     gr.beansIn.visible = st.grinder.busy > 0;
-    const nDose = Math.max(0, st.grinder.dose - (dragSrc === 'dose' ? 1 : 0));
+    const nDose = Math.max(0, st.grinder.dose - (held.has('dose') ? 1 : 0));
     gr.dose.visible = nDose > 0; gr.dose2.visible = nDose > 1;
     // 2つのときは手前と奥に並べる（横に出すとマシンと重なるので）
     gr.dose.position.z = nDose > 1 ? 0.04 : 0.18; gr.dose2.position.z = 0.36;
     gr.dose.scale.setScalar(nDose > 1 ? 1.15 : 1.35); gr.dose2.scale.setScalar(1.15);
     // ドリッパー
     const d = st.dripper, D = B.dripper;
-    D.g.visible = !G.has(S, 'machine') && dragSrc !== 'dripper';
+    D.g.visible = !G.has(S, 'machine') && !held.has('dripper');
     const dp = d.at === 'server' ? P.server.clone().add(new THREE.Vector3(0, 0.55, 0)) : P.stand ? P.stand.clone().add(new THREE.Vector3(0, 0.51, 0)) : new THREE.Vector3(0, -5, 0);
     D.g.position.copy(dp); D.g.userData.base = 1.22;
     D.paper.visible = d.paper; D.paper.material = toon(d.step === 'used' ? 0xd8c3a8 : 0xfffdf8, { side: THREE.DoubleSide });
@@ -663,7 +664,7 @@ export function createScene(canvas) {
     }
     // サーバー（ドリップ・マシン抽出中は、できあがる分が少しずつ溜まっていく）
     const mach = G.has(S, 'machine'), scap = G.srvCap(S);
-    srvStream.visible = false;
+    for (const c of carries.values()) c.stream.visible = false;
     for (const id of ['server', 'server2', 'server3', 'server4']) {
       const SV = B[id];
       if (!SV.g.visible) continue;
@@ -678,8 +679,8 @@ export function createScene(canvas) {
       SV.ice.visible = false; // サーバーはいつも熱いコーヒー（氷はグラスへ）
       SV.lid.visible = !mach && d.at !== 'server'; // マシンのころは中身（氷・コーヒー）が見えるようにふたなし
       SV.steam.visible = sv.n > 0 && sv.kind === 'hot' && G.srvR(sv) > 0; SV.steam.userData.tick(t);
-      SV.g.visible = dragSrc !== id;
-      if (dragSrc !== id) SV.g.rotation.set(0, 0, 0);
+      SV.g.visible = !held.has(id);
+      if (!held.has(id)) SV.g.rotation.set(0, 0, 0);
       if (mach) {
         SV.g.userData.base = G.has(S, 'srvBig') ? 1.1 : 0.92;
         setZone(id, P[id].x, 0, P[id].z, 0.42, 0.8, 0.42);
@@ -695,7 +696,7 @@ export function createScene(canvas) {
     }
     // ケトル
     const K = B.kettle, ks = st.kettle;
-    K.g.visible = !G.has(S, 'machine') && dragSrc !== 'kettle';
+    K.g.visible = !G.has(S, 'machine') && !held.has('kettle');
     if (P.stove) { K.g.position.copy(P.stove).add(new THREE.Vector3(-0.05, 0.12, 0)); K.g.userData.base = 1.22; K.g.rotation.set(0, -0.5, 0); K.body.rotation.z = 0; K.stream.visible = false; anchors['src:kettle'] = K.g.position.clone().add(new THREE.Vector3(0, 0.2, 0)); }
     K.steam.visible = ks.w >= 50 || ks.heat > 0; K.steam.userData.tick(t);
     B.stove.flame.visible = ks.heat > 0;
@@ -716,7 +717,7 @@ export function createScene(canvas) {
     E.cups.forEach((c, i) => { c.visible = brewing && i < nE; c.position.x = xOf(i, nE); c.scale.setScalar(csOf(nE)); });
     // 左から1つ目、2つ目…（取ったら残りは左へ詰める）
     E.outs.forEach((o, i) => {
-      o.visible = i < e.out && dragSrc !== G.outSrc(i);
+      o.visible = i < e.out && !held.has(G.outSrc(i));
       if (i < e.out) o.userData.setKind(e.kinds[i] || 'shot');
       o.position.x = xOf(i, e.out); o.scale.setScalar(csOf(e.out));
     });
@@ -736,14 +737,14 @@ export function createScene(canvas) {
     // スチーム
     for (const [w, pid] of [['wand', 'pitcher'], ['wand2', 'pitcher2']]) {
       const W = B[w], pt = st[pid];
-      W.pitcher.visible = dragSrc !== pid;
+      W.pitcher.visible = !held.has(pid);
       W.foam.visible = pt.foam;
       W.steam.visible = pt.busy > 0; W.steam.userData.tick(t * 2);
       if (P[w]) anchors['src:' + pid] = P[w].clone().add(new THREE.Vector3(-0.07, 0.3, 0.07));
     }
     // オーブン・ショーケース
     B.oven.win.material = st.oven.busy ? toon(0xff9a3c, { emissive: 0xff6a00, emissiveIntensity: 0.6 + Math.sin(t * 6) * 0.2 }) : toon(0x1e1a18);
-    B.case.cakes.forEach((c, i) => (c.visible = i < st.case.n - (dragSrc === 'case' && i === st.case.n - 1 ? 1 : 0)));
+    B.case.cakes.forEach((c, i) => (c.visible = i < st.case.n - (held.has('case')&& i === st.case.n - 1 ? 1 : 0)));
     // ぴょこん（仕上がり）
     for (const id of Object.keys(V.pop || {})) {
       const o = B[id]; if (!o) continue;
@@ -766,7 +767,7 @@ export function createScene(canvas) {
       if (sc.k !== k) { if (sc.g) scene.remove(sc.g); sc.g = k ? mkCup(k) : null; sc.k = k; if (sc.g) { sc.g.scale.setScalar(sOf(i)); sc.g.userData.src = 'slot:' + i; scene.add(sc.g); sc.g.userData.popT = 0.3; } }
       if (sc.g) {
         sc.g.position.set(slotX(j), 0.03, zOf(i));
-        sc.g.visible = dragSrc !== 'slot:' + i;
+        sc.g.visible = !held.has('slot:' + i);
         const stale = G.isStale(S, i);
         if (sc.g.userData.stale !== stale) { // 時間切れはくすんだ色に
           sc.g.userData.stale = stale;
@@ -774,8 +775,8 @@ export function createScene(canvas) {
         }
         const f = sc.g.userData.setFill;
         if (f) { // サーバーから注いでいる途中の量
-          const pouring = G.isSrv(dragSrc) && V.drag.over === 'slot:' + i;
-          const sv = pouring ? G.srvOf(S, dragSrc) : null;
+          const pd = DR.find((d) => G.isSrv(d.src) && d.over === 'slot:' + i);
+          const sv = pd ? G.srvOf(S, pd.src) : null;
           f(sv ? Math.min(1, sv.cupT / G.T.cupPour) : 0, k === 'glassIce' ? 'iced' : 'hot');
         }
         const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(sOf(i) * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(sOf(i));
@@ -835,9 +836,9 @@ export function createScene(canvas) {
     // 置ける所の光
     for (const [id, Z] of zones) {
       if (!Z.used) { Z.box.position.y = -99; Z.mark.visible = false; continue; }
-      const on = !!V.drag?.moved && V.can(id);
+      const on = DR.some((d) => V.can(d.src, id));
       Z.mark.visible = on;
-      if (on) { Z.mark.material.color.set(V.drag.over === id ? 0x7fe0b8 : 0xffe08a); Z.mark.material.opacity = 0.35 + Math.sin(t * 6) * 0.1; }
+      if (on) { Z.mark.material.color.set(DR.some((d) => d.over === id) ? 0x7fe0b8 : 0xffe08a); Z.mark.material.opacity = 0.35 + Math.sin(t * 6) * 0.1; }
       if (Z.box.position.y !== -99) anchors['drop:' + id] ??= Z.box.position.clone();
       if (!id.startsWith('cust:') && !id.startsWith('slot:')) anchors['drop:' + id] = Z.box.position.clone();
     }
@@ -873,33 +874,43 @@ export function createScene(canvas) {
     if (src === 'pitcher2') return B.wand2.pitcher.clone();
     return null;
   }
-  const carryPos = new THREE.Vector3();
+  const isShared = (o) => Object.values(B).some((x) => x.g === o); // ケトル・ドリッパー・サーバーは置き場所の物をそのまま持つ
   function updateCarry(S, V, t) {
-    const dg = V.drag?.moved ? V.drag : null;
-    const key = dg ? dg.src + ':' + (G.itemOf(S, dg.src) || '') : '';
-    if (key !== carryKey) {
-      if (carry && carry.parent === scene && !Object.values(B).some((o) => o.g === carry)) scene.remove(carry);
-      carry = dg ? makeCarry(S, dg.src) : null; carryKey = key;
-      if (carry) { if (!carry.parent) scene.add(carry); carry.visible = true; carryPos.set(NaN, 0, 0); }
+    const DR = V.drags || [];
+    const live = new Set(DR.map((d) => d.id));
+    for (const [id, c] of carries) if (!live.has(id)) { if (c.obj && c.obj.parent === scene && !isShared(c.obj)) scene.remove(c.obj); scene.remove(c.stream); carries.delete(id); }
+    for (const dg of DR) {
+      const key = dg.src + ':' + (G.itemOf(S, dg.src) || '');
+      let c = carries.get(dg.id);
+      if (!c) { c = { obj: null, key: '', pos: new THREE.Vector3(NaN, 0, 0), stream: cyl(0.025, 0.02, 1, 0x5a3420, 8) }; c.stream.visible = false; scene.add(c.stream); carries.set(dg.id, c); }
+      if (c.key !== key) {
+        if (c.obj && c.obj.parent === scene && !isShared(c.obj)) scene.remove(c.obj);
+        c.obj = makeCarry(S, dg.src); c.key = key;
+        if (c.obj) { if (!c.obj.parent) scene.add(c.obj); c.obj.visible = true; c.pos.set(NaN, 0, 0); }
+      }
+      if (c.obj) carryOne(S, V, t, dg, c);
     }
-    if (!carry) return;
+  }
+  function carryOne(S, V, t, dg, c) {
+    const carry = c.obj, carryPos = c.pos, srvStream = c.stream;
     carry.visible = true;
     setRay(dg.x, dg.y);
     const p = new THREE.Vector3();
     ray.ray.intersectPlane(plane, p);
     let goal = p, tilt = 0;
     const isK = dg.src === 'kettle';
+    const canHere = dg.over && V.can(dg.src, dg.over);
     if (isK && (dg.over === 'dripper' || dg.over === 'server') && pos.server) {
       // 注ぐ姿勢: 注ぎ口がドリッパーの真上に来るように
       const dp = B.dripper.g.position;
       tilt = dg.pouring ? 0.7 : 0.25;
       goal = new THREE.Vector3(dp.x - 0.56, dp.y + 0.5, dp.z);
-    } else if (G.isSrv(dg.src) && dg.over?.startsWith('slot:') && V.can(dg.over)) {
+    } else if (G.isSrv(dg.src) && dg.over?.startsWith('slot:') && canHere) {
       // カップの右上で傾ける
       const a = anchors['drop:' + dg.over];
       tilt = dg.pouring ? 1.15 : 0.35;
       if (a) goal = new THREE.Vector3(a.x + 0.62, 0.95, a.z + 0.15);
-    } else if (dg.over && V.can(dg.over)) {
+    } else if (canHere) {
       const a = anchors['drop:' + dg.over];
       if (a) goal = p.clone().lerp(new THREE.Vector3(a.x, Math.max(0.6, a.y + 0.3), a.z), 0.5);
     }
@@ -922,11 +933,9 @@ export function createScene(canvas) {
         const lip = carry.localToWorld(new THREE.Vector3(-0.22, 0.42, 0));
         const bot = 0.33, len = Math.max(0.05, lip.y - bot);
         srvStream.position.set(lip.x, bot + len / 2, lip.z); srvStream.scale.set(1, len, 1);
-        srvStream.material = toon(0x5a3420);
       }
     } else carry.rotation.set(Math.sin(t * 4) * 0.05, 0, Math.sin(t * 3) * 0.05);
   }
-  const srvStream = cyl(0.025, 0.02, 1, 0x5a3420, 8); srvStream.visible = false; scene.add(srvStream);
 
   // ---------- 当たり判定 ----------
   const visibleChain = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };

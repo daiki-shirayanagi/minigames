@@ -121,21 +121,24 @@
   const prog = (o, k, total) => (o[k] > 0 ? 1 - o[k] / total : null);
 
   // ---------- ドラッグ ----------
-  let drag = $state(null); // { src, x, y, sx, sy, moved, over, pouring }
+  // 指ごとのドラッグ（左右の親指で2つまで同時に持てる）: { src, x, y, sx, sy, moved, over, pouring, id }
+  let drags = $state([]);
+  const dragOf = (id) => drags.find((d) => d.id === id);
   let pourMsgAt = 0;
   // ドラッグ中、置ける場所を光らせる
-  const can = (tgt) => !!drag && drag.moved && G.check(S, drag.src, tgt).ok;
-  const isOver = (tgt) => !!drag && drag.over === tgt;
+  const can = (tgt) => drags.some((d) => d.moved && G.check(S, d.src, tgt).ok);
+  const isOver = (tgt) => drags.some((d) => d.over === tgt);
   function down(e, src) {
-    if (!running || drag || e.button > 0) return;
+    if (!running || e.button > 0 || dragOf(e.pointerId) || drags.length >= 2) return;
+    if (drags.some((d) => d.src === src)) return; // もう片方の指が持っている物は持てない
     audio.unlock();
     e.preventDefault();
     if (!G.canDrag(S, src)) { idleTip(src); return; }
-    drag = { src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, over: null, pouring: false, id: e.pointerId };
+    drags.push({ src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, over: null, pouring: false, id: e.pointerId });
     if (src === 'kettle') S.dragKettle = true;
   }
   // 指の下の置き場所（重なっていたら、置ける方を優先）
-  function targetAt(x, y) {
+  function targetAt(drag, x, y) {
     if (!scene) return null;
     const l = local(x, y);
     const ids = scene.zoneAt(l.x, l.y, drag.src);
@@ -165,7 +168,7 @@
     return { x: x - r.left, y: y - r.top };
   }
   function stageDown(e) {
-    if (!scene || !running || drag) return;
+    if (!scene || !running) return;
     const l = local(e.clientX, e.clientY);
     const src = scene.pick(l.x, l.y);
     if (!src) return;
@@ -174,15 +177,19 @@
     down(e, src);
   }
   function move(e) {
-    if (!drag || e.pointerId !== drag.id) return;
+    const drag = dragOf(e.pointerId);
+    if (!drag) return;
     drag.x = e.clientX; drag.y = e.clientY;
     if (!drag.moved && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 6) drag.moved = true;
-    drag.over = drag.moved ? targetAt(drag.x, drag.y) : null;
+    drag.over = drag.moved ? targetAt(drag, drag.x, drag.y) : null;
   }
   function up(e) {
-    if (!drag || e.pointerId !== drag.id) return;
+    const drag = dragOf(e.pointerId);
+    if (!drag) return;
     const { src, over, moved, dumped, laid } = drag;
-    drag = null; S.dragKettle = false; for (const id of G.srvIds(S)) G.srvOf(S, id).cupT = 0;
+    drags = drags.filter((d) => d !== drag);
+    S.dragKettle = drags.some((d) => d.src === 'kettle');
+    if (G.isSrv(src)) G.srvOf(S, src).cupT = 0;
     lastAct = now;
     if (!moved) {
       // カップ・グラスはタップするだけで、受け渡し台の空いている所へ順に置ける
@@ -299,9 +306,9 @@
   onMount(() => {
     window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + G.freeSpot(S) } : a && a.to === 'counter' ? { ...a, to: 'slot:' + G.freeSpot(S, true) } : a; }; // 自動テスト用
     window.__cafeSlots = () => [...S.slots];
-    window.__cafeDrag = () => drag && { ...drag, cupT: G.isSrv(drag.src) ? G.srvOf(S, drag.src).cupT : 0, slots: [...S.slots] };
+    window.__cafeDrag = () => { const drag = drags[0]; return drag && { ...drag, cupT: G.isSrv(drag.src) ? G.srvOf(S, drag.src).cupT : 0, slots: [...S.slots] }; };
     window.__cafeS = () => $state.snapshot(S);
-    window.__cafeTarget = (x, y) => (drag ? { t: targetAt(x, y), src: drag.src, cap, l: local(x, y), p0: scene.project('drop:slot:0'), ok0: G.check(S, drag.src, 'slot:0'), doneAt: drag.doneAt, over: drag.over } : null);
+    window.__cafeTarget = (x, y) => { const drag = drags[0]; return drag ? { t: targetAt(drag, x, y), src: drag.src, cap, l: local(x, y), p0: scene.project('drop:slot:0'), ok0: G.check(S, drag.src, 'slot:0'), doneAt: drag.doneAt, over: drag.over } : null; };
     window.__cafeAt = (k) => { const p = scene?.project(k), r = stageEl?.getBoundingClientRect(); return p && r ? [r.left + p.x, r.top + p.y] : null; };
     try {
       saved = JSON.parse(localStorage.getItem(G.SAVE_KEY));
@@ -315,39 +322,40 @@
       if (running) {
         G.tick(S, dt, emit);
         // ケトルをドリッパー（サーバー）の上で持っている間は注ぐ
-        // カップ・グラスを持ったまま受け渡し台の空いた場所を通ると、そこへ次々に置いていく
-        if ((drag?.src === 'cups' || drag?.src === 'glasses') && drag.moved && drag.over?.startsWith('slot:') && !S.slots[+drag.over.slice(5)]) {
-          if (G.drop(S, drag.src, drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
+        for (const drag of drags) {
+          // カップ・グラスを持ったまま受け渡し台の空いた場所を通ると、そこへ次々に置いていく
+          if ((drag?.src === 'cups' || drag?.src === 'glasses') && drag.moved && drag.over?.startsWith('slot:') && !S.slots[+drag.over.slice(5)]) {
+            if (G.drop(S, drag.src, drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
+          }
+          // 氷を持ったまま受け渡し台を通ると、氷の入っていないグラスへ次々に入れていく
+          if (drag?.src === 'ice' && drag.moved && drag.over?.startsWith('slot:') && S.slots[+drag.over.slice(5)] === 'glass') {
+            if (G.drop(S, 'ice', drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
+          }
+          // ミルク・チョコを持ったまま台を通ると、入れられるカップ・グラスへ次々に入れていく
+          if ((drag?.src === 'milk' || drag?.src === 'choco') && drag.moved && drag.over?.startsWith('slot:') && G.check(S, drag.src, drag.over).ok) {
+            if (G.drop(S, drag.src, drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
+          }
+          // ドリッパーをゴミ箱にかざすと、中身（ペーパーと粉）だけ捨てる。持ったまま置き台かサーバーへ戻せる
+          if (drag?.src === 'dripper' && drag.moved && drag.over === 'trash' && G.check(S, 'dripper', 'trash').ok) {
+            G.drop(S, 'dripper', 'trash', emit);
+            drag.dumped = true;
+            say('ポイッ！ 置き台かサーバーへ戻そう');
+          }
+          if (G.isSrv(drag?.src) && drag.moved && drag.over?.startsWith('slot:')) {
+            const r = G.pourCup(S, dt, +drag.over.slice(5), emit, drag.src);
+            drag.pouring = r.ok && !r.done;
+            if (r.ok && now - pourMsgAt > 0.5) { pourMsgAt = now; audio.play('pour'); }
+            if (r.done) { lastAct = now; drag.doneAt = [drag.x, drag.y]; }
+          } else if (drag?.src === 'kettle' && drag.moved && (drag.over === 'dripper' || drag.over === 'server')) {
+            const r = G.pour(S, dt, emit);
+            drag.pouring = r.ok;
+            if (!r.ok && r.msg && now - pourMsgAt > 1.5) { pourMsgAt = now; say(r.msg); }
+            if (r.ok && now - pourMsgAt > 0.6) { pourMsgAt = now; audio.play('pour'); }
+          } else { drag.pouring = false; if (G.isSrv(drag.src)) G.srvOf(S, drag.src).cupT = 0; }
         }
-        // 氷を持ったまま受け渡し台を通ると、氷の入っていないグラスへ次々に入れていく
-        if (drag?.src === 'ice' && drag.moved && drag.over?.startsWith('slot:') && S.slots[+drag.over.slice(5)] === 'glass') {
-          if (G.drop(S, 'ice', drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
-        }
-        // ミルク・チョコを持ったまま台を通ると、入れられるカップ・グラスへ次々に入れていく
-        if ((drag?.src === 'milk' || drag?.src === 'choco') && drag.moved && drag.over?.startsWith('slot:') && G.check(S, drag.src, drag.over).ok) {
-          if (G.drop(S, drag.src, drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
-        }
-        // ドリッパーをゴミ箱にかざすと、中身（ペーパーと粉）だけ捨てる。持ったまま置き台かサーバーへ戻せる
-        if (drag?.src === 'dripper' && drag.moved && drag.over === 'trash' && G.check(S, 'dripper', 'trash').ok) {
-          G.drop(S, 'dripper', 'trash', emit);
-          drag.dumped = true;
-          say('ポイッ！ 置き台かサーバーへ戻そう');
-        }
-        if (G.isSrv(drag?.src) && drag.moved && drag.over?.startsWith('slot:')) {
-          const r = G.pourCup(S, dt, +drag.over.slice(5), emit, drag.src);
-          drag.pouring = r.ok && !r.done;
-          if (r.ok && now - pourMsgAt > 0.5) { pourMsgAt = now; audio.play('pour'); }
-          if (r.done) { lastAct = now; drag.doneAt = [drag.x, drag.y]; }
-        } else if (drag?.src === 'kettle' && drag.moved && (drag.over === 'dripper' || drag.over === 'server')) {
-          const r = G.pour(S, dt, emit);
-          drag.pouring = r.ok;
-          if (!r.ok && r.msg && now - pourMsgAt > 1.5) { pourMsgAt = now; say(r.msg); }
-          if (r.ok && now - pourMsgAt > 0.6) { pourMsgAt = now; audio.play('pour'); }
-        } else if (drag) { drag.pouring = false; if (G.isSrv(drag.src)) G.srvOf(S, drag.src).cupT = 0; }
       }
       if (scene && started) {
-        const l = drag ? local(drag.x, drag.y) : null;
-        const view = { drag: drag && { ...drag, x: l.x, y: l.y }, can: (id) => G.check(S, drag.src, id).ok, pop };
+        const view = { drags: drags.filter((d) => d.moved).map((d) => ({ ...d, ...local(d.x, d.y) })), can: (src, id) => G.check(S, src, id).ok, pop };
         scene.sync(book && demoS ? demoS : S, view, running ? dt : book ? dt : dt * 0.3);
         scene.render();
         frame++;
@@ -356,7 +364,7 @@
     };
     raf = requestAnimationFrame(loop);
     const iv = setInterval(() => { if (running) save(); }, 3000);
-    const vis = () => { hidden = document.hidden; if (document.hidden) { if (started && S.phase === 'open') paused = true; drag = null; save(); } };
+    const vis = () => { hidden = document.hidden; if (document.hidden) { if (started && S.phase === 'open') paused = true; drags = []; S.dragKettle = false; save(); } };
     document.addEventListener('visibilitychange', vis);
     addEventListener('pagehide', save);
     return () => {
@@ -394,7 +402,7 @@
   <div class="bar" class:show={p !== null}><i style="transform:scaleX({p ?? 0})"></i></div>
 {/snippet}
 
-<div class="game" bind:this={root} style="--accent:{game.color}" class:dragging={!!drag}>
+<div class="game" bind:this={root} style="--accent:{game.color}" class:dragging={drags.length > 0}>
   {#if !started}
     <div class="title">
       <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>
@@ -447,7 +455,7 @@
               <div class="bub" class:can={can('cust:' + c.id)} class:over={isOver('cust:' + c.id)} style="left:{p.x}px;top:{p.y}px">
                 <div class="ois">
                   {#each orderView(c) as o}
-                    <span class="oi {o.s}"><Cup k={o.k} size={34} />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
+                    <span class="oi {o.s}" role="button" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} onclick={() => openBook(o.k)}><Cup k={o.k} size={34} />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
                   {/each}
                 </div>
                 <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>
@@ -671,6 +679,7 @@
   .stage { position: relative; flex: 1; min-height: 0; border-radius: 16px; overflow: hidden; touch-action: none; cursor: grab; background: #f3e1c6; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .stage > :not(canvas) { pointer-events: none; }
+  .stage > .bub { pointer-events: auto; cursor: pointer; } /* 注文の吹き出しはタップで作り方 */
   .lo.prep { left: 50%; right: auto; transform: translateX(-50%); background: #2f7d5b; font-size: 14px; padding: 4px 14px; display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
   .lo.prep small { font-size: 10px; font-weight: 700; opacity: .9; }
   .lo { position: absolute; top: 10px; right: 10px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; z-index: 2; }
