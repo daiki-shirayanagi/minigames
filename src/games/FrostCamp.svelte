@@ -14,7 +14,7 @@
   let engine;
   const ui = $state({
     toast: '', day: 1, best: 1, night: false, fuel: 0, lit: false, flv: 1, warmth: 100, hp: 5, hpMax: 5,
-    bag: 0, cap: 8, carry: {}, canUnload: false, pop: 2, beds: 2, quest: '', qprog: '', qn: 1, qmax: 1, temp: -22, blizz: '', cold: 0,
+    bag: 0, cap: 8, carry: {}, canUnload: false, pop: 2, beds: 2, quest: '', qprog: '', qn: 1, qmax: 1, temp: -22, blizz: '', cold: 0, aurora: 0,
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
     scene: null, cine: false, credits: null, // 節目の章の物語アニメ { k, n } / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
@@ -167,6 +167,7 @@
   <div class="labels" class:hide={ui.cine} bind:this={labelsEl}></div>
 
   <div class="frost" style="opacity:{ui.cold}"></div>
+  {#if ui.aurora > 0}<div class="aurora" style="opacity:{ui.aurora}"><i></i><i></i></div>{/if}
   {#if ui.blizz === 'on'}<div class="blizz"></div>{/if}
   <div class="hitfx" class:go={hitFx} onanimationend={() => (hitFx = false)}></div>
   <div class="faintfx" class:go={faintFx} onanimationend={() => (faintFx = false)}></div>
@@ -448,6 +449,25 @@
   .frost {
     position: absolute; inset: 0; pointer-events: none; transition: opacity .4s;
     background: radial-gradient(ellipse at center, rgba(200, 230, 255, 0) 45%, rgba(200, 230, 255, .55) 75%, rgba(235, 248, 255, .95) 100%);
+  }
+  /* オーロラ: 画面の上の端（北の空）に揺れる光のカーテン。下へは薄く消えて、画面のじゃまをしない */
+  .aurora {
+    position: absolute; left: -10%; right: -10%; top: 0; height: 34vh; pointer-events: none; transition: opacity 1s; mix-blend-mode: screen;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 42%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 42%, transparent 100%);
+  }
+  .aurora i {
+    position: absolute; inset: 0;
+    background:
+      repeating-linear-gradient(90deg, rgba(110, 255, 200, 0) 0 10px, rgba(120, 255, 205, .75) 16px, rgba(110, 255, 200, 0) 26px 34px),
+      linear-gradient(to bottom, rgba(160, 120, 255, .0) 0, rgba(170, 120, 255, .6) 18%, rgba(90, 255, 190, .75) 42%, rgba(90, 255, 190, 0) 90%);
+    transform-origin: 50% 0; animation: aurwave 7s ease-in-out infinite alternate;
+  }
+  .aurora i + i { opacity: .7; animation-duration: 11s; animation-direction: alternate-reverse; filter: hue-rotate(40deg); top: 3vh; }
+  @keyframes aurwave {
+    0% { transform: skewX(-12deg) scaleY(.85); background-position: 0 0, 0 0; }
+    50% { transform: skewX(8deg) scaleY(1.05); }
+    100% { transform: skewX(-4deg) scaleY(.9); background-position: 160px 0, 0 0; }
   }
   .blizz {
     position: absolute; inset: 0; pointer-events: none;
