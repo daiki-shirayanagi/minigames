@@ -518,6 +518,11 @@ export function createScene(canvas) {
       if (sc.g) {
         sc.g.position.set(slotX(i), 0.03, PZ);
         sc.g.visible = dragSrc !== 'slot:' + i;
+        const stale = G.isStale(S, i);
+        if (sc.g.userData.stale !== stale) { // 時間切れはくすんだ色に
+          sc.g.userData.stale = stale;
+          sc.g.traverse((m) => { if (m.isMesh) { if (!m.userData.mat0) m.userData.mat0 = m.material; m.material = stale ? toon(m.userData.mat0.color.clone().lerp(new THREE.Color(0x8a8580), 0.55).getHex(), { transparent: m.userData.mat0.transparent, opacity: m.userData.mat0.opacity }) : m.userData.mat0; } });
+        }
         const f = sc.g.userData.setFill;
         if (f) { // サーバーから注いでいる途中の量
           const r = dragSrc === 'server' && V.drag.over === 'slot:' + i ? Math.min(1, S.st.server.cupT / G.T.cupPour) : 0;

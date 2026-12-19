@@ -75,7 +75,7 @@
       'glasses>slot': 'アイス用に、グラスをタップか台の上をなぞって置こう',
       'server>slot': S.st.server.kind === 'iced' ? 'サーバーをグラスの上で傾けて注ごう' : 'サーバーをカップの上で傾けて注ごう',
       'slot>cust': 'カップをお客さんへ渡そう',
-      'slot>trash': 'いらないカップはゴミ箱へ',
+      'slot>trash': 'いらないカップや時間切れの物はゴミ箱へ',
       'ice>server': 'アイス用に、先に氷をサーバーへ',
       'server>trash': 'サーバーの中身を捨てて切りかえよう',
       'dose>machine': '粉をコーヒーマシンへ',
@@ -466,6 +466,20 @@
               {#if d.step === 'bloom' || d.step === 'drip'}<div class="dstep" style="left:{p.x}px;top:{p.y}px">{d.step === 'bloom' ? '蒸らし中' : 'ぽたぽた'}</div>{/if}
             {/if}
           {/if}
+          <!-- 受け渡し台のできあがった物: おいしく出せる残り時間 -->
+          {#each S.slots as k, i}
+            {#if k && G.T.fresh[k]}
+              {@const p = pr('src:slot:' + i)}
+              {@const r = Math.max(0, (S.fresh[i] ?? 0) / G.T.fresh[k])}
+              {#if p}
+                {#if r > 0}
+                  <div class="fresh" style="left:{p.x}px;top:{p.y}px"><i style="transform:scaleX({r});background:{patColor(r)}"></i></div>
+                {:else}
+                  <div class="stale" style="left:{p.x}px;top:{p.y}px">時間切れ</div>
+                {/if}
+              {/if}
+            {/if}
+          {/each}
           {#each cntOf() as c (c.k)}
             {@const p = pr(c.k)}
             {#if p}<b class="cnt" style="left:{p.x}px;top:{p.y}px">×{c.n}</b>{/if}
@@ -631,6 +645,9 @@
   .gauge i { position: absolute; left: 0; right: 0; bottom: 0; background: #7cc4ff; }
   .gauge b { position: absolute; left: 0; right: 0; height: 2px; background: #fff; }
   .dstep { position: absolute; transform: translate(-50%, -48px); font-size: 10px; font-weight: 800; color: #5b361e; background: #fffaf0; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+  .fresh { position: absolute; width: 40px; height: 5px; transform: translate(-50%, 26px); border-radius: 3px; background: #0003; overflow: hidden; box-shadow: 0 0 0 1.5px #fff; }
+  .fresh i { display: block; height: 100%; transform-origin: left; transition: background .5s; }
+  .stale { position: absolute; transform: translate(-50%, 20px); font-size: 10px; font-weight: 800; color: #fff; background: #8a7f78; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
   .cnt { position: absolute; transform: translate(4px, -20px); background: #e0892f; color: #fff; font-size: 11px; border-radius: 999px; padding: 0 5px; }
   .crew { position: absolute; left: 6px; top: 6px; display: flex; gap: 2px; background: #fff6e8cc; border-radius: 12px; padding: 2px 4px; }
   .sf { display: block; }

@@ -34,6 +34,8 @@ export const T = {
   oven: 10, ovenYield: 4, caseCap: 8,
   hall: 1.6, barista: 2.6, dripStaff: 1,
   day: 300, // 8:00〜20:00 を何秒で回すか
+  // できあがった物をおいしく出せる秒数（受け渡し台に置いてから）。過ぎても消えないが、もう出せない
+  fresh: { hot: 45, iced: 35, latte: 45, ilatte: 35, mocha: 45, cake: 90 },
 };
 const OPEN_MIN = 8 * 60, CLOSE_MIN = 20 * 60, LAST_ORDER = 19 * 60 + 30;
 
@@ -115,8 +117,16 @@ export function freeSpot(S) {
 // 置きたい場所 ti が空いていればそこへ、だめなら左から空いている所へ
 function place(S, k, ti = -1) {
   const i = ti >= 0 && ti < slotCap(S) && !S.slots[ti] ? ti : freeSpot(S);
-  S.slots[i] = k;
+  setSlot(S, i, k);
 }
+// 受け渡し台の i 番に k を置く（できあがった物なら、おいしく出せる時間を付ける）
+function setSlot(S, i, k) {
+  S.slots[i] = k;
+  S.fresh[i] = k && T.fresh[k] ? T.fresh[k] : null;
+}
+export const isStale = (S, i) => FINISHED.has(S.slots[i]) && S.fresh[i] != null && S.fresh[i] <= 0;
+// 出せる物がある場所（時間切れは除く）
+const servable = (S, k) => S.slots.findIndex((x, i) => x === k && !isStale(S, i));
 export const seats = (S) => (has(S, 'seat4') ? 4 : has(S, 'seat3') ? 3 : 2);
 const doseCap = (S) => (has(S, 'grinder') ? T.doseCapAuto : T.doseCap);
 
@@ -127,6 +137,7 @@ export function newState() {
     coins: 0, rep: 0, served: 0, lost: 0, best: 0,
     servedBy: {}, own: {},
     slots: [], // 受け渡し台に置いたカップ。添字が台の場所で、空いた所は null（取っても他のカップは動かない）
+    fresh: [], // できあがった物の残り秒数（slots と同じ添字）。0 になったら出せない
     st: {
       grinder: { dose: 0, busy: 0 },
       kettle: { w: 100, heat: 0 },
@@ -150,6 +161,7 @@ export function fixState(s) {
   for (const k of Object.keys(base)) if (s[k] === undefined) s[k] = base[k];
   for (const k of Object.keys(base.st)) s.st[k] = { ...base.st[k], ...(s.st[k] || {}) };
   s.staff = { ...base.staff, ...(s.staff || {}) };
+  if (!Array.isArray(s.fresh)) s.fresh = s.slots.map((k) => (k && T.fresh[k] ? T.fresh[k] : null));
   for (const c of s.cust) if (!c.look) c.look = makeLook(seeded(c.id));
   return s;
 }
@@ -201,6 +213,7 @@ export function tick(S, dt, emit = () => {}) {
   if (S.served >= 3 || S.day > 1) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / T.day);
   const st = S.st;
   const run = (o, k, done) => { if (o[k] > 0) { o[k] -= dt; if (o[k] <= 0) { o[k] = 0; done(); } } };
+  S.slots.forEach((k, i) => { if (FINISHED.has(k) && S.fresh[i] > 0) { S.fresh[i] = Math.max(0, S.fresh[i] - dt); if (!S.fresh[i]) emit('stale', i); } });
   run(st.grinder, 'busy', () => { st.grinder.dose++; emit('done', 'grinder'); });
   run(st.kettle, 'heat', () => { st.kettle.w = 100; emit('done', 'kettle'); });
   const d = st.dripper;
@@ -267,8 +280,8 @@ function staffTick(S, dt, emit) {
     } else {
       outer: for (const c of byUrg) {
         for (const k of remaining(c)) {
-          const i = S.slots.indexOf(k);
-          if (i >= 0) { S.slots[i] = null; }
+          const i = servable(S, k);
+          if (i >= 0) { setSlot(S, i, null); }
           else if (k === st.server.kind && st.server.n > 0 && st.dripper.at !== 'server') { st.server.n--; if (!st.server.n) st.server.kind = null; }
           else if (k === 'cake' && st.case.n > 0) st.case.n--;
           else continue;
@@ -289,7 +302,7 @@ function staffTick(S, dt, emit) {
     } else if (!st.machine.busy && st.server.n === 0 && st.grinder.dose > 0) {
       let hot = 0, iced = 0;
       for (const c of activeCust(S)) for (const x of remaining(c)) { if (x === 'hot') hot++; if (x === 'iced') iced++; }
-      for (const x of S.slots) { if (x === 'hot') hot--; if (x === 'iced') iced--; }
+      S.slots.forEach((x, i) => { if (isStale(S, i)) return; if (x === 'hot') hot--; if (x === 'iced') iced--; });
       if (hot > 0 || iced > 0) F.drip = { t: T.dripStaff, job: { ice: iced > hot } };
     }
   }
@@ -401,15 +414,16 @@ function act(S, src, tgt, emit) {
     if (!c || c.leave) return no('');
     const k = si >= 0 ? S.slots[si] : src === 'case' ? 'cake' : null;
     if (!k) return no('');
+    if (si >= 0 && isStale(S, si)) return no('時間がたって出せないよ。ゴミ箱へ');
     if (!remaining(c).includes(k)) return no(FINISHED.has(k) ? 'ご注文とちがうよ' : 'まだできあがっていないよ');
     return yes(() => {
-      if (si >= 0) S.slots[si] = null; else st.case.n--;
+      if (si >= 0) setSlot(S, si, null); else st.case.n--;
       c.got.push(k);
       if (remaining(c).length === 0 && c.coming.length === 0) pay(S, c, emit);
     }, 'give');
   }
   if (tgt === 'trash') {
-    if (si >= 0) return yes(() => (S.slots[si] = null), 'trash');
+    if (si >= 0) return yes(() => setSlot(S, si, null), 'trash');
     if (src === 'dripper') {
       if (!d.paper && !d.grounds) return no('まだ使っていないよ');
       // ペーパーだけ捨てる。ドリッパーはその場（サーバーの上か置き台）に残る
@@ -501,21 +515,21 @@ function act(S, src, tgt, emit) {
         if (st.machine.busy) return no('いま抽出中');
         return yes(() => (sv.ice = true), 'ice');
       }
-      if (cupAt === 'shot') return yes(() => (S.slots[ti] = 'shotIce'), 'ice');
+      if (cupAt === 'shot') return yes(() => setSlot(S, ti, 'shotIce'), 'ice');
       return no(has(S, 'ilatte') ? '氷はサーバーか、エスプレッソのカップへ' : '氷はサーバーへ');
     case 'milk':
       if (tgt === 'wand') {
         if (st.pitcher.foam || st.pitcher.busy) return no('泡ミルクはもうあるよ');
         return yes(() => (st.pitcher.busy = T.steam), 'steam');
       }
-      if (cupAt === 'shotIce') return yes(() => (S.slots[ti] = 'ilatte'), 'milk');
+      if (cupAt === 'shotIce') return yes(() => setSlot(S, ti, 'ilatte'), 'milk');
       return no(cupAt ? 'このカップにはミルクの泡を' : 'ミルクはスチームノズルへ');
     case 'pitcher':
-      if (cupAt === 'shot') return yes(() => { S.slots[ti] = 'latte'; st.pitcher.foam = false; }, 'foam');
-      if (cupAt === 'shotChoco') return yes(() => { S.slots[ti] = 'mocha'; st.pitcher.foam = false; }, 'foam');
+      if (cupAt === 'shot') return yes(() => { setSlot(S, ti, 'latte'); st.pitcher.foam = false; }, 'foam');
+      if (cupAt === 'shotChoco') return yes(() => { setSlot(S, ti, 'mocha'); st.pitcher.foam = false; }, 'foam');
       return no('泡ミルクはエスプレッソのカップへ');
     case 'choco':
-      if (cupAt === 'shot') return yes(() => (S.slots[ti] = 'shotChoco'), 'milk');
+      if (cupAt === 'shot') return yes(() => setSlot(S, ti, 'shotChoco'), 'milk');
       return no('チョコはエスプレッソのカップへ');
     case 'shotOut':
       if (ti >= 0 || tgt === 'slots') {
@@ -563,7 +577,7 @@ export function pourCup(S, dt, i, emit = () => {}) {
   sv.cupT += dt;
   if (sv.cupT >= T.cupPour) {
     sv.cupT = 0;
-    S.slots[i] = sv.kind; sv.n--; if (!sv.n) sv.kind = null;
+    setSlot(S, i, sv.kind); sv.n--; if (!sv.n) sv.kind = null;
     emit('pourCup', 'slot:' + i);
     return { ok: true, done: true };
   }
@@ -602,7 +616,7 @@ export function nextDay(S) {
   S.dayStats = { sales: 0, tips: 0, served: 0, lost: 0 };
   // 新しい日は片付いたお店から: 台のカップ、サーバーのコーヒー、ドリッパーや機械の中身を全部リセット
   const fresh = newState();
-  S.slots = []; S.st = fresh.st; S.staff = fresh.staff; S.cust = [];
+  S.slots = []; S.fresh = []; S.st = fresh.st; S.staff = fresh.staff; S.cust = [];
 }
 export const clockText = (S) => { const m = Math.floor(S.clock); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const dayProgress = (S) => (S.clock - OPEN_MIN) / (CLOSE_MIN - OPEN_MIN);
@@ -619,7 +633,7 @@ export function advise(S) {
   // 1) 受け渡し台から渡せる物
   for (let i = 0; i < S.slots.length; i++) {
     const k = S.slots[i];
-    if (!k || !FINISHED.has(k)) continue;
+    if (!k || !FINISHED.has(k) || isStale(S, i)) continue;
     const c = cs.find((c) => remaining(c).includes(k));
     if (c) return { from: 'slot:' + i, to: 'cust:' + c.id };
   }
@@ -627,7 +641,7 @@ export function advise(S) {
   for (const c of cs) for (const k of remaining(c)) needs.push(k);
   const want = [...needs];
   const take = (k) => { const i = want.indexOf(k); if (i >= 0) { want.splice(i, 1); return true; } return false; };
-  const use = S.slots.map((k) => (!k ? true : k === 'cup' || k === 'glass' ? null : FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
+  const use = S.slots.map((k, i) => (!k ? true : isStale(S, i) ? false : k === 'cup' || k === 'glass' ? null : FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
   // 空のカップは、まだ足りないホット・アイスの数だけ使う（want からは引かない: 淹れる指示が要るので）
   const left = { cup: want.filter((x) => x === 'hot').length, glass: want.filter((x) => x === 'iced').length };
   for (let i = 0; i < S.slots.length; i++) if (use[i] === null) use[i] = left[S.slots[i]]-- > 0;
@@ -638,7 +652,7 @@ export function advise(S) {
   for (let i = 0; i < S.slots.length; i++) {
     const k = S.slots[i], to = 'slot:' + i;
     if (!k) continue;
-    if (!use[i]) { if (!free || !FINISHED.has(k)) return { from: to, to: 'trash' }; continue; }
+    if (!use[i]) { if (!free || !FINISHED.has(k) || isStale(S, i)) return { from: to, to: 'trash' }; continue; }
     if (k === 'cup' || k === 'glass') {
       if (sv.n > 0 && VESSEL[sv.kind] === k && needs.includes(sv.kind)) {
         if (canDrag(S, 'server')) return { from: 'server', to, hold: true };
