@@ -168,7 +168,14 @@ export const isStale = (S, i) => !!T.fresh[S.slots[i]] && S.fresh[i] != null && 
 // 受け渡し台の i 番の鮮度の割合
 const freshR = (S, i) => (T.fresh[S.slots[i]] && S.fresh[i] != null ? Math.max(0, S.fresh[i] / T.fresh[S.slots[i]]) : 1);
 // マシンに出ているエスプレッソ（いちばん古い1つ）と、泡ミルクの鮮度の割合
-export const shotR = (S) => (S.st.espresso.out > 0 ? Math.max(0, (S.st.espresso.fr[0] ?? T.fresh.shot) / T.fresh.shot) : 1);
+// マシンの i 番目のカップの鮮度の割合 / いちばん古いエスプレッソ（ラテにしていない物）の番号と鮮度
+export const outR = (S, i) => Math.max(0, (S.st.espresso.fr[i] ?? T.fresh.shot) / T.fresh.shot);
+export const shotIdx = (S) => S.st.espresso.kinds.indexOf('shot');
+export const shotR = (S) => (shotIdx(S) >= 0 ? outR(S, shotIdx(S)) : 1);
+// マシンのカップを掴む名前（左が shotOut、右が shotOut2）
+export const outSrc = (i) => (i ? 'shotOut2' : 'shotOut');
+// マシンから i 番目のカップを取る
+function takeOut(S, i) { const e = S.st.espresso; e.out--; e.fr.splice(i, 1); e.kinds.splice(i, 1); }
 export const srvR = (sv) => (sv.n > 0 ? Math.max(0, (sv.fr ?? T.server) / T.server) : 1);
 export const foamR = (S) => (has(S, 'steamer') ? 1 : Math.max(0, (S.st.pitcher.fr ?? T.foam) / T.foam));
 // 混ぜたら鮮度は平均
@@ -231,7 +238,7 @@ export function newState() {
       xsv: [], // 2つ目からのサーバー（コーヒーマシンを買うと増える）
       machine: { busy: 0, on: -1 },
       machine2: { busy: 0, on: -1 },
-      espresso: { dose: false, cup: false, busy: 0, out: 0, fr: [] }, // fr: 出ているエスプレッソそれぞれの残り秒数
+      espresso: { dose: false, cup: false, busy: 0, out: 0, fr: [], kinds: [] }, // マシンに出ているカップ: fr 残り秒数 / kinds 'shot' か（泡ミルクを注いだ）'latte'
       pitcher: { foam: false, busy: 0, fr: 0 }, // fr: 泡ミルクの残り秒数
       oven: { busy: 0 },
       case: { n: 0 },
@@ -259,6 +266,8 @@ export function fixState(s) {
   s.slots.forEach((k, i) => { if (k && T.fresh[k] && s.fresh[i] == null) s.fresh[i] = T.fresh[k]; });
   const e = s.st.espresso; if (!Array.isArray(e.fr)) e.fr = [];
   while (e.fr.length < e.out) e.fr.push(T.fresh.shot); e.fr.length = e.out;
+  if (!Array.isArray(e.kinds)) e.kinds = [];
+  while (e.kinds.length < e.out) e.kinds.push('shot'); e.kinds.length = e.out;
   if (s.st.pitcher.foam && !s.st.pitcher.fr) s.st.pitcher.fr = T.foam;
   for (const c of s.cust) if (!c.look) c.look = makeLook(seeded(c.id));
   return s;
@@ -339,7 +348,7 @@ export function tick(S, dt, emit = () => {}) {
     else if (d.step === 'drip') { d.step = 'used'; brewInto(st.server, T.dripYield); emit('brew', 'server'); }
   });
   for (const m of machIds(S)) run(st[m], 'busy', () => { const id = onMach(S, m); if (id) { brewInto(srvOf(S, id), srvCap(S)); emit('brew', m); } });
-  run(st.espresso, 'busy', () => { const n = has(S, 'esp2') ? 2 : 1; st.espresso.out += n; for (let i = 0; i < n; i++) st.espresso.fr.push(T.fresh.shot); st.espresso.cup = false; emit('done', 'espresso'); });
+  run(st.espresso, 'busy', () => { const n = has(S, 'esp2') ? 2 : 1; st.espresso.out += n; for (let i = 0; i < n; i++) { st.espresso.fr.push(T.fresh.shot); st.espresso.kinds.push('shot'); } st.espresso.cup = false; emit('done', 'espresso'); });
   run(st.pitcher, 'busy', () => { st.pitcher.foam = true; st.pitcher.fr = T.foam; emit('done', 'wand'); });
   run(st.oven, 'busy', () => { st.case.n = Math.min(T.caseCap, st.case.n + T.ovenYield); emit('done', 'oven'); });
 
@@ -423,18 +432,18 @@ function staffTick(S, dt, emit) {
       F.barista.t -= dt;
       if (F.barista.t <= 0 && freeSpot(S) >= 0) { place(S, F.barista.job.k, -1, F.barista.job.r ?? 1); emit('done', 'espresso'); F.barista = null; }
     } else {
-      while (st.espresso.out > 0 && shotR(S) <= 0) { st.espresso.out--; st.espresso.fr.shift(); } // 冷めたエスプレッソは捨てる
+      for (let i = st.espresso.out - 1; i >= 0; i--) if (outR(S, i) <= 0) takeOut(S, i); // 冷めた物は捨てる
       if (st.pitcher.foam && foamR(S) <= 0) st.pitcher.foam = false;
       // まだ台にも出ていない分
       const want = [];
       for (const c of byUrg) for (const k of remaining(c)) if (k === 'shot' || k === 'latte' || k === 'ilatte' || k === 'mocha' || k === 'imocha') want.push(k);
       S.slots.forEach((x, i) => { const w = want.indexOf(x); if (w >= 0 && !isStale(S, i)) want.splice(w, 1); });
       for (const k of want) {
-        if (st.espresso.out < 1 || freeSpot(S) < 0) break;
+        if (shotIdx(S) < 0 || freeSpot(S) < 0) break;
         const foam = k !== 'shot';
         if (foam && !st.pitcher.foam) continue;
         const r = k === 'shot' ? shotR(S) : avgR(shotR(S), foam ? foamR(S) : 1);
-        st.espresso.out--; st.espresso.fr.shift(); if (foam) st.pitcher.foam = false;
+        takeOut(S, shotIdx(S)); if (foam) st.pitcher.foam = false;
         F.barista = { t: T.barista, job: { k, r } };
         break;
       }
@@ -489,7 +498,7 @@ export function layout(S) {
 export const LABEL = {
   beans: '豆', paper: 'ペーパー', cups: 'カップ', glasses: 'グラス', ice: '氷', milk: 'ミルク', choco: 'チョコ', dough: '生地',
   grinder: 'グラインダー', dose: '粉', stand: 'ドリッパー置き', dripper: 'ドリッパー', server: 'サーバー', stove: 'コンロ', kettle: 'ケトル',
-  machine: 'コーヒーマシン', machine2: 'コーヒーマシン', rack: 'サーバー置き', server2: 'サーバー', server3: 'サーバー', server4: 'サーバー', espresso: 'エスプレッソ', shotOut: 'エスプレッソ', wand: 'スチーム', pitcher: '泡ミルク',
+  machine: 'コーヒーマシン', machine2: 'コーヒーマシン', rack: 'サーバー置き', server2: 'サーバー', server3: 'サーバー', server4: 'サーバー', espresso: 'エスプレッソ', shotOut: 'エスプレッソ', shotOut2: 'エスプレッソ', wand: 'スチーム', pitcher: '泡ミルク',
   oven: 'オーブン', case: 'ショーケース', trash: 'ゴミ箱',
 };
 
@@ -502,6 +511,7 @@ export function canDrag(S, src) {
     case 'dripper': return !['bloom', 'drip'].includes(st.dripper.step);
     case 'kettle': return !st.kettle.heat && st.kettle.w > 0;
     case 'shotOut': return st.espresso.out > 0;
+    case 'shotOut2': return st.espresso.out > 1;
     case 'pitcher': return st.pitcher.foam;
     case 'case': return st.case.n > 0;
   }
@@ -520,7 +530,7 @@ export function isHold(src, tgt) {
 // 掴んだときの見た目（カップなら中身）
 export function itemOf(S, src) {
   if (src.startsWith('slot:')) return S.slots[+src.slice(5)];
-  if (src === 'shotOut') return 'shot';
+  if (src === 'shotOut' || src === 'shotOut2') return S.st.espresso.kinds[src === 'shotOut2' ? 1 : 0] || 'shot';
   if (src === 'case') return 'cake';
   return null;
 }
@@ -553,6 +563,9 @@ function act(S, src, tgt, emit) {
     return iceAdd(S, cupAt, x) ? { ok: true } : null;
   };
   if (src === tgt) return no('');
+  // マシンのカップ（左右どちらか）
+  const oi = src === 'shotOut2' ? 1 : 0, oKind = e.kinds[oi] || 'shot', oR = outR(S, oi);
+  if (src === 'shotOut2') src = 'shotOut';
   // 受け渡し台のカップ
   const slotI = (x) => (x?.startsWith('slot:') ? +x.slice(5) : -1);
   const si = slotI(src), ti = slotI(tgt);
@@ -581,7 +594,7 @@ function act(S, src, tgt, emit) {
       if (!sv.n) return no('サーバーは空っぽだよ');
       return yes(() => Object.assign(sv, { n: 0, kind: null, ice: false, fr: 0 }), 'trash');
     }
-    if (src === 'shotOut') return yes(() => { e.out--; e.fr.shift(); }, 'trash');
+    if (src === 'shotOut') return yes(() => takeOut(S, oi), 'trash');
     if (src === 'pitcher') return yes(() => (st.pitcher.foam = false), 'trash');
     return no('');
   }
@@ -691,11 +704,14 @@ function act(S, src, tgt, emit) {
       return no(cupAt ? 'ミルクはスチームノズルで泡立ててから' : 'ミルクはスチームノズルへ');
     case 'pitcher':
       if (foamR(S) <= 0) return no('泡ミルクが冷めちゃった。ゴミ箱へ');
-      if (tgt === 'espresso' || tgt === 'shotOut') { // マシンに出ているエスプレッソに注いで、そのままラテに
+      if (tgt === 'espresso' || tgt === 'shotOut' || tgt === 'shotOut2') { // マシンに出ているエスプレッソに注いで、その場でラテに
+        // チョコ入りならモカ、エスプレッソだけならラテ
+        const ci = e.kinds.indexOf('shotChoco'), i = tgt === 'shotOut2' ? 1 : tgt === 'shotOut' ? 0 : ci >= 0 ? ci : shotIdx(S);
         if (!e.out) return no('先にエスプレッソを淹れよう');
-        if (shotR(S) <= 0) return no(OLD_SHOT);
-        if (!freeSlot()) return no('受け渡し台がいっぱい');
-        return yes(() => { place(S, 'latte', -1, avgR(shotR(S), foamR(S))); e.out--; e.fr.shift(); st.pitcher.foam = false; }, 'foam');
+        const k0 = e.kinds[i] || 'shot';
+        if (i < 0 || (k0 !== 'shot' && k0 !== 'shotChoco')) return no('もうできあがっているよ');
+        if (outR(S, i) <= 0) return no(OLD_SHOT);
+        return yes(() => { e.fr[i] = avgR(outR(S, i), foamR(S)) * T.fresh.shot; e.kinds[i] = k0 === 'shotChoco' ? 'mocha' : 'latte'; st.pitcher.foam = false; }, 'foam');
       }
       { const c = iceCheck('f', '泡ミルク'); if (c) return c.ok ? yes(() => { intoIce(ti, 'f', foamR(S)); st.pitcher.foam = false; }, 'foam') : c; }
       if ((cupAt === 'shot' || cupAt === 'shotChoco') && isStale(S, ti)) return no(OLD_SHOT);
@@ -704,6 +720,14 @@ function act(S, src, tgt, emit) {
       if (cupAt === 'shotChoco') return yes(() => { setSlot(S, ti, 'mocha', avgR(freshR(S, ti), foamR(S))); st.pitcher.foam = false; }, 'foam');
       return no('泡ミルクはエスプレッソのカップへ');
     case 'choco': {
+      if (tgt === 'espresso' || tgt === 'shotOut' || tgt === 'shotOut2') { // マシンの上のエスプレッソにチョコ（そこへ泡ミルクでモカ）
+        if (!has(S, 'mocha')) return no('チョコは氷のグラスへ');
+        if (!e.out) return no('先にエスプレッソを淹れよう');
+        const i = tgt === 'shotOut2' ? 1 : tgt === 'shotOut' ? 0 : shotIdx(S);
+        if (i < 0 || (e.kinds[i] || 'shot') !== 'shot') return no('チョコはエスプレッソだけのカップへ');
+        if (outR(S, i) <= 0) return no(OLD_SHOT);
+        return yes(() => (e.kinds[i] = 'shotChoco'), 'milk');
+      }
       const c = iceCheck('c', 'チョコ'); if (c) return c.ok ? yes(() => intoIce(ti, 'c', null), 'milk') : c;
       if (cupAt === 'shot' && isStale(S, ti)) return no(OLD_SHOT);
       if (cupAt === 'shot' && has(S, 'mocha')) return yes(() => setSlot(S, ti, 'shotChoco', freshR(S, ti)), 'milk');
@@ -711,13 +735,13 @@ function act(S, src, tgt, emit) {
       return no(has(S, 'mocha') ? 'チョコはエスプレッソのカップへ' : 'チョコは氷のグラスへ');
     }
     case 'shotOut':
-      if (shotR(S) <= 0) return no(OLD_SHOT);
-      { const c = iceCheck('s', 'エスプレッソ'); if (c) return c.ok ? yes(() => { intoIce(ti, 's', shotR(S)); e.out--; e.fr.shift(); }, 'pourCup') : c; }
+      if (oR <= 0) return no(oKind === 'latte' ? '時間がたったラテ。ゴミ箱へ' : OLD_SHOT);
+      if (oKind === 'shot') { const c = iceCheck('s', 'エスプレッソ'); if (c) return c.ok ? yes(() => { intoIce(ti, 's', oR); takeOut(S, oi); }, 'pourCup') : c; }
       if (ti >= 0 || tgt === 'slots') {
         if (!freeSlot()) return no('受け渡し台がいっぱい');
-        return yes(() => { const r = shotR(S); place(S, 'shot', ti, r); e.out--; e.fr.shift(); }, 'pourCup');
+        return yes(() => { place(S, oKind, ti, oR); takeOut(S, oi); }, 'pourCup');
       }
-      return no('エスプレッソは受け渡し台へ');
+      return no(oKind === 'latte' ? 'ラテは受け渡し台へ' : 'エスプレッソは受け渡し台へ');
     case 'dough':
       if (tgt !== 'oven') return no('生地はオーブンへ');
       if (st.oven.busy) return no('焼いているところ');
@@ -845,6 +869,11 @@ export function advise(S) {
     if (n) { take(n); tgtOf[i] = n; return true; }
     return false;
   });
+  // マシンの上のラテ（台に出す前でも、注文の分として数える）
+  // マシンの上のラテ・モカ・チョコ入りエスプレッソ（台に出す前でも、注文の分として数える）
+  const OUT_FOR = { latte: 'latte', mocha: 'mocha', shotChoco: 'mocha' };
+  const latOut = e.kinds.map((k, i) => (OUT_FOR[k] && outR(S, i) > 0 ? i : -1)).filter((i) => i >= 0);
+  const latUse = {}; for (const i of latOut) latUse[i] = take(OUT_FOR[e.kinds[i]]);
   const ICED_ESP = ['ilatte', 'imocha']; // 氷のグラスで作るエスプレッソの飲み物
   // 台のエスプレッソのうち、氷のグラスへ入れる予定の数
   const shotIl = tgtOf.filter((n, i) => ICED_ESP.includes(n) && S.slots[i] === 'shot').length;
@@ -871,7 +900,7 @@ export function advise(S) {
   const iceStep = (to, cur, tg) => {
     const need = [...(ICE[tg] || '')].filter((x) => !cur.includes(x));
     if (need.includes('c')) return { from: 'choco', to };
-    if (need.includes('s')) { if (e.out > 0 && shotR(S) > 0) return { from: 'shotOut', to }; const j = shotFor(); if (j >= 0) return { from: 'slot:' + j, to }; }
+    if (need.includes('s')) { if (shotIdx(S) >= 0 && shotR(S) > 0) return { from: outSrc(shotIdx(S)), to }; const j = shotFor(); if (j >= 0) return { from: 'slot:' + j, to }; }
     if (need.includes('f')) { if (foamOk()) return { from: 'pitcher', to }; const f = makeFoam(); if (f) return f; }
     if (need.includes('s')) return makeShot();
     return null;
@@ -882,7 +911,14 @@ export function advise(S) {
   // サーバーのコーヒーを注ぐ前に、上のドリッパーをどける（使ったペーパーは先に捨てる）
   const clearServer = () => (d.at !== 'server' ? null : d.step === 'used' ? { from: 'dripper', to: 'trash' } : !['bloom', 'drip'].includes(d.step) ? { from: 'dripper', to: 'stand' } : null);
   // 冷めたエスプレッソ・泡ミルクは捨てる
-  if (e.out > 0 && shotR(S) <= 0 && !has(S, 'barista')) return { from: 'shotOut', to: 'trash' };
+  if (!bar) for (let i = 0; i < e.out; i++) if (outR(S, i) <= 0) return { from: outSrc(i), to: 'trash' };
+  // マシンの上: できたラテ・モカは注文があれば台へ、チョコ入りは泡ミルクでモカに。いらなければ捨てる
+  for (const i of latOut) {
+    if (!latUse[i]) return { from: outSrc(i), to: 'trash' };
+    if (e.kinds[i] !== 'shotChoco') { if (free) return { from: outSrc(i), to: 'slots' }; continue; }
+    if (foamOk()) return { from: 'pitcher', to: outSrc(i) };
+    const f = makeFoam(); if (f) return f;
+  }
   if (st.pitcher.foam && foamR(S) <= 0 && !has(S, 'barista')) return { from: 'pitcher', to: 'trash' };
   if (!has(S, 'dripStaff')) for (const id of srvIds(S)) { const x = srvOf(S, id); if (x.n > 0 && srvR(x) <= 0 && srvFree(S, id) && canDrag(S, id)) return { from: id, to: 'trash' }; }
   // 2) 途中のカップを仕上げる / いらない物を捨てる
@@ -960,8 +996,11 @@ export function advise(S) {
       else if (free) a = { from: 'glasses', to: 'slots' };
     } else if (k === 'shot' || k === 'latte' || k === 'ilatte' || k === 'mocha' || k === 'imocha') {
       if (bar) continue;
-      if (k === 'latte' && e.out > 0 && shotR(S) > 0 && st.pitcher.foam && foamR(S) > 0 && free) a = { from: 'pitcher', to: 'espresso' }; // マシンの上でそのままラテに
-      else if (e.out > 0) a = free ? { from: 'shotOut', to: 'slots' } : null;
+      const si = shotIdx(S);
+      if (k === 'latte' && si >= 0 && shotR(S) > 0 && st.pitcher.foam && foamR(S) > 0) a = { from: 'pitcher', to: outSrc(si) }; // マシンの上でそのままラテに
+      else if (k === 'mocha' && si >= 0 && shotR(S) > 0) a = { from: 'choco', to: outSrc(si) }; // マシンの上でチョコ → 泡ミルクでモカ
+      else if (si >= 0) a = free ? { from: outSrc(si), to: 'slots' } : null;
+      else if (e.out > 0) a = null; // ラテを取り出すのを待つ
       else if (!e.busy) {
         if (!e.dose) a = st.grinder.dose > 0 ? { from: 'dose', to: 'espresso' } : grind();
         else if (!e.cup) a = { from: 'cups', to: 'espresso' };

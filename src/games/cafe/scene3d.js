@@ -359,8 +359,14 @@ function build(scene) {
     const light = sph(0.035, 0x555555); light.position.set(0.25, 0.58, 0.26);
     const cup = mkCup('shot'); cup.scale.setScalar(1.45); cup.position.set(0, 0.04, 0.2); cup.children[2].visible = cup.children[3].visible = false;
     const cup2 = mkCup('shot'); cup2.scale.setScalar(1.45); cup2.position.set(0, 0.04, 0.2); cup2.children[2].visible = cup2.children[3].visible = false;
-    const out = mkCup('shot'); out.scale.setScalar(1.45); out.position.set(0, 0.04, 0.2); out.add(pad(0.32, 0.26, 0.3)); out.userData.src = 'shotOut';
-    const out2 = mkCup('shot'); out2.scale.setScalar(1.45); out2.position.set(0, 0.04, 0.2); out2.add(pad(0.32, 0.26, 0.3)); out2.userData.src = 'shotOut';
+    // できたカップ（中身はエスプレッソか、泡ミルクを注いだラテ。setKind で入れかえ）
+    const mkOut = (src) => {
+      const o = new THREE.Group(); o.add(pad(0.32, 0.26, 0.3)); o.position.set(0, 0.04, 0.2); o.userData.src = src;
+      o.userData.setKind = (k) => { if (o.userData.k === k) return; if (o.userData.c) o.remove(o.userData.c); o.userData.c = mkCup(k); if (k !== 'shot') o.userData.c.scale.setScalar(0.72); o.add(o.userData.c); o.userData.k = k; }; // マグは小さめに
+      o.userData.setKind('shot');
+      return o;
+    };
+    const out = mkOut('shotOut'), out2 = mkOut('shotOut2');
     const drops = [sph(0.015, 0x6b3b1e), sph(0.015, 0x6b3b1e)];
     return { g: grp(body, top, legs, head, pf, dosed, tray, light, cup, cup2, out, out2, ...drops), light, dosed, cup, cup2, out, out2, drops }; })();
   B.wand = (() => { const pole = cyl(0.025, 0.025, 0.7, 0x9aa0a8); pole.position.set(0.18, 0.35, -0.05); const bend = tor(0.06, 0.025, 0x9aa0a8, Math.PI / 2); bend.position.set(0.12, 0.7, -0.05);
@@ -668,16 +674,29 @@ export function createScene(canvas) {
     const E = B.espresso, e = st.espresso;
     E.dosed.visible = e.dose || e.busy > 0;
     // 2連なら、カップもできたエスプレッソも2つ並べる（1つずつ取れる）
-    const two = G.has(S, 'esp2'), nOut = Math.max(0, e.out - (dragSrc === 'shotOut' ? 1 : 0));
-    const sx = 0.15, cs = 1.25;
+    const two = G.has(S, 'esp2'), sx = 0.15, cs = 1.25;
     const brewing = (e.cup || e.busy > 0) && !e.out;
     E.cup.visible = brewing; E.cup2.visible = brewing && two;
     E.cup.position.x = two ? -sx : 0; E.cup2.position.x = sx; E.cup.scale.setScalar(two ? cs : 1.45); E.cup2.scale.setScalar(cs);
-    E.out.visible = nOut > 0; E.out2.visible = nOut > 1;
-    E.out.position.x = nOut > 1 ? -sx : 0; E.out2.position.x = sx; E.out.scale.setScalar(nOut > 1 ? cs : 1.45); E.out2.scale.setScalar(cs);
+    // 左が1つ目、右が2つ目（取ったら残りは左へ詰める）
+    [E.out, E.out2].forEach((o, i) => {
+      o.visible = i < e.out && dragSrc !== G.outSrc(i);
+      if (i < e.out) o.userData.setKind(e.kinds[i] || 'shot');
+      o.position.x = e.out > 1 ? (i ? sx : -sx) : 0; o.scale.setScalar(e.out > 1 ? cs : 1.45);
+    });
     E.light.material = toon(e.busy ? 0xff8a3a : 0x555555, e.busy ? { emissive: 0xff5a00 } : {});
     E.drops.forEach((m, i) => { m.visible = e.busy > 0; m.position.set((i ? 1 : -1) * (two ? 0.06 : 0.03), 0.22 - ((t * 1.5 + i * 0.5) % 1) * 0.12, 0.14); });
-    if (P.espresso) anchors['src:shotOut'] = P.espresso.clone().add(new THREE.Vector3(0, 0.2, 0.26));
+    if (P.espresso) {
+      anchors['src:shotOut'] = P.espresso.clone().add(new THREE.Vector3(e.out > 1 ? -0.15 : 0, 0.2, 0.26));
+      anchors['src:shotOut2'] = P.espresso.clone().add(new THREE.Vector3(0.15, 0.2, 0.26));
+      // カップごとに置き場所（泡ミルクを注ぐカップを選べる）。マシン全体より高くして先に当たるように
+      if (e.out > 0) [E.out, E.out2].forEach((o, i) => {
+        if (i >= e.out) return;
+        o.updateWorldMatrix(true, false); const w = o.getWorldPosition(new THREE.Vector3());
+        setZone(G.outSrc(i), w.x, 0, w.z + 0.15, e.out > 1 ? 0.3 : 0.45, 1.3, 0.75);
+        anchors['drop:' + G.outSrc(i)] = w.clone().add(new THREE.Vector3(0, 0.2, 0));
+      });
+    }
     // スチーム
     const W = B.wand, pt = st.pitcher;
     W.pitcher.visible = (pt.foam || pt.busy > 0 || true) && dragSrc !== 'pitcher';
