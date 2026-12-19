@@ -59,7 +59,7 @@ export function mkCup(k) {
     const h = tor(0.025, 0.008, 0xffffff); h.position.set(0.085, 0.065, 0); g.add(h);
     return g;
   }
-  if (k === 'cup' || k === 'glass') return mkEmptyCup(k);
+  if (k === 'cup' || k === 'glass' || k === 'glassIce') return mkEmptyCup(k);
   // マグ（口が開いていて、縁の少し下までコーヒーが入っている）
   g.add(cyl(0.13, 0.11, 0.2, toon(0xffffff, { side: THREE.DoubleSide }), 28, true).translateY(0.1));
   g.add(cyl(0.11, 0.11, 0.02, 0xf1ebe2).translateY(0.01));
@@ -77,10 +77,10 @@ export function mkCup(k) {
 }
 
 // 受け渡し台に置いた空のカップ。中が見えるマグで、注いでいる間はコーヒーが底から溜まる
-// アイスを注ぐときは、氷入りのグラスに見た目を切りかえる
+// グラス（glass）に氷を入れると glassIce。そこへ熱いコーヒーを注ぐとアイスコーヒー
 function mkEmptyCup(kind = 'cup') {
   const g = new THREE.Group();
-  const isGlass = kind === 'glass';
+  const isGlass = kind === 'glass' || kind === 'glassIce', hasIce = kind === 'glassIce';
   const white = toon(0xffffff, { side: THREE.DoubleSide });
   const mug = new THREE.Group();
   mug.add(cyl(0.13, 0.11, 0.2, white, 28, true).translateY(0.1));
@@ -90,7 +90,7 @@ function mkEmptyCup(kind = 'cup') {
   const glass = new THREE.Group(); glass.visible = isGlass; mug.visible = !isGlass;
   const gl = cyl(0.12, 0.1, 0.28, glassMat(), 24, true); gl.position.y = 0.14; gl.castShadow = false;
   const im = toon(0xffffff, { transparent: true, opacity: 0.8 });
-  const ice = new THREE.Group(); ice.visible = false; // 氷はサーバーのコーヒーと一緒に注がれてくる
+  const ice = new THREE.Group(); ice.visible = hasIce;
   for (const [x, y, z] of [[-0.03, 0.05, 0.03], [0.04, 0.09, -0.02], [0, 0.14, 0.04], [-0.04, 0.19, -0.03]]) { const c = rbox(0.07, 0.07, 0.07, 0.015, im); c.position.set(x, y, z); c.rotation.set(x * 9, y * 5, 0.3); ice.add(c); }
   const gb = cyl(0.1, 0.1, 0.012, toon(0xcfe9f5, { transparent: true, opacity: 0.6 })); gb.position.y = 0.006;
   const grim = tor(0.12, 0.007, toon(0xe8f6ff, { transparent: true, opacity: 0.9 })); grim.rotation.x = Math.PI / 2; grim.position.y = 0.28;
@@ -102,7 +102,7 @@ function mkEmptyCup(kind = 'cup') {
   g.add(mug, glass, fill, top);
   g.userData.setFill = (r, kind) => {
     const iced = kind === 'iced';
-    mug.visible = !isGlass; glass.visible = isGlass; ice.visible = r > 0.15;
+    mug.visible = !isGlass; glass.visible = isGlass; ice.visible = hasIce;
     fill.visible = top.visible = r > 0.01;
     if (!fill.visible) return;
     const H = iced ? 0.25 : 0.17, y0 = iced ? 0.005 : 0.02, h = Math.max(0.004, H * r);
@@ -503,11 +503,11 @@ export function createScene(canvas) {
       const coming = !mach && d.at === 'server' && d.step === 'drip' ? G.T.dripYield * (1 - d.t / G.T.drip)
         : !mach && d.at === 'server' && d.step === 'bloom' ? 0.12 * (1 - d.t / G.T.bloom)
         : m && st[m].busy > 0 ? scap * (1 - st[m].busy / G.T.machine) : 0;
-      const amount = sv.n + coming, kindNow = coming > 0 && !sv.n ? (sv.ice ? 'iced' : 'hot') : sv.kind;
+      const amount = sv.n + coming, kindNow = 'hot';
       const lv = Math.min(1, amount / (mach ? scap : 4));
       SV.liquid.visible = amount > 0.02; SV.liquid.scale.y = Math.max(0.01, lv * 0.38); SV.liquid.position.y = 0.01 + lv * 0.19;
       SV.liquid.material = toon(kindNow === 'iced' ? 0x3b2012 : 0x5a3420);
-      SV.ice.visible = sv.ice || (sv.n > 0 && sv.kind === 'iced');
+      SV.ice.visible = false; // サーバーはいつも熱いコーヒー（氷はグラスへ）
       SV.lid.visible = !mach && d.at !== 'server'; // マシンのころは中身（氷・コーヒー）が見えるようにふたなし
       SV.steam.visible = sv.n > 0 && sv.kind === 'hot'; SV.steam.userData.tick(t);
       SV.g.visible = dragSrc !== id;
@@ -584,7 +584,7 @@ export function createScene(canvas) {
         if (f) { // サーバーから注いでいる途中の量
           const pouring = G.isSrv(dragSrc) && V.drag.over === 'slot:' + i;
           const sv = pouring ? G.srvOf(S, dragSrc) : null;
-          f(sv ? Math.min(1, sv.cupT / G.T.cupPour) : 0, sv?.kind);
+          f(sv ? Math.min(1, sv.cupT / G.T.cupPour) : 0, k === 'glassIce' ? 'iced' : 'hot');
         }
         const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(1.45 * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(1.45);
       }
@@ -703,7 +703,7 @@ export function createScene(canvas) {
         const lip = carry.localToWorld(new THREE.Vector3(-0.22, 0.42, 0));
         const bot = 0.33, len = Math.max(0.05, lip.y - bot);
         srvStream.position.set(lip.x, bot + len / 2, lip.z); srvStream.scale.set(1, len, 1);
-        srvStream.material = toon(G.srvOf(S, dg.src).kind === 'iced' ? 0x3b2012 : 0x5a3420);
+        srvStream.material = toon(0x5a3420);
       }
     } else carry.rotation.set(Math.sin(t * 4) * 0.05, 0, Math.sin(t * 3) * 0.05);
   }

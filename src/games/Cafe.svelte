@@ -40,6 +40,7 @@
   const cap = $derived(G.slotCap(S));
   const nSeats = $derived(G.seats(S));
   const shop = $derived(G.shopList(S));
+  const shopAll = $derived(G.shopPreview(S));
   const canBuy = $derived(shop.some((x) => S.coins >= x.price));
   const total = G.SHOP.filter((x) => !x.max).length;
   const adv = $derived(running && !drag ? G.advise(S) : null);
@@ -79,12 +80,10 @@
       'kettle>dripper': d.step === 'pour' ? 'もう一度ケトルで、たっぷり注ごう' : 'ケトルをドリッパーの上で持って、少し注ごう（蒸らし）',
       'cups>slot': 'カップをタップか、台の上をなぞって置こう',
       'glasses>slot': 'アイス用に、グラスをタップか台の上をなぞって置こう',
-      'server>machine': G.srvOf(S, a.from)?.ice ? '氷入りのサーバーをマシンにセット（アイス用）' : '氷なしのサーバーをマシンにセット（ホット用）',
-      'ice>machine': 'アイス用に、マシンのサーバーへ氷を',
-      'server>slot': G.srvOf(S, a.from)?.kind === 'iced' ? 'サーバーをグラスの上で傾けて注ごう' : 'サーバーをカップの上で傾けて注ごう',
+      'server>machine': '空のサーバーをマシンにセット（入れかえ）',
+      'server>slot': S.slots[+a.to.slice(5)] === 'glassIce' ? '氷のグラスに、熱いコーヒーを注ごう' : 'サーバーをカップの上で傾けて注ごう',
       'slot>cust': 'カップをお客さんへ渡そう',
       'slot>trash': 'いらないカップや時間切れの物はゴミ箱へ',
-      'ice>server': 'アイス用に、先に氷をサーバーへ',
       'server>trash': G.has(S, 'machine') ? 'サーバーの中身を捨てて空けよう' : 'サーバーの中身を捨てて切りかえよう',
       'dose>machine': '粉をコーヒーマシンへ',
       'dose>espresso': '粉をエスプレッソマシンへ',
@@ -92,7 +91,7 @@
       'shotOut>slots': 'エスプレッソを受け渡し台へ',
       'milk>wand': 'ミルクをスチームノズルへ（泡立てる）',
       'pitcher>slot': '泡ミルクをエスプレッソへ注ごう',
-      'ice>slot': 'エスプレッソに氷を',
+      'ice>slot': S.slots[+a.to.slice(5)] === 'glass' ? 'アイス用に、グラスへ氷を入れよう' : 'エスプレッソに氷を',
       'milk>slot': '冷たいミルクを注ごう',
       'choco>slot': 'エスプレッソにチョコを',
       'dough>oven': '生地をオーブンへ',
@@ -160,7 +159,26 @@
     if (!scene) return null;
     const l = local(x, y);
     const ids = scene.zoneAt(l.x, l.y, drag.src);
-    return ids.find((id) => G.check(S, drag.src, id).ok || (drag.src === 'kettle' && (id === 'dripper' || id === 'server'))) || ids[0] || null;
+    const hit = ids.find((id) => G.check(S, drag.src, id).ok || (drag.src === 'kettle' && (id === 'dripper' || id === 'server')));
+    // サーバーで注ぐときは判定を広めに: 近くの注げるカップ・グラスへ。注いでいる間は少し離れても外れない
+    if (G.isSrv(drag.src) && !(hit && !hit.startsWith('slot:'))) {
+      const dist = (id) => { const p = scene.project('drop:' + id); return p ? Math.hypot(p.x - l.x, p.y - l.y) : Infinity; };
+      const keep = drag.over?.startsWith('slot:') && G.check(S, drag.src, drag.over).ok ? drag.over : null;
+      if (ids.some((id) => id.startsWith('slot:'))) return hit || ids[0]; // 器の真上なら、その器（となりへ吸いつかない）
+      if (keep && G.srvOf(S, drag.src).cupT > 0.3 && dist(keep) < 100) return keep; // 注ぎはじめていたら、少し離れても外れない
+      // 注ぎ終わった直後は、少し動かすまでとなりへ吸いつかない
+      if (drag.doneAt && Math.hypot(drag.x - drag.doneAt[0], drag.y - drag.doneAt[1]) < 40) return hit || ids[0] || null;
+      drag.doneAt = null;
+      let best = null, bd = 85;
+      for (let i = 0; i < cap; i++) {
+        const id = 'slot:' + i;
+        if (!G.check(S, drag.src, id).ok) continue;
+        const dd = dist(id);
+        if (dd < bd) { bd = dd; best = id; }
+      }
+      if (best) return best;
+    }
+    return hit || ids[0] || null;
   }
   function local(x, y) {
     const r = stageEl.getBoundingClientRect();
@@ -195,7 +213,8 @@
       }
       idleTip(src); return;
     }
-    if (!over || G.isHold(src, over) || (dumped && over === 'trash') || (laid && over.startsWith('slot:'))) return;
+    if (over && G.isHold(src, over)) { const c = G.check(S, src, over); if (!c.ok && c.msg) { say(c.msg); audio.play('no'); } return; }
+    if (!over || (dumped && over === 'trash') || (laid && over.startsWith('slot:'))) return;
     const r = G.drop(S, src, over, emit);
     if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
   }
@@ -214,7 +233,7 @@
   // 台の下の文字・進み具合
   function labelOf(id) {
     const st = S.st;
-    if (G.isSrv(id)) { const s = G.srvOf(S, id); const m = G.srvAt(S, id); if (m && S.st[m].busy) return s.ice ? 'アイス抽出中' : 'ホット抽出中'; return s.n ? `${s.kind === 'iced' ? 'アイス' : 'ホット'} ×${s.n}` : s.ice ? '氷入り' : G.has(S, 'machine') ? '空' : 'サーバー'; }
+    if (G.isSrv(id)) { const s = G.srvOf(S, id); const m = G.srvAt(S, id); if (m && S.st[m].busy) return '抽出中'; return s.n ? `コーヒー ×${s.n}` : G.has(S, 'machine') ? '空' : 'サーバー'; }
     if (id === 'case') return `ケーキ ×${st.case.n}`;
     if (G.isMach(id)) return G.has(S, 'machine2') ? 'マシン' : 'コーヒーマシン';
     if (id === 'rack') return lay.row1.length > 3 ? '' : 'サーバー置き';
@@ -230,7 +249,7 @@
     const st = S.st;
     if (id === 'grinder') return prog(st.grinder, 'busy', G.T.grind);
     if (id === 'server') { const d = st.dripper; return d.at === 'server' && d.step === 'bloom' ? 1 - d.t / G.T.bloom : d.at === 'server' && d.step === 'drip' ? 1 - d.t / G.T.drip : null; }
-    if (id === 'stove') return prog(st.kettle, 'heat', G.has(S, 'kettle') ? G.T.kettleHeatFast : G.T.kettleHeat);
+    if (id === 'stove') return prog(st.kettle, 'heat', G.T.kettleHeat);
     if (G.isMach(id)) return prog(st[id], 'busy', G.T.machine);
     if (id === 'espresso') return prog(st.espresso, 'busy', G.T.esp);
     if (id === 'wand') return prog(st.pitcher, 'busy', G.T.steam);
@@ -307,6 +326,7 @@
     window.__cafeSlots = () => [...S.slots];
     window.__cafeDrag = () => drag && { ...drag, cupT: G.isSrv(drag.src) ? G.srvOf(S, drag.src).cupT : 0, slots: [...S.slots] };
     window.__cafeS = () => $state.snapshot(S);
+    window.__cafeTarget = (x, y) => (drag ? { t: targetAt(x, y), src: drag.src, cap, l: local(x, y), p0: scene.project('drop:slot:0'), ok0: G.check(S, drag.src, 'slot:0'), doneAt: drag.doneAt, over: drag.over } : null);
     window.__cafeAt = (k) => { const p = scene?.project(k), r = stageEl?.getBoundingClientRect(); return p && r ? [r.left + p.x, r.top + p.y] : null; };
     try {
       saved = JSON.parse(localStorage.getItem(G.SAVE_KEY));
@@ -333,7 +353,7 @@
           const r = G.pourCup(S, dt, +drag.over.slice(5), emit, drag.src);
           drag.pouring = r.ok && !r.done;
           if (r.ok && now - pourMsgAt > 0.5) { pourMsgAt = now; audio.play('pour'); }
-          if (r.done) lastAct = now;
+          if (r.done) { lastAct = now; drag.doneAt = [drag.x, drag.y]; }
         } else if (drag?.src === 'kettle' && drag.moved && (drag.over === 'dripper' || drag.over === 'server')) {
           const r = G.pour(S, dt, emit);
           drag.pouring = r.ok;
@@ -469,7 +489,7 @@
           {#each lay.srv as id (id)}
             {@const p = pr('lab:' + id)}
             {@const sv = G.srvOf(S, id)}
-            {#if p}<div class="svl" class:iced={sv.ice || sv.kind === 'iced'} class:hot={sv.kind === 'hot'} style="left:{p.x}px;top:{p.y}px">{labelOf(id)}</div>{/if}
+            {#if p}<div class="svl" class:hot={sv.n > 0} style="left:{p.x}px;top:{p.y}px">{labelOf(id)}</div>{/if}
           {/each}
           {#each lay.shelf as id (id)}
             {@const p = pr('lab:' + id)}
@@ -565,11 +585,15 @@
           {#if !shop.length}
             <p class="empty">{S.served < 3 ? 'まずはお客さんに3杯出してみよう' : 'いまは買える物がないよ'}</p>
           {/if}
-          {#each shop as it (it.id)}
-            <div class="item">
+          {#each shopAll as it (it.id)}
+            <div class="item" class:locked={it.locked}>
               <span class="ii">{#if STAFF_LOOK[it.id]}<Person look={STAFF_LOOK[it.id]} size={40} />{:else}{it.icon}{/if}</span>
-              <div class="id"><span class="cat">{it.cat}</span><b>{it.name}{#if it.max} Lv{it.lv + 1}{/if}</b><small>{it.desc}</small></div>
-              <button class="btn buy" disabled={S.coins < it.price} onclick={() => doBuy(it)}>{yen(it.price)}</button>
+              <div class="id"><span class="cat">{it.cat}</span><b>{it.name}{#if it.max} Lv{it.lv + 1}{/if}</b><small>{it.desc}</small>{#if it.locked}<small class="why">🔒 {it.why}</small>{/if}</div>
+              {#if it.locked}
+                <span class="lockp">{yen(it.price)}</span>
+              {:else}
+                <button class="btn buy" disabled={S.coins < it.price} onclick={() => doBuy(it)}>{yen(it.price)}</button>
+              {/if}
             </div>
           {/each}
           <p class="note">※ 買い物中はお店の時間が止まります</p>
@@ -665,7 +689,6 @@
   .dstep { position: absolute; transform: translate(-50%, -48px); font-size: 10px; font-weight: 800; color: #5b361e; background: #fffaf0; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
   .svl { position: absolute; transform: translate(-50%, -100%); padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: 800; background: #fffdf8e6; color: #7a6a5a; box-shadow: 0 1px 3px #0003; pointer-events: none; white-space: nowrap; }
   .svl.hot { background: #ffe1c4; color: #8a3f12; }
-  .svl.iced { background: #d8efff; color: #1f5f8a; }
   .fresh { position: absolute; width: 40px; height: 5px; transform: translate(-50%, 26px); border-radius: 3px; background: #0003; overflow: hidden; box-shadow: 0 0 0 1.5px #fff; }
   .fresh i { display: block; height: 100%; transform-origin: left; transition: background .5s; }
   .stale { position: absolute; transform: translate(-50%, 20px); font-size: 10px; font-weight: 800; color: #fff; background: #8a7f78; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
@@ -733,6 +756,10 @@
   .id b { font-size: 15px; } .id small { font-size: 12px; color: #7a5a44; line-height: 1.35; }
   .cat { font-size: 10px; font-weight: 800; color: #fff; background: var(--wood); align-self: flex-start; padding: 0 6px; border-radius: 4px; }
   .buy { min-height: 40px; padding: 0 12px; background: #e0892f; color: #fff; box-shadow: 0 3px 0 #8a4f17; font-size: 14px; white-space: nowrap; }
+  .item.locked { background: #f4ede4; box-shadow: none; }
+  .item.locked .ii, .item.locked b { opacity: 0.55; }
+  .why { color: #a0703c !important; font-weight: 700; }
+  .lockp { font-size: 13px; font-weight: 800; color: #a89a8a; white-space: nowrap; padding: 0 6px; }
   .buy:disabled { background: #d8cbbb; color: #fff; box-shadow: 0 3px 0 #b5a796; }
   .note { font-size: 11px; color: #9a7a64; text-align: center; }
 
