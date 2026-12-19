@@ -2,6 +2,8 @@
 // S（セーブできる素のオブジェクト）を tick / tap / serve などが書き換える。
 // 画面（Cafe.svelte）は S を $state にして表示するだけ。tools/cafe-bot.mjs から node でも動かせる。
 
+import { makeLook, seeded } from './people.js';
+
 export const SAVE_KEY = 'cafe-v1';
 
 // ---------- メニュー ----------
@@ -138,11 +140,11 @@ export function fixState(s) {
   for (const k of Object.keys(base)) if (s[k] === undefined) s[k] = base[k];
   for (const k of Object.keys(base.st)) s.st[k] = { ...base.st[k], ...(s.st[k] || {}) };
   s.staff = { ...base.staff, ...(s.staff || {}) };
+  for (const c of s.cust) if (!c.look) c.look = makeLook(seeded(c.id));
   return s;
 }
 
 // ---------- お客さん ----------
-const FACES = ['🧑‍💼', '👩‍🎓', '👴', '👵', '🧑‍🎨', '👨‍💻', '👩‍🦰', '🧔', '👱‍♀️', '🧑‍🔬', '👩‍🏫', '🧑‍🌾', '👨‍🍳', '🧕', '👲', '🧑‍🚀', '👮', '🧙'];
 const hourOf = (S) => Math.floor(S.clock / 60);
 function rushFactor(S) {
   const h = hourOf(S);
@@ -175,7 +177,7 @@ function addCustomer(S) {
   const pat = tut ? 240 : 62 + 26 * (order.length - 1);
   let slot = 0;
   while (S.cust.some((c) => c.slot === slot)) slot++;
-  S.cust.push({ id: S.cid++, slot, face: FACES[Math.floor(Math.random() * FACES.length)], order, got: [], coming: [], pat, patMax: pat, leave: 0, mood: '' });
+  S.cust.push({ id: S.cid++, slot, look: makeLook(), order, got: [], coming: [], pat, patMax: pat, leave: 0, mood: '' });
 }
 // まだ誰も持ってきていない注文
 export function remaining(c) {

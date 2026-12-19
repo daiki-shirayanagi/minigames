@@ -3,6 +3,8 @@
   import * as G from './cafe/engine.js';
   import Cup from './cafe/Cup.svelte';
   import StationArt from './cafe/StationArt.svelte';
+  import Person from './cafe/Person.svelte';
+  import { makeLook, seeded, STAFF_LOOK } from './cafe/people.js';
   import { createAudio } from './cafe/audio.js';
   import { pwa } from '../pwa.svelte.js';
 
@@ -40,10 +42,10 @@
   const hintOn = $derived(!!adv && (S.served < 3 || focusNew || now - lastAct > 7));
   const hintKey = $derived(!hintOn ? '' : adv.t === 'st' ? 'st:' + adv.id : adv.t === 'cust' ? 'c:' + adv.cid : adv.t);
   const STAFF = [
-    { id: 'hall', icon: '🧑‍🍳', name: 'ホール', busy: () => !!S.staff.hall },
-    { id: 'dripStaff', icon: '🧑‍🔧', name: 'ドリップ', busy: () => !!S.staff.drip || (S.st.machine.busy > 0 && G.lv(S, 'dripStaff') > 0) },
-    { id: 'patissier', icon: '👩‍🍳', name: 'パティシエ', busy: () => S.st.oven.busy > 0 },
-    { id: 'barista', icon: '🧑‍🎨', name: 'バリスタ', busy: () => !!S.staff.barista },
+    { id: 'hall', name: 'ホール', busy: () => !!S.staff.hall },
+    { id: 'dripStaff', name: 'ドリップ', busy: () => !!S.staff.drip || (S.st.machine.busy > 0 && G.lv(S, 'dripStaff') > 0) },
+    { id: 'patissier', name: 'パティシエ', busy: () => S.st.oven.busy > 0 },
+    { id: 'barista', name: 'バリスタ', busy: () => !!S.staff.barista },
   ];
   const staff = $derived(STAFF.filter((x) => G.lv(S, x.id) > 0));
 
@@ -99,6 +101,13 @@
     });
   }
   const canGive = (c) => c && !c.leave && S.hand.some((k) => G.remaining(c).includes(k));
+  const lookOf = (c) => c.look || makeLook(seeded(c.id)); // 念のため（fixState で補っている）
+  const moodOf = (c) => {
+    if (c.mood === 'angry') return 'angry';
+    if (c.mood) return 'happy';
+    const r = c.pat / c.patMax;
+    return r > 0.5 ? 'ok' : r > 0.25 ? 'meh' : 'bad';
+  };
   const patColor = (r) => (r > 0.5 ? '#5ccf7a' : r > 0.25 ? '#ffc43d' : '#ff5d5d');
 
   // ---------- 操作 ----------
@@ -138,7 +147,7 @@
     if (!r.ok) { if (r.msg) say(r.msg); return; }
     save();
     if (it.how) { news = it; shopOpen = false; }
-    else say(`${it.icon} ${it.name}${it.max ? ` Lv${G.lv(S, it.id)}` : ''} を入れた！`);
+    else say(`${STAFF_LOOK[it.id] ? '' : it.icon + ' '}${it.name}${it.max ? ` Lv${G.lv(S, it.id)}` : ''} を入れた！`);
   }
   function nextDay() { G.nextDay(S); save(); }
 
@@ -254,8 +263,10 @@
                       {/each}
                     </div>
                     <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>
-                    <div class="face">{c.face}</div>
-                    {#if c.mood}<div class="emo">{c.mood === 'angry' ? '💢' : c.mood === 'love' ? '💕' : '😊'}</div>{/if}
+                    <div class="face"><Person look={lookOf(c)} mood={moodOf(c)} size={64} /></div>
+                    {#if c.mood === 'love' || c.mood === 'happy'}
+                      <svg class="emo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 C4 15 1 11 3.5 6.8 C5.6 3.4 10 4 12 7.4 C14 4 18.4 3.4 20.5 6.8 C23 11 20 15 12 21 Z" fill={c.mood === 'love' ? '#ff5a7a' : '#ffb13b'} stroke="#fff" stroke-width="1.5" /></svg>
+                    {/if}
                   </div>
                 {/key}
               {/if}
@@ -266,7 +277,6 @@
           {/each}
         </div>
         <div class="counter">
-          {#each staff as s (s.id)}<span class="sf" class:busy={s.busy()} title={s.name}>{s.icon}</span>{/each}
         </div>
       </div>
 
@@ -278,6 +288,7 @@
             {#if S.hand[i]}{#key S.hand[i]}<div class="hi"><Cup k={S.hand[i]} size={34} /><small>{G.ITEM_NAME[S.hand[i]]}</small></div>{/key}{/if}
           </div>
         {/each}
+        {#if staff.length}<div class="crew">{#each staff as s (s.id)}<span class="sf" class:busy={s.busy()} title={s.name}><Person look={STAFF_LOOK[s.id]} mood={s.busy() ? 'ok' : 'happy'} size={staff.length > 2 ? 24 : 30} /></span>{/each}</div>{/if}
         <button class="trash" class:hint={hintKey === 'trash'} disabled={!S.hand.length} aria-label="捨てる" onclick={doTrash}>🗑</button>
       </div>
 
@@ -356,7 +367,7 @@
           {/if}
           {#each shop as it (it.id)}
             <div class="item">
-              <span class="ii">{it.icon}</span>
+              <span class="ii">{#if STAFF_LOOK[it.id]}<Person look={STAFF_LOOK[it.id]} size={40} />{:else}{it.icon}{/if}</span>
               <div class="id"><span class="cat">{it.cat}</span><b>{it.name}{#if it.max} Lv{it.lv + 1}{/if}</b><small>{it.desc}</small></div>
               <button class="btn buy" disabled={S.coins < it.price} onclick={() => doBuy(it)}>{yen(it.price)}</button>
             </div>
@@ -370,7 +381,7 @@
       <div class="ov" role="dialog" aria-label="新しい設備">
         <div class="card news">
           <div class="nnew">NEW!</div>
-          <div class="big">{news.icon}</div>
+          <div class="big">{#if STAFF_LOOK[news.id]}<Person look={STAFF_LOOK[news.id]} mood="happy" size={72} />{:else}{news.icon}{/if}</div>
           <h2>{news.name}</h2>
           <ol>{#each news.how as h}<li>{h}</li>{/each}</ol>
           <button class="btn go" onclick={() => { news = null; lastAct = now; }}>やってみる</button>
@@ -437,9 +448,9 @@
   @keyframes bob { to { transform: translateY(-2px); } }
   .pat { width: 52px; height: 5px; background: #0002; border-radius: 3px; overflow: hidden; margin-top: 3px; }
   .pat i { display: block; height: 100%; transform-origin: left; transition: background .5s; }
-  .face { font-size: clamp(34px, 6dvh, 46px); line-height: 1.05; }
-  .cin.angry .face { filter: saturate(.3); }
-  .emo { position: absolute; right: -10px; bottom: 30px; font-size: 22px; animation: emo .5s cubic-bezier(.3, 1.6, .5, 1); }
+  .face { width: clamp(50px, 9dvh, 66px); margin-bottom: -6px; }
+  .face :global(svg) { width: 100%; height: auto; }
+  .emo { position: absolute; right: -6px; bottom: 34px; width: 22px; height: 22px; animation: emo .5s cubic-bezier(.3, 1.6, .5, 1); }
   @keyframes emo { from { transform: scale(0); } }
   .cust.match .bub { outline: 3px solid var(--ok); }
   .cust.hint .bub, .cust.match.hint .bub { outline: 3px solid #ffb13b; animation: hintp 1s ease-in-out infinite; }
@@ -448,9 +459,10 @@
   .fx.bad { color: #c0392b; font-size: 14px; }
   @keyframes fxup { from { transform: translate(-50%, 10px) scale(.7); opacity: 0; } 15% { transform: translate(-50%, 0) scale(1.1); opacity: 1; } to { transform: translate(-50%, -30px); opacity: 0; } }
   .counter { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: linear-gradient(#a06a42, var(--wood)); border-top: 3px solid #c48d5f; display: flex; align-items: center; gap: 4px; padding: 0 8px; }
-  .sf { font-size: 18px; transform: translateY(-8px); }
+  .crew { display: flex; margin-left: auto; align-items: flex-end; }
+  .sf { display: block; }
   .sf.busy { animation: work .35s ease-in-out infinite alternate; }
-  @keyframes work { to { transform: translateY(-12px) rotate(-6deg); } }
+  @keyframes work { to { transform: translateY(-3px) rotate(-5deg); } }
 
   /* 手元 */
   .hand { display: flex; align-items: center; gap: 6px; background: #0003; border-radius: 12px; padding: 4px 6px; color: var(--cream); flex: none; }
@@ -460,6 +472,7 @@
   .hi { display: flex; align-items: center; gap: 2px; animation: grab .25s cubic-bezier(.3, 1.6, .5, 1); }
   .hi small { font-size: 10px; font-weight: 700; line-height: 1.1; max-width: 52px; }
   @keyframes grab { from { transform: scale(.4); } }
+  .crew + .trash { margin-left: 0; }
   .trash { margin-left: auto; width: 44px; height: 44px; border-radius: 10px; border: 0; background: #ffffff22; font-size: 20px; cursor: pointer; }
   .trash:disabled { opacity: .3; }
   .trash.hint { animation: hintp 1s ease-in-out infinite; outline: 3px solid #ffb13b; }
