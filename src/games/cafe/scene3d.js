@@ -437,6 +437,8 @@ export function createScene(canvas) {
       for (const id of r) { const w = (wOf(id) / tot) * 3.7; P[id] = new THREE.Vector3(x + w / 2, 0, zs[ri]); x += w; }
     });
     L.shelf.forEach((id, i) => { P[id] = new THREE.Vector3(-1.95 + (i + 0.5) * (3.9 / L.shelf.length), 0, shelfZ); });
+    // コーヒーマシンのころは、グラインダーを枠の左に寄せて、右の粉がマシンと重ならないように
+    if (L.srv.length && P.grinder) P.grinder.x -= 0.2;
     // コーヒーマシンのころのサーバー: マシンの上か、サーバー置きのそれぞれの場所
     const pads = [];
     if (L.srv.length) {
