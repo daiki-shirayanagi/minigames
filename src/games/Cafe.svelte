@@ -67,7 +67,7 @@
       if (S.st.kettle.heat) return 'お湯を沸かしているところ';
       return S.cust.length ? 'ちょっと待とう' : 'お客さんを待とう';
     }
-    const norm = (x) => x.replace(/:\d+$/, '').replace(/^(server|machine|shotOut)\d$/, '$1');
+    const norm = (x) => x.replace(/:\d+$/, '').replace(/^(server|machine|shotOut|pitcher|wand)\d$/, '$1');
     const k = `${norm(a.from)}>${norm(a.to)}`;
     const T = {
       'beans>grinder': '豆をグラインダーへ運ぼう',
@@ -89,16 +89,15 @@
       'cups>espresso': 'カップをエスプレッソマシンへ',
       'shotOut>slots': G.itemOf(S, a.from) === 'latte' ? 'できたラテを受け渡し台へ' : 'エスプレッソを受け渡し台へ',
       'shotOut>trash': 'いらない物・時間切れの物はゴミ箱へ',
-      'milk>slot': 'ミルクをエスプレッソへ（カフェラテ）',
+      'milk>slot': 'ミルクを氷のグラスへ',
       'shotOut>slot': 'エスプレッソを氷のグラスへ',
       'slot>slot': 'エスプレッソを氷のグラスへ',
-      'pitcher>espresso': '泡ミルクをマシンのカップへ（そのままモカに）',
-      'pitcher>shotOut': '泡ミルクをマシンのカップへ（そのままモカに）',
-      'milk>shotOut': 'ミルクをマシンのエスプレッソへ（そのままラテに）',
+      'pitcher>espresso': '泡ミルクをマシンのカップへ',
+      'pitcher>shotOut': G.itemOf(S, a.to) === 'shotChoco' ? '泡ミルクをマシンのカップへ（そのままモカに）' : '泡ミルクをマシンのエスプレッソへ（そのままラテに）',
       'choco>shotOut': 'チョコをマシンのエスプレッソへ',
       'glasses>slots': 'グラスをタップか、台の上をなぞって置こう',
       'milk>wand': 'ミルクをスチームノズルへ（泡立てる）',
-      'pitcher>slot': /Ice$/.test(S.slots[+a.to.slice(5)] || '') ? '泡ミルクを氷のグラスへ' : '泡ミルクをチョコ入りエスプレッソへ',
+      'pitcher>slot': S.slots[+a.to.slice(5)] === 'shotChoco' ? '泡ミルクをチョコ入りエスプレッソへ（モカ）' : '泡ミルクをエスプレッソへ（カフェラテ）',
       'ice>slot': '氷をタップか、グラスの上をなぞって入れよう',
       'choco>slot': /Ice$|ilatte/.test(S.slots[+a.to.slice(5)] || '') ? 'チョコを氷のグラスへ' : 'エスプレッソにチョコを',
       'dough>oven': '生地をオーブンへ',
@@ -230,8 +229,8 @@
       kettle: S.st.kettle.heat ? 'お湯を沸かしているところ' : 'ケトルを持ってドリッパーの上へ。持っている間お湯が注がれる',
       dose: '豆をグラインダーへ入れると粉ができる',
       server: S.st.dripper.at === 'server' ? 'ドリッパーをどけてから' : 'サーバーを空のカップの上へ持っていくと注げる',
-      shotOut: 'まだ抽出していないよ', shotOut2: 'まだ抽出していないよ',
-      pitcher: 'ミルクをスチームノズルへドラッグして泡立てよう',
+      shotOut: 'まだ抽出していないよ', shotOut2: 'まだ抽出していないよ', shotOut3: 'まだ抽出していないよ', shotOut4: 'まだ抽出していないよ',
+      pitcher: 'ミルクをスチームノズルへドラッグして泡立てよう', pitcher2: 'ミルクをスチームノズルへドラッグして泡立てよう',
       case: 'オーブンでケーキを焼こう',
       dripper: 'ドリップ中は動かせないよ',
     }[src] || (G.isSrv(src) ? (G.srvAt(S, src) ? 'いま抽出中' : '空っぽだよ') : '') || `${G.LABEL[src] || 'カップ'}をドラッグして運ぼう`;
@@ -242,15 +241,15 @@
     const st = S.st;
     if (G.isSrv(id)) { const s = G.srvOf(S, id); const m = G.srvAt(S, id); if (m && S.st[m].busy) return '抽出中'; return s.n ? `コーヒー ×${s.n}` : G.has(S, 'machine') ? '空' : 'サーバー'; }
     if (id === 'case') return `ケーキ ×${st.case.n}`;
-    if (G.isMach(id)) return G.has(S, 'machine2') ? 'マシン' : 'コーヒーマシン';
+    if (G.isMach(id)) return 'コーヒーマシン';
     if (id === 'rack') return lay.row1.length > 3 ? '' : 'サーバー置き';
     if (id === 'stand') return 'ドリッパー';
     if (id === 'stove') return 'ケトル';
-    if (id === 'wand') return 'スチーム';
+    if (id === 'wand' || id === 'wand2') return 'スチーム';
     if (id === 'espresso') return 'エスプレッソ';
     return G.LABEL[id];
   }
-  const AUTO = { grinder: 'grinder', machine: 'dripStaff', machine2: 'dripStaff', espresso: 'autoEsp', wand: 'steamer', oven: 'patissier' };
+  const AUTO = { grinder: 'grinder', machine: 'dripStaff', espresso: 'autoEsp', wand: 'steamer', wand2: 'steamer', oven: 'patissier' };
   const autoOf = (id) => AUTO[id] && G.has(S, AUTO[id]);
   function barOf(id) {
     const st = S.st;
@@ -259,7 +258,7 @@
     if (id === 'stove') return prog(st.kettle, 'heat', G.T.kettleHeat);
     if (G.isMach(id)) return prog(st[id], 'busy', G.T.machine);
     if (id === 'espresso') return prog(st.espresso, 'busy', G.T.esp);
-    if (id === 'wand') return prog(st.pitcher, 'busy', G.T.steam);
+    if (id === 'wand' || id === 'wand2') return prog(st[id === 'wand' ? 'pitcher' : 'pitcher2'], 'busy', G.T.steam);
     if (id === 'oven') return prog(st.oven, 'busy', G.T.oven);
     return null;
   }
@@ -528,7 +527,7 @@
             {/if}
           {/each}
           <!-- マシンに出ているエスプレッソ・泡ミルク・サーバーの鮮度（自動化したものは出さない） -->
-          {#each [...S.st.espresso.fr.map((f, i) => !G.has(S, 'autoEsp') && { k: 'src:' + G.outSrc(i), r: G.outR(S, i) }), S.st.pitcher.foam && !G.has(S, 'steamer') && { k: 'src:pitcher', r: G.foamR(S) }, ...G.srvIds(S).map((id) => G.srvOf(S, id).n > 0 && !G.has(S, 'dripStaff') && { k: 'src:' + id, r: G.srvR(G.srvOf(S, id)) })].filter(Boolean) as g (g.k)}
+          {#each [...S.st.espresso.fr.map((f, i) => !G.has(S, 'autoEsp') && { k: 'src:' + G.outSrc(i), r: G.outR(S, i) }), ...G.pitIds(S).map((id) => S.st[id].foam && !G.has(S, 'steamer') && { k: 'src:' + id, r: G.foamR(S, id) }), ...G.srvIds(S).map((id) => G.srvOf(S, id).n > 0 && !G.has(S, 'dripStaff') && { k: 'src:' + id, r: G.srvR(G.srvOf(S, id)) })].filter(Boolean) as g (g.k)}
             {@const p = pr(g.k)}
             {#if p}
               {#if g.r > 0}
