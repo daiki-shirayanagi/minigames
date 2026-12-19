@@ -3,7 +3,8 @@
   import * as G from './cafe/engine.js';
   import Cup from './cafe/Cup.svelte';
   import { recipe, NOTE, demoState } from './cafe/recipes.js';
-  import { createScene } from './cafe/scene3d.js';
+  import { createScene, makeIcons } from './cafe/scene3d.js';
+  import { ICONS } from './cafe/icons.svelte.js';
   import Person from './cafe/Person.svelte';
   import { makeLook, seeded, STAFF_LOOK } from './cafe/people.js';
   import { createAudio } from './cafe/audio.js';
@@ -369,6 +370,7 @@
   $effect(() => {
     if (!canvas || !stageEl) return;
     const sc = createScene(canvas);
+    if (!ICONS.hot) try { Object.assign(ICONS, makeIcons(Object.keys(G.MENU))); } catch {}
     const fit = () => sc.resize(stageEl.clientWidth, stageEl.clientHeight);
     fit();
     const ro = new ResizeObserver(fit);
@@ -445,7 +447,7 @@
               <div class="bub" class:can={can('cust:' + c.id)} class:over={isOver('cust:' + c.id)} style="left:{p.x}px;top:{p.y}px">
                 <div class="ois">
                   {#each orderView(c) as o}
-                    <span class="oi {o.s}"><Cup k={o.k} size={28} />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
+                    <span class="oi {o.s}"><Cup k={o.k} size={34} />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
                   {/each}
                 </div>
                 <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>

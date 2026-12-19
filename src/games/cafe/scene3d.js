@@ -388,6 +388,32 @@ function build(scene) {
 
 const PZ = -2.0, CZ = -3.15; // 受け渡し台・お客さんの奥行き
 let KZ = 2.45; // 作業台（ホール係がいるとき）の奥行き: いちばん手前
+// ---------- 商品の絵（注文の吹き出しなどに、3Dの見た目そのままの絵を出す） ----------
+// 小さな描画で一度だけ作って、画像（data URL）にしておく
+export function makeIcons(kinds, px = 128) {
+  const cv = document.createElement('canvas');
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(1); r.setSize(px, px, false); r.setClearColor(0x000000, 0);
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xfff4e0, 0x8a6a50, 1.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(-3, 8, 5); sc.add(sun);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
+  const out = {};
+  for (const k of kinds) {
+    const g = mkCup(k); sc.add(g);
+    const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+    const T = 0.55; // 少し上から
+    cam.position.copy(c).add(new THREE.Vector3(0, Math.sin(T), Math.cos(T)).multiplyScalar(10)); cam.lookAt(c);
+    const h = Math.max(sz.x, sz.y * Math.cos(T) + sz.z * Math.sin(T), sz.z) * 0.58;
+    Object.assign(cam, { left: -h, right: h, top: h, bottom: -h }); cam.updateProjectionMatrix();
+    r.render(sc, cam);
+    out[k] = cv.toDataURL('image/png');
+    sc.remove(g);
+  }
+  r.dispose(); r.forceContextLoss?.();
+  return out;
+}
+
 // ---------- シーン ----------
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });

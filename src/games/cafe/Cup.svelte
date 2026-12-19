@@ -1,9 +1,13 @@
 <script>
   // ドリンクの絵（SVG）。k: hot / iced / latte / ilatte / mocha / imocha / cake / shot / shotChoco / 途中の氷のグラス（〜Ice）
+  import { ICONS } from './icons.svelte.js';
   let { k, size = 36 } = $props();
   const MUG = { hot: '#5a3420', latte: '#c9a077', mocha: '#7a472b', shotChoco: '#4a2614' };
 </script>
 
+{#if ICONS[k]}
+<img src={ICONS[k]} width={size} height={size} alt="" draggable="false" />
+{:else}
 <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
   {#if k === 'cake'}
     <ellipse cx="20" cy="33" rx="15" ry="3" fill="#0002" />
@@ -60,9 +64,11 @@
     {/if}
   {/if}
 </svg>
+{/if}
 
 <style>
   svg { display: block; overflow: visible; }
+  img { display: block; pointer-events: none; }
   .steam { animation: steam 2.4s ease-in-out infinite; }
   @keyframes steam { 0%, 100% { opacity: .2; transform: translateY(1px); } 50% { opacity: 1; transform: translateY(-1.5px); } }
 </style>
