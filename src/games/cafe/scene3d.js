@@ -1,0 +1,562 @@
+// ひだまりカフェの 3D 表示（three.js）。モデルは全部コードで作る（外部ファイルなし）
+// ゲームの中身は engine.js。ここは S を見て形・中身・動きを合わせ、ドラッグの「つかむ物」「置く場所」を当たり判定するだけ。
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import * as G from './engine.js';
+
+// ---------- 材質（トゥーン調） ----------
+const grad = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+})();
+const mats = new Map();
+function toon(color, o = {}) {
+  const key = color + JSON.stringify(o);
+  if (!mats.has(key)) mats.set(key, new THREE.MeshToonMaterial({ color, gradientMap: grad, ...o }));
+  return mats.get(key);
+}
+const glassMat = () => new THREE.MeshToonMaterial({ color: 0xdff1ff, gradientMap: grad, transparent: true, opacity: 0.32, depthWrite: false });
+const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; };
+const rbox = (w, h, d, r, c) => mesh(new RoundedBoxGeometry(w, h, d, 3, r), typeof c === 'number' ? toon(c) : c);
+const cyl = (rt, rb, h, c, seg = 28, open = false) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg, 1, open), typeof c === 'number' ? toon(c) : c);
+const sph = (r, c, ...a) => mesh(new THREE.SphereGeometry(r, 24, 16, ...a), typeof c === 'number' ? toon(c) : c);
+const tor = (r, t, c, arc = Math.PI * 2) => mesh(new THREE.TorusGeometry(r, t, 10, 28, arc), typeof c === 'number' ? toon(c) : c);
+const grp = (...ch) => { const g = new THREE.Group(); for (const c of ch) if (c) g.add(c); return g; };
+const hex = (s) => parseInt(s.slice(1), 16);
+
+// ---------- カップ（受け渡し台・持ち運び） ----------
+const LIQ = { hot: 0x5a3420, latte: 0xc9a077, mocha: 0x7a472b, shotChoco: 0x4a2614, shot: 0x6b3b1e };
+export function mkCup(k) {
+  const g = new THREE.Group();
+  if (k === 'cake') {
+    const plate = cyl(0.17, 0.15, 0.02, 0xffffff); plate.position.y = 0.01; g.add(plate);
+    const w = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 16, 1, false, 0, Math.PI / 3), toon(0xf6d9a6), 0, 0.08, 0); w.rotation.y = -Math.PI / 6 + Math.PI / 2; w.position.x = -0.08;
+    const cr = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 16, 1, false, 0, Math.PI / 3), toon(0xffffff), 0, 0.155, 0); cr.rotation.y = w.rotation.y; cr.position.x = w.position.x;
+    g.add(w, cr, sph(0.035, 0xff4d5e)); g.children[3].position.set(0, 0.2, 0);
+    return g;
+  }
+  if (k === 'iced' || k === 'ilatte' || k === 'shotIce') {
+    const gl = cyl(0.12, 0.1, 0.28, glassMat(), 24, true); gl.position.y = 0.14; gl.castShadow = false;
+    const fill = k === 'shotIce' ? 0.08 : 0.24;
+    if (k === 'ilatte') {
+      g.add(Object.assign(cyl(0.105, 0.095, 0.17, 0xefe1cc), {}).translateY(0.09));
+      g.add(cyl(0.11, 0.105, 0.06, 0x8a5330).translateY(0.21));
+    } else g.add(cyl(0.1, 0.095, fill, 0x4a2716).translateY(fill / 2 + 0.005));
+    const ice = toon(0xffffff, { transparent: true, opacity: 0.75 });
+    for (const [x, y, z] of [[-0.03, 0.16, 0.03], [0.04, 0.2, -0.02], [0, 0.24, 0.04]]) { const c = rbox(0.07, 0.07, 0.07, 0.015, ice); c.position.set(x, k === 'shotIce' ? y - 0.1 : y, z); c.rotation.set(x * 9, y * 5, 0.3); g.add(c); }
+    if (k !== 'shotIce') { const st = cyl(0.012, 0.012, 0.34, 0xff7a59, 8); st.position.set(0.04, 0.3, 0); st.rotation.z = -0.25; g.add(st); }
+    g.add(gl);
+    return g;
+  }
+  if (k === 'shot') {
+    g.add(cyl(0.13, 0.12, 0.015, 0xf2ece4).translateY(0.008));
+    g.add(cyl(0.08, 0.06, 0.09, 0xffffff).translateY(0.06));
+    g.add(cyl(0.07, 0.07, 0.01, 0xb97838).translateY(0.1));
+    const h = tor(0.025, 0.008, 0xffffff); h.position.set(0.085, 0.065, 0); g.add(h);
+    return g;
+  }
+  // マグ
+  g.add(cyl(0.13, 0.11, 0.2, 0xffffff).translateY(0.1));
+  const h = tor(0.05, 0.015, 0xffffff); h.position.set(0.13, 0.1, 0); g.add(h);
+  g.add(cyl(0.115, 0.115, 0.01, LIQ[k] || LIQ.hot).translateY(0.19));
+  if (k === 'latte' || k === 'mocha') {
+    g.add(cyl(0.09, 0.09, 0.012, 0xfbf3e6).translateY(0.195));
+    const hc = k === 'mocha' ? 0x7a472b : 0xc9a077;
+    for (const x of [-0.018, 0.018]) g.add(Object.assign(sph(0.025, hc), {}).translateX(x).translateY(0.2).translateZ(-0.005)).children.at(-1).scale.set(1, 0.2, 1);
+    const tip = sph(0.025, hc); tip.position.set(0, 0.2, 0.025); tip.scale.set(0.8, 0.2, 1); g.add(tip);
+  }
+  return g;
+}
+
+// ---------- 人（ちびキャラ） ----------
+function mkPerson(L) {
+  const g = new THREE.Group();
+  const skin = toon(hex(L.skin)), hair = toon(hex(L.hair)), top = toon(hex(L.top === 'apron' || L.top === 'chef' ? '#fbfbf8' : L.color));
+  const body = mesh(new THREE.CapsuleGeometry(0.27, 0.3, 6, 16), top, 0, -0.18, 0); body.scale.set(1.1, 1, 0.85); g.add(body);
+  if (L.top === 'apron') { const a = rbox(0.4, 0.4, 0.05, 0.02, hex(L.color)); a.position.set(0, -0.15, 0.24); g.add(a); }
+  if (L.top === 'suit' || L.top === 'shirt') { const c = mesh(new THREE.ConeGeometry(0.08, 0.14, 3), toon(0xffffff), 0, 0.08, 0.2); c.rotation.x = Math.PI; g.add(c); }
+  if (L.top === 'suit') { const t = rbox(0.04, 0.14, 0.02, 0.01, 0xc0392b); t.position.set(0, 0.01, 0.24); g.add(t); }
+  if (L.top === 'hoodie') { const h = tor(0.17, 0.05, hex(L.color)); h.rotation.x = Math.PI / 2.4; h.position.set(0, 0.14, -0.05); g.add(h); }
+  const head = new THREE.Group(); head.position.y = 0.45; g.add(head);
+  const face = sph(0.36, skin); face.scale.set(1, 0.94, 0.95); head.add(face);
+  for (const s of [-1, 1]) head.add(sph(0.07, skin).translateX(0.35 * s).translateY(-0.02));
+  // 髪
+  const cap = sph(0.385, hair, 0, Math.PI * 2, 0, Math.PI * 0.52); cap.rotation.x = -0.42; cap.position.set(0, 0.02, -0.02); cap.scale.set(1, 0.95, 1);
+  if (L.style === 'bald') {
+    for (const s of [-1, 1]) { const t = sph(0.11, hair); t.position.set(0.31 * s, 0.05, -0.08); head.add(t); }
+  } else if (L.style === 'curly') {
+    for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI - Math.PI / 2; const c = sph(0.13, hair); c.position.set(Math.sin(a) * 0.3, 0.2 + Math.cos(a) * 0.12, -0.05 - Math.abs(Math.cos(a)) * 0.02); head.add(c); }
+    head.add(cap);
+  } else {
+    head.add(cap);
+    if (L.style === 'spiky') for (let i = 0; i < 5; i++) { const c = mesh(new THREE.ConeGeometry(0.08, 0.22, 8), hair); c.position.set(-0.24 + i * 0.12, 0.36, -0.06); c.rotation.z = (2 - i) * 0.3; head.add(c); }
+    if (L.style === 'bun') head.add(sph(0.13, hair).translateY(0.42).translateZ(-0.08));
+    if (L.style === 'pony') { const p = sph(0.13, hair); p.scale.set(0.9, 1.6, 0.9); p.position.set(0, -0.05, -0.38); head.add(p); }
+    if (L.style === 'bob' || L.style === 'long') { const b = sph(0.39, hair, Math.PI, Math.PI, Math.PI * 0.4, Math.PI * 0.6); b.position.set(0, L.style === 'long' ? -0.12 : -0.02, -0.05); b.scale.set(1.02, L.style === 'long' ? 1.5 : 1.05, 0.95); b.material = toon(hex(L.hair), { side: THREE.DoubleSide }); head.add(b);
+      for (const sx of [-1, 1]) { const f = sph(0.12, hair); f.scale.set(0.6, L.style === 'long' ? 2.2 : 1.4, 0.9); f.position.set(0.33 * sx, L.style === 'long' ? -0.15 : -0.05, 0.02); head.add(f); } }
+  }
+  if (L.beard) { const b = sph(0.3, hair, 0, Math.PI, Math.PI * 0.66, Math.PI * 0.34); b.position.set(0, -0.02, 0.07); head.add(b); }
+  // 顔
+  const eyes = [];
+  for (const s of [-1, 1]) {
+    const e = sph(0.045, 0x2b1d16); e.position.set(0.13 * s, 0.0, 0.325); e.scale.set(1, 1.3, 0.5); head.add(e); eyes.push(e);
+    const hl = sph(0.014, 0xffffff); hl.position.set(0.13 * s + 0.015, 0.025, 0.348); head.add(hl); e.userData.hl = hl;
+  }
+  const blush = [];
+  for (const s of [-1, 1]) { const b = mesh(new THREE.CircleGeometry(0.055, 16), toon(0xff7b7b, { transparent: true, opacity: 0.4 })); b.position.set(0.21 * s, -0.08, 0.3); b.rotation.y = 0.55 * s; head.add(b); blush.push(b); }
+  const mouth = tor(0.045, 0.012, 0x7a3a2c, Math.PI); mouth.position.set(0, -0.1, 0.33); mouth.rotation.z = Math.PI; head.add(mouth);
+  const brows = [];
+  for (const s of [-1, 1]) { const b = rbox(0.09, 0.02, 0.02, 0.008, 0x2b1d16); b.position.set(0.13 * s, 0.11, 0.32); head.add(b); brows.push(b); }
+  const sweat = sph(0.04, 0x7cc4ff); sweat.scale.set(0.8, 1.2, 0.8); sweat.position.set(0.33, 0.2, 0.15); head.add(sweat);
+  // 小物
+  const A = L.acc;
+  if (A === 'glasses') { for (const s of [-1, 1]) head.add(tor(0.075, 0.011, 0x3a3330).translateX(0.13 * s).translateZ(0.34)); }
+  if (A === 'beret') { const b = sph(0.34, hex(L.beretColor || '#3d405b')); b.scale.set(1.08, 0.3, 1.08); b.position.set(-0.04, 0.4, -0.04); b.rotation.z = 0.2; head.add(b); }
+  if (A === 'cap') { const cc = hex(L.capColor || L.color); const c = sph(0.39, cc, 0, Math.PI * 2, 0, Math.PI / 2); c.position.y = 0.06; c.scale.y = 0.85; head.add(c); const br = cyl(0.2, 0.2, 0.025, cc); br.scale.z = 0.7; br.position.set(0, 0.1, 0.32); head.add(br); }
+  if (A === 'phones') { const p = tor(0.38, 0.03, 0x33363d, Math.PI); p.position.y = 0.02; head.add(p); for (const s of [-1, 1]) head.add(cyl(0.09, 0.09, 0.07, 0xe0892f).rotateZ(Math.PI / 2).translateY(-0.38 * s)); }
+  if (A === 'ribbon') { for (const s of [-1, 1]) { const r = mesh(new THREE.ConeGeometry(0.07, 0.12, 4), toon(0xff6f91)); r.rotation.z = (Math.PI / 2) * s; r.position.set(0.18 + 0.07 * s, 0.32, 0.08); head.add(r); } }
+  if (A === 'toque') { const t = cyl(0.25, 0.22, 0.28, 0xffffff); t.position.y = 0.42; head.add(t); for (const x of [-0.13, 0, 0.13]) head.add(sph(0.14, 0xffffff).translateX(x).translateY(0.58)); }
+  return { g, head, eyes, mouth, brows, sweat, blush };
+}
+function setMood(P, mood, t, seed) {
+  const blink = (t * 0.9 + seed) % 4.2 < 0.12;
+  const happy = mood === 'happy';
+  for (const e of P.eyes) { e.scale.y = happy ? 0.35 : blink ? 0.15 : 1.3; e.userData.hl.visible = !happy && !blink; }
+  P.mouth.rotation.z = happy || mood === 'ok' ? Math.PI : 0;
+  P.mouth.scale.set(happy ? 1.5 : mood === 'meh' ? 0.8 : 1, happy ? 1.4 : mood === 'meh' ? 0.2 : 1, 1);
+  P.mouth.position.y = mood === 'bad' || mood === 'angry' ? -0.13 : -0.1;
+  for (const [i, b] of P.brows.entries()) { b.visible = mood === 'angry' || mood === 'bad'; b.rotation.z = (mood === 'angry' ? 0.45 : -0.3) * (i ? -1 : 1); }
+  P.sweat.visible = mood === 'bad';
+  if (P.sweat.visible) P.sweat.position.y = 0.2 - ((t * 0.8) % 1) * 0.12;
+  for (const b of P.blush) b.material = toon(mood === 'angry' ? 0xff3b3b : 0xff7b7b, { transparent: true, opacity: happy || mood === 'angry' ? 0.75 : 0.4 });
+  P.head.rotation.z = mood === 'angry' ? Math.sin(t * 40) * 0.06 : mood === 'bad' ? Math.sin(t * 9) * 0.04 : Math.sin(t * 1.3 + seed) * 0.03;
+}
+
+// ---------- 道具 ----------
+function steamFx() {
+  const g = new THREE.Group();
+  const m = toon(0xffffff, { transparent: true, opacity: 0.6, depthWrite: false });
+  for (let i = 0; i < 3; i++) { const s = sph(0.05, m); s.castShadow = false; s.userData.o = i / 3; g.add(s); }
+  g.userData.tick = (t) => { for (const s of g.children) { const p = (t * 0.6 + s.userData.o) % 1; s.position.set(Math.sin(p * 8 + s.userData.o * 6) * 0.04, p * 0.4, 0); s.scale.setScalar(0.6 + p); s.material.opacity = 0.6 * (1 - p); } };
+  return g;
+}
+const B = {}; // 作った道具（id → { g, ...部品 }）
+function build(scene) {
+  // 棚の物
+  B.beans = (() => { const s = sph(0.26, 0xc9a26b); s.scale.set(1, 1.15, 0.9); s.position.y = 0.28; const tie = tor(0.13, 0.035, 0x8a5a36); tie.rotation.x = Math.PI / 2; tie.position.y = 0.52; const g = grp(s, tie);
+    for (const [x, z] of [[-0.06, 0], [0.05, 0.03], [0, -0.05], [0.07, -0.04]]) { const b = sph(0.045, 0x5a3218); b.scale.set(1, 0.6, 0.75); b.position.set(x, 0.58, z); g.add(b); }
+    const lab = rbox(0.24, 0.13, 0.02, 0.01, 0xf4e2c3); lab.position.set(0, 0.28, 0.23); g.add(lab); return { g }; })();
+  B.paper = (() => { const g = new THREE.Group(); for (let i = 0; i < 4; i++) { const c = cyl(0.2, 0.09, 0.2, 0xfffdf8, 24, true); c.material = toon(0xfffdf8, { side: THREE.DoubleSide }); c.position.y = 0.1 + i * 0.05; g.add(c); } return { g }; })();
+  B.cups = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.06, 0.2]]) { const c = mkCup('empty'); c.children.at(-1).visible = false; c.position.set(x, y, z); g.add(c); } return { g }; })();
+  B.ice = (() => { const b = cyl(0.25, 0.2, 0.26, 0x9fd6ff); b.position.y = 0.13; const g = grp(b); const m = toon(0xffffff, { transparent: true, opacity: 0.9 });
+    for (const [x, z] of [[-0.09, 0], [0.08, 0.04], [0, -0.08], [0.02, 0.09]]) { const c = rbox(0.1, 0.1, 0.1, 0.02, m); c.position.set(x, 0.3, z); c.rotation.set(x * 6, z * 7, 0.3); g.add(c); } return { g }; })();
+  B.milk = (() => { const b = rbox(0.24, 0.36, 0.24, 0.02, 0xffffff); b.position.y = 0.18; const band = rbox(0.25, 0.1, 0.25, 0.01, 0x5b8bd9); band.position.y = 0.2;
+    const roof = mesh(new THREE.CylinderGeometry(0.01, 0.17, 0.12, 4), toon(0xe8eef3), 0, 0.42, 0); roof.rotation.y = Math.PI / 4; return { g: grp(b, band, roof) }; })();
+  B.choco = (() => { const b = cyl(0.1, 0.11, 0.34, 0x5a2e15); b.position.y = 0.17; const n = cyl(0.04, 0.08, 0.1, 0x5a2e15); n.position.y = 0.39; const c = cyl(0.045, 0.045, 0.05, 0xdd3333); c.position.y = 0.46;
+    const l = cyl(0.111, 0.111, 0.12, 0xf2d7b0); l.position.y = 0.18; return { g: grp(b, l, n, c) }; })();
+  B.dough = (() => { const b = sph(0.24, 0xe9eef2, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); b.position.y = 0.24; const d = sph(0.18, 0xf6d9a6); d.scale.y = 0.6; d.position.y = 0.25; return { g: grp(b, d) }; })();
+  // グラインダー
+  B.grinder = (() => {
+    const base = rbox(0.42, 0.12, 0.4, 0.04, 0x2b2d33); base.position.y = 0.06;
+    const body = rbox(0.3, 0.5, 0.3, 0.06, 0x3c3f46); body.position.y = 0.37;
+    const hop = cyl(0.2, 0.09, 0.24, glassMat()); hop.position.y = 0.74; hop.castShadow = false;
+    const beansIn = cyl(0.14, 0.08, 0.12, 0x6b3b1e); beansIn.position.y = 0.68;
+    const crank = grp(cyl(0.02, 0.02, 0.2, 0x9aa0a8).rotateZ(Math.PI / 2).translateY(-0.1), sph(0.045, 0xc27a3f).translateX(0.2)); crank.position.y = 0.88;
+    const drawer = rbox(0.24, 0.12, 0.06, 0.02, 0x262830); drawer.position.set(0, 0.2, 0.16);
+    const dose = grp(cyl(0.12, 0.1, 0.08, 0xb9c1c9).translateY(0.04), (() => { const m = sph(0.1, 0x6b3b1e); m.scale.y = 0.45; m.position.y = 0.09; return m; })());
+    dose.position.set(0.36, 0, 0.12); dose.userData.src = 'dose';
+    return { g: grp(base, body, hop, beansIn, crank, drawer, dose), crank, beansIn, dose };
+  })();
+  B.stand = (() => { const t = tor(0.16, 0.03, 0xa06a42); t.rotation.x = Math.PI / 2; t.position.y = 0.42; const g = grp(t, cyl(0.25, 0.25, 0.04, 0x8a5a3b).translateY(0.02));
+    for (const s of [-1, 1]) g.add(cyl(0.025, 0.025, 0.4, 0xa06a42).translateX(0.17 * s).translateY(0.22)); return { g }; })();
+  B.dripper = (() => {
+    const cone = cyl(0.22, 0.09, 0.22, 0xf1e5d1, 28, true); cone.material = toon(0xf1e5d1, { side: THREE.DoubleSide }); cone.position.y = 0.13;
+    const rim = tor(0.22, 0.02, 0xe6d6bb); rim.rotation.x = Math.PI / 2; rim.position.y = 0.24;
+    const foot = cyl(0.13, 0.13, 0.02, 0xe6d6bb); foot.position.y = 0.01;
+    const paper = cyl(0.205, 0.085, 0.2, 0xfffdf8, 28, true); paper.material = toon(0xfffdf8, { side: THREE.DoubleSide }); paper.position.y = 0.14;
+    const grounds = cyl(0.15, 0.09, 0.1, 0x6b3b1e); grounds.position.y = 0.09;
+    const bloom = sph(0.15, 0x8a5530, 0, Math.PI * 2, 0, Math.PI / 2); bloom.position.y = 0.14; bloom.scale.y = 0.4;
+    const drops = [sph(0.025, 0x4a2716), sph(0.02, 0x4a2716)];
+    const g = grp(cone, rim, foot, paper, grounds, bloom, ...drops);
+    g.userData.src = 'dripper';
+    return { g, paper, grounds, bloom, drops };
+  })();
+  B.server = (() => {
+    const gl = cyl(0.22, 0.2, 0.42, glassMat(), 28, true); gl.position.y = 0.21; gl.castShadow = false;
+    const bottom = cyl(0.2, 0.2, 0.01, glassMat()); bottom.position.y = 0.005;
+    const liquid = cyl(0.19, 0.185, 1, 0x5a3420); liquid.position.y = 0.01;
+    const ice = new THREE.Group(); const im = toon(0xffffff, { transparent: true, opacity: 0.8 });
+    for (const [x, y, z] of [[-0.07, 0.07, 0.03], [0.07, 0.08, -0.02], [0, 0.17, 0.05], [0.05, 0.2, -0.06]]) { const c = rbox(0.1, 0.1, 0.1, 0.02, im); c.position.set(x, y, z); c.rotation.set(x * 9, y * 6, 0.4); ice.add(c); }
+    const lid = cyl(0.23, 0.23, 0.04, 0x3a3a3a); lid.position.y = 0.43;
+    const h = tor(0.09, 0.022, 0x3a3a3a, Math.PI); h.position.set(0.24, 0.22, 0); h.rotation.z = -Math.PI / 2;
+    const steam = steamFx(); steam.position.y = 0.48;
+    const g = grp(bottom, liquid, ice, gl, lid, h, steam); g.userData.src = 'server';
+    return { g, liquid, ice, lid, steam };
+  })();
+  B.stove = (() => { const b = rbox(0.6, 0.08, 0.5, 0.03, 0x3c3f46); b.position.y = 0.04; const r = tor(0.15, 0.02, 0x25272c); r.rotation.x = Math.PI / 2; r.position.y = 0.09;
+    const flame = new THREE.Group(); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const f = mesh(new THREE.ConeGeometry(0.03, 0.08, 8), toon(0x4aa8ff, { emissive: 0x1a5aff })); f.position.set(Math.cos(a) * 0.14, 0.12, Math.sin(a) * 0.14); flame.add(f); }
+    const knob = cyl(0.04, 0.04, 0.04, 0xe0892f); knob.rotation.x = Math.PI / 2; knob.position.set(0.22, 0.05, 0.26);
+    return { g: grp(b, r, flame, knob), flame }; })();
+  B.kettle = (() => {
+    const body = new THREE.Group();
+    const pts = []; for (let i = 0; i <= 10; i++) { const a = i / 10; pts.push(new THREE.Vector2(0.18 + Math.sin(a * Math.PI) * 0.04 - a * 0.05, a * 0.3)); }
+    const b = mesh(new THREE.LatheGeometry(pts, 28), toon(0xd8dee4)); body.add(b);
+    body.add(cyl(0.12, 0.12, 0.02, 0xc2c9cf).translateY(0.3), sph(0.03, 0x3b3b3b).translateY(0.33));
+    const spout = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.17, 0.06, 0), new THREE.Vector3(0.3, 0.1, 0), new THREE.Vector3(0.36, 0.3, 0), new THREE.Vector3(0.44, 0.38, 0)]), 16, 0.018, 8), toon(0xb9c1c9));
+    const handle = tor(0.1, 0.022, 0x3b3b3b, Math.PI * 1.2); handle.position.set(-0.2, 0.17, 0); handle.rotation.z = Math.PI / 2;
+    body.add(spout, handle);
+    const stream = cyl(0.012, 0.012, 1, toon(0xc9e6ff, { transparent: true, opacity: 0.8 }), 8); stream.visible = false;
+    const steam = steamFx(); steam.position.set(0.44, 0.42, 0);
+    const g = grp(body, stream, steam); g.userData.src = 'kettle';
+    return { g, body, stream, steam, tip: new THREE.Vector3(0.44, 0.38, 0) };
+  })();
+  B.machine = (() => { const body = rbox(0.62, 0.7, 0.5, 0.08, 0x33353c); body.position.y = 0.35; const scr = rbox(0.26, 0.1, 0.02, 0.01, toon(0x7fe0b8, { emissive: 0x2a7a5a }));
+    scr.position.set(-0.1, 0.55, 0.25); const light = sph(0.04, 0x666666); light.position.set(0.18, 0.55, 0.25); const noz = cyl(0.05, 0.03, 0.08, 0x222222); noz.position.set(0, 0.3, 0.18);
+    return { g: grp(body, scr, light, noz), light, scr }; })();
+  B.espresso = (() => { const body = rbox(0.7, 0.36, 0.5, 0.08, 0xc9cdd2); body.position.y = 0.5; const top = rbox(0.72, 0.06, 0.52, 0.02, 0xaab0b7); top.position.y = 0.7;
+    const head = cyl(0.08, 0.08, 0.06, 0x8d939a); head.position.set(0, 0.29, 0.14); const pf = rbox(0.24, 0.04, 0.06, 0.015, 0x2a2a2a); pf.position.set(0.12, 0.25, 0.16);
+    const dosed = cyl(0.07, 0.07, 0.03, 0x6b3b1e); dosed.position.set(0, 0.25, 0.14);
+    const tray = rbox(0.6, 0.04, 0.36, 0.015, 0x8d939a); tray.position.set(0, 0.02, 0.08);
+    const legs = rbox(0.7, 0.3, 0.2, 0.04, 0xb4b9bf); legs.position.set(0, 0.17, -0.15);
+    const light = sph(0.035, 0x555555); light.position.set(0.25, 0.58, 0.26);
+    const cup = mkCup('shot'); cup.position.set(0, 0.04, 0.14); cup.children[2].visible = false;
+    const out = mkCup('shot'); out.position.set(0, 0.04, 0.14); out.userData.src = 'shotOut';
+    const drops = [sph(0.015, 0x6b3b1e), sph(0.015, 0x6b3b1e)];
+    return { g: grp(body, top, legs, head, pf, dosed, tray, light, cup, out, ...drops), light, dosed, cup, out, drops }; })();
+  B.wand = (() => { const pole = cyl(0.025, 0.025, 0.7, 0x9aa0a8); pole.position.set(0.18, 0.35, -0.05); const bend = tor(0.06, 0.025, 0x9aa0a8, Math.PI / 2); bend.position.set(0.12, 0.7, -0.05);
+    const base = rbox(0.5, 0.04, 0.36, 0.015, 0x8d939a); base.position.y = 0.02;
+    const pitcher = new THREE.Group(); const pb = cyl(0.13, 0.15, 0.26, 0xd3d9de); pb.position.y = 0.13; const foam = sph(0.13, 0xfffaf0, 0, Math.PI * 2, 0, Math.PI / 2); foam.scale.y = 0.6; foam.position.y = 0.25;
+    const ph = tor(0.07, 0.02, 0xaeb7bf, Math.PI); ph.position.set(-0.16, 0.14, 0); ph.rotation.z = Math.PI / 2; pitcher.add(pb, foam, ph); pitcher.position.set(-0.06, 0.04, 0.02); pitcher.userData.src = 'pitcher';
+    const steam = steamFx(); steam.position.set(-0.06, 0.36, 0.02);
+    return { g: grp(base, pole, bend, pitcher, steam), pitcher, foam, steam }; })();
+  B.oven = (() => { const body = rbox(0.66, 0.5, 0.5, 0.06, 0x3a3330); body.position.y = 0.25; const win = rbox(0.4, 0.28, 0.02, 0.02, toon(0x1e1a18)); win.position.set(-0.06, 0.26, 0.25);
+    const knobs = [0.36, 0.2].map((y) => cyl(0.035, 0.035, 0.04, 0xbbbbbb).rotateX(Math.PI / 2).translateY(0.26).translateZ(-y)); knobs.forEach((k) => (k.position.x = 0.24));
+    return { g: grp(body, win, ...knobs), win }; })();
+  B.case = (() => { const base = rbox(0.74, 0.06, 0.5, 0.02, 0x8a5a3b); base.position.y = 0.03; const glass = rbox(0.72, 0.4, 0.48, 0.04, glassMat()); glass.position.y = 0.26; glass.castShadow = false;
+    const cakes = []; for (let i = 0; i < 8; i++) { const c = mkCup('cake'); c.scale.setScalar(0.7); c.position.set(-0.24 + (i % 4) * 0.16, 0.06 + (i < 4 ? 0 : 0.0), i < 4 ? 0.1 : -0.1); cakes.push(c); }
+    const g = grp(base, ...cakes, glass); g.userData.src = 'case'; return { g, cakes }; })();
+  B.trash = (() => { const b = cyl(0.2, 0.16, 0.42, 0x6e7680); b.position.y = 0.21; const l = cyl(0.22, 0.22, 0.05, 0x8a929c); l.position.y = 0.44; const k = rbox(0.1, 0.04, 0.04, 0.015, 0x8a929c); k.position.y = 0.48; return { g: grp(b, l, k) }; })();
+  for (const id of ['beans', 'paper', 'cups', 'ice', 'milk', 'choco', 'dough']) B[id].g.userData.src = id;
+  for (const k of Object.keys(B)) scene.add(B[k].g);
+}
+
+const PZ = -2.0, CZ = -3.15; // 受け渡し台・お客さんの奥行き
+// ---------- シーン ----------
+export function createScene(canvas) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf3e1c6);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
+  const TILT = 0.92; // 見下ろす角度
+  const TARGET = new THREE.Vector3(0, 0, -0.3);
+  cam.position.copy(TARGET).add(new THREE.Vector3(0, Math.sin(TILT), Math.cos(TILT)).multiplyScalar(20));
+  cam.lookAt(TARGET);
+  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x8a6a50, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(-3, 8, 5); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
+  sun.shadow.bias = -0.0015;
+  scene.add(sun);
+
+  // 部屋
+  const floor = mesh(new THREE.PlaneGeometry(14, 14), toon(0xc49a6c), 0, -1.1, 0); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const wall = mesh(new THREE.PlaneGeometry(14, 12), toon(0xf6e7cf), 0, 3, -4.3); wall.receiveShadow = false; scene.add(wall);
+  const skyMat = new THREE.MeshBasicMaterial({ color: 0x9fd4ff });
+  for (const x of [-1.5, 1.5]) {
+    const frame = rbox(2.3, 1.5, 0.1, 0.05, 0xe2c9a6); frame.position.set(x, 1.9, -4.25); scene.add(frame);
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 1.25), skyMat); sky.position.set(x, 1.9, -4.19); scene.add(sky);
+    const bar = rbox(0.06, 1.3, 0.04, 0.02, 0xe2c9a6); bar.position.set(x, 1.9, -4.17); scene.add(bar);
+  }
+  for (const x of [-2.9, 2.9]) { // 鉢植え
+    const pot = cyl(0.22, 0.17, 0.36, 0xd9825b); pot.position.set(x, -0.92, -3.7);
+    const leaf = sph(0.38, 0x6fae5a); leaf.position.set(x, -0.45, -3.7); leaf.scale.set(1, 1.2, 1); scene.add(pot, leaf);
+  }
+  const counter = rbox(5, 1.1, 5.0, 0.08, 0x8a5a3b); counter.position.set(0, -0.55, -0.05); scene.add(counter);
+  const top = rbox(5.1, 0.08, 5.1, 0.04, 0xb07a4f); top.position.set(0, -0.04, -0.05); scene.add(top);
+  const pass = rbox(5.1, 0.05, 0.75, 0.025, 0xe9d3b4); pass.position.set(0, 0.0, PZ); scene.add(pass); // 受け渡し台
+  build(scene);
+
+  // 置き場所の当たり判定（見えない箱）とハイライト
+  const zones = new Map(); // drop id → { box, mark }
+  const zoneRoot = new THREE.Group(); scene.add(zoneRoot);
+  function zone(id) {
+    if (!zones.has(id)) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()); box.visible = false; box.userData.drop = id;
+      const mark = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.45, depthWrite: false }));
+      mark.visible = false;
+      zoneRoot.add(box, mark); zones.set(id, { box, mark, used: true });
+    }
+    const z = zones.get(id); z.used = true; return z;
+  }
+  const setZone = (id, x, y, z, w, h, d) => { const Z = zone(id); Z.box.position.set(x, y + h / 2, z); Z.box.scale.set(w, h, d); Z.mark.position.set(x, 0.02, z); Z.mark.scale.setScalar(Math.min(w, d) * 0.95); return Z; };
+
+  // 受け渡し台のカップ・お客さん
+  const slotCups = []; // { k, g }
+  const people = new Map(); // cust id → { P, x, born }
+  const anchors = {}; // 画面に重ねる表示の位置（名前 → Vector3）
+  let carry = null, carryKey = '';
+  let pos = {}; // id → Vector3（道具の置き場所）
+
+  function layoutOf(S) {
+    const L = G.layout(S);
+    const rows = [L.row1, ...(L.row2.length ? [L.row2] : [])];
+    const zs = rows.length === 2 ? [-1.0, 0.55] : [-0.55];
+    const shelfZ = rows.length === 2 ? 1.95 : 1.35;
+    const P = {};
+    rows.forEach((r, ri) => r.forEach((id, i) => { P[id] = new THREE.Vector3(-1.85 + (i + 0.5) * (3.7 / r.length), 0, zs[ri]); }));
+    L.shelf.forEach((id, i) => { P[id] = new THREE.Vector3(-1.95 + (i + 0.5) * (3.9 / L.shelf.length), 0, shelfZ); });
+    return { L, P };
+  }
+
+  // ---------- 毎フレーム ----------
+  const clock = { t: 0 };
+  function sync(S, V, dt) {
+    clock.t += dt; const t = clock.t;
+    const st = S.st;
+    const { L, P } = layoutOf(S); pos = P;
+    for (const z of zones.values()) z.used = false;
+    const shown = new Set([...L.shelf, ...L.row1, ...L.row2]);
+    const dragSrc = V.drag?.moved ? V.drag.src : null;
+    // 置き場所
+    for (const id of Object.keys(B)) {
+      const o = B[id];
+      if (['dripper', 'kettle', 'trash'].includes(id)) continue;
+      o.g.visible = shown.has(id);
+      if (o.g.visible) o.g.position.copy(P[id]);
+      o.g.userData.base = L.shelf.includes(id) ? 1.15 : 1.22;
+    }
+    for (const id of [...L.row1, ...L.row2]) { const p = P[id]; setZone(id, p.x, p.y, p.z, 0.92, 1.1, 0.95); anchors['lab:' + id] = p.clone().add(new THREE.Vector3(0, 0, 0.45)); }
+    for (const id of L.shelf) anchors['lab:' + id] = P[id].clone().add(new THREE.Vector3(0, 0, 0.3));
+    // ゴミ箱は受け渡し台の右端
+    B.trash.g.position.set(2.1, 0, PZ); setZone('trash', 2.1, 0, PZ, 0.6, 0.7, 0.7);
+
+    // グラインダー
+    const gr = B.grinder;
+    if (st.grinder.busy) gr.crank.rotation.y += dt * 8;
+    gr.beansIn.visible = st.grinder.busy > 0;
+    gr.dose.visible = st.grinder.dose > (dragSrc === 'dose' ? 1 : 0);
+    // ドリッパー
+    const d = st.dripper, D = B.dripper;
+    D.g.visible = !G.has(S, 'machine') && dragSrc !== 'dripper';
+    const dp = d.at === 'server' ? P.server.clone().add(new THREE.Vector3(0, 0.55, 0)) : P.stand ? P.stand.clone().add(new THREE.Vector3(0, 0.51, 0)) : new THREE.Vector3(0, -5, 0);
+    D.g.position.copy(dp); D.g.userData.base = 1.22;
+    D.paper.visible = d.paper; D.paper.material = toon(d.step === 'used' ? 0xd8c3a8 : 0xfffdf8, { side: THREE.DoubleSide });
+    D.grounds.visible = d.grounds;
+    D.grounds.material = toon(d.step === 'used' ? 0x7a5a40 : d.water > 0 ? 0x3f2212 : 0x6b3b1e);
+    D.grounds.scale.y = 1 + Math.min(1, d.water) * 0.9;
+    D.bloom.visible = d.step === 'bloom';
+    D.bloom.scale.set(1, 0.4 + Math.sin(t * 3) * 0.12 + (1 - d.t / G.T.bloom) * 0.4, 1);
+    D.drops.forEach((m, i) => { m.visible = d.step === 'drip' || d.step === 'bloom'; m.position.y = -((t * 1.2 + i * 0.5) % 1) * 0.28; });
+    if (P.stand && !G.has(S, 'machine')) {
+      const dz = setZone('dripper', dp.x, dp.y - 0.05, dp.z, 0.6, 0.45, 0.6);
+      dz.mark.position.y = dp.y + 0.02; dz.mark.scale.setScalar(0.5);
+      anchors['src:dripper'] = dp.clone().add(new THREE.Vector3(0, 0.15, 0));
+    }
+    // サーバー
+    const sv = st.server, SV = B.server;
+    const lv = Math.min(1, sv.n / 4);
+    SV.liquid.visible = sv.n > 0; SV.liquid.scale.y = Math.max(0.01, lv * 0.38); SV.liquid.position.y = 0.01 + lv * 0.19;
+    SV.liquid.material = toon(sv.kind === 'iced' ? 0x3b2012 : 0x5a3420);
+    SV.ice.visible = sv.ice || (sv.n > 0 && sv.kind === 'iced');
+    SV.lid.visible = d.at !== 'server' || G.has(S, 'machine');
+    SV.steam.visible = sv.n > 0 && sv.kind === 'hot'; SV.steam.userData.tick(t);
+    SV.g.visible = SV.g.visible && dragSrc !== 'server';
+    // ケトル
+    const K = B.kettle, ks = st.kettle;
+    K.g.visible = !G.has(S, 'machine') && dragSrc !== 'kettle';
+    if (P.stove) { K.g.position.copy(P.stove).add(new THREE.Vector3(-0.05, 0.12, 0)); K.g.userData.base = 1.22; K.g.rotation.set(0, -0.5, 0); K.body.rotation.z = 0; K.stream.visible = false; anchors['src:kettle'] = K.g.position.clone().add(new THREE.Vector3(0, 0.2, 0)); }
+    K.steam.visible = ks.w >= 50 || ks.heat > 0; K.steam.userData.tick(t);
+    B.stove.flame.visible = ks.heat > 0;
+    B.stove.flame.children.forEach((f, i) => (f.scale.y = 0.8 + Math.sin(t * 20 + i) * 0.3));
+    // コーヒーマシン
+    B.machine.light.material = toon(st.machine.busy ? 0xff8a3a : 0x666666, st.machine.busy ? { emissive: 0xff5a00 } : {});
+    // エスプレッソ
+    const E = B.espresso, e = st.espresso;
+    E.dosed.visible = e.dose || e.busy > 0;
+    E.cup.visible = (e.cup || e.busy > 0) && !e.out;
+    E.out.visible = e.out > (dragSrc === 'shotOut' ? 1 : 0);
+    E.light.material = toon(e.busy ? 0xff8a3a : 0x555555, e.busy ? { emissive: 0xff5a00 } : {});
+    E.drops.forEach((m, i) => { m.visible = e.busy > 0; m.position.set(i ? 0.03 : -0.03, 0.22 - ((t * 1.5 + i * 0.5) % 1) * 0.12, 0.14); });
+    if (P.espresso) anchors['src:shotOut'] = P.espresso.clone().add(new THREE.Vector3(0, 0.15, 0.14));
+    // スチーム
+    const W = B.wand, pt = st.pitcher;
+    W.pitcher.visible = (pt.foam || pt.busy > 0 || true) && dragSrc !== 'pitcher';
+    W.foam.visible = pt.foam;
+    W.steam.visible = pt.busy > 0; W.steam.userData.tick(t * 2);
+    if (P.wand) anchors['src:pitcher'] = P.wand.clone().add(new THREE.Vector3(-0.06, 0.2, 0.02));
+    // オーブン・ショーケース
+    B.oven.win.material = st.oven.busy ? toon(0xff9a3c, { emissive: 0xff6a00, emissiveIntensity: 0.6 + Math.sin(t * 6) * 0.2 }) : toon(0x1e1a18);
+    B.case.cakes.forEach((c, i) => (c.visible = i < st.case.n - (dragSrc === 'case' && i === st.case.n - 1 ? 1 : 0)));
+    // ぴょこん（仕上がり）
+    for (const id of Object.keys(V.pop || {})) {
+      const o = B[id === 'wand' ? 'wand' : id]; if (!o) continue;
+      const k = V.pop[id]; if (o.g.userData.popK !== k) { o.g.userData.popK = k; o.g.userData.popT = 0.35; }
+    }
+    for (const o of Object.values(B)) { const u = o.g.userData; if (u.popT > 0) { u.popT -= dt; const s = 1 + Math.sin((1 - u.popT / 0.35) * Math.PI) * 0.12; const b = u.base || 1; o.g.scale.set(s * b, s * b, s * b); } else o.g.scale.setScalar(u.base || 1); }
+    for (const id of [...L.shelf, ...L.row1, ...L.row2]) if (!anchors['src:' + id] || ['grinder', 'stand', 'stove', 'machine', 'espresso', 'wand', 'oven'].includes(id) || L.shelf.includes(id) || id === 'server' || id === 'case') anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.25, 0));
+    if (P.grinder) anchors['src:dose'] = P.grinder.clone().add(new THREE.Vector3(0.36, 0.1, 0.12));
+
+    // 受け渡し台
+    const cap = G.slotCap(S);
+    const slotX = (i) => -1.85 + i * 0.95;
+    for (let i = 0; i < 4; i++) {
+      const k = i < cap ? S.slots[i] : null;
+      if (!slotCups[i]) slotCups[i] = { k: null, g: null };
+      const sc = slotCups[i];
+      if (sc.k !== k) { if (sc.g) scene.remove(sc.g); sc.g = k ? mkCup(k) : null; sc.k = k; if (sc.g) { sc.g.scale.setScalar(1.6); sc.g.userData.src = 'slot:' + i; scene.add(sc.g); sc.g.userData.popT = 0.3; } }
+      if (sc.g) {
+        sc.g.position.set(slotX(i), 0.03, PZ);
+        sc.g.visible = dragSrc !== 'slot:' + i;
+        const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(1.6 * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(1.6);
+      }
+      if (i < cap) { setZone('slot:' + i, slotX(i), 0, PZ, 0.8, 0.6, 0.7); anchors['src:slot:' + i] = new THREE.Vector3(slotX(i), 0.25, PZ); anchors['drop:slot:' + i] = anchors['src:slot:' + i]; }
+    }
+    // 受け渡し台の枠（空き）
+    slotMarks.forEach((m, i) => { m.visible = i < cap; m.position.set(slotX(i), 0.03, PZ); });
+
+    // お客さん
+    const n = G.seats(S);
+    const seatX = (i) => -2.0 + (i + 0.5) * (4.0 / n);
+    const alive = new Set();
+    for (const c of S.cust) {
+      alive.add(c.id);
+      let p = people.get(c.id);
+      if (!p) { p = { P: mkPerson(c.look), born: t, seed: (c.id * 1.37) % 4 }; p.P.g.traverse((m) => (m.castShadow = false)); people.set(c.id, p); scene.add(p.P.g); }
+      const x = seatX(c.slot);
+      const age = t - p.born;
+      let y = 0.05, s = 1;
+      if (age < 0.5) { const a = age / 0.5; y = -0.9 * (1 - a) ** 2 + 0.05; s = 0.8 + 0.2 * a; }
+      const mood = c.mood === 'angry' ? 'angry' : c.mood ? 'happy' : c.pat / c.patMax > 0.5 ? 'ok' : c.pat / c.patMax > 0.25 ? 'meh' : 'bad';
+      if (c.leave) { const a = 1 - c.leave / 1.4; y -= Math.max(0, a - 0.4) * 2.2; if (mood === 'happy') y += Math.abs(Math.sin(a * Math.PI * 3)) * 0.12 * (1 - a); }
+      else y += Math.abs(Math.sin(t * 2 + p.seed)) * 0.015;
+      p.P.g.position.set(x, y, CZ); p.P.g.scale.setScalar(s);
+      setMood(p.P, mood, t, p.seed);
+      if (!c.leave) setZone('cust:' + c.id, x, -0.2, CZ + 0.1, 1.0, 1.5, 0.9).mark.position.set(x, 0.03, CZ + 0.5);
+      anchors['cust:' + c.id] = new THREE.Vector3(x, y + 1.05, CZ);
+      anchors['drop:cust:' + c.id] = new THREE.Vector3(x, y + 0.45, CZ);
+    }
+    for (const [id, p] of people) if (!alive.has(id)) { scene.remove(p.P.g); people.delete(id); }
+
+    // 置ける所の光
+    for (const [id, Z] of zones) {
+      if (!Z.used) { Z.box.position.y = -99; Z.mark.visible = false; continue; }
+      const on = !!V.drag?.moved && V.can(id);
+      Z.mark.visible = on;
+      if (on) { Z.mark.material.color.set(V.drag.over === id ? 0x7fe0b8 : 0xffe08a); Z.mark.material.opacity = 0.35 + Math.sin(t * 6) * 0.1; }
+      if (Z.box.position.y !== -99) anchors['drop:' + id] ??= Z.box.position.clone();
+      if (!id.startsWith('cust:') && !id.startsWith('slot:')) anchors['drop:' + id] = Z.box.position.clone();
+    }
+
+    // 持ち運び中の物
+    updateCarry(S, V, t);
+    // 空の色
+    const p = G.dayProgress(S);
+    skyMat.color.set(p < 0.15 ? 0xffd9a8 : p < 0.7 ? 0x9fd4ff : p < 0.88 ? 0xff9e6b : 0x4a4a8a);
+  }
+  const slotMarks = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.01, 0.6, 2, 0.005), new THREE.MeshBasicMaterial({ color: 0xd9c09c })); scene.add(m); return m; });
+
+  // ---------- 持ち運び ----------
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.75);
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let W = 1, H = 1;
+  function setRay(x, y) { ndc.set((x / W) * 2 - 1, -(y / H) * 2 + 1); ray.setFromCamera(ndc, cam); }
+  function makeCarry(S, src) {
+    if (src === 'kettle') return B.kettle.g;
+    if (src === 'dripper') return B.dripper.g;
+    if (src === 'server') return B.server.g;
+    const item = G.itemOf(S, src);
+    if (item) { const c = mkCup(item); c.scale.setScalar(1.7); return c; }
+    const map = { beans: 'beans', paper: 'paper', cups: 'cups', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
+    if (map[src]) { const c = B[src].g.clone(); c.scale.setScalar(0.85); return c; }
+    if (src === 'dose') return B.grinder.dose.clone();
+    if (src === 'pitcher') return B.wand.pitcher.clone();
+    return null;
+  }
+  const carryPos = new THREE.Vector3();
+  function updateCarry(S, V, t) {
+    const dg = V.drag?.moved ? V.drag : null;
+    const key = dg ? dg.src + ':' + (G.itemOf(S, dg.src) || '') : '';
+    if (key !== carryKey) {
+      if (carry && carry.parent === scene && !Object.values(B).some((o) => o.g === carry)) scene.remove(carry);
+      carry = dg ? makeCarry(S, dg.src) : null; carryKey = key;
+      if (carry) { if (!carry.parent) scene.add(carry); carry.visible = true; carryPos.set(NaN, 0, 0); }
+    }
+    if (!carry) return;
+    carry.visible = true;
+    setRay(dg.x, dg.y);
+    const p = new THREE.Vector3();
+    ray.ray.intersectPlane(plane, p);
+    let goal = p, tilt = 0;
+    const isK = dg.src === 'kettle';
+    if (isK && (dg.over === 'dripper' || dg.over === 'server') && pos.server) {
+      // 注ぐ姿勢: 注ぎ口がドリッパーの真上に来るように
+      const dp = B.dripper.g.position;
+      tilt = dg.pouring ? 0.7 : 0.25;
+      goal = new THREE.Vector3(dp.x - 0.56, dp.y + 0.5, dp.z);
+    } else if (dg.over && V.can(dg.over)) {
+      const a = anchors['drop:' + dg.over];
+      if (a) goal = p.clone().lerp(new THREE.Vector3(a.x, Math.max(0.6, a.y + 0.3), a.z), 0.5);
+    }
+    if (isNaN(carryPos.x)) carryPos.copy(goal); else carryPos.lerp(goal, 0.45);
+    carry.position.copy(carryPos);
+    if (isK) {
+      carry.rotation.set(0, 0, 0);
+      const K = B.kettle; K.body.rotation.z += (-tilt - K.body.rotation.z) * 0.3;
+      K.stream.visible = !!dg.pouring;
+      if (dg.pouring) {
+        const tip = K.tip.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), K.body.rotation.z);
+        const bottom = (B.dripper.g.position.y + 0.25 - carry.position.y) / carry.scale.y;
+        const len = Math.max(0.05, tip.y - bottom);
+        K.stream.position.set(tip.x, tip.y - len / 2, tip.z); K.stream.scale.y = len;
+      }
+    } else carry.rotation.set(Math.sin(t * 4) * 0.05, 0, Math.sin(t * 3) * 0.05);
+  }
+
+  // ---------- 当たり判定 ----------
+  const visibleChain = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
+  function pick(x, y) {
+    setRay(x, y);
+    const hits = ray.intersectObjects(scene.children, true);
+    for (const h of hits) {
+      if (!visibleChain(h.object) || h.object.userData.drop) continue;
+      for (let o = h.object; o; o = o.parent) if (o.userData.src) return o.userData.src;
+    }
+    return null;
+  }
+  function zoneAt(x, y, src) {
+    setRay(x, y);
+    const boxes = [...zones.values()].filter((z) => z.used && z.box.position.y > -50).map((z) => z.box);
+    const out = [];
+    for (const h of ray.intersectObjects(boxes, false)) { const id = h.object.userData.drop; if (id !== src && !out.includes(id)) out.push(id); }
+    return out;
+  }
+  // 画面に重ねる表示の位置（canvas 内の px）
+  const v3 = new THREE.Vector3();
+  function project(name) {
+    const a = anchors[name];
+    if (!a) return null;
+    v3.copy(a).project(cam);
+    return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H };
+  }
+  function resize(w, h) {
+    W = w; H = h;
+    renderer.setSize(w, h, false);
+    const aspect = w / h;
+    let halfW = 2.42, halfH = halfW / aspect;
+    if (halfH < 3.1) { halfH = 3.1; halfW = halfH * aspect; }
+    // 手前の棚を画面の下端に合わせ、余った分は上（壁・窓）に
+    const bottomV = -2.55;
+    cam.left = -halfW; cam.right = halfW; cam.bottom = bottomV; cam.top = bottomV + halfH * 2;
+    cam.updateProjectionMatrix();
+  }
+  return {
+    sync, pick, zoneAt, project, resize,
+    render: () => renderer.render(scene, cam),
+    destroy: () => { renderer.dispose(); },
+  };
+}
