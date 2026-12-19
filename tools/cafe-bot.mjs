@@ -13,7 +13,7 @@ const failMsg = {};
 while (S.day <= DAYS) {
   if (S.phase === 'closed') {
     rows.push({ day: S.day, sales: S.dayStats.sales, served: S.dayStats.served, lost: S.dayStats.lost, coins: S.coins, lvl: G.storeLevel(S), deco: G.lv(S, 'deco') });
-    for (;;) { const it = G.shopList(S).find((x) => S.coins >= x.price); if (!it) break; G.buy(S, it.id); bought.push(`D${S.day} 閉店後 ${it.name}${it.max ? 'Lv' + G.lv(S, it.id) : ''}`); }
+    for (;;) { const it = G.shopList(S).find((x) => S.coins >= x.price); if (!it) break; G.buy(S, it.id); bought.push(`D${S.day} 閉店後 ${G.itemName(it, G.lv(S, it.id))}`); }
     G.nextDay(S);
     continue;
   }
@@ -30,7 +30,7 @@ while (S.day <= DAYS) {
   cool -= dt;
   if (cool <= 0) {
     const it = G.shopList(S).find((x) => S.coins >= x.price + 300);
-    if (it) { G.buy(S, it.id); bought.push(`D${S.day} ${G.clockText(S)} ${it.name}${it.max ? 'Lv' + G.lv(S, it.id) : ''}`); }
+    if (it) { G.buy(S, it.id); bought.push(`D${S.day} ${G.clockText(S)} ${G.itemName(it, G.lv(S, it.id))}`); }
     const a = G.advise(S);
     if (a) {
       drags++;

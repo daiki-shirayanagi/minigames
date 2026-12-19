@@ -82,6 +82,7 @@
       'server>machine': '空のサーバーをマシンにセット（入れかえ）',
       'server>slot': S.slots[+a.to.slice(5)] === 'glassIce' ? '氷のグラスに、熱いコーヒーを注ごう' : 'サーバーをカップの上で傾けて注ごう',
       'slot>cust': 'カップをお客さんへ渡そう',
+      'slot>counter': 'できあがり！ タップで受け渡し台へ（ホール係が運ぶ）',
       'slot>trash': 'いらないカップや時間切れの物はゴミ箱へ',
       'server>trash': G.isSrv(a.from) && G.srvR(G.srvOf(S, a.from)) <= 0 ? '冷めたサーバーのコーヒーは捨てよう' : G.has(S, 'machine') ? 'サーバーの中身を捨てて空けよう' : 'サーバーの中身を捨てて切りかえよう',
       'dose>machine': '粉をコーヒーマシンへ',
@@ -92,9 +93,6 @@
       'milk>slot': 'ミルクを氷のグラスへ',
       'shotOut>slot': 'エスプレッソを氷のグラスへ',
       'slot>slot': 'エスプレッソを氷のグラスへ',
-      'pitcher>espresso': '泡ミルクをマシンのカップへ',
-      'pitcher>shotOut': G.itemOf(S, a.to) === 'shotChoco' ? '泡ミルクをマシンのカップへ（そのままモカに）' : '泡ミルクをマシンのエスプレッソへ（そのままラテに）',
-      'choco>shotOut': 'チョコをマシンのエスプレッソへ',
       'glasses>slots': 'グラスをタップか、台の上をなぞって置こう',
       'milk>wand': 'ミルクをスチームノズルへ（泡立てる）',
       'pitcher>slot': S.slots[+a.to.slice(5)] === 'shotChoco' ? '泡ミルクをチョコ入りエスプレッソへ（モカ）' : '泡ミルクをエスプレッソへ（カフェラテ）',
@@ -109,7 +107,7 @@
     if (S.served < 3) return { tut: true, text: dragText() || tipText(adv) };
     const next = [...shop].filter((x) => !x.max).sort((a, b) => a.price - b.price)[0] || shop[0];
     if (!next) return { text: '全部そろった！ のんびり営業しよう' };
-    return { item: next, text: `${next.icon} ${next.name}${next.max ? ` Lv${next.lv + 1}` : ''}`, p: Math.min(1, S.coins / next.price) };
+    return { item: next, text: `${next.icon} ${G.itemName(next, next.lv + 1)}`, p: Math.min(1, S.coins / next.price) };
   });
 
   function dragText() {
@@ -176,7 +174,7 @@
       if (drag.doneAt && Math.hypot(drag.x - drag.doneAt[0], drag.y - drag.doneAt[1]) < 40) return hit || ids[0] || null;
       drag.doneAt = null;
       let best = null, bd = 85;
-      for (let i = 0; i < cap; i++) {
+      for (const i of G.slotIdxs(S)) {
         const id = 'slot:' + i;
         if (!G.check(S, drag.src, id).ok) continue;
         const dd = dist(id);
@@ -214,6 +212,12 @@
       // カップ・グラスはタップするだけで、受け渡し台の空いている所へ順に置ける
       if (src === 'cups' || src === 'glasses' || src === 'ice') {
         const r = G.drop(S, src, 'slots', emit);
+        if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
+        return;
+      }
+      // 作業台のできあがった物はタップで受け渡し台へ
+      if (src.startsWith('slot:') && G.isWorkI(+src.slice(5))) {
+        const r = G.drop(S, src, 'counter', emit);
         if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
         return;
       }
@@ -308,7 +312,7 @@
     if (!r.ok) { if (r.msg) say(r.msg); return; }
     save();
     if (it.how) { news = it; shopOpen = false; }
-    else say(`${STAFF_LOOK[it.id] ? '' : it.icon + ' '}${it.name}${it.max ? ` Lv${G.lv(S, it.id)}` : ''} を入れた！`);
+    else say(`${STAFF_LOOK[it.id] ? '' : it.icon + ' '}${G.itemName(it, G.lv(S, it.id))} を入れた！`);
   }
   function nextDay() { G.nextDay(S); save(); }
 
@@ -327,7 +331,7 @@
   function setMute(m) { muted = m; audio.setMuted(m); }
 
   onMount(() => {
-    window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + G.freeSpot(S) } : a; }; // 自動テスト用
+    window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + G.freeSpot(S) } : a && a.to === 'counter' ? { ...a, to: 'slot:' + G.freeSpot(S, true) } : a; }; // 自動テスト用
     window.__cafeSlots = () => [...S.slots];
     window.__cafeDrag = () => drag && { ...drag, cupT: G.isSrv(drag.src) ? G.srvOf(S, drag.src).cupT : 0, slots: [...S.slots] };
     window.__cafeS = () => $state.snapshot(S);
@@ -608,7 +612,7 @@
           {#each shopAll as it (it.id)}
             <div class="item" class:locked={it.locked}>
               <span class="ii">{#if STAFF_LOOK[it.id]}<Person look={STAFF_LOOK[it.id]} size={40} />{:else}{it.icon}{/if}</span>
-              <div class="id"><span class="cat">{it.cat}</span><b>{it.name}{#if it.max} Lv{it.lv + 1}{/if}</b><small>{it.desc}</small>{#if it.locked}<small class="why">🔒 {it.why}</small>{/if}</div>
+              <div class="id"><span class="cat">{it.cat}</span><b>{G.itemName(it, it.lv + 1)}</b><small>{it.desc}</small>{#if it.locked}<small class="why">🔒 {it.why}</small>{/if}</div>
               {#if it.locked}
                 <span class="lockp">{yen(it.price)}</span>
               {:else}

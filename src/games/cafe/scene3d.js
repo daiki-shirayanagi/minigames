@@ -386,7 +386,7 @@ function build(scene) {
   for (const k of Object.keys(B)) scene.add(B[k].g);
 }
 
-const PZ = -2.0, CZ = -3.15; // 受け渡し台・お客さんの奥行き
+let PZ = -2.0, CZ = -3.15, KZ = -1.8; // 受け渡し台・お客さんの奥行き / 作業台（ホール係がいるとき）の奥行き
 // ---------- シーン ----------
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
@@ -547,8 +547,11 @@ export function createScene(canvas) {
     const L = G.layout(S);
     const rows = [L.row1, ...(L.row2.length ? [L.row2] : [])];
     // 奥（受け渡し台のすぐ手前）が棚、手前が道具の段
-    const zs = rows.length === 2 ? [0.15, 1.6] : [0.5];
-    const shelfZ = rows.length === 2 ? -1.15 : -1.05;
+    // 作業台があるときは、受け渡し台を少し奥へ、棚と道具を少し手前へ
+    const wk = G.hasWork(S);
+    PZ = wk ? -2.6 : -2.0; CZ = wk ? -3.6 : -3.15;
+    const zs = rows.length === 2 ? (wk ? [0.3, 1.68] : [0.15, 1.6]) : [wk ? 0.6 : 0.5];
+    const shelfZ = wk ? -1.0 : rows.length === 2 ? -1.15 : -1.05;
     const P = {};
     // 段の中の幅（コーヒーマシンのころは、粉を置くグラインダーを広めに、サーバー置きはサーバーの数で）
     const nPad = G.padCount(S);
@@ -583,6 +586,7 @@ export function createScene(canvas) {
     if (dl >= 9) { const m = S.clock % 720; hands.m.rotation.z = -(m % 60) / 60 * Math.PI * 2; hands.h.rotation.z = -m / 720 * Math.PI * 2; }
     if (dl >= 6) bulbs.forEach((b, i) => (b.material.emissiveIntensity = 0.45 + 0.3 * Math.sin(t * 2 + i)));
     const { L, P, pads } = layoutOf(S); pos = P;
+    pass.position.z = PZ;
     for (const z of zones.values()) z.used = false;
     const shown = new Set([...L.shelf, ...L.row1, ...L.row2, ...L.srv]);
     const dragSrc = V.drag?.moved ? V.drag.src : null;
@@ -720,13 +724,16 @@ export function createScene(canvas) {
     // 受け渡し台
     const cap = G.slotCap(S);
     const gap = Math.min(0.95, 3.65 / cap), slotX = (i) => -1.95 + gap / 2 + i * gap;
-    for (let i = 0; i < 6; i++) {
-      const k = i < cap ? S.slots[i] : null;
+    const wk = G.hasWork(S);
+    const zOf = (i) => (G.isWorkI(i) ? KZ : PZ), sOf = (i) => (G.isWorkI(i) ? 1.25 : 1.45);
+    for (const i of [0, 1, 2, 3, 4, 5, ...[0, 1, 2, 3, 4, 5].map((j) => G.WO + j)]) {
+      const j = i % G.WO, on = j < cap && (!G.isWorkI(i) || wk);
+      const k = on ? S.slots[i] : null;
       if (!slotCups[i]) slotCups[i] = { k: null, g: null };
       const sc = slotCups[i];
-      if (sc.k !== k) { if (sc.g) scene.remove(sc.g); sc.g = k ? mkCup(k) : null; sc.k = k; if (sc.g) { sc.g.scale.setScalar(1.45); sc.g.userData.src = 'slot:' + i; scene.add(sc.g); sc.g.userData.popT = 0.3; } }
+      if (sc.k !== k) { if (sc.g) scene.remove(sc.g); sc.g = k ? mkCup(k) : null; sc.k = k; if (sc.g) { sc.g.scale.setScalar(sOf(i)); sc.g.userData.src = 'slot:' + i; scene.add(sc.g); sc.g.userData.popT = 0.3; } }
       if (sc.g) {
-        sc.g.position.set(slotX(i), 0.03, PZ);
+        sc.g.position.set(slotX(j), 0.03, zOf(i));
         sc.g.visible = dragSrc !== 'slot:' + i;
         const stale = G.isStale(S, i);
         if (sc.g.userData.stale !== stale) { // 時間切れはくすんだ色に
@@ -739,12 +746,19 @@ export function createScene(canvas) {
           const sv = pouring ? G.srvOf(S, dragSrc) : null;
           f(sv ? Math.min(1, sv.cupT / G.T.cupPour) : 0, k === 'glassIce' ? 'iced' : 'hot');
         }
-        const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(1.45 * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(1.45);
+        const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(sOf(i) * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(sOf(i));
       }
-      if (i < cap) { setZone('slot:' + i, slotX(i), 0, PZ, gap - 0.02, 0.6, 0.7); anchors['src:slot:' + i] = new THREE.Vector3(slotX(i), 0.25, PZ); anchors['drop:slot:' + i] = anchors['src:slot:' + i]; }
+      if (on) {
+        const wz = G.isWorkI(i);
+        setZone('slot:' + i, slotX(j), 0, zOf(i) + (wz ? 0.05 : 0), gap - 0.02, 0.6, wz ? 0.5 : 0.7);
+        anchors['src:slot:' + i] = new THREE.Vector3(slotX(j), 0.25, zOf(i)); anchors['drop:slot:' + i] = anchors['src:slot:' + i];
+      }
     }
-    // 受け渡し台の枠（空き）
+    if (wk) anchors['drop:counter'] = anchors['drop:slot:' + Math.max(0, G.freeSpot(S, true))];
+    // 受け渡し台・作業台の枠（空き）
     slotMarks.forEach((m, i) => { m.visible = i < cap; m.position.set(slotX(i), 0.03, PZ); m.scale.x = (gap - 0.12) / 0.75; });
+    workMarks.forEach((m, i) => { m.visible = wk && i < cap; m.position.set(slotX(i), 0.015, KZ); m.scale.x = (gap - 0.12) / 0.75; });
+    workBoard.visible = wk; workBoard.position.z = KZ;
 
     // お客さん
     const n = G.seats(S);
@@ -802,6 +816,8 @@ export function createScene(canvas) {
     skyMat.color.set(p < 0.15 ? 0xffd9a8 : p < 0.7 ? 0x9fd4ff : p < 0.88 ? 0xff9e6b : 0x4a4a8a);
   }
   const slotMarks = [0, 1, 2, 3, 4, 5].map(() => { const m = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.01, 0.6, 2, 0.005), new THREE.MeshBasicMaterial({ color: 0xd9c09c })); scene.add(m); return m; });
+  const workBoard = rbox(4.0, 0.03, 0.5, 0.015, 0xc9b294); workBoard.position.set(-0.05, 0.0, KZ); scene.add(workBoard); // 作業台
+  const workMarks = [0, 1, 2, 3, 4, 5].map(() => { const m = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.01, 0.42, 2, 0.005), new THREE.MeshBasicMaterial({ color: 0xb59c7c })); scene.add(m); return m; });
 
   // ---------- 持ち運び ----------
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.75);
