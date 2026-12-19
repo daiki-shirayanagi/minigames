@@ -38,6 +38,20 @@ export function mkCup(k) {
     g.add(w, cr, sph(0.035, 0xff4d5e)); g.children[3].position.set(0, 0.2, 0);
     return g;
   }
+  if (k === 'shotIce' || k === 'milkIce') {
+    // 氷のグラス（空のグラスと同じ見た目）の底に、エスプレッソか泡ミルクが入っている
+    const eg = mkEmptyCup('glassIce'); eg.userData.setFill = null;
+    if (k === 'shotIce') {
+      const liq = cyl(0.098, 0.098, 0.07, toon(0x3a1d0e, { transparent: true, opacity: 0.92 }), 24); liq.position.y = 0.04; liq.castShadow = false;
+      const crema = cyl(0.099, 0.099, 0.006, 0xb97838, 24); crema.position.y = 0.078;
+      eg.add(liq, crema);
+    } else {
+      const milk = cyl(0.1, 0.098, 0.13, toon(0xf6efe4, { transparent: true, opacity: 0.9 }), 24); milk.position.y = 0.07; milk.castShadow = false;
+      const foam = cyl(0.104, 0.104, 0.04, 0xfffbf4, 24); foam.position.y = 0.155;
+      eg.add(milk, foam);
+    }
+    return eg;
+  }
   if (k === 'iced' || k === 'ilatte' || k === 'shotIce' || k === 'milkIce') {
     const gl = cyl(0.12, 0.1, 0.28, glassMat(), 24, true); gl.position.y = 0.14; gl.castShadow = false;
     const half = k === 'shotIce' || k === 'milkIce'; // 途中（エスプレッソかミルクだけ）
