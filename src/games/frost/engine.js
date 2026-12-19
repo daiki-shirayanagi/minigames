@@ -437,6 +437,31 @@ const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool'); // �
 // 住人は POP_MAX 人までなので、大きな館は第4〜7章の4つだけ（第8章からの館はなくした）。ワールド生成は変えないよう WPADS には残す
 const MANOR_OLD = PADS.filter((p) => p.kind === 'manor' && +p.id.slice(5) > 4);
 for (const p of MANOR_OLD) PADS.splice(PADS.indexOf(p), 1);
+// 第3章からは木が足りず鉄・石炭が余っていた（働き手の産出: 木 105・石炭 86・鉄 64 /分 に対し、第4章の材料は 木 5570・石炭 3109・鉄 1697）。
+// 第3章以降の材料（建物・かまど・装備・村の道具）は木を 1/4 減らし、減らした分を鉄（×0.35）と石炭（×0.2）に回して、3つがそろう時間を近づける
+// 第3・4章は木を 1/4、第5・6章は 15%、第7章からは 8% 減らす（後の章ほど木こり小屋が強く、鉄の産出は頭打ちなので減らす量も小さく）
+const WOOD_CUT = (c) => (c <= 4 ? 0.25 : c <= 6 ? 0.15 : 0.06), WOOD_TO = { iron: 0.4, coal: 0.1 };
+// その材料が使われるおおよその章: かまど Lv の条件と、要る資源が解放される章から
+const costCh = (c, flvNeed = c.flv || 0) => Math.max(3, flvNeed > 12 ? Math.floor((flvNeed - 5) / 2) : flvNeed > 10 ? 3 : 0,
+  ...['crystal', 'obsidian', 'gear', 'star'].filter((t) => c[t]).map((t) => ({ crystal: 3, obsidian: 4, gear: 6, star: 7 })[t]));
+const shifted = new WeakSet();
+function shiftWood(c, flvNeed) {
+  if (!c || shifted.has(c)) return c;
+  shifted.add(c);
+  const m = Math.round(((c.wood || 0) * WOOD_CUT(costCh(c, flvNeed))) / 5) * 5;
+  if (m <= 0) return c;
+  c.wood -= m;
+  for (const t in WOOD_TO) c[t] = (c[t] || 0) + Math.round((m * WOOD_TO[t]) / 5) * 5;
+  return c;
+}
+const lateCost = (c) => !!c && ['crystal', 'obsidian', 'gear', 'star'].some((t) => c[t]);
+{
+  FURN.forEach((f, lv) => { if (lateCost(f?.cost)) shiftWood(f.cost, lv); });
+  const i3 = PADS.findIndex((p) => p.id === 'glacier');
+  PADS.forEach((p, i) => { for (const c of p.levels || []) if ((i >= i3 && p.id !== 'deco1') || lateCost(c)) shiftWood(c); });
+  for (const k in VTOOLS) for (const c of VTOOLS[k].cost) if (lateCost(c)) shiftWood(c);
+  for (const k in UPS) { const f = UPS[k].cost; UPS[k].cost = (n) => { const c = f(n); return lateCost(c) ? shiftWood(c) : c; }; }
+}
 const BOSS_Q = CH2 + 12, BEAR_Q = CH3 + 10;
 const CARAVAN = { x: -127, z: 20 }; // 遭難したキャラバン（湖の向こう）
 const PILE = {
@@ -5586,7 +5611,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       equip: Object.fromEntries(Object.keys(UPS).map((k) => [k, up(k)])),
       villageTools: Object.fromEntries(Object.keys(VTOOLS).map((k) => [k, vtLv(k)])),
       ally: { ...S.ally, max: allyMax() }, dogs: dogCount(), sled: S.built.kennel || 0,
-      workers: { byKind: workers, states, total: people.length },
+      // running=false はタイトル画面（まだ働き手が割り当てられていない）。slots は建物の Lv から決まる働き手の枠
+      workers: { running, byKind: workers, slots: jobSlots().reduce((o, j) => { o[j.kind] = (o[j.kind] || 0) + 1; return o; }, {}), states, total: people.length },
       buildings,
       resources: res,
       // 自力で集めた資材（プレイヤーが採った・拾った分）
