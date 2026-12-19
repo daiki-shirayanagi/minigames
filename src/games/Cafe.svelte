@@ -501,8 +501,8 @@
             <dt>お客さん</dt><dd>{S.dayStats.served}人{#if S.dayStats.lost}<small>（帰った {S.dayStats.lost}人）</small>{/if}</dd>
             <dt>いちばん売れた日</dt><dd>{yen(S.best)}</dd>
           </dl>
+          <button class="btn go" onclick={nextDay}>☀️ {S.day + 1}日目の営業をはじめる</button>
           <button class="btn shopbtn" class:glow={canBuy} onclick={() => (shopOpen = true)}>🛒 お店を育てる</button>
-          <button class="btn go" onclick={nextDay}>☀️ {S.day + 1}日目をはじめる</button>
         </div>
       </div>
     {/if}

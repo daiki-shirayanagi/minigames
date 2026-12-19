@@ -590,6 +590,9 @@ export function nextDay(S) {
   if (S.phase !== 'closed') return;
   S.day++; S.clock = OPEN_MIN; S.phase = 'open'; S.nextIn = 2;
   S.dayStats = { sales: 0, tips: 0, served: 0, lost: 0 };
+  // 新しい日は片付いたお店から: 台のカップ、サーバーのコーヒー、ドリッパーや機械の中身を全部リセット
+  const fresh = newState();
+  S.slots = []; S.st = fresh.st; S.staff = fresh.staff; S.cust = [];
 }
 export const clockText = (S) => { const m = Math.floor(S.clock); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const dayProgress = (S) => (S.clock - OPEN_MIN) / (CLOSE_MIN - OPEN_MIN);

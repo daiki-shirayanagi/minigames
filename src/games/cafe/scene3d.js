@@ -459,9 +459,14 @@ export function createScene(canvas) {
     }
     // サーバー
     const sv = st.server, SV = B.server;
-    const lv = Math.min(1, sv.n / 4);
-    SV.liquid.visible = sv.n > 0; SV.liquid.scale.y = Math.max(0.01, lv * 0.38); SV.liquid.position.y = 0.01 + lv * 0.19;
-    SV.liquid.material = toon(sv.kind === 'iced' ? 0x3b2012 : 0x5a3420);
+    // ドリップ中・マシン抽出中は、できあがる分が少しずつサーバーに溜まっていく
+    const coming = d.at === 'server' && d.step === 'drip' ? G.T.dripYield * (1 - d.t / G.T.drip)
+      : d.at === 'server' && d.step === 'bloom' ? 0.12 * (1 - d.t / G.T.bloom)
+      : st.machine.busy > 0 ? G.T.machineYield * (1 - st.machine.busy / G.T.machine) : 0;
+    const amount = sv.n + coming, kindNow = coming > 0 && !sv.n ? (sv.ice ? 'iced' : 'hot') : sv.kind;
+    const lv = Math.min(1, amount / 4);
+    SV.liquid.visible = amount > 0.02; SV.liquid.scale.y = Math.max(0.01, lv * 0.38); SV.liquid.position.y = 0.01 + lv * 0.19;
+    SV.liquid.material = toon(kindNow === 'iced' ? 0x3b2012 : 0x5a3420);
     SV.ice.visible = sv.ice || (sv.n > 0 && sv.kind === 'iced');
     SV.lid.visible = d.at !== 'server' || G.has(S, 'machine');
     SV.steam.visible = sv.n > 0 && sv.kind === 'hot'; SV.steam.userData.tick(t);
