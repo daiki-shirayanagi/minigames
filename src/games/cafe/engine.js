@@ -70,7 +70,7 @@ export const SHOP = [
     desc: 'エスプレッソ＋氷＋冷たいミルク',
     how: ['受け渡し台のエスプレッソへ氷をドラッグ', 'そこへミルクをドラッグするとアイスラテ'] },
   { id: 'steamer', icon: '♨️', cat: '自動化', name: 'オートスチーマー', cost: 15000, after: ['espresso'],
-    desc: 'ミルクの泡をいつも用意しておく' },
+    desc: 'ミルクの泡をいつも用意しておく。泡ミルクが冷めなくなる' },
   { id: 'hall', icon: '', cat: 'スタッフ', name: 'ホール係', cost: 20000, after: [],
     desc: '受け渡し台にできた物を、お客さんへ運ぶ',
     how: ['できあがった物を受け渡し台に置けば、お客さんへ運んでくれる', 'コーヒーを注いだり、ケーキを台に出すのは自分で'] },
@@ -80,11 +80,11 @@ export const SHOP = [
   { id: 'tray3', icon: '🍽️', cat: '道具', name: '大きな受け渡し台', cost: 15000, after: ['tray2'],
     desc: 'カップを6つまで置ける' },
   { id: 'autoEsp', icon: '⚡', cat: '自動化', name: '全自動エスプレッソ', cost: 24000, after: ['espresso'],
-    desc: '粉とカップを自分でセットして抽出しておく' },
+    desc: '粉とカップを自分でセットして抽出しておく。マシンの上のエスプレッソが冷めなくなる' },
   { id: 'seat4', icon: '🪑', cat: 'お店', name: 'テーブル席', cost: 22000, after: ['seat3'],
     desc: '4人まで並べる。お客さんがもっと増える' },
   { id: 'dripStaff', icon: '', cat: 'スタッフ', name: 'ドリップ係', cost: 28000, after: ['machine'],
-    desc: 'コーヒーマシンを回して、サーバーをいつも満杯にしておく' },
+    desc: 'コーヒーマシンを回して、サーバーをいつも満杯にしておく。サーバーのコーヒーが冷めなくなる' },
   { id: 'machine2', icon: '🤖', cat: '自動化', name: '2台目のコーヒーマシン', cost: 22000, after: ['machine'],
     desc: '2つのサーバーで同時に淹れられる' },
   { id: 'mocha', icon: '🍫', cat: 'メニュー', name: 'カフェモカ', cost: 26000, after: ['espresso'],
@@ -310,8 +310,10 @@ export function tick(S, dt, emit = () => {}) {
   const st = S.st;
   const run = (o, k, done) => { if (o[k] > 0) { o[k] -= dt; if (o[k] <= 0) { o[k] = 0; done(); } } };
   S.slots.forEach((k, i) => { if (T.fresh[k] && S.fresh[i] > 0) { S.fresh[i] = Math.max(0, S.fresh[i] - dt); if (!S.fresh[i]) emit('stale', i); } });
-  st.espresso.fr = st.espresso.fr.map((f) => Math.max(0, f - dt));
-  for (const id of srvIds(S)) { const sv = srvOf(S, id); if (sv.n > 0 && sv.fr > 0) sv.fr = Math.max(0, sv.fr - dt); }
+  // 自動化したところは鮮度を気にしなくてよい: 自動エスプレッソならマシンの上では冷めない、ドリップ係がいればサーバーは冷めない
+  if (has(S, 'autoEsp')) st.espresso.fr = st.espresso.fr.map(() => T.fresh.shot);
+  else st.espresso.fr = st.espresso.fr.map((f) => Math.max(0, f - dt));
+  for (const id of srvIds(S)) { const sv = srvOf(S, id); if (sv.n > 0) sv.fr = has(S, 'dripStaff') ? T.server : Math.max(0, sv.fr - dt); }
   if (st.pitcher.foam && !has(S, 'steamer')) st.pitcher.fr = Math.max(0, st.pitcher.fr - dt);
   run(st.grinder, 'busy', () => { st.grinder.dose++; emit('done', 'grinder'); });
   run(st.kettle, 'heat', () => { st.kettle.w = 100; emit('done', 'kettle'); });

@@ -526,8 +526,8 @@
               {/if}
             {/if}
           {/each}
-          <!-- マシンに出ているエスプレッソと泡ミルクの鮮度 -->
-          {#each [S.st.espresso.out > 0 && { k: 'src:shotOut', r: G.shotR(S) }, S.st.pitcher.foam && !G.has(S, 'steamer') && { k: 'src:pitcher', r: G.foamR(S) }, ...G.srvIds(S).map((id) => G.srvOf(S, id).n > 0 && { k: 'src:' + id, r: G.srvR(G.srvOf(S, id)) })].filter(Boolean) as g (g.k)}
+          <!-- マシンに出ているエスプレッソ・泡ミルク・サーバーの鮮度（自動化したものは出さない） -->
+          {#each [S.st.espresso.out > 0 && !G.has(S, 'autoEsp') && { k: 'src:shotOut', r: G.shotR(S) }, S.st.pitcher.foam && !G.has(S, 'steamer') && { k: 'src:pitcher', r: G.foamR(S) }, ...G.srvIds(S).map((id) => G.srvOf(S, id).n > 0 && !G.has(S, 'dripStaff') && { k: 'src:' + id, r: G.srvR(G.srvOf(S, id)) })].filter(Boolean) as g (g.k)}
             {@const p = pr(g.k)}
             {#if p}
               {#if g.r > 0}
