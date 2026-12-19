@@ -91,7 +91,7 @@
       'shotOut>slots': 'エスプレッソを受け渡し台へ',
       'milk>wand': 'ミルクをスチームノズルへ（泡立てる）',
       'pitcher>slot': '泡ミルクをエスプレッソへ注ごう',
-      'ice>slot': S.slots[+a.to.slice(5)] === 'glass' ? 'アイス用に、グラスへ氷を入れよう' : 'エスプレッソに氷を',
+      'ice>slot': S.slots[+a.to.slice(5)] === 'glass' ? '氷をタップか、グラスの上をなぞって入れよう' : 'エスプレッソに氷を',
       'milk>slot': '冷たいミルクを注ごう',
       'choco>slot': 'エスプレッソにチョコを',
       'dough>oven': '生地をオーブンへ',
@@ -206,7 +206,7 @@
     lastAct = now;
     if (!moved) {
       // カップ・グラスはタップするだけで、受け渡し台の空いている所へ順に置ける
-      if (src === 'cups' || src === 'glasses') {
+      if (src === 'cups' || src === 'glasses' || src === 'ice') {
         const r = G.drop(S, src, 'slots', emit);
         if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
         return;
@@ -342,6 +342,10 @@
         // カップ・グラスを持ったまま受け渡し台の空いた場所を通ると、そこへ次々に置いていく
         if ((drag?.src === 'cups' || drag?.src === 'glasses') && drag.moved && drag.over?.startsWith('slot:') && !S.slots[+drag.over.slice(5)]) {
           if (G.drop(S, drag.src, drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
+        }
+        // 氷を持ったまま受け渡し台を通ると、氷の入っていないグラスへ次々に入れていく
+        if (drag?.src === 'ice' && drag.moved && drag.over?.startsWith('slot:') && S.slots[+drag.over.slice(5)] === 'glass') {
+          if (G.drop(S, 'ice', drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
         }
         // ドリッパーをゴミ箱にかざすと、中身（ペーパーと粉）だけ捨てる。持ったまま置き台かサーバーへ戻せる
         if (drag?.src === 'dripper' && drag.moved && drag.over === 'trash' && G.check(S, 'dripper', 'trash').ok) {

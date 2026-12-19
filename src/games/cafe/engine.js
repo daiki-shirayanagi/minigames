@@ -620,6 +620,11 @@ function act(S, src, tgt, emit) {
       }
       return no(has(S, 'machine') ? 'カップの上で傾けて注ぐか、マシンにセットしよう' : 'カップの上で傾けて注ごう');
     case 'ice':
+      if (tgt === 'slots') { // タップ: 左から、氷の入っていないグラスへ
+        const gi = S.slots.indexOf('glass');
+        if (gi < 0) return no('氷を入れるグラスがないよ');
+        return yes(() => setSlot(S, gi, 'glassIce'), 'ice');
+      }
       if (cupAt === 'shot' && isStale(S, ti)) return no(OLD_SHOT);
       if (cupAt === 'glass') return yes(() => setSlot(S, ti, 'glassIce'), 'ice');
       if (cupAt === 'glassIce') return no('氷はもう入っているよ');
