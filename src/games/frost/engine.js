@@ -147,8 +147,6 @@ for (let lv = 13; lv <= 26; lv++) {
   FURN.push({ r: Math.min(48, 42 + k * 0.5), max: 2400 + 250 * k, cost });
 }
 const FURN_MAX = FURN.length - 1;
-// かまど強化のクエストが出たまま強化しないと、燃料がおよそ FURN_WEAK_T 秒で上限の 25% まで減り、火夫はそこまでしか補給しない
-const FURN_WEAK_FLOOR = 0.25, FURN_WEAK_T = 300;
 // Lv6 からは鉄が要る（かまど Lv7 から）
 // Lv11 からは氷晶も要る（かまど Lv11 から）
 // Lv13 からは章ごとの資源も（かまどが同じ Lv 以上のとき）
@@ -3602,10 +3600,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         o.t -= dt; faceTo(o, 0, 0, dt);
         if (o.t <= 0) { o.t = 0.15; if (!feedFurnace(o.carrier, false)) o.task = ''; }
       } else {
-        // 火が弱まっているとき（かまど強化待ち）は、燃料が 25% を切るまで補給が追いつかない
-        const top = furnWeak() ? maxFuel() * FURN_WEAK_FLOOR : maxFuel();
-        if (o.carrier.n && S.fuel < top - 25) o.task = 'deliver';
-        else if (o.carrier.n < 6 && S.fuel < top - 30 && S.stock.coal + S.stock.wood > 0 && S.built.pile) {
+        if (o.carrier.n && S.fuel < maxFuel() - 25) o.task = 'deliver';
+        else if (o.carrier.n < 6 && S.fuel < maxFuel() - 30 && S.stock.coal + S.stock.wood > 0 && S.built.pile) {
           o.fetchType = S.stock.coal > 0 ? 'coal' : 'wood'; o.task = 'fetch';
         } else moveTo(o, pad.x - 0.8, pad.z + 2.0, 2, dt, 0.4);
       }
@@ -4099,11 +4095,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ...chapterQuests(),
   ];
   if (QUESTS.length !== CH[11]) console.error('quest count', QUESTS.length, CH[11]);
-  // クエストごとに「かまどを LvN に」の N（かまどのクエストでなければ 0）
-  const FURN_QLV = QUESTS.map((q) => { const m = /^かまどを\s*(?:最大\s*)?Lv(\d+)/.exec(q.t); return m ? +m[1] : 0; });
-  // 火夫小屋があって、かまど強化のクエストが出ているのにまだ強化していない
-  const furnWeak = () => S.built.stoker > 0 && !S.spring && FURN_QLV[S.q] > flv();
-  let wasWeak = false;
   // 第4章〜第10章: どの章も 道 → 発見 → キャンプ → 2つの課題 → かまど → 救助 → 名所 → 装備 → ボス → 人口 → かまど → 名所の完成
   function findT(key) {
     const A = AREAS[key], rg = regAt(A.x, A.z);
@@ -4513,14 +4504,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (blizz <= 0) { blizz = 0; S.blizzDone++; S.nextBlizz = S.day + 2 + Math.floor(R() * 2); say('🌤️ 寒波を乗りこえた！'); snd.play('calm'); save(); }
     }
     // ---- かまど ----
-    // かまど強化のクエストが出ているのにまだ強化していないと、火が弱まる:
-    //  いつもより早く燃え、火夫は FURN_WEAK_FLOOR（燃料の 25%）を切るまで補給しない（村が大きくなって火夫の補給が追いつかない）
-    const weak = furnWeak();
-    if (weak && !wasWeak) say('🔥 かまどの火が弱まってきた…強化しよう', 4);
-    wasWeak = weak;
     if (S.fuel > 0) {
       S.fuel -= dt * 0.7 * (1 + fuelPop() * 0.03) * (blizz ? 2 : 1) * (night ? 1.25 : 1);
-      if (weak && S.fuel > maxFuel() * FURN_WEAK_FLOOR) S.fuel = Math.max(maxFuel() * FURN_WEAK_FLOOR, S.fuel - dt * maxFuel() * (1 - FURN_WEAK_FLOOR) / FURN_WEAK_T);
       if (S.fuel <= 0) { S.fuel = 0; say('⚠️ かまどの火が消えた！みんな凍えている', 4); snd.play('out'); }
     }
     const targetR = lit() ? heatR() : 0;
@@ -4812,7 +4797,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       f.f.rotation.y += dt * 0.8;
     }
     updSparks(dt, on);
-    const fuelK = Math.min(1, S.fuel / Math.max(60, maxFuel() * 0.5)); // 燃料が半分を切ると炎が小さくなる
+    const fuelK = Math.min(1, S.fuel / 60);
     const flame = furnace.userData.flame;
     flame.scale.multiplyScalar(0.6 + 0.4 * fuelK + (flv() - 1) * 0.025);
     glowMat.color.copy(coldGlow).lerp(hotGlow, on ? 0.6 + fl * 3 : 0);
