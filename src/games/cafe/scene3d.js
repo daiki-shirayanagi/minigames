@@ -56,7 +56,7 @@ export function mkCup(k) {
     const h = tor(0.025, 0.008, 0xffffff); h.position.set(0.085, 0.065, 0); g.add(h);
     return g;
   }
-  if (k === 'cup') return mkEmptyCup();
+  if (k === 'cup' || k === 'glass') return mkEmptyCup(k);
   // マグ（口が開いていて、縁の少し下までコーヒーが入っている）
   g.add(cyl(0.13, 0.11, 0.2, toon(0xffffff, { side: THREE.DoubleSide }), 28, true).translateY(0.1));
   g.add(cyl(0.11, 0.11, 0.02, 0xf1ebe2).translateY(0.01));
@@ -75,26 +75,31 @@ export function mkCup(k) {
 
 // 受け渡し台に置いた空のカップ。中が見えるマグで、注いでいる間はコーヒーが底から溜まる
 // アイスを注ぐときは、氷入りのグラスに見た目を切りかえる
-function mkEmptyCup() {
+function mkEmptyCup(kind = 'cup') {
   const g = new THREE.Group();
+  const isGlass = kind === 'glass';
   const white = toon(0xffffff, { side: THREE.DoubleSide });
   const mug = new THREE.Group();
   mug.add(cyl(0.13, 0.11, 0.2, white, 28, true).translateY(0.1));
   mug.add(cyl(0.11, 0.11, 0.02, 0xf1ebe2).translateY(0.01));
   const hd = tor(0.05, 0.015, 0xffffff); hd.position.set(0.13, 0.1, 0); mug.add(hd);
   const rim = tor(0.13, 0.008, 0xffffff); rim.rotation.x = Math.PI / 2; rim.position.y = 0.2; mug.add(rim);
-  const glass = new THREE.Group(); glass.visible = false;
+  const glass = new THREE.Group(); glass.visible = isGlass; mug.visible = !isGlass;
   const gl = cyl(0.12, 0.1, 0.28, glassMat(), 24, true); gl.position.y = 0.14; gl.castShadow = false;
   const im = toon(0xffffff, { transparent: true, opacity: 0.8 });
-  for (const [x, y, z] of [[-0.03, 0.05, 0.03], [0.04, 0.09, -0.02], [0, 0.14, 0.04], [-0.04, 0.19, -0.03]]) { const c = rbox(0.07, 0.07, 0.07, 0.015, im); c.position.set(x, y, z); c.rotation.set(x * 9, y * 5, 0.3); glass.add(c); }
-  glass.add(gl);
+  const ice = new THREE.Group(); ice.visible = false; // 氷はサーバーのコーヒーと一緒に注がれてくる
+  for (const [x, y, z] of [[-0.03, 0.05, 0.03], [0.04, 0.09, -0.02], [0, 0.14, 0.04], [-0.04, 0.19, -0.03]]) { const c = rbox(0.07, 0.07, 0.07, 0.015, im); c.position.set(x, y, z); c.rotation.set(x * 9, y * 5, 0.3); ice.add(c); }
+  const gb = cyl(0.1, 0.1, 0.012, toon(0xcfe9f5, { transparent: true, opacity: 0.6 })); gb.position.y = 0.006;
+  const grim = tor(0.12, 0.007, toon(0xe8f6ff, { transparent: true, opacity: 0.9 })); grim.rotation.x = Math.PI / 2; grim.position.y = 0.28;
+  gl.material = toon(0xdff1ff, { transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+  glass.add(ice, gb, gl, grim);
   // 溜まっていくコーヒー（高さ 1 の円柱を縦に縮めて使う）
   const fill = cyl(1, 1, 1, LIQ.hot, 24); fill.castShadow = false; fill.visible = false;
   const top = cyl(1, 1, 0.004, 0x8a5530, 24); top.visible = false; // 表面の泡の明るい輪
   g.add(mug, glass, fill, top);
   g.userData.setFill = (r, kind) => {
     const iced = kind === 'iced';
-    mug.visible = !iced || r <= 0; glass.visible = iced && r > 0;
+    mug.visible = !isGlass; glass.visible = isGlass; ice.visible = r > 0.15;
     fill.visible = top.visible = r > 0.01;
     if (!fill.visible) return;
     const H = iced ? 0.25 : 0.17, y0 = iced ? 0.005 : 0.02, h = Math.max(0.004, H * r);
@@ -104,6 +109,19 @@ function mkEmptyCup() {
     fill.material = toon(iced ? 0x3b2012 : 0x5a3420, iced ? { transparent: true, opacity: 0.85 } : {});
     top.material = toon(iced ? 0x5a3420 : 0x9a6238);
   };
+  return g;
+}
+
+// 氷をすくうスコップ（full: 氷を3つのせる）
+function mkIceScoop(full) {
+  const g = new THREE.Group();
+  const bowl = sph(0.1, toon(0xf4f7f9, { side: THREE.DoubleSide }), 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); bowl.scale.set(1.3, 0.8, 1); bowl.position.y = 0.08; g.add(bowl);
+  const h = rbox(0.26, 0.04, 0.06, 0.02, 0xf4f7f9); h.position.set(0.24, 0.1, 0); h.rotation.z = 0.2; g.add(h);
+  const hole = tor(0.016, 0.006, 0xc9d2d8); hole.rotation.x = Math.PI / 2; hole.position.set(0.31, 0.125, 0); g.add(hole);
+  if (full) {
+    const im = toon(0xb8e6ff, { transparent: true, opacity: 0.92 });
+    for (const [i, [x, y, z]] of [[-0.03, 0.1, 0.02], [0.05, 0.1, -0.03], [0.01, 0.17, 0.0]].entries()) { const c = rbox(0.09, 0.09, 0.09, 0.02, im); c.position.set(x, y, z); c.rotation.set(i, i * 1.7, 0.3); g.add(c); }
+  }
   return g;
 }
 
@@ -204,9 +222,20 @@ function build(scene) {
     const lab = rbox(0.24, 0.13, 0.02, 0.01, 0xf4e2c3); lab.position.set(0, 0.28, 0.23); g.add(lab);
     const sp = mkScoop(false); sp.position.set(0.08, 0.56, 0.02); sp.rotation.set(0.2, 0.4, 0.9); g.add(sp); return { g }; })();
   B.paper = (() => { const g = new THREE.Group(); for (let i = 0; i < 4; i++) { const c = cyl(0.2, 0.09, 0.2, 0xfffdf8, 24, true); c.material = toon(0xfffdf8, { side: THREE.DoubleSide }); c.position.y = 0.1 + i * 0.05; g.add(c); } return { g }; })();
+  B.glasses = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.07, 0]]) { const c = mkCup('glass'); c.position.set(x, y, z); g.add(c); } return { g }; })();
   B.cups = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.06, 0.2]]) { const c = mkCup('cup'); c.position.set(x, y, z); g.add(c); } return { g }; })();
-  B.ice = (() => { const b = cyl(0.25, 0.2, 0.26, 0x9fd6ff); b.position.y = 0.13; const g = grp(b); const m = toon(0xffffff, { transparent: true, opacity: 0.9 });
-    for (const [x, z] of [[-0.09, 0], [0.08, 0.04], [0, -0.08], [0.02, 0.09]]) { const c = rbox(0.1, 0.1, 0.1, 0.02, m); c.position.set(x, 0.3, z); c.rotation.set(x * 6, z * 7, 0.3); g.add(c); } return { g }; })();
+  B.ice = (() => { // アイスペール（Meshy で作った案に合わせた形）
+    const pts = []; for (let i = 0; i <= 12; i++) { const a = i / 12; pts.push(new THREE.Vector2(0.12 + Math.sin(a * Math.PI * 0.5) * 0.15, a * 0.3)); }
+    const pail = mesh(new THREE.LatheGeometry(pts, 32), toon(0xd3eeee, { side: THREE.DoubleSide }));
+    const bottom = cyl(0.12, 0.12, 0.01, 0xd3eeee); bottom.position.y = 0.005;
+    const rim = tor(0.27, 0.03, 0xffffff); rim.rotation.x = Math.PI / 2; rim.position.y = 0.3;
+    const g = grp(pail, bottom, rim);
+    for (const sx of [-1, 1]) { const h = rbox(0.05, 0.08, 0.06, 0.015, 0xf2f6f8); h.position.set(0.3 * sx, 0.27, 0); g.add(h); }
+    const im = toon(0xb8e6ff, { transparent: true, opacity: 0.92 });
+    const cubes = [[0, 0.33, 0], [-0.13, 0.32, 0.06], [0.13, 0.32, -0.05], [-0.08, 0.32, -0.13], [0.1, 0.32, 0.12], [0.02, 0.42, 0.05], [-0.07, 0.42, -0.04], [0.08, 0.41, -0.07], [0, 0.5, 0]];
+    for (const [i, [x, y, z]] of cubes.entries()) { const c = rbox(0.11, 0.11, 0.11, 0.025, im); c.position.set(x, y, z); c.rotation.set(i * 0.7, i * 1.3, i * 0.4); g.add(c); }
+    g.add(mkIceScoop(false).translateX(-0.04).translateY(0.4).rotateZ(0.5).rotateY(-0.6));
+    return { g }; })();
   B.milk = (() => { const b = rbox(0.24, 0.36, 0.24, 0.02, 0xffffff); b.position.y = 0.18; const band = rbox(0.25, 0.1, 0.25, 0.01, 0x5b8bd9); band.position.y = 0.2;
     const roof = mesh(new THREE.CylinderGeometry(0.01, 0.17, 0.12, 4), toon(0xe8eef3), 0, 0.42, 0); roof.rotation.y = Math.PI / 4; return { g: grp(b, band, roof) }; })();
   B.choco = (() => { const b = cyl(0.1, 0.11, 0.34, 0x5a2e15); b.position.y = 0.17; const n = cyl(0.04, 0.08, 0.1, 0x5a2e15); n.position.y = 0.39; const c = cyl(0.045, 0.045, 0.05, 0xdd3333); c.position.y = 0.46;
@@ -307,7 +336,7 @@ function build(scene) {
     const cakes = []; for (let i = 0; i < 8; i++) { const c = mkCup('cake'); c.scale.setScalar(0.7); c.position.set(-0.24 + (i % 4) * 0.16, 0.06 + (i < 4 ? 0 : 0.0), i < 4 ? 0.1 : -0.1); cakes.push(c); }
     const g = grp(base, ...cakes, glass); g.userData.src = 'case'; return { g, cakes }; })();
   B.trash = (() => { const b = cyl(0.2, 0.16, 0.42, 0x6e7680); b.position.y = 0.21; const l = cyl(0.22, 0.22, 0.05, 0x8a929c); l.position.y = 0.44; const k = rbox(0.1, 0.04, 0.04, 0.015, 0x8a929c); k.position.y = 0.48; return { g: grp(b, l, k) }; })();
-  for (const id of ['beans', 'paper', 'cups', 'ice', 'milk', 'choco', 'dough']) B[id].g.userData.src = id;
+  for (const id of ['beans', 'paper', 'cups', 'glasses', 'ice', 'milk', 'choco', 'dough']) B[id].g.userData.src = id;
   for (const k of Object.keys(B)) scene.add(B[k].g);
 }
 
@@ -475,12 +504,12 @@ export function createScene(canvas) {
 
     // 受け渡し台
     const cap = G.slotCap(S);
-    const slotX = (i) => -1.85 + i * 0.95;
-    for (let i = 0; i < 4; i++) {
+    const gap = Math.min(0.95, 3.65 / cap), slotX = (i) => -1.95 + gap / 2 + i * gap;
+    for (let i = 0; i < 6; i++) {
       const k = i < cap ? S.slots[i] : null;
       if (!slotCups[i]) slotCups[i] = { k: null, g: null };
       const sc = slotCups[i];
-      if (sc.k !== k) { if (sc.g) scene.remove(sc.g); sc.g = k ? mkCup(k) : null; sc.k = k; if (sc.g) { sc.g.scale.setScalar(1.6); sc.g.userData.src = 'slot:' + i; scene.add(sc.g); sc.g.userData.popT = 0.3; } }
+      if (sc.k !== k) { if (sc.g) scene.remove(sc.g); sc.g = k ? mkCup(k) : null; sc.k = k; if (sc.g) { sc.g.scale.setScalar(1.45); sc.g.userData.src = 'slot:' + i; scene.add(sc.g); sc.g.userData.popT = 0.3; } }
       if (sc.g) {
         sc.g.position.set(slotX(i), 0.03, PZ);
         sc.g.visible = dragSrc !== 'slot:' + i;
@@ -489,12 +518,12 @@ export function createScene(canvas) {
           const r = dragSrc === 'server' && V.drag.over === 'slot:' + i ? Math.min(1, S.st.server.cupT / G.T.cupPour) : 0;
           f(r, S.st.server.kind);
         }
-        const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(1.6 * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(1.6);
+        const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(1.45 * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(1.45);
       }
-      if (i < cap) { setZone('slot:' + i, slotX(i), 0, PZ, 0.8, 0.6, 0.7); anchors['src:slot:' + i] = new THREE.Vector3(slotX(i), 0.25, PZ); anchors['drop:slot:' + i] = anchors['src:slot:' + i]; }
+      if (i < cap) { setZone('slot:' + i, slotX(i), 0, PZ, gap - 0.02, 0.6, 0.7); anchors['src:slot:' + i] = new THREE.Vector3(slotX(i), 0.25, PZ); anchors['drop:slot:' + i] = anchors['src:slot:' + i]; }
     }
     // 受け渡し台の枠（空き）
-    slotMarks.forEach((m, i) => { m.visible = i < cap; m.position.set(slotX(i), 0.03, PZ); });
+    slotMarks.forEach((m, i) => { m.visible = i < cap; m.position.set(slotX(i), 0.03, PZ); m.scale.x = (gap - 0.12) / 0.75; });
 
     // お客さん
     const n = G.seats(S);
@@ -535,7 +564,7 @@ export function createScene(canvas) {
     const p = G.dayProgress(S);
     skyMat.color.set(p < 0.15 ? 0xffd9a8 : p < 0.7 ? 0x9fd4ff : p < 0.88 ? 0xff9e6b : 0x4a4a8a);
   }
-  const slotMarks = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.01, 0.6, 2, 0.005), new THREE.MeshBasicMaterial({ color: 0xd9c09c })); scene.add(m); return m; });
+  const slotMarks = [0, 1, 2, 3, 4, 5].map(() => { const m = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.01, 0.6, 2, 0.005), new THREE.MeshBasicMaterial({ color: 0xd9c09c })); scene.add(m); return m; });
 
   // ---------- 持ち運び ----------
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.75);
@@ -549,8 +578,9 @@ export function createScene(canvas) {
     if (src === 'server') return B.server.g;
     const item = G.itemOf(S, src);
     if (item) { const c = mkCup(item); c.scale.setScalar(1.7); return c; }
-    const map = { beans: 'beans', paper: 'paper', cups: 'cups', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
+    const map = { beans: 'beans', paper: 'paper', cups: 'cups', glasses: 'glasses', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
     if (src === 'beans') { const c = mkScoop(true); c.scale.setScalar(1.5); return c; }
+    if (src === 'ice') { const c = mkIceScoop(true); c.scale.setScalar(1.5); return c; }
     if (map[src]) { const c = B[src].g.clone(); c.scale.setScalar(0.85); return c; }
     if (src === 'dose') return B.grinder.dose.clone();
     if (src === 'pitcher') return B.wand.pitcher.clone();

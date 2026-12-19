@@ -17,9 +17,10 @@ export const MENU = {
 };
 export const ITEM_NAME = {
   ...Object.fromEntries(Object.entries(MENU).map(([k, v]) => [k, v.name])),
-  shot: 'エスプレッソ', shotIce: '氷入りエスプレッソ', shotChoco: 'チョコ入りエスプレッソ', cup: '空のカップ',
+  shot: 'エスプレッソ', shotIce: '氷入りエスプレッソ', shotChoco: 'チョコ入りエスプレッソ', cup: '空のカップ', glass: '空のグラス',
 };
-const NEXT_OF = { shot: ['latte', 'ilatte', 'mocha'], shotIce: ['ilatte'], shotChoco: ['mocha'], cup: ['hot', 'iced'] };
+const NEXT_OF = { shot: ['latte', 'ilatte', 'mocha'], shotIce: ['ilatte'], shotChoco: ['mocha'], cup: ['hot'], glass: ['iced'] };
+const VESSEL = { hot: 'cup', iced: 'glass' }; // ホットはカップ、アイスはグラスに注ぐ
 const FINISHED = new Set(Object.keys(MENU));
 
 // ---------- 時間などの数字 ----------
@@ -44,7 +45,7 @@ export const SHOP = [
   { id: 'kettle', icon: '🔌', cat: '自動化', name: '電気ケトル', cost: 3000, after: ['iced'],
     desc: 'コンロに戻すと、すぐにお湯が沸く' },
   { id: 'tray2', icon: '🍽️', cat: '道具', name: '受け渡し台を広げる', cost: 4000, after: ['iced'],
-    desc: 'カップを3つまで置ける' },
+    desc: 'カップを5つまで置ける' },
   { id: 'grinder', icon: '⚙️', cat: '自動化', name: '電動グラインダー', cost: 6000, after: ['kettle'],
     desc: '豆を入れなくても、粉を2杯分ずっと用意しておく' },
   { id: 'espresso', icon: '☕', cat: 'メニュー', name: 'エスプレッソマシン', cost: 10000, after: ['grinder', 'tray2'],
@@ -67,7 +68,7 @@ export const SHOP = [
     desc: 'オーブンで焼いてショーケースに並べる',
     how: ['生地をオーブンへドラッグすると4つ焼ける', 'ショーケースからお客さんへドラッグ'] },
   { id: 'tray3', icon: '🍽️', cat: '道具', name: '大きな受け渡し台', cost: 15000, after: ['cake'],
-    desc: 'カップを4つまで置ける' },
+    desc: 'カップを6つまで置ける' },
   { id: 'autoEsp', icon: '⚡', cat: '自動化', name: '全自動エスプレッソ', cost: 24000, after: ['cake'],
     desc: '粉とカップを自分でセットして抽出しておく' },
   { id: 'seat4', icon: '🪑', cat: 'お店', name: 'テーブル席', cost: 22000, after: ['tray3', 'autoEsp'],
@@ -105,7 +106,7 @@ export function menuOf(S) {
   if (has(S, 'mocha')) m.push('mocha');
   return m;
 }
-export const slotCap = (S) => (has(S, 'tray3') ? 4 : has(S, 'tray2') ? 3 : 2);
+export const slotCap = (S) => (has(S, 'tray3') ? 6 : has(S, 'tray2') ? 5 : 4);
 export const seats = (S) => (has(S, 'seat4') ? 4 : has(S, 'seat3') ? 3 : 2);
 const doseCap = (S) => (has(S, 'grinder') ? T.doseCapAuto : T.doseCap);
 
@@ -319,6 +320,7 @@ export function layout(S) {
   if (!has(S, 'grinder')) shelf.push('beans');
   if (!m) shelf.push('paper');
   shelf.push('cups');
+  if (has(S, 'iced')) shelf.push('glasses');
   if (has(S, 'iced')) shelf.push('ice');
   if (esp) shelf.push('milk');
   if (has(S, 'mocha')) shelf.push('choco');
@@ -331,7 +333,7 @@ export function layout(S) {
 }
 
 export const LABEL = {
-  beans: '豆', paper: 'ペーパー', cups: 'カップ', ice: '氷', milk: 'ミルク', choco: 'チョコ', dough: '生地',
+  beans: '豆', paper: 'ペーパー', cups: 'カップ', glasses: 'グラス', ice: '氷', milk: 'ミルク', choco: 'チョコ', dough: '生地',
   grinder: 'グラインダー', dose: '粉', stand: 'ドリッパー置き', dripper: 'ドリッパー', server: 'サーバー', stove: 'コンロ', kettle: 'ケトル',
   machine: 'コーヒーマシン', espresso: 'エスプレッソ', shotOut: 'エスプレッソ', wand: 'スチーム', pitcher: '泡ミルク',
   oven: 'オーブン', case: 'ショーケース', trash: 'ゴミ箱',
@@ -341,7 +343,7 @@ export const LABEL = {
 export function canDrag(S, src) {
   const st = S.st;
   switch (src) {
-    case 'beans': case 'paper': case 'cups': case 'ice': case 'milk': case 'choco': case 'dough': return true;
+    case 'beans': case 'paper': case 'cups': case 'glasses': case 'ice': case 'milk': case 'choco': case 'dough': return true;
     case 'dose': return st.grinder.dose > 0;
     case 'dripper': return !['bloom', 'drip'].includes(st.dripper.step);
     case 'kettle': return !st.kettle.heat && st.kettle.w > 0;
@@ -455,9 +457,14 @@ function act(S, src, tgt, emit) {
       if (tgt === 'stove') return yes(() => {}, 'tap');
       if (isHold(src, tgt)) return d.at === 'server' && d.grounds ? { ok: true, hold: true } : no(d.at === 'server' ? '先にペーパーと粉を' : 'ドリッパーをサーバーの上へ');
       return no('ケトルはドリッパーの上で傾けよう');
+    case 'glasses':
+      if (ti >= 0 || tgt === 'slots') {
+        if (!freeSlot()) return no('受け渡し台がいっぱい');
+        return yes(() => S.slots.push('glass'), 'set'); // 台のどこに置いても、空いている所へ順に並ぶ
+      }
+      return no('グラスは受け渡し台へ（アイスコーヒー用）');
     case 'cups':
       if (ti >= 0 || tgt === 'slots') {
-        if (cupAt) return no('そこにはもうカップがあるよ');
         if (!freeSlot()) return no('受け渡し台がいっぱい');
         return yes(() => S.slots.push('cup'), 'set');
       }
@@ -470,8 +477,9 @@ function act(S, src, tgt, emit) {
       return no('カップは受け渡し台へ');
     case 'server':
       if (ti >= 0) {
-        if (cupAt !== 'cup') return no(cupAt ? 'からっぽのカップに注ごう' : '先にカップを置こう');
+        if (cupAt !== 'cup' && cupAt !== 'glass') return no(cupAt ? 'からっぽのカップに注ごう' : '先にカップを置こう');
         if (sv.n < 1) return no(sv.ice ? 'まだ氷だけだよ' : 'サーバーが空っぽ');
+        if (VESSEL[sv.kind] !== cupAt) return no(sv.kind === 'iced' ? 'アイスコーヒーはグラスに注ごう' : 'ホットはカップに注ごう');
         return { ok: true, hold: true };
       }
       return no('カップの上で傾けて注ごう');
@@ -541,7 +549,7 @@ export function pour(S, dt, emit = () => {}) {
 // サーバーを受け渡し台の空のカップの上で持っている間
 export function pourCup(S, dt, i, emit = () => {}) {
   const sv = S.st.server;
-  if (S.phase !== 'open' || S.slots[i] !== 'cup' || sv.n < 1) { sv.cupT = 0; return { ok: false }; }
+  if (S.phase !== 'open' || sv.n < 1 || S.slots[i] !== VESSEL[sv.kind]) { sv.cupT = 0; return { ok: false }; }
   sv.cupT += dt;
   if (sv.cupT >= T.cupPour) {
     sv.cupT = 0;
@@ -606,10 +614,10 @@ export function advise(S) {
   for (const c of cs) for (const k of remaining(c)) needs.push(k);
   const want = [...needs];
   const take = (k) => { const i = want.indexOf(k); if (i >= 0) { want.splice(i, 1); return true; } return false; };
-  const use = S.slots.map((k) => (k === 'cup' ? null : FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
+  const use = S.slots.map((k) => (k === 'cup' || k === 'glass' ? null : FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
   // 空のカップは、まだ足りないホット・アイスの数だけ使う（want からは引かない: 淹れる指示が要るので）
-  let cupsOk = want.filter((x) => x === 'hot' || x === 'iced').length;
-  for (let i = 0; i < S.slots.length; i++) if (use[i] === null) use[i] = cupsOk-- > 0;
+  const left = { cup: want.filter((x) => x === 'hot').length, glass: want.filter((x) => x === 'iced').length };
+  for (let i = 0; i < S.slots.length; i++) if (use[i] === null) use[i] = left[S.slots[i]]-- > 0;
   const grind = () => (!has(S, 'grinder') && !st.grinder.busy && st.grinder.dose < doseCap(S) ? { from: 'beans', to: 'grinder' } : null);
   // サーバーのコーヒーを注ぐ前に、上のドリッパーをどける（使ったペーパーは先に捨てる）
   const clearServer = () => (d.at !== 'server' ? null : d.step === 'used' ? { from: 'dripper', to: 'trash' } : !['bloom', 'drip'].includes(d.step) ? { from: 'dripper', to: 'stand' } : null);
@@ -617,9 +625,8 @@ export function advise(S) {
   for (let i = 0; i < S.slots.length; i++) {
     const k = S.slots[i], to = 'slot:' + i;
     if (!use[i]) { if (!free || !FINISHED.has(k)) return { from: to, to: 'trash' }; continue; }
-    if (k === 'cup') {
-      const need = needs.filter((x) => x === 'hot' || x === 'iced');
-      if (sv.n > 0 && need.includes(sv.kind)) {
+    if (k === 'cup' || k === 'glass') {
+      if (sv.n > 0 && VESSEL[sv.kind] === k && needs.includes(sv.kind)) {
         if (canDrag(S, 'server')) return { from: 'server', to, hold: true };
         const c = clearServer(); if (c) return c;
       }
@@ -640,7 +647,7 @@ export function advise(S) {
     if (k === 'hot' || k === 'iced') {
       if (sv.n > 0 && sv.kind === k) {
         if (svLeft-- > 0 && !has(S, 'hall')) {
-          if (free && !S.slots.includes('cup')) a = { from: 'cups', to: 'slots' };
+          if (free && !S.slots.includes(VESSEL[k])) a = { from: VESSEL[k] === 'glass' ? 'glasses' : 'cups', to: 'slots' };
           else if (d.at === 'server') a = clearServer();
         }
       } else if (sv.n > 0) {
