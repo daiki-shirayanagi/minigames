@@ -2442,7 +2442,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const lvT = (n) => (n > 0 ? ` Lv${n}` : '');
     if (p.kind === 'landmark') return LANDMARKS[p.lm].name + lvT(lv);
     if (p.kind === 'deco') { const D = decoOf(p); return D ? `${D.icon} ${D.name}` : '🎀 飾り'; }
-    if (p.kind === 'lighthouse') return '🏮 灯台' + lvT(lv);
+    // 灯台は段階の名前（Lv1 = 土台だけ、Lv2 = 塔まで）。「灯台 Lv1」だと建ち終わったように見えるため
+    if (p.kind === 'lighthouse') return '🏮 ' + (['灯台', '灯台の土台', '灯台の塔'][lv] || '灯台');
     if (p.title) return `${KIND[p.kind].icon} ${p.title}${p.kind === 'watch' ? lvT(lv) : ''}`;
     if (p.kind === 'up') return `${UPS[p.up].icon} ${UPS[p.up].name} Lv${lv}`;
     if (p.kind === 'vtool') return `${VTOOLS[p.vt].icon} ${VTOOLS[p.vt].name} Lv${lv}`;
