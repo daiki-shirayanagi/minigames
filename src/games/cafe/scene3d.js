@@ -386,7 +386,8 @@ function build(scene) {
   for (const k of Object.keys(B)) scene.add(B[k].g);
 }
 
-let PZ = -2.0, CZ = -3.15, KZ = -1.8; // 受け渡し台・お客さんの奥行き / 作業台（ホール係がいるとき）の奥行き
+const PZ = -2.0, CZ = -3.15; // 受け渡し台・お客さんの奥行き
+let KZ = 2.45; // 作業台（ホール係がいるとき）の奥行き: いちばん手前
 // ---------- シーン ----------
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
@@ -547,11 +548,12 @@ export function createScene(canvas) {
     const L = G.layout(S);
     const rows = [L.row1, ...(L.row2.length ? [L.row2] : [])];
     // 奥（受け渡し台のすぐ手前）が棚、手前が道具の段
-    // 作業台があるときは、受け渡し台を少し奥へ、棚と道具を少し手前へ
+    // 作業台（ホール係がいるとき）は道具の段のさらに手前。そのぶん画面を下へ広げる
     const wk = G.hasWork(S);
-    PZ = wk ? -2.6 : -2.0; CZ = wk ? -3.6 : -3.15;
-    const zs = rows.length === 2 ? (wk ? [0.3, 1.68] : [0.15, 1.6]) : [wk ? 0.6 : 0.5];
-    const shelfZ = wk ? -1.0 : rows.length === 2 ? -1.15 : -1.05;
+    KZ = rows.length === 2 ? 2.8 : 1.55;
+    setCamDown(wk ? Math.max(0, KZ + 0.3 - 2.1) * Math.sin(TILT) : 0);
+    const zs = rows.length === 2 ? [0.15, 1.6] : [0.5];
+    const shelfZ = rows.length === 2 ? -1.15 : -1.05;
     const P = {};
     // 段の中の幅（コーヒーマシンのころは、粉を置くグラインダーを広めに、サーバー置きはサーバーの数で）
     const nPad = G.padCount(S);
@@ -586,7 +588,6 @@ export function createScene(canvas) {
     if (dl >= 9) { const m = S.clock % 720; hands.m.rotation.z = -(m % 60) / 60 * Math.PI * 2; hands.h.rotation.z = -m / 720 * Math.PI * 2; }
     if (dl >= 6) bulbs.forEach((b, i) => (b.material.emissiveIntensity = 0.45 + 0.3 * Math.sin(t * 2 + i)));
     const { L, P, pads } = layoutOf(S); pos = P;
-    pass.position.z = PZ;
     for (const z of zones.values()) z.used = false;
     const shown = new Set([...L.shelf, ...L.row1, ...L.row2, ...L.srv]);
     const dragSrc = V.drag?.moved ? V.drag.src : null;
@@ -931,6 +932,8 @@ export function createScene(canvas) {
     v3.copy(a).project(cam);
     return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H };
   }
+  let camDown = 0;
+  function setCamDown(v) { if (Math.abs(v - camDown) < 1e-3) return; camDown = v; if (W > 1) resize(W, H); }
   function resize(w, h) {
     W = w; H = h;
     renderer.setSize(w, h, false);
@@ -938,7 +941,7 @@ export function createScene(canvas) {
     let halfW = 2.42, halfH = halfW / aspect;
     if (halfH < 3.1) { halfH = 3.1; halfW = halfH * aspect; }
     // 手前の棚を画面の下端に合わせ、余った分は上（壁・窓）に
-    const bottomV = -2.55;
+    const bottomV = -2.55 - camDown;
     cam.left = -halfW; cam.right = halfW; cam.bottom = bottomV; cam.top = bottomV + halfH * 2;
     cam.updateProjectionMatrix();
   }
