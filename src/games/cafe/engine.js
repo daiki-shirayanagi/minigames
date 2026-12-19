@@ -81,7 +81,7 @@ export const SHOP = [
   { id: 'seat4', icon: '🪑', cat: 'お店', name: 'テーブル席', cost: 22000, after: ['seat3'],
     desc: '4人まで並べる。お客さんがもっと増える' },
   { id: 'dripStaff', icon: '', cat: 'スタッフ', name: 'ドリップ係', cost: 28000, after: ['machine'],
-    desc: '注文を見て、空のサーバーをセットしてコーヒーマシンを回す' },
+    desc: 'コーヒーマシンを回して、サーバーをいつも満杯にしておく' },
   { id: 'machine2', icon: '🤖', cat: '自動化', name: '2台目のコーヒーマシン', cost: 22000, after: ['machine'],
     desc: '2つのサーバーで同時に淹れられる' },
   { id: 'mocha', icon: '🍫', cat: 'メニュー', name: 'カフェモカ', cost: 26000, after: ['espresso'],
@@ -366,8 +366,8 @@ function staffTick(S, dt, emit) {
     if (F.drip) {
       F.drip.t -= dt;
       if (F.drip.t <= 0) { staffBrew(S, emit); F.drip = null; }
-    } else if (st.grinder.dose > 0 && machIds(S).some((m) => !st[m].busy)) {
-      if (coffeeNeed(S) > 0) F.drip = { t: T.dripStaff, job: {} };
+    } else if (st.grinder.dose > 0 && machIds(S).some((m) => !st[m].busy) && srvIds(S).some((id) => srvOf(S, id).n === 0 && srvFree(S, id))) {
+      F.drip = { t: T.dripStaff, job: {} }; // 注文がなくても、空のサーバーがあれば淹れて満杯にしておく
     }
   }
   if (has(S, 'barista')) {
@@ -390,22 +390,13 @@ function staffTick(S, dt, emit) {
     }
   }
 }
-// まだ足りないコーヒー（ホット＋アイス）の杯数（注文 − 受け渡し台 − サーバーの中 − 抽出中）
-function coffeeNeed(S) {
-  const st = S.st;
-  let need = 0;
-  for (const c of activeCust(S)) for (const x of remaining(c)) if (x === 'hot' || x === 'iced') need++;
-  S.slots.forEach((x, i) => { if (!isStale(S, i) && (x === 'hot' || x === 'iced')) need--; });
-  for (const id of srvIds(S)) need -= srvOf(S, id).n;
-  for (const m of machIds(S)) if (st[m].busy && onMach(S, m)) need -= srvCap(S);
-  return need;
-}
 // ドリップ係: 空いたマシンに空のサーバーをセットして回す（乗っていた方はサーバー置きへ）
 function staffBrew(S, emit) {
   const st = S.st, m = machIds(S).find((x) => !st[x].busy);
   if (!m || st.grinder.dose < 1) return;
   let id = onMach(S, m);
   if (!id || srvOf(S, id).n > 0) {
+    // コーヒーが入っていたら、サーバー置きの空のサーバーと入れかえる（継ぎ足しはしない）
     id = srvIds(S).find((x) => !srvAt(S, x) && srvOf(S, x).n === 0);
     if (!id) return;
     st[m].on = srvIdx(id);
@@ -801,7 +792,7 @@ export function advise(S) {
   let avail = 0;
   if (mach) {
     for (const id of srvIds(S)) avail += srvOf(S, id).n;
-    for (const m of machIds(S)) if (st[m].busy && onMach(S, m)) avail += srvCap(S);
+    for (const m of machIds(S)) { const id = onMach(S, m); if (st[m].busy && id) avail += srvCap(S) - srvOf(S, id).n; }
   }
   // マシンで淹れるための次の一手: 空のサーバーが乗っていれば粉、なければ空のサーバーと入れかえ
   const brew = () => {

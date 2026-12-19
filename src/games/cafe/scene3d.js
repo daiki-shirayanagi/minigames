@@ -604,7 +604,7 @@ export function createScene(canvas) {
       const sv = G.srvOf(S, id), m = mach ? G.srvAt(S, id) : null;
       const coming = !mach && d.at === 'server' && d.step === 'drip' ? G.T.dripYield * (1 - d.t / G.T.drip)
         : !mach && d.at === 'server' && d.step === 'bloom' ? 0.12 * (1 - d.t / G.T.bloom)
-        : m && st[m].busy > 0 ? scap * (1 - st[m].busy / G.T.machine) : 0;
+        : m && st[m].busy > 0 ? Math.max(0, scap - sv.n) * (1 - st[m].busy / G.T.machine) : 0;
       const amount = sv.n + coming, kindNow = 'hot';
       const lv = Math.min(1, amount / (mach ? scap : 4));
       SV.liquid.visible = amount > 0.02; SV.liquid.scale.y = Math.max(0.01, lv * 0.38); SV.liquid.position.y = 0.01 + lv * 0.19;
