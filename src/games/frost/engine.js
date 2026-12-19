@@ -333,10 +333,10 @@ const PADS = [
   // ---- 第2章 ----
   P('pass_n', 'pass', 0, -45, [{ wood: 80, coal: 30 }], (s) => s.q >= CH2, { pass: 0 }),
   P('outpost', 'outpost', -7, -88, [{ wood: 40, coal: 20 }], (s) => s.q >= CH2 + 3),
-  P('ironmine', 'ironmine', 7, -90, [{ wood: 80, coal: 30, iron: 10 }, { wood: 150, coal: 60, iron: 30, flv: 7 }, { wood: 250, coal: 120, iron: 60, flv: 9 }], (s) => s.q >= CH2 + 4),
+  // 採鉄所は Lv6 まで（Lv4〜6 は第3章ごろから）: 鉄だけが足りなくなりやすいので、働き手を最大6人に。前は北の廃坑の東に2つ目を建てていた（すぐ近くに2つ並んでまぎらわしかった）
+  P('ironmine', 'ironmine', 7, -90, [{ wood: 80, coal: 30, iron: 10 }, { wood: 150, coal: 60, iron: 30, flv: 7 }, { wood: 250, coal: 120, iron: 60, flv: 9 },
+    { wood: 300, coal: 120, iron: 40, flv: 10 }, { wood: 450, coal: 200, iron: 80, crystal: 15, flv: 12 }, { wood: 600, coal: 300, iron: 120, crystal: 30, obsidian: 20, flv: 15 }], (s) => s.q >= CH2 + 4),
   // 北の廃坑の壊れたトロッコ: 直すと鉄を村まで運んでくれる（採鉄所を建てたあと）
-  // 2つ目の採鉄所（第3章〜）: 鉄だけが足りなくなりやすいので、北の廃坑の東側にもう1つ
-  P('ironmine2', 'ironmine', 14, -100, [{ wood: 300, coal: 120, iron: 40 }, { wood: 450, coal: 200, iron: 80, crystal: 15, flv: 12 }, { wood: 600, coal: 300, iron: 120, crystal: 30, obsidian: 20, flv: 15 }], (s) => s.q >= CH3),
   P('cart', 'cart', -3.4, -103.5, [{ wood: 150, coal: 60, iron: 30, flv: 7 }, { wood: 250, coal: 120, iron: 60, flv: 9 }, { wood: 350, coal: 160, iron: 90, crystal: 20, flv: 11 }], (s) => s.built.ironmine > 0),
   P('lodge1', 'lodge', -16, -3, [{ wood: 90, coal: 30, iron: 8 }], (s) => s.q >= CH2 + 3),
   P('lodge2', 'lodge', 17, 8, [{ wood: 120, coal: 45, iron: 15 }], (s) => s.q >= CH2 + 6),
@@ -598,6 +598,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           }
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
           if (Object.keys(back).length) (upRefund ||= []).push(['deco', back]);
+        }
+        // 2つ目の採鉄所はなくし、1つ目の採鉄所の Lv4〜6 にした: 建てていた Lv は1つ目に足す（最大 Lv6）。途中まで置いた材料は資材置き場へ返す
+        {
+          const l2 = o.built.ironmine2 || 0;
+          if (l2) o.built.ironmine = Math.min(6, (o.built.ironmine || 0) + l2);
+          const pd = o.paid.ironmine2;
+          if (pd) for (const t of TYPES) if (pd[t]) o.stock[t] = (o.stock[t] || 0) + pd[t];
+          if (l2 && o.paid.ironmine) { for (const t of TYPES) if (o.paid.ironmine[t]) o.stock[t] = (o.stock[t] || 0) + o.paid.ironmine[t]; delete o.paid.ironmine; }
+          delete o.built.ironmine2; delete o.paid.ironmine2;
         }
         // 住人は POP_MAX 人まで: 超えていたら（まだ迎えていない課題の団体のぶんもあけて）丸める
         {
