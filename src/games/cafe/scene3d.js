@@ -354,9 +354,11 @@ function build(scene) {
     const legs = rbox(0.7, 0.3, 0.2, 0.04, 0xb4b9bf); legs.position.set(0, 0.17, -0.15);
     const light = sph(0.035, 0x555555); light.position.set(0.25, 0.58, 0.26);
     const cup = mkCup('shot'); cup.scale.setScalar(1.45); cup.position.set(0, 0.04, 0.2); cup.children[2].visible = cup.children[3].visible = false;
+    const cup2 = mkCup('shot'); cup2.scale.setScalar(1.45); cup2.position.set(0, 0.04, 0.2); cup2.children[2].visible = cup2.children[3].visible = false;
     const out = mkCup('shot'); out.scale.setScalar(1.45); out.position.set(0, 0.04, 0.2); out.add(pad(0.32, 0.26, 0.3)); out.userData.src = 'shotOut';
+    const out2 = mkCup('shot'); out2.scale.setScalar(1.45); out2.position.set(0, 0.04, 0.2); out2.add(pad(0.32, 0.26, 0.3)); out2.userData.src = 'shotOut';
     const drops = [sph(0.015, 0x6b3b1e), sph(0.015, 0x6b3b1e)];
-    return { g: grp(body, top, legs, head, pf, dosed, tray, light, cup, out, ...drops), light, dosed, cup, out, drops }; })();
+    return { g: grp(body, top, legs, head, pf, dosed, tray, light, cup, cup2, out, out2, ...drops), light, dosed, cup, cup2, out, out2, drops }; })();
   B.wand = (() => { const pole = cyl(0.025, 0.025, 0.7, 0x9aa0a8); pole.position.set(0.18, 0.35, -0.05); const bend = tor(0.06, 0.025, 0x9aa0a8, Math.PI / 2); bend.position.set(0.12, 0.7, -0.05);
     const base = rbox(0.5, 0.04, 0.36, 0.015, 0x8d939a); base.position.y = 0.02;
     const pitcher = new THREE.Group(); const pb = cyl(0.13, 0.15, 0.26, 0xd3d9de); pb.position.y = 0.13; const foam = sph(0.13, 0xfffaf0, 0, Math.PI * 2, 0, Math.PI / 2); foam.scale.y = 0.6; foam.position.y = 0.25;
@@ -657,10 +659,16 @@ export function createScene(canvas) {
     // エスプレッソ
     const E = B.espresso, e = st.espresso;
     E.dosed.visible = e.dose || e.busy > 0;
-    E.cup.visible = (e.cup || e.busy > 0) && !e.out;
-    E.out.visible = e.out > (dragSrc === 'shotOut' ? 1 : 0);
+    // 2連なら、カップもできたエスプレッソも2つ並べる（1つずつ取れる）
+    const two = G.has(S, 'esp2'), nOut = Math.max(0, e.out - (dragSrc === 'shotOut' ? 1 : 0));
+    const sx = 0.15, cs = 1.25;
+    const brewing = (e.cup || e.busy > 0) && !e.out;
+    E.cup.visible = brewing; E.cup2.visible = brewing && two;
+    E.cup.position.x = two ? -sx : 0; E.cup2.position.x = sx; E.cup.scale.setScalar(two ? cs : 1.45); E.cup2.scale.setScalar(cs);
+    E.out.visible = nOut > 0; E.out2.visible = nOut > 1;
+    E.out.position.x = nOut > 1 ? -sx : 0; E.out2.position.x = sx; E.out.scale.setScalar(nOut > 1 ? cs : 1.45); E.out2.scale.setScalar(cs);
     E.light.material = toon(e.busy ? 0xff8a3a : 0x555555, e.busy ? { emissive: 0xff5a00 } : {});
-    E.drops.forEach((m, i) => { m.visible = e.busy > 0; m.position.set(i ? 0.03 : -0.03, 0.22 - ((t * 1.5 + i * 0.5) % 1) * 0.12, 0.14); });
+    E.drops.forEach((m, i) => { m.visible = e.busy > 0; m.position.set((i ? 1 : -1) * (two ? 0.06 : 0.03), 0.22 - ((t * 1.5 + i * 0.5) % 1) * 0.12, 0.14); });
     if (P.espresso) anchors['src:shotOut'] = P.espresso.clone().add(new THREE.Vector3(0, 0.2, 0.26));
     // スチーム
     const W = B.wand, pt = st.pitcher;

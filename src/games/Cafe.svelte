@@ -262,7 +262,6 @@
   const pr = (k) => (frame, scene?.project(k)); // 3D の位置を画面の位置に（毎フレーム追う）
   const cntOf = () => [
     S.st.grinder.dose > 1 && { k: 'src:dose', n: S.st.grinder.dose },
-    S.st.espresso.out > 1 && { k: 'src:shotOut', n: S.st.espresso.out },
   ].filter(Boolean);
 
   // ---------- ヒントの指 ----------
