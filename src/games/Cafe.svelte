@@ -28,6 +28,10 @@
   let frame = $state(0);
   const audio = createAudio();
   muted = audio.muted;
+  let bgmOn = $state(audio.bgm);
+  let hidden = $state(false);
+  // BGM はお店にいる間ずっと（タイトル画面と、アプリを閉じている間は止める）
+  $effect(() => { audio.music(started && !hidden); });
 
   const running = $derived(started && !paused && !shopOpen && !news && S.phase === 'open');
 
@@ -341,7 +345,7 @@
     };
     raf = requestAnimationFrame(loop);
     const iv = setInterval(() => { if (running) save(); }, 3000);
-    const vis = () => { if (document.hidden) { if (started && S.phase === 'open') paused = true; drag = null; save(); } };
+    const vis = () => { hidden = document.hidden; if (document.hidden) { if (started && S.phase === 'open') paused = true; drag = null; save(); } };
     document.addEventListener('visibilitychange', vis);
     addEventListener('pagehide', save);
     return () => {
@@ -511,7 +515,8 @@
           <h2>休憩中</h2>
           <p>{S.day}日目 {G.clockText(S)}・{yen(S.coins)}</p>
           <button class="btn go" onclick={() => { paused = false; audio.unlock(); lastAct = now; }}>営業にもどる</button>
-          <button class="btn ghost" onclick={() => setMute(!muted)}>{muted ? '🔇 音: オフ' : '🔊 音: オン'}</button>
+          <button class="btn ghost" onclick={() => setMute(!muted)}>{muted ? '🔇 効果音: オフ' : '🔊 効果音: オン'}</button>
+          <button class="btn ghost" onclick={() => { bgmOn = !bgmOn; audio.setBgm(bgmOn); }}>{bgmOn ? '🎵 BGM: オン' : '🎵 BGM: オフ'}</button>
           <a class="btn ghost" href="#/">一覧へ（保存済み）</a>
         </div>
       </div>

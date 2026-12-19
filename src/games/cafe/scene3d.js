@@ -23,6 +23,9 @@ const sph = (r, c, ...a) => mesh(new THREE.SphereGeometry(r, 24, 16, ...a), type
 const tor = (r, t, c, arc = Math.PI * 2) => mesh(new THREE.TorusGeometry(r, t, 10, 28, arc), typeof c === 'number' ? toon(c) : c);
 const grp = (...ch) => { const g = new THREE.Group(); for (const c of ch) if (c) g.add(c); return g; };
 const hex = (s) => parseInt(s.slice(1), 16);
+// 小さい物をつかみやすくする、見えない当たり判定の箱（描画はされるが透明）
+const padMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+const pad = (w, h, d, y = h / 2) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), padMat); m.position.y = y; return m; };
 
 // ---------- カップ（受け渡し台・持ち運び） ----------
 const LIQ = { hot: 0x5a3420, latte: 0xc9a077, mocha: 0x7a472b, shotChoco: 0x4a2614, shot: 0x6b3b1e };
@@ -264,7 +267,8 @@ function build(scene) {
     const gstem = cyl(0.015, 0.015, 0.06, 0x8a5a36); gstem.position.set(0.34, 0.12, 0);
     crank.add(post, cap, arm, gstem, grip);
     const dose = grp(cyl(0.12, 0.1, 0.08, 0xb9c1c9).translateY(0.04), (() => { const m = sph(0.1, 0x6b3b1e); m.scale.y = 0.45; m.position.y = 0.09; return m; })());
-    dose.position.set(0.37, 0, 0.14); dose.userData.src = 'dose';
+    dose.scale.setScalar(1.35); dose.add(pad(0.34, 0.3, 0.34));
+    dose.position.set(0.42, 0, 0.18); dose.userData.src = 'dose';
     return { g: grp(foot, box, lid, panel, drawer, knob, collar, neck, hop, rim, beansIn, crank, dose), crank, beansIn, dose };
   })();
   B.stand = (() => { const t = tor(0.16, 0.03, 0xa06a42); t.rotation.x = Math.PI / 2; t.position.y = 0.42; const g = grp(t, cyl(0.25, 0.25, 0.04, 0x8a5a3b).translateY(0.02));
@@ -319,14 +323,14 @@ function build(scene) {
     const tray = rbox(0.6, 0.04, 0.36, 0.015, 0x8d939a); tray.position.set(0, 0.02, 0.08);
     const legs = rbox(0.7, 0.3, 0.2, 0.04, 0xb4b9bf); legs.position.set(0, 0.17, -0.15);
     const light = sph(0.035, 0x555555); light.position.set(0.25, 0.58, 0.26);
-    const cup = mkCup('shot'); cup.position.set(0, 0.04, 0.14); cup.children[2].visible = false;
-    const out = mkCup('shot'); out.position.set(0, 0.04, 0.14); out.userData.src = 'shotOut';
+    const cup = mkCup('shot'); cup.scale.setScalar(1.45); cup.position.set(0, 0.04, 0.2); cup.children[2].visible = cup.children[3].visible = false;
+    const out = mkCup('shot'); out.scale.setScalar(1.45); out.position.set(0, 0.04, 0.2); out.add(pad(0.32, 0.26, 0.3)); out.userData.src = 'shotOut';
     const drops = [sph(0.015, 0x6b3b1e), sph(0.015, 0x6b3b1e)];
     return { g: grp(body, top, legs, head, pf, dosed, tray, light, cup, out, ...drops), light, dosed, cup, out, drops }; })();
   B.wand = (() => { const pole = cyl(0.025, 0.025, 0.7, 0x9aa0a8); pole.position.set(0.18, 0.35, -0.05); const bend = tor(0.06, 0.025, 0x9aa0a8, Math.PI / 2); bend.position.set(0.12, 0.7, -0.05);
     const base = rbox(0.5, 0.04, 0.36, 0.015, 0x8d939a); base.position.y = 0.02;
     const pitcher = new THREE.Group(); const pb = cyl(0.13, 0.15, 0.26, 0xd3d9de); pb.position.y = 0.13; const foam = sph(0.13, 0xfffaf0, 0, Math.PI * 2, 0, Math.PI / 2); foam.scale.y = 0.6; foam.position.y = 0.25;
-    const ph = tor(0.07, 0.02, 0xaeb7bf, Math.PI); ph.position.set(-0.16, 0.14, 0); ph.rotation.z = Math.PI / 2; pitcher.add(pb, foam, ph); pitcher.position.set(-0.06, 0.04, 0.02); pitcher.userData.src = 'pitcher';
+    const ph = tor(0.07, 0.02, 0xaeb7bf, Math.PI); ph.position.set(-0.16, 0.14, 0); ph.rotation.z = Math.PI / 2; pitcher.add(pb, foam, ph, pad(0.42, 0.42, 0.4)); pitcher.scale.setScalar(1.25); pitcher.position.set(-0.06, 0.04, 0.06); pitcher.userData.src = 'pitcher';
     const steam = steamFx(); steam.position.set(-0.06, 0.36, 0.02);
     return { g: grp(base, pole, bend, pitcher, steam), pitcher, foam, steam }; })();
   B.oven = (() => { const body = rbox(0.66, 0.5, 0.5, 0.06, 0x3a3330); body.position.y = 0.25; const win = rbox(0.4, 0.28, 0.02, 0.02, toon(0x1e1a18)); win.position.set(-0.06, 0.26, 0.25);
@@ -488,13 +492,13 @@ export function createScene(canvas) {
     E.out.visible = e.out > (dragSrc === 'shotOut' ? 1 : 0);
     E.light.material = toon(e.busy ? 0xff8a3a : 0x555555, e.busy ? { emissive: 0xff5a00 } : {});
     E.drops.forEach((m, i) => { m.visible = e.busy > 0; m.position.set(i ? 0.03 : -0.03, 0.22 - ((t * 1.5 + i * 0.5) % 1) * 0.12, 0.14); });
-    if (P.espresso) anchors['src:shotOut'] = P.espresso.clone().add(new THREE.Vector3(0, 0.15, 0.14));
+    if (P.espresso) anchors['src:shotOut'] = P.espresso.clone().add(new THREE.Vector3(0, 0.2, 0.26));
     // スチーム
     const W = B.wand, pt = st.pitcher;
     W.pitcher.visible = (pt.foam || pt.busy > 0 || true) && dragSrc !== 'pitcher';
     W.foam.visible = pt.foam;
     W.steam.visible = pt.busy > 0; W.steam.userData.tick(t * 2);
-    if (P.wand) anchors['src:pitcher'] = P.wand.clone().add(new THREE.Vector3(-0.06, 0.2, 0.02));
+    if (P.wand) anchors['src:pitcher'] = P.wand.clone().add(new THREE.Vector3(-0.07, 0.3, 0.07));
     // オーブン・ショーケース
     B.oven.win.material = st.oven.busy ? toon(0xff9a3c, { emissive: 0xff6a00, emissiveIntensity: 0.6 + Math.sin(t * 6) * 0.2 }) : toon(0x1e1a18);
     B.case.cakes.forEach((c, i) => (c.visible = i < st.case.n - (dragSrc === 'case' && i === st.case.n - 1 ? 1 : 0)));
@@ -505,7 +509,7 @@ export function createScene(canvas) {
     }
     for (const o of Object.values(B)) { const u = o.g.userData; if (u.popT > 0) { u.popT -= dt; const s = 1 + Math.sin((1 - u.popT / 0.35) * Math.PI) * 0.12; const b = u.base || 1; o.g.scale.set(s * b, s * b, s * b); } else o.g.scale.setScalar(u.base || 1); }
     for (const id of [...L.shelf, ...L.row1, ...L.row2]) if (!anchors['src:' + id] || ['grinder', 'stand', 'stove', 'machine', 'espresso', 'wand', 'oven'].includes(id) || L.shelf.includes(id) || id === 'server' || id === 'case') anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.25, 0));
-    if (P.grinder) anchors['src:dose'] = P.grinder.clone().add(new THREE.Vector3(0.36, 0.1, 0.12));
+    if (P.grinder) anchors['src:dose'] = P.grinder.clone().add(new THREE.Vector3(0.51, 0.12, 0.22));
 
     // 受け渡し台
     const cap = G.slotCap(S);
@@ -653,12 +657,22 @@ export function createScene(canvas) {
 
   // ---------- 当たり判定 ----------
   const visibleChain = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
-  function pick(x, y) {
+  function pickAt(x, y) {
     setRay(x, y);
     const hits = ray.intersectObjects(scene.children, true);
     for (const h of hits) {
       if (!visibleChain(h.object) || h.object.userData.drop) continue;
       for (let o = h.object; o; o = o.parent) if (o.userData.src) return o.userData.src;
+    }
+    return null;
+  }
+  // 指の真下になければ、まわり（少しずつ広げて）でいちばん近い物をつかむ
+  function pick(x, y) {
+    const hit = pickAt(x, y);
+    if (hit) return hit;
+    for (const r of [12, 22]) for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2, h = pickAt(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      if (h) return h;
     }
     return null;
   }
