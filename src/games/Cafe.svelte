@@ -321,6 +321,10 @@
         if (drag?.src === 'ice' && drag.moved && drag.over?.startsWith('slot:') && S.slots[+drag.over.slice(5)] === 'glass') {
           if (G.drop(S, 'ice', drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
         }
+        // ミルク・チョコを持ったまま台を通ると、入れられるカップ・グラスへ次々に入れていく
+        if ((drag?.src === 'milk' || drag?.src === 'choco') && drag.moved && drag.over?.startsWith('slot:') && G.check(S, drag.src, drag.over).ok) {
+          if (G.drop(S, drag.src, drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
+        }
         // ドリッパーをゴミ箱にかざすと、中身（ペーパーと粉）だけ捨てる。持ったまま置き台かサーバーへ戻せる
         if (drag?.src === 'dripper' && drag.moved && drag.over === 'trash' && G.check(S, 'dripper', 'trash').ok) {
           G.drop(S, 'dripper', 'trash', emit);
