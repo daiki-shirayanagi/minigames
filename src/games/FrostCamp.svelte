@@ -68,7 +68,7 @@
   }
 
   // ---- 仮想スティック（画面のどこでもドラッグ） ----
-  let jid = null;
+  let jid = null, tapAt = null; // tapAt = 押した位置と時刻（ほとんど動かさずに離したらタップ）
   const R = 56;
   function pdown(e) {
     engine?.audio.unlock();
@@ -76,9 +76,11 @@
     jid = e.pointerId;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
     joyUI = { ox: e.clientX, oy: e.clientY, kx: 0, ky: 0 };
+    tapAt = { x: e.clientX, y: e.clientY, t: performance.now() };
   }
   function pmove(e) {
     if (e.pointerId !== jid || !joyUI) return;
+    if (tapAt && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) > 10) tapAt = null;
     let dx = e.clientX - joyUI.ox, dy = e.clientY - joyUI.oy;
     const d = Math.hypot(dx, dy);
     if (d > R) {
@@ -94,6 +96,12 @@
   function pup(e) {
     if (e.pointerId !== jid) return;
     jid = null; joyUI = null; engine.setJoy(0, 0);
+    // タップ: 飾りで遊ぶ／飾りの外でやめる
+    if (tapAt && e.type === 'pointerup' && performance.now() - tapAt.t < 450) {
+      const r = root.getBoundingClientRect();
+      engine.tap(e.clientX - r.left, e.clientY - r.top);
+    }
+    tapAt = null;
   }
 
   // 被弾・気絶の画面フラッシュ
@@ -407,6 +415,8 @@
   .labels :global(.lbl.pad .cost) { display: flex; gap: 6px; justify-content: center; font-size: 13px; margin-top: 1px; }
   .labels :global(.lbl.pad .cost .ok) { color: #7cf0a0; }
   .labels :global(.lbl.pile) { background: rgba(255, 255, 255, .85); color: #2a2440; border-radius: 8px; padding: 2px 7px; font-size: 13px; }
+  .labels :global(.lbl.play) { background: #fff; color: #d0306a; font-weight: 700; border-radius: 12px; padding: 3px 9px; animation: playhint 1.4s ease-in-out infinite; }
+  @keyframes playhint { 50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, .35); } }
   .labels :global(.lbl.boss) {
     background: rgba(60, 10, 25, .85); border-radius: 10px; padding: 4px 9px 6px; font-size: 12px; color: #fff;
   }
