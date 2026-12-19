@@ -48,23 +48,27 @@ export function mkCup(k) {
     g.add(gl);
     return g;
   }
-  if (k === 'shot') {
+  if (k === 'shot') { // デミタス（口が開いていて、上からクレマが見える）
     g.add(cyl(0.13, 0.12, 0.015, 0xf2ece4).translateY(0.008));
-    g.add(cyl(0.08, 0.06, 0.09, 0xffffff).translateY(0.06));
-    g.add(cyl(0.07, 0.07, 0.01, 0xb97838).translateY(0.1));
+    g.add(cyl(0.08, 0.06, 0.09, toon(0xffffff, { side: THREE.DoubleSide }), 24, true).translateY(0.06));
+    g.add(cyl(0.074, 0.062, 0.07, LIQ.shot).translateY(0.05));
+    g.add(cyl(0.075, 0.075, 0.006, 0xc4864a).translateY(0.088));
     const h = tor(0.025, 0.008, 0xffffff); h.position.set(0.085, 0.065, 0); g.add(h);
     return g;
   }
   if (k === 'cup') return mkEmptyCup();
-  // マグ
-  g.add(cyl(0.13, 0.11, 0.2, 0xffffff).translateY(0.1));
+  // マグ（口が開いていて、縁の少し下までコーヒーが入っている）
+  g.add(cyl(0.13, 0.11, 0.2, toon(0xffffff, { side: THREE.DoubleSide }), 28, true).translateY(0.1));
+  g.add(cyl(0.11, 0.11, 0.02, 0xf1ebe2).translateY(0.01));
+  const rim = tor(0.13, 0.008, 0xffffff); rim.rotation.x = Math.PI / 2; rim.position.y = 0.2; g.add(rim);
   const h = tor(0.05, 0.015, 0xffffff); h.position.set(0.13, 0.1, 0); g.add(h);
-  g.add(cyl(0.115, 0.115, 0.01, LIQ[k] || LIQ.hot).translateY(0.19));
+  g.add(cyl(0.125, 0.11, 0.16, LIQ[k] || LIQ.hot).translateY(0.1)); // 中身（上面が 0.18）
+  g.add(cyl(0.124, 0.124, 0.004, k === 'hot' ? 0x8a5530 : LIQ[k]).translateY(0.181)); // 表面
   if (k === 'latte' || k === 'mocha') {
-    g.add(cyl(0.09, 0.09, 0.012, 0xfbf3e6).translateY(0.195));
+    g.add(cyl(0.1, 0.1, 0.008, 0xfbf3e6).translateY(0.186));
     const hc = k === 'mocha' ? 0x7a472b : 0xc9a077;
-    for (const x of [-0.018, 0.018]) g.add(Object.assign(sph(0.025, hc), {}).translateX(x).translateY(0.2).translateZ(-0.005)).children.at(-1).scale.set(1, 0.2, 1);
-    const tip = sph(0.025, hc); tip.position.set(0, 0.2, 0.025); tip.scale.set(0.8, 0.2, 1); g.add(tip);
+    for (const x of [-0.018, 0.018]) { const b = sph(0.025, hc); b.position.set(x, 0.19, -0.005); b.scale.set(1, 0.2, 1); g.add(b); }
+    const tip = sph(0.025, hc); tip.position.set(0, 0.19, 0.025); tip.scale.set(0.8, 0.2, 1); g.add(tip);
   }
   return g;
 }
