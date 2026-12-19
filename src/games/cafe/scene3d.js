@@ -78,6 +78,11 @@ export function mkCup(k) {
   g.add(cyl(0.11, 0.11, 0.02, 0xf1ebe2).translateY(0.01));
   const rim = tor(0.13, 0.008, 0xffffff); rim.rotation.x = Math.PI / 2; rim.position.y = 0.2; g.add(rim);
   const h = tor(0.05, 0.015, 0xffffff); h.position.set(0.13, 0.1, 0); g.add(h);
+  if (k === 'cupChoco' || k === 'mochaBase') { // モカの途中: 底にチョコ / その上にエスプレッソ
+    g.add(cyl(0.111, 0.11, 0.04, 0x2e140a).translateY(0.04));
+    if (k === 'mochaBase') { g.add(cyl(0.118, 0.111, 0.07, 0x3a1d0e).translateY(0.095)); g.add(cyl(0.119, 0.119, 0.005, 0xb97838).translateY(0.131)); }
+    return g;
+  }
   g.add(cyl(0.125, 0.11, 0.16, LIQ[k] || LIQ.hot).translateY(0.1)); // 中身（上面が 0.18）
   g.add(cyl(0.124, 0.124, 0.004, k === 'hot' ? 0x8a5530 : LIQ[k]).translateY(0.181)); // 表面
   if (k === 'latte' || k === 'mocha') {
@@ -357,11 +362,11 @@ function build(scene) {
     const tray = rbox(0.6, 0.04, 0.36, 0.015, 0x8d939a); tray.position.set(0, 0.02, 0.08);
     const legs = rbox(0.7, 0.3, 0.2, 0.04, 0xb4b9bf); legs.position.set(0, 0.17, -0.15);
     const light = sph(0.035, 0x555555); light.position.set(0.25, 0.58, 0.26);
-    const cups = [0, 1, 2, 3].map(() => { const c = mkCup('shot'); c.scale.setScalar(1.45); c.position.set(0, 0.04, 0.2); c.children[2].visible = c.children[3].visible = false; return c; });
+    const cups = [0, 1, 2, 3].map(() => { const c = mkCup('shot'); c.scale.setScalar(1.45); c.position.set(0, 0.04, 0.2); c.children[0].visible = c.children[2].visible = c.children[3].visible = false; return c; }); // マシンにはデミタスだけ（ソーサーなし）
     // できたカップ（中身はエスプレッソか、泡ミルクを注いだラテ。setKind で入れかえ）
     const mkOut = (src) => {
       const o = new THREE.Group(); o.add(pad(0.32, 0.26, 0.3)); o.position.set(0, 0.04, 0.2); o.userData.src = src;
-      o.userData.setKind = (k) => { if (o.userData.k === k) return; if (o.userData.c) o.remove(o.userData.c); o.userData.c = mkCup(k); if (k !== 'shot') o.userData.c.scale.setScalar(0.72); o.add(o.userData.c); o.userData.k = k; }; // マグは小さめに
+      o.userData.setKind = (k) => { if (o.userData.k === k) return; if (o.userData.c) o.remove(o.userData.c); o.userData.c = mkCup(k); if (k !== 'shot') o.userData.c.scale.setScalar(0.72); else o.userData.c.children[0].visible = false; o.add(o.userData.c); o.userData.k = k; }; // マグは小さめに
       o.userData.setKind('shot');
       return o;
     };
@@ -858,7 +863,7 @@ export function createScene(canvas) {
     if (src === 'dripper') return B.dripper.g;
     if (G.isSrv(src)) return B[src].g;
     const item = G.itemOf(S, src);
-    if (item) { const c = mkCup(item); c.scale.setScalar(1.7); return c; }
+    if (item) { const c = mkCup(item); c.scale.setScalar(1.7); if (item === 'shot' && G.outIdx(src) >= 0) c.children[0].visible = false; return c; } // マシンから取ったデミタスはソーサーなし
     const map = { beans: 'beans', paper: 'paper', cups: 'cups', glasses: 'glasses', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
     if (src === 'beans') { const c = mkScoop(true); c.scale.setScalar(1.5); return c; }
     if (src === 'ice') { const c = mkIceScoop(true); c.scale.setScalar(1.5); return c; }
