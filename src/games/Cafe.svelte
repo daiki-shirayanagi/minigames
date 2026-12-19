@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import * as G from './cafe/engine.js';
   import Cup from './cafe/Cup.svelte';
-  import StationArt from './cafe/StationArt.svelte';
+  import Art from './cafe/Art.svelte';
   import Person from './cafe/Person.svelte';
   import { makeLook, seeded, STAFF_LOOK } from './cafe/people.js';
   import { createAudio } from './cafe/audio.js';
@@ -20,27 +20,27 @@
   let news = $state(null); // 買った物の使い方カード
   let toast = $state(''), toastT;
   let fx = $state([]); // お客さんの上に浮かぶ「+¥520」など
-  let pop = $state({}); // ステーションが仕上がったときのぴょこん
+  let pop = $state({}); // 仕上がったときのぴょこん
   let now = $state(0), lastAct = 0;
   let muted = $state(false);
+  let root;
   const audio = createAudio();
   muted = audio.muted;
 
   const running = $derived(started && !paused && !shopOpen && !news && S.phase === 'open');
 
   // ---------- 表示用 ----------
-  const sts = $derived(G.stations(S));
-  const cap = $derived(G.trayCap(S));
+  const lay = $derived(G.layout(S));
+  const cap = $derived(G.slotCap(S));
   const nSeats = $derived(G.seats(S));
   const shop = $derived(G.shopList(S));
   const canBuy = $derived(shop.some((x) => S.coins >= x.price));
   const total = G.SHOP.filter((x) => !x.max).length;
-  const adv = $derived(running ? G.advise(S) : null);
+  const adv = $derived(running && !drag ? G.advise(S) : null);
   const menu = $derived(G.menuOf(S));
   const newest = $derived(menu.length > 1 ? menu[menu.length - 1] : null);
   const focusNew = $derived(!!newest && (S.servedBy[newest] || 0) < 2);
-  const hintOn = $derived(!!adv && (S.served < 3 || focusNew || now - lastAct > 7));
-  const hintKey = $derived(!hintOn ? '' : adv.t === 'st' ? 'st:' + adv.id : adv.t === 'cust' ? 'c:' + adv.cid : adv.t);
+  const hintOn = $derived(!!adv && (S.served < 3 || focusNew || now - lastAct > 6));
   const STAFF = [
     { id: 'hall', name: 'ホール', busy: () => !!S.staff.hall },
     { id: 'dripStaff', name: 'ドリップ', busy: () => !!S.staff.drip || (S.st.machine.busy > 0 && G.lv(S, 'dripStaff') > 0) },
@@ -49,34 +49,46 @@
   ];
   const staff = $derived(STAFF.filter((x) => G.lv(S, x.id) > 0));
 
-  // チュートリアル中の一言（ヒントと同じ「次にやること」）
+  // 次にやることの一言
   function tipText(a) {
-    if (!a) return '';
-    if (a.t === 'cust') return 'お客さんをタップして渡そう';
-    if (a.t === 'trash') return 'いらないカップは 🗑 で捨てよう';
-    if (a.t === 'dump') return 'サーバーの残りを捨てて切りかえよう';
-    const st = S.st;
-    switch (a.id) {
-      case 'grinder': return 'グラインダーで豆を挽こう';
-      case 'kettle': return 'ケトルでお湯を沸かそう';
-      case 'dripper': return ['ドリッパーに粉をセットしよう', 'お湯を少し注いで、じっくり蒸らそう', 'お湯をゆっくり注ごう', 'もう一度お湯を注ごう'][st.dripper.ph];
-      case 'server': return st.server.n > 0 ? 'サーバーからカップに注ごう' : st.server.ice ? '氷を戻してホット用に' : 'アイス用に、先に氷を入れておこう';
-      case 'machine': return 'コーヒーマシンで4杯いれよう';
-      case 'espresso': return st.espresso.shots > 0 ? 'エスプレッソのカップを持とう' : 'エスプレッソを抽出しよう';
-      case 'steamer': return st.steamer.foam > 0 ? 'エスプレッソにミルクの泡を注ごう' : 'ミルクを泡立てよう';
-      case 'ice': return 'エスプレッソに氷を入れよう';
-      case 'fridge': return '冷たいミルクを注ごう';
-      case 'choco': return 'エスプレッソにチョコを入れよう';
-      case 'oven': return 'オーブンでケーキを焼こう';
-      case 'case': return 'ショーケースからケーキを取ろう';
+    const d = S.st.dripper;
+    if (!a) {
+      if (d.step === 'bloom') return 'じっくり蒸らし中… ふくらむのを待とう';
+      if (d.step === 'drip') return 'ぽたぽた落ちるのを待とう';
+      if (S.st.grinder.busy) return '豆を挽いているところ';
+      if (S.st.kettle.heat) return 'お湯を沸かしているところ';
+      return S.cust.length ? 'ちょっと待とう' : 'お客さんを待とう';
     }
-    return '';
+    const k = `${a.from}>${a.to.replace(/:\d+$/, '')}`;
+    const T = {
+      'beans>grinder': '豆をグラインダーへ運ぼう',
+      'paper>dripper': 'ペーパーをドリッパーへ',
+      'dose>dripper': '挽いた粉をドリッパーへ',
+      'dripper>server': 'ドリッパーをサーバーの上へ',
+      'dripper>stand': 'ドリッパーをいったん置き台へ',
+      'dripper>trash': '使ったペーパーをゴミ箱へ',
+      'kettle>dripper': d.step === 'pour' ? 'もう一度ケトルで、たっぷり注ごう' : 'ケトルをドリッパーの上で持って、少し注ごう（蒸らし）',
+      'cups>server': 'カップをサーバーへ（注ぐ）',
+      'slot>cust': 'カップをお客さんへ渡そう',
+      'slot>trash': 'いらないカップはゴミ箱へ',
+      'ice>server': 'アイス用に、先に氷をサーバーへ',
+      'server>trash': 'サーバーの中身を捨てて切りかえよう',
+      'dose>machine': '粉をコーヒーマシンへ',
+      'dose>espresso': '粉をエスプレッソマシンへ',
+      'cups>espresso': 'カップをエスプレッソマシンへ',
+      'shotOut>slots': 'エスプレッソを受け渡し台へ',
+      'milk>wand': 'ミルクをスチームノズルへ（泡立てる）',
+      'pitcher>slot': '泡ミルクをエスプレッソへ注ごう',
+      'ice>slot': 'エスプレッソに氷を',
+      'milk>slot': '冷たいミルクを注ごう',
+      'choco>slot': 'エスプレッソにチョコを',
+      'dough>oven': '生地をオーブンへ',
+      'case>cust': 'ケーキをお客さんへ',
+    };
+    return T[k] || '';
   }
   const goal = $derived.by(() => {
-    if (S.served < 3) {
-      const busy = Object.values(S.st).some((o) => o.busy > 0);
-      return { tut: true, text: tipText(adv) || (busy ? 'じっくり待とう…' : S.cust.length ? 'じっくり待とう…' : 'お客さんを待とう') };
-    }
+    if (S.served < 3) return { tut: true, text: drag?.src === 'kettle' ? (drag.pouring ? 'そのまま注ごう…' : 'ドリッパーの上で持っていよう') : drag ? '置く場所まで運ぼう' : tipText(adv) };
     const next = [...shop].filter((x) => !x.max).sort((a, b) => a.price - b.price)[0] || shop[0];
     if (!next) return { text: '全部そろった！ のんびり営業しよう' };
     return { item: next, text: `${next.icon} ${next.name}${next.max ? ` Lv${next.lv + 1}` : ''}`, p: Math.min(1, S.coins / next.price) };
@@ -100,8 +112,7 @@
       return { k, s: '' };
     });
   }
-  const canGive = (c) => c && !c.leave && S.hand.some((k) => G.remaining(c).includes(k));
-  const lookOf = (c) => c.look || makeLook(seeded(c.id)); // 念のため（fixState で補っている）
+  const lookOf = (c) => c.look || makeLook(seeded(c.id));
   const moodOf = (c) => {
     if (c.mood === 'angry') return 'angry';
     if (c.mood) return 'happy';
@@ -109,8 +120,74 @@
     return r > 0.5 ? 'ok' : r > 0.25 ? 'meh' : 'bad';
   };
   const patColor = (r) => (r > 0.5 ? '#5ccf7a' : r > 0.25 ? '#ffc43d' : '#ff5d5d');
+  const prog = (o, k, total) => (o[k] > 0 ? 1 - o[k] / total : null);
 
-  // ---------- 操作 ----------
+  // ---------- ドラッグ ----------
+  let drag = $state(null); // { src, x, y, sx, sy, moved, over, pouring }
+  let pourMsgAt = 0;
+  // ドラッグ中、置ける場所を光らせる
+  const can = (tgt) => !!drag && drag.moved && G.check(S, drag.src, tgt).ok;
+  const isOver = (tgt) => !!drag && drag.over === tgt;
+  function down(e, src) {
+    if (!running || drag || e.button > 0) return;
+    audio.unlock();
+    e.preventDefault();
+    if (!G.canDrag(S, src)) { idleTip(src); return; }
+    drag = { src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, over: null, pouring: false, id: e.pointerId };
+    if (src === 'kettle') S.dragKettle = true;
+  }
+  function targetAt(x, y) {
+    for (const el of document.elementsFromPoint(x, y)) {
+      const t = el.closest?.('[data-drop]')?.dataset.drop;
+      if (t && t !== drag.src) return t;
+    }
+    return null;
+  }
+  function move(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (!drag.moved && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 6) drag.moved = true;
+    drag.over = drag.moved ? targetAt(drag.x, drag.y) : null;
+  }
+  function up(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { src, over, moved } = drag;
+    drag = null; S.dragKettle = false;
+    lastAct = now;
+    if (!moved) { idleTip(src); return; }
+    if (!over || src === 'kettle') return;
+    const r = G.drop(S, src, over, emit);
+    if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
+  }
+  function idleTip(src) {
+    const msg = {
+      kettle: S.st.kettle.heat ? 'お湯を沸かしているところ' : 'ケトルを持ってドリッパーの上へ。持っている間お湯が注がれる',
+      dose: '豆をグラインダーへ入れると粉ができる',
+      server: 'カップをサーバーへドラッグすると注げる',
+      shotOut: 'まだ抽出していないよ',
+      pitcher: 'ミルクをスチームノズルへドラッグして泡立てよう',
+      case: 'オーブンでケーキを焼こう',
+      dripper: 'ドリップ中は動かせないよ',
+    }[src] || `${G.LABEL[src] || 'カップ'}をドラッグして運ぼう`;
+    say(msg);
+  }
+  // ゴーストの絵
+  const ghostKind = (src) => (['beans', 'paper', 'cups', 'ice', 'milk', 'choco', 'dough', 'dose', 'dripper', 'kettle', 'server', 'pitcher'].includes(src) ? src : null);
+
+  // ---------- ヒントの指 ----------
+  let finger = $state(null);
+  function placeFinger() {
+    if (!hintOn || !root || drag) { finger = null; return; }
+    const r0 = root.getBoundingClientRect();
+    const q = (sel) => root.querySelector(sel)?.getBoundingClientRect();
+    const a = q(`[data-src="${adv.from}"]`);
+    const to = adv.to === 'slots' ? `[data-drop^="slot:"]:not(.full)` : `[data-drop="${adv.to}"]`;
+    const b = q(to);
+    if (!a || !b) { finger = null; return; }
+    finger = { x1: a.left + a.width / 2 - r0.left, y1: a.top + a.height / 2 - r0.top, x2: b.left + b.width / 2 - r0.left, y2: b.top + b.height / 2 - r0.top, hold: !!adv.hold, key: adv.from + adv.to };
+  }
+
+  // ---------- 操作の結果 ----------
   function say(msg) {
     toast = msg; clearTimeout(toastT);
     toastT = setTimeout(() => (toast = ''), 1800);
@@ -124,7 +201,7 @@
     }
     if (e === 'angry') { const c = S.cust.find((c) => c.id === x); addFx(c?.slot ?? 0, '帰っちゃった…', 'bad'); }
     if (e === 'done' || e === 'brew') pop = { ...pop, [x]: (pop[x] || 0) + 1 };
-    if (e === 'close') { save(); }
+    if (e === 'close') save();
     audio.play(e === 'staffServe' ? 'give' : e);
   }
   let fxId = 0;
@@ -133,14 +210,6 @@
     fx = [...fx, { id, slot, text, kind }];
     setTimeout(() => (fx = fx.filter((f) => f.id !== id)), 1300);
   }
-  function act(r) {
-    lastAct = now;
-    if (r && !r.ok && r.msg) { say(r.msg); audio.play('no'); }
-  }
-  const doTap = (id) => { audio.unlock(); if (running) act(G.tap(S, id, emit)); };
-  const doServe = (cid) => { audio.unlock(); if (running) act(G.serve(S, cid, emit)); };
-  const doTrash = () => { if (running) act(G.trash(S, emit)); };
-  const doDump = () => { if (running) act(G.dumpServer(S, emit)); };
   function doBuy(it) {
     audio.unlock();
     const r = G.buy(S, it.id, emit);
@@ -154,7 +223,7 @@
   // ---------- 保存 ----------
   function save() {
     if (!started) return;
-    try { localStorage.setItem(G.SAVE_KEY, JSON.stringify($state.snapshot(S))); } catch {}
+    try { const s = $state.snapshot(S); delete s.dragKettle; localStorage.setItem(G.SAVE_KEY, JSON.stringify(s)); } catch {}
   }
   function start(reset) {
     audio.unlock();
@@ -166,20 +235,31 @@
   function setMute(m) { muted = m; audio.setMuted(m); }
 
   onMount(() => {
+    window.__cafeAdv = () => (running ? G.advise(S) : null); // 自動テスト用
     try {
       saved = JSON.parse(localStorage.getItem(G.SAVE_KEY));
       if (saved) saveInfo = { day: saved.day, coins: saved.coins, served: saved.served };
     } catch {}
-    let raf, last = performance.now();
+    let raf, last = performance.now(), fT = 0;
     const loop = (t) => {
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t; now = t / 1000;
-      if (running) G.tick(S, dt, emit);
+      if (running) {
+        G.tick(S, dt, emit);
+        // ケトルをドリッパー（サーバー）の上で持っている間は注ぐ
+        if (drag?.src === 'kettle' && drag.moved && (drag.over === 'dripper' || drag.over === 'server')) {
+          const r = G.pour(S, dt, emit);
+          drag.pouring = r.ok;
+          if (!r.ok && r.msg && now - pourMsgAt > 1.5) { pourMsgAt = now; say(r.msg); }
+          if (r.ok && now - pourMsgAt > 0.6) { pourMsgAt = now; audio.play('pour'); }
+        } else if (drag) drag.pouring = false;
+      }
+      if ((fT -= dt) <= 0) { fT = 0.25; placeFinger(); }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     const iv = setInterval(() => { if (running) save(); }, 3000);
-    const vis = () => { if (document.hidden) { if (started && S.phase === 'open') paused = true; save(); } };
+    const vis = () => { if (document.hidden) { if (started && S.phase === 'open') paused = true; drag = null; save(); } };
     document.addEventListener('visibilitychange', vis);
     addEventListener('pagehide', save);
     return () => {
@@ -199,15 +279,26 @@
   }
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onpointermove={move} onpointerup={up} onpointercancel={up} />
 
-<div class="game" style="--accent:{game.color}">
+{#snippet tool(id, kind, label, extra = '')}
+  <div class="tool {extra}" role="button" tabindex="-1" aria-label={G.LABEL[id]} data-src={id} class:hint={finger && adv?.from === id}
+    class:off={drag?.src === id && drag.moved} onpointerdown={(e) => down(e, id)}>
+    {#key pop[id]}<div class="ta" class:pop={pop[id]}><Art {kind} st={S.st} /></div>{/key}
+    {#if label}<span class="tl">{label}</span>{/if}
+  </div>
+{/snippet}
+{#snippet bar(p)}
+  <div class="bar" class:show={p !== null}><i style="transform:scaleX({p ?? 0})"></i></div>
+{/snippet}
+
+<div class="game" bind:this={root} style="--accent:{game.color}" class:dragging={!!drag}>
   {#if !started}
     <div class="title">
       <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>
       <div class="tart"><Cup k="latte" size={120} /></div>
       <h1>ひだまりカフェ</h1>
-      <p class="sub">ハンドドリップから始める、小さなカフェ。<br />注文をさばいて、お店を育てよう。</p>
+      <p class="sub">豆を挽いて、ハンドドリップで一杯ずつ。<br />道具をドラッグして、お店を育てよう。</p>
       <div class="tbtns">
         {#if saveInfo}
           <button class="btn go" onclick={() => start(false)}>つづきから<small>{saveInfo.day}日目・{yen(saveInfo.coins)}</small></button>
@@ -224,7 +315,6 @@
     </div>
   {:else}
     <div class="col">
-      <!-- 上の帯 -->
       <div class="top">
         <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>
         <div class="clock">
@@ -252,14 +342,14 @@
         <div class="seats" style="--n:{nSeats}">
           {#each Array(nSeats) as _, i}
             {@const c = S.cust.find((c) => c.slot === i)}
-            <button class="cust" class:match={canGive(c)} class:hint={c && hintKey === 'c:' + c.id} disabled={!c || !!c.leave}
-              aria-label={c ? 'お客さんに渡す' : '空席'} onclick={() => c && doServe(c.id)}>
+            <div class="cust" data-drop={c && !c.leave ? 'cust:' + c.id : undefined}
+              class:can={c && can('cust:' + c.id)} class:over={c && isOver('cust:' + c.id)}>
               {#if c}
                 {#key c.id}
                   <div class="cin" class:leave={c.leave} class:angry={c.mood === 'angry'}>
                     <div class="bub">
                       {#each orderView(c) as o}
-                        <span class="oi {o.s}"><Cup k={o.k} size={30} />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">🏃</i>{/if}</span>
+                        <span class="oi {o.s}"><Cup k={o.k} size={30} />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
                       {/each}
                     </div>
                     <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>
@@ -270,48 +360,113 @@
                   </div>
                 {/key}
               {/if}
-            </button>
+            </div>
           {/each}
           {#each fx as f (f.id)}
             <div class="fx {f.kind}" style="--slot:{f.slot}">{f.text}</div>
           {/each}
         </div>
-        <div class="counter">
-        </div>
+        <div class="counter"></div>
       </div>
 
-      <!-- 手元 -->
-      <div class="hand">
-        <span class="hl">手元</span>
+      <!-- 受け渡し台 -->
+      <div class="pass">
+        <span class="hl">受け渡し</span>
         {#each Array(cap) as _, i}
-          <div class="slot" class:on={S.hand[i]}>
-            {#if S.hand[i]}{#key S.hand[i]}<div class="hi"><Cup k={S.hand[i]} size={34} /><small>{G.ITEM_NAME[S.hand[i]]}</small></div>{/key}{/if}
+          {@const k = S.slots[i]}
+          <div class="slot" role="button" tabindex="-1" aria-label="受け渡し台" class:full={!!k} data-drop={'slot:' + i} data-src={k ? 'slot:' + i : undefined}
+            class:can={can('slot:' + i)} class:over={isOver('slot:' + i)} class:hint={finger && adv?.from === 'slot:' + i}
+            class:off={drag?.src === 'slot:' + i && drag.moved} onpointerdown={(e) => k && down(e, 'slot:' + i)}>
+            {#if k}{#key k}<div class="hi"><Cup {k} size={38} /><small>{G.ITEM_NAME[k]}</small></div>{/key}{/if}
           </div>
         {/each}
         {#if staff.length}<div class="crew">{#each staff as s (s.id)}<span class="sf" class:busy={s.busy()} title={s.name}><Person look={STAFF_LOOK[s.id]} mood={s.busy() ? 'ok' : 'happy'} size={staff.length > 2 ? 24 : 30} /></span>{/each}</div>{/if}
-        <button class="trash" class:hint={hintKey === 'trash'} disabled={!S.hand.length} aria-label="捨てる" onclick={doTrash}>🗑</button>
+        <div class="trash" data-drop="trash" class:can={can('trash')} class:over={isOver('trash')}><Art kind="trash" /></div>
       </div>
 
       <!-- 作業台 -->
-      <div class="grid" style="--cols:{sts.length <= 4 ? 2 : sts.length > 9 ? 4 : 3}">
-        {#each sts as id (id)}
-          {@const v = G.view(S, id)}
-          <div class="stw">
-            <button class="st" class:hint={hintKey === 'st:' + id} class:ready={v.ready} onclick={() => doTap(id)}>
-              {#key pop[id]}<div class="art" class:pop={pop[id]}><StationArt {id} st={S.st} /></div>{/key}
-              <div class="nm">{v.name}</div>
-              <div class="ss">{v.status}</div>
-              {#if id === 'dripper'}
-                <div class="steps">{#each ['粉', '蒸', '注', '注'] as s, j}<i class:on={S.st.dripper.ph > j} class:now={S.st.dripper.ph === j && S.st.dripper.busy}>{s}</i>{/each}</div>
+      <div class="bench">
+        <div class="shelf">
+          {#each lay.shelf as id (id)}{@render tool(id, id, G.LABEL[id], 'small')}{/each}
+        </div>
+        <div class="row">
+          {#each lay.row1 as id (id)}
+            <div class="spot" data-drop={id} class:can={can(id)} class:over={isOver(id)}>
+              {#if id === 'grinder'}
+                <div class="base"><Art kind="grinder" st={S.st} />
+                  {#if S.st.grinder.dose > 0}
+                    <div class="onit dose">{@render tool('dose', 'dose', '')}{#if S.st.grinder.dose > 1}<b class="cnt">×{S.st.grinder.dose}</b>{/if}</div>
+                  {/if}
+                </div>
+                {@render bar(prog(S.st.grinder, 'busy', G.T.grind))}
+                <span class="sl">グラインダー{#if G.has(S, 'grinder')}<em>AUTO</em>{/if}</span>
+              {:else if id === 'stand'}
+                <div class="base"><Art kind="stand" />
+                  {#if S.st.dripper.at === 'stand'}<div class="onit drip" data-drop="dripper" class:can={can('dripper')} class:over={isOver('dripper')}>{@render tool('dripper', 'dripper', '')}</div>{/if}
+                </div>
+                <span class="sl">ドリッパー</span>
+              {:else if id === 'server'}
+                <div class="base srv" role="button" tabindex="-1" aria-label="サーバー" data-src="server" class:off={drag?.src === 'server' && drag.moved} onpointerdown={(e) => down(e, 'server')}>
+                  {#key pop.server}<div class="ta" class:pop={pop.server}><Art kind="server" st={S.st} /></div>{/key}
+                  {#if S.st.dripper.at === 'server'}
+                    <div class="onit drip top" data-drop="dripper" class:can={can('dripper')} class:over={isOver('dripper')}>{@render tool('dripper', 'dripper', '')}</div>
+                  {/if}
+                </div>
+                {#if S.st.dripper.at === 'server'}
+                  {@const d = S.st.dripper}
+                  {#if d.grounds}
+                    <div class="gauge"><i style="height:{Math.min(1, d.water) * 100}%"></i><b style="bottom:{G.T.bloomAt * 100}%"></b></div>
+                  {/if}
+                  {@render bar(d.step === 'bloom' ? 1 - d.t / G.T.bloom : d.step === 'drip' ? 1 - d.t / G.T.drip : null)}
+                {/if}
+                {@render bar(prog(S.st.machine, 'busy', G.T.machine))}
+                <span class="sl">{S.st.server.n ? `${S.st.server.kind === 'iced' ? 'アイス' : 'ホット'} ×${S.st.server.n}` : S.st.server.ice ? '氷入り' : 'サーバー'}</span>
+              {:else if id === 'stove'}
+                <div class="base"><Art kind="stove" st={S.st} />
+                  {#if !(drag?.src === 'kettle' && drag.moved)}<div class="onit ket">{@render tool('kettle', 'kettle', '')}</div>{/if}
+                </div>
+                {@render bar(prog(S.st.kettle, 'heat', G.has(S, 'kettle') ? G.T.kettleHeatFast : G.T.kettleHeat))}
+                <span class="sl">ケトル</span>
+              {:else if id === 'machine'}
+                <div class="base"><Art kind="machine" st={S.st} /></div>
+                {@render bar(prog(S.st.machine, 'busy', G.T.machine))}
+                <span class="sl">コーヒーマシン{#if G.has(S, 'dripStaff')}<em>AUTO</em>{/if}</span>
               {/if}
-              <div class="bar" class:show={v.prog !== null}><i style="transform:scaleX({v.prog ?? 0})"></i></div>
-              {#if v.auto}<span class="autob">AUTO</span>{/if}
-            </button>
-            {#if id === 'server' && S.st.server.n > 0 && G.lv(S, 'iced')}
-              <button class="dump" class:hint={hintKey === 'dump'} onclick={doDump}>捨てる</button>
-            {/if}
+            </div>
+          {/each}
+        </div>
+        {#if lay.row2.length}
+          <div class="row r2">
+            {#each lay.row2 as id (id)}
+              <div class="spot" data-drop={id} class:can={can(id)} class:over={isOver(id)}>
+                {#if id === 'espresso'}
+                  <div class="base"><Art kind="espresso" st={S.st} />
+                  {#if S.st.espresso.out > 0}
+                    <div class="onit shot" role="button" tabindex="-1" aria-label="エスプレッソ" data-src="shotOut" class:hint={finger && adv?.from === 'shotOut'} class:off={drag?.src === 'shotOut' && drag.moved} onpointerdown={(e) => down(e, 'shotOut')}>
+                      <Cup k="shot" size={34} />{#if S.st.espresso.out > 1}<b class="cnt">×{S.st.espresso.out}</b>{/if}
+                    </div>
+                  {/if}
+                  </div>
+                  {@render bar(prog(S.st.espresso, 'busy', G.T.esp))}
+                  <span class="sl">エスプレッソ{#if G.has(S, 'autoEsp')}<em>AUTO</em>{/if}</span>
+                {:else if id === 'wand'}
+                  <div class="base"><Art kind="wand" st={S.st} />
+                    {#if S.st.pitcher.foam}<div class="onit pit">{@render tool('pitcher', 'pitcher', '')}</div>{/if}
+                  </div>
+                  {@render bar(prog(S.st.pitcher, 'busy', G.T.steam))}
+                  <span class="sl">スチーム{#if G.has(S, 'steamer')}<em>AUTO</em>{/if}</span>
+                {:else if id === 'oven'}
+                  <div class="base"><Art kind="oven" st={S.st} /></div>
+                  {@render bar(prog(S.st.oven, 'busy', G.T.oven))}
+                  <span class="sl">オーブン{#if G.has(S, 'patissier')}<em>AUTO</em>{/if}</span>
+                {:else if id === 'case'}
+                  <div class="base">{@render tool('case', 'case', '')}</div>
+                  <span class="sl">ケーキ ×{S.st.case.n}</span>
+                {/if}
+              </div>
+            {/each}
           </div>
-        {/each}
+        {/if}
       </div>
 
       <div class="foot">
@@ -319,6 +474,20 @@
         <span class="rep">⭐ {S.rep}</span>
       </div>
     </div>
+
+    {#if drag?.moved}
+      {@const gk = ghostKind(drag.src)}
+      <div class="ghost" class:pour={drag.src === 'kettle' && (drag.over === 'dripper' || drag.over === 'server')} class:kettle={drag.src === 'kettle'} style="left:{drag.x}px;top:{drag.y}px">
+        {#if gk}<Art kind={gk} st={S.st} pouring={drag.pouring} />{:else}<Cup k={G.itemOf(S, drag.src)} size={56} />{/if}
+      </div>
+    {/if}
+    {#if finger}
+      {#key finger.key}
+        <div class="finger" class:hold={finger.hold} style="--x1:{finger.x1}px;--y1:{finger.y1}px;--x2:{finger.x2}px;--y2:{finger.y2}px">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 30 C8 26 5 21 5 18 c0 -2 3 -2 4 0 l2 3 V5 c0 -3 4 -3 4 0 v9 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v7 c0 4 -2 7 -4 9 Z" fill="#fff" stroke="#3b2416" stroke-width="1.6" stroke-linejoin="round" /></svg>
+        </div>
+      {/key}
+    {/if}
 
     {#if toast}<div class="toast">{toast}</div>{/if}
 
@@ -433,7 +602,6 @@
   .lo { position: absolute; top: 10px; right: 10px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; z-index: 2; }
   .seats { position: absolute; inset: 0 0 26px; display: grid; grid-template-columns: repeat(var(--n), 1fr); }
   .cust { position: relative; border: 0; background: none; padding: 0; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; }
-  .cust:disabled { cursor: default; }
   .cin { display: flex; flex-direction: column; align-items: center; gap: 2px; animation: comein .45s cubic-bezier(.3, 1.4, .5, 1); position: relative; }
   .cin.leave { animation: goout 1.4s ease-in forwards; }
   @keyframes comein { from { transform: translateY(40px); opacity: 0; } }
@@ -452,8 +620,6 @@
   .face :global(svg) { width: 100%; height: auto; }
   .emo { position: absolute; right: -6px; bottom: 34px; width: 22px; height: 22px; animation: emo .5s cubic-bezier(.3, 1.6, .5, 1); }
   @keyframes emo { from { transform: scale(0); } }
-  .cust.match .bub { outline: 3px solid var(--ok); }
-  .cust.hint .bub, .cust.match.hint .bub { outline: 3px solid #ffb13b; animation: hintp 1s ease-in-out infinite; }
   .fx { position: absolute; bottom: 70%; left: calc((var(--slot) + .5) * 100% / var(--n)); transform: translateX(-50%); font-weight: 900; font-size: 18px; color: #1f9a46; text-shadow: 0 2px 0 #fff; pointer-events: none; animation: fxup 1.3s ease-out forwards; white-space: nowrap; z-index: 3; }
   .fx.tip { color: #e08a00; }
   .fx.bad { color: #c0392b; font-size: 14px; }
@@ -464,47 +630,85 @@
   .sf.busy { animation: work .35s ease-in-out infinite alternate; }
   @keyframes work { to { transform: translateY(-3px) rotate(-5deg); } }
 
-  /* 手元 */
-  .hand { display: flex; align-items: center; gap: 6px; background: #0003; border-radius: 12px; padding: 4px 6px; color: var(--cream); flex: none; }
-  .hl { font-size: 11px; font-weight: 800; writing-mode: vertical-rl; letter-spacing: 2px; opacity: .8; }
-  .slot { flex: 1; max-width: 110px; height: 52px; border-radius: 10px; border: 2px dashed #ffffff33; display: grid; place-items: center; }
-  .slot.on { border: 2px solid #ffffff55; background: #ffffff14; }
-  .hi { display: flex; align-items: center; gap: 2px; animation: grab .25s cubic-bezier(.3, 1.6, .5, 1); }
+  /* 受け渡し台 */
+  .pass { display: flex; align-items: center; gap: 6px; background: #0003; border-radius: 12px; padding: 4px 6px; color: var(--cream); flex: none; }
+  .hl { font-size: 10px; font-weight: 800; writing-mode: vertical-rl; letter-spacing: 1px; opacity: .8; }
+  .slot { flex: 1; max-width: 104px; height: 56px; border-radius: 10px; border: 2px dashed #ffffff33; display: grid; place-items: center; touch-action: none; }
+  .slot.full { border: 2px solid #ffffff55; background: #ffffff14; cursor: grab; }
+  .hi { display: flex; align-items: center; gap: 2px; animation: grab .25s cubic-bezier(.3, 1.6, .5, 1); pointer-events: none; }
   .hi small { font-size: 10px; font-weight: 700; line-height: 1.1; max-width: 52px; }
   @keyframes grab { from { transform: scale(.4); } }
+  .trash { margin-left: auto; width: 50px; height: 50px; border-radius: 10px; padding: 4px; background: #ffffff18; }
   .crew + .trash { margin-left: 0; }
-  .trash { margin-left: auto; width: 44px; height: 44px; border-radius: 10px; border: 0; background: #ffffff22; font-size: 20px; cursor: pointer; }
-  .trash:disabled { opacity: .3; }
-  .trash.hint { animation: hintp 1s ease-in-out infinite; outline: 3px solid #ffb13b; }
+  .crew { display: flex; margin-left: auto; align-items: flex-end; }
+  .sf { display: block; }
+  .sf.busy { animation: work .35s ease-in-out infinite alternate; }
+  @keyframes work { to { transform: translateY(-3px) rotate(-5deg); } }
 
   /* 作業台 */
-  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px; }
-  .stw { position: relative; min-height: 0; }
-  .st {
-    position: relative; width: 100%; height: 100%; border: 0; border-radius: 14px; background: var(--cream); cursor: pointer;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 3px 7px; gap: 0;
-    box-shadow: 0 4px 0 #2e1b10; transition: transform .06s, box-shadow .06s; overflow: hidden; max-height: 170px;
-  }
-  .st:active { transform: translateY(3px); box-shadow: 0 1px 0 #2e1b10; }
-  .st.ready { background: #fff1c9; }
-  .st.hint { outline: 4px solid #ffb13b; animation: hintp 1s ease-in-out infinite; z-index: 1; }
-  @keyframes hintp { 50% { outline-color: #ffe08a; } }
-  .art { width: min(56px, 70%); aspect-ratio: 1; flex: 0 1 auto; min-height: 0; }
-  .art.pop { animation: popa .35s cubic-bezier(.3, 1.8, .5, 1); }
-  @keyframes popa { from { transform: scale(.75); } }
-  .nm { font-size: 11px; font-weight: 800; color: var(--wood); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .ss { font-size: 12px; font-weight: 800; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .bar { position: absolute; left: 10px; right: 10px; bottom: 4px; height: 4px; border-radius: 2px; background: #0001; overflow: hidden; opacity: 0; }
+  .bench { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; border-radius: 16px; padding: 6px;
+    background: linear-gradient(#8a5a3b, #6e4428); box-shadow: inset 0 3px 0 #a87650; }
+  .shelf { flex: none; display: flex; justify-content: space-around; gap: 4px; background: #00000026; border-radius: 12px; padding: 4px 2px 2px; }
+  .row { flex: 1.3; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
+  .row.r2 { flex: 1; }
+  .spot { position: relative; min-height: 0; border-radius: 14px; background: #fff6e81f; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 16px; transition: background .15s, box-shadow .15s; }
+  .spot { padding-top: 4px; }
+  .base { position: relative; width: min(100%, 86px); aspect-ratio: 1; flex: none; }
+  .base > :global(svg) { width: 100%; height: 100%; }
+  .base.srv { cursor: grab; touch-action: none; }
+  .ta { width: 100%; height: 100%; pointer-events: none; }
+  .ta.pop { animation: popa .35s cubic-bezier(.3, 1.8, .5, 1); }
+  @keyframes popa { from { transform: scale(.8); } }
+  .sl { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 11px; font-weight: 800; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sl em { font-style: normal; font-size: 8px; background: #2f8f5b; color: #fff; border-radius: 3px; padding: 0 3px; margin-left: 3px; vertical-align: 2px; }
+  .tool { position: relative; touch-action: none; cursor: grab; display: flex; flex-direction: column; align-items: center; }
+  .tool.small { width: 52px; }
+  .tool.small .ta { width: 44px; height: 44px; }
+  .tool .tl { font-size: 10px; font-weight: 800; color: var(--cream); line-height: 1.1; }
+  .tool.off, .slot.off .hi, .onit.off, .base.off { opacity: .25; }
+  .onit { position: absolute; }
+  .onit .tool .ta { width: 100%; height: 100%; }
+  .onit.dose { width: 42%; aspect-ratio: 1; right: -6%; bottom: 4%; }
+  .onit.dose .tool, .onit.drip .tool, .onit.ket .tool, .onit.pit .tool { width: 100%; height: 100%; }
+  .onit.drip { width: 92%; aspect-ratio: 1; left: 4%; bottom: 46%; border-radius: 12px; }
+  .onit.drip.top { bottom: 72%; width: 84%; left: 8%; }
+  .onit.ket { width: 92%; aspect-ratio: 1; left: 2%; bottom: 14%; }
+  .onit.pit { width: 62%; aspect-ratio: 1; bottom: 6%; left: 2%; }
+  .onit.shot { bottom: 6%; left: 50%; transform: translateX(-50%); touch-action: none; cursor: grab; }
+  .cnt { position: absolute; right: -6px; top: -4px; background: #e0892f; color: #fff; font-size: 10px; border-radius: 999px; padding: 0 5px; }
+  .gauge { position: absolute; left: 4px; top: 8px; bottom: 22px; width: 7px; border-radius: 4px; background: #0003; overflow: hidden; }
+  .gauge i { position: absolute; left: 0; right: 0; bottom: 0; background: #7cc4ff; }
+  .gauge b { position: absolute; left: 0; right: 0; height: 2px; background: #fff; }
+  .bar { position: absolute; left: 12px; right: 12px; bottom: 15px; height: 4px; border-radius: 2px; background: #0003; overflow: hidden; opacity: 0; }
   .bar.show { opacity: 1; }
-  .bar i { display: block; height: 100%; background: #e0892f; transform-origin: left; }
-  .autob { position: absolute; top: 4px; right: 4px; font-size: 8px; font-weight: 900; background: #2f8f5b; color: #fff; padding: 1px 4px; border-radius: 4px; letter-spacing: .5px; }
-  .steps { display: flex; gap: 2px; margin-top: 1px; }
-  .steps i { font-style: normal; font-size: 9px; font-weight: 800; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: #0000000f; color: #0005; }
-  .steps i.on { background: #8a5530; color: #fff; }
-  .steps i.now { background: #e0892f; color: #fff; animation: hintp 1s infinite; }
-  .dump { position: absolute; top: 3px; left: 3px; border: 0; border-radius: 6px; background: #c0392b; color: #fff; font-size: 10px; font-weight: 800; padding: 3px 6px; cursor: pointer; z-index: 2; }
-  .dump.hint { outline: 3px solid #ffb13b; }
+  .bar i { display: block; height: 100%; background: #ffc23d; transform-origin: left; }
 
+  /* ドラッグ中: 置ける所を光らせる */
+  .dragging * { cursor: grabbing; }
+  .spot.can, .slot.can, .trash.can, .onit.drip.can { box-shadow: 0 0 0 3px #ffe08a inset; background: #ffe08a33; }
+  .spot.over.can, .slot.over.can, .trash.over.can, .onit.drip.over.can { box-shadow: 0 0 0 4px #7fe0b8 inset; background: #7fe0b844; }
+  .cust.can .bub { outline: 3px solid #ffe08a; }
+  .cust.over.can .bub { outline: 4px solid #5ccf7a; }
+  .hint { animation: hintp 1s ease-in-out infinite; }
+  @keyframes hintp { 50% { filter: drop-shadow(0 0 6px #ffe08a) brightness(1.15); } }
+  .ghost { position: fixed; z-index: 50; width: 76px; height: 76px; transform: translate(-50%, -60%) scale(1.05); pointer-events: none; filter: drop-shadow(0 8px 6px #0006); }
+  .ghost.kettle { width: 92px; height: 92px; }
+  .ghost.pour { transform: translate(-84%, -96%); }
+  .finger { position: absolute; z-index: 45; width: 40px; height: 40px; pointer-events: none; left: 0; top: 0;
+    animation: fing 1.8s ease-in-out infinite; filter: drop-shadow(0 3px 2px #0005); }
+  @keyframes fing {
+    0% { transform: translate(calc(var(--x1) - 12px), var(--y1)) scale(1); opacity: 0; }
+    12% { opacity: 1; transform: translate(calc(var(--x1) - 12px), var(--y1)) scale(.85); }
+    70% { transform: translate(calc(var(--x2) - 12px), var(--y2)) scale(.85); opacity: 1; }
+    100% { transform: translate(calc(var(--x2) - 12px), var(--y2)) scale(1); opacity: 0; }
+  }
+  .finger.hold { animation: fingh 2.6s ease-in-out infinite; }
+  @keyframes fingh {
+    0% { transform: translate(calc(var(--x1) - 12px), var(--y1)); opacity: 0; }
+    10% { opacity: 1; }
+    40%, 85% { transform: translate(calc(var(--x2) - 12px), calc(var(--y2) - 20px)); opacity: 1; }
+    100% { transform: translate(calc(var(--x2) - 12px), calc(var(--y2) - 20px)); opacity: 0; }
+  }
   .foot { display: flex; align-items: center; gap: 8px; flex: none; }
   .shopbtn { flex: 1; min-height: 46px; background: #ffd27a; color: var(--ink); position: relative; box-shadow: 0 4px 0 #2e1b10; }
   .shopbtn.glow { background: #ffc23d; animation: sglow 1.4s ease-in-out infinite; }
