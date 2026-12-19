@@ -5586,7 +5586,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       equip: Object.fromEntries(Object.keys(UPS).map((k) => [k, up(k)])),
       villageTools: Object.fromEntries(Object.keys(VTOOLS).map((k) => [k, vtLv(k)])),
       ally: { ...S.ally, max: allyMax() }, dogs: dogCount(), sled: S.built.kennel || 0,
-      workers: { byKind: workers, states, total: people.length },
+      // running=false はタイトル画面（まだ働き手が割り当てられていない）。slots は建物の Lv から決まる働き手の枠
+      workers: { running, byKind: workers, slots: jobSlots().reduce((o, j) => { o[j.kind] = (o[j.kind] || 0) + 1; return o; }, {}), states, total: people.length },
       buildings,
       resources: res,
       // 自力で集めた資材（プレイヤーが採った・拾った分）
