@@ -55,14 +55,10 @@ export function mkCup(k) {
     const h = tor(0.025, 0.008, 0xffffff); h.position.set(0.085, 0.065, 0); g.add(h);
     return g;
   }
+  if (k === 'cup') return mkEmptyCup();
   // マグ
   g.add(cyl(0.13, 0.11, 0.2, 0xffffff).translateY(0.1));
   const h = tor(0.05, 0.015, 0xffffff); h.position.set(0.13, 0.1, 0); g.add(h);
-  if (k === 'cup') { // 空のカップ。注いでいる間は fill が下から増える
-    g.add(cyl(0.115, 0.115, 0.01, 0xe9e2d8).translateY(0.03));
-    const fill = cyl(0.115, 0.1, 1, LIQ.hot); fill.visible = false; g.add(fill); g.userData.fill = fill;
-    return g;
-  }
   g.add(cyl(0.115, 0.115, 0.01, LIQ[k] || LIQ.hot).translateY(0.19));
   if (k === 'latte' || k === 'mocha') {
     g.add(cyl(0.09, 0.09, 0.012, 0xfbf3e6).translateY(0.195));
@@ -70,6 +66,40 @@ export function mkCup(k) {
     for (const x of [-0.018, 0.018]) g.add(Object.assign(sph(0.025, hc), {}).translateX(x).translateY(0.2).translateZ(-0.005)).children.at(-1).scale.set(1, 0.2, 1);
     const tip = sph(0.025, hc); tip.position.set(0, 0.2, 0.025); tip.scale.set(0.8, 0.2, 1); g.add(tip);
   }
+  return g;
+}
+
+// 受け渡し台に置いた空のカップ。中が見えるマグで、注いでいる間はコーヒーが底から溜まる
+// アイスを注ぐときは、氷入りのグラスに見た目を切りかえる
+function mkEmptyCup() {
+  const g = new THREE.Group();
+  const white = toon(0xffffff, { side: THREE.DoubleSide });
+  const mug = new THREE.Group();
+  mug.add(cyl(0.13, 0.11, 0.2, white, 28, true).translateY(0.1));
+  mug.add(cyl(0.11, 0.11, 0.02, 0xf1ebe2).translateY(0.01));
+  const hd = tor(0.05, 0.015, 0xffffff); hd.position.set(0.13, 0.1, 0); mug.add(hd);
+  const rim = tor(0.13, 0.008, 0xffffff); rim.rotation.x = Math.PI / 2; rim.position.y = 0.2; mug.add(rim);
+  const glass = new THREE.Group(); glass.visible = false;
+  const gl = cyl(0.12, 0.1, 0.28, glassMat(), 24, true); gl.position.y = 0.14; gl.castShadow = false;
+  const im = toon(0xffffff, { transparent: true, opacity: 0.8 });
+  for (const [x, y, z] of [[-0.03, 0.05, 0.03], [0.04, 0.09, -0.02], [0, 0.14, 0.04], [-0.04, 0.19, -0.03]]) { const c = rbox(0.07, 0.07, 0.07, 0.015, im); c.position.set(x, y, z); c.rotation.set(x * 9, y * 5, 0.3); glass.add(c); }
+  glass.add(gl);
+  // 溜まっていくコーヒー（高さ 1 の円柱を縦に縮めて使う）
+  const fill = cyl(1, 1, 1, LIQ.hot, 24); fill.castShadow = false; fill.visible = false;
+  const top = cyl(1, 1, 0.004, 0x8a5530, 24); top.visible = false; // 表面の泡の明るい輪
+  g.add(mug, glass, fill, top);
+  g.userData.setFill = (r, kind) => {
+    const iced = kind === 'iced';
+    mug.visible = !iced || r <= 0; glass.visible = iced && r > 0;
+    fill.visible = top.visible = r > 0.01;
+    if (!fill.visible) return;
+    const H = iced ? 0.25 : 0.17, y0 = iced ? 0.005 : 0.02, h = Math.max(0.004, H * r);
+    const rad = iced ? 0.1 + 0.018 * (h / 0.28) : 0.11 + 0.018 * (h / 0.2) - 0.004;
+    fill.scale.set(rad, h, rad); fill.position.y = y0 + h / 2;
+    top.scale.set(rad * 0.98, 1, rad * 0.98); top.position.y = y0 + h + 0.002;
+    fill.material = toon(iced ? 0x3b2012 : 0x5a3420, iced ? { transparent: true, opacity: 0.85 } : {});
+    top.material = toon(iced ? 0x5a3420 : 0x9a6238);
+  };
   return g;
 }
 
@@ -179,16 +209,30 @@ function build(scene) {
     const l = cyl(0.111, 0.111, 0.12, 0xf2d7b0); l.position.y = 0.18; return { g: grp(b, l, n, c) }; })();
   B.dough = (() => { const b = sph(0.24, 0xe9eef2, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); b.position.y = 0.24; const d = sph(0.18, 0xf6d9a6); d.scale.y = 0.6; d.position.y = 0.25; return { g: grp(b, d) }; })();
   // グラインダー
-  B.grinder = (() => {
-    const base = rbox(0.42, 0.12, 0.4, 0.04, 0x2b2d33); base.position.y = 0.06;
-    const body = rbox(0.3, 0.5, 0.3, 0.06, 0x3c3f46); body.position.y = 0.37;
-    const hop = cyl(0.2, 0.09, 0.24, glassMat()); hop.position.y = 0.74; hop.castShadow = false;
-    const beansIn = cyl(0.14, 0.08, 0.12, 0x6b3b1e); beansIn.position.y = 0.68;
-    const crank = grp(cyl(0.02, 0.02, 0.2, 0x9aa0a8).rotateZ(Math.PI / 2).translateY(-0.1), sph(0.045, 0xc27a3f).translateX(0.2)); crank.position.y = 0.88;
-    const drawer = rbox(0.24, 0.12, 0.06, 0.02, 0x262830); drawer.position.set(0, 0.2, 0.16);
+  B.grinder = (() => { // 木の台＋白いホッパー＋真ちゅうのハンドル（Meshy で作った案に合わせた形）
+    const wood = 0xe7a654, woodD = 0xd08f3e;
+    const foot = rbox(0.44, 0.05, 0.42, 0.02, woodD); foot.position.y = 0.025;
+    const box = rbox(0.38, 0.34, 0.36, 0.05, wood); box.position.y = 0.22;
+    const lid = rbox(0.4, 0.04, 0.38, 0.02, woodD); lid.position.y = 0.41;
+    const panel = rbox(0.26, 0.12, 0.02, 0.03, 0xf0b765); panel.position.set(0, 0.28, 0.18);
+    const drawer = rbox(0.26, 0.09, 0.04, 0.02, 0xf0b765); drawer.position.set(0, 0.12, 0.18);
+    const knob = sph(0.03, 0xc0392b); knob.position.set(0, 0.12, 0.215);
+    const neck = cyl(0.07, 0.08, 0.08, 0xf3e3b0); neck.position.y = 0.47;
+    const collar = cyl(0.1, 0.1, 0.025, 0xe6c35c); collar.position.y = 0.44;
+    const hop = cyl(0.21, 0.09, 0.26, 0xf7f3ee); hop.position.y = 0.64;
+    const rim = tor(0.21, 0.025, 0x6b2f22); rim.rotation.x = Math.PI / 2; rim.position.y = 0.77;
+    const beansIn = new THREE.Group();
+    for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 0.05 + (i % 3) * 0.04; const bn = sph(0.035, i % 2 ? 0x5a3218 : 0x6b3b1e); bn.scale.set(1, 0.6, 0.75); bn.position.set(Math.cos(a) * r, 0.78, Math.sin(a) * r); beansIn.add(bn); }
+    const crank = new THREE.Group(); crank.position.y = 0.78;
+    const post = cyl(0.025, 0.025, 0.12, 0xe6c35c); post.position.y = 0.06;
+    const cap = sph(0.035, 0xe6c35c); cap.position.y = 0.13;
+    const arm = rbox(0.34, 0.025, 0.04, 0.01, 0xe6c35c); arm.position.set(0.17, 0.1, 0);
+    const grip = sph(0.055, 0xf08a3c); grip.scale.y = 1.15; grip.position.set(0.34, 0.17, 0);
+    const gstem = cyl(0.015, 0.015, 0.06, 0x8a5a36); gstem.position.set(0.34, 0.12, 0);
+    crank.add(post, cap, arm, gstem, grip);
     const dose = grp(cyl(0.12, 0.1, 0.08, 0xb9c1c9).translateY(0.04), (() => { const m = sph(0.1, 0x6b3b1e); m.scale.y = 0.45; m.position.y = 0.09; return m; })());
-    dose.position.set(0.36, 0, 0.12); dose.userData.src = 'dose';
-    return { g: grp(base, body, hop, beansIn, crank, drawer, dose), crank, beansIn, dose };
+    dose.position.set(0.37, 0, 0.14); dose.userData.src = 'dose';
+    return { g: grp(foot, box, lid, panel, drawer, knob, collar, neck, hop, rim, beansIn, crank, dose), crank, beansIn, dose };
   })();
   B.stand = (() => { const t = tor(0.16, 0.03, 0xa06a42); t.rotation.x = Math.PI / 2; t.position.y = 0.42; const g = grp(t, cyl(0.25, 0.25, 0.04, 0x8a5a3b).translateY(0.02));
     for (const s of [-1, 1]) g.add(cyl(0.025, 0.025, 0.4, 0xa06a42).translateX(0.17 * s).translateY(0.22)); return { g }; })();
@@ -360,7 +404,7 @@ export function createScene(canvas) {
 
     // グラインダー
     const gr = B.grinder;
-    if (st.grinder.busy) gr.crank.rotation.y += dt * 8;
+    if (st.grinder.busy) { gr.crank.rotation.y += dt * 6; gr.g.rotation.z = Math.sin(t * 40) * 0.01; } else gr.g.rotation.z = 0;
     gr.beansIn.visible = st.grinder.busy > 0;
     gr.dose.visible = st.grinder.dose > (dragSrc === 'dose' ? 1 : 0);
     // ドリッパー
@@ -436,11 +480,10 @@ export function createScene(canvas) {
       if (sc.g) {
         sc.g.position.set(slotX(i), 0.03, PZ);
         sc.g.visible = dragSrc !== 'slot:' + i;
-        const f = sc.g.userData.fill;
+        const f = sc.g.userData.setFill;
         if (f) { // サーバーから注いでいる途中の量
           const r = dragSrc === 'server' && V.drag.over === 'slot:' + i ? Math.min(1, S.st.server.cupT / G.T.cupPour) : 0;
-          f.visible = r > 0.02; f.scale.y = 0.16 * r; f.position.y = 0.035 + 0.08 * r;
-          if (f.visible) f.material = toon(S.st.server.kind === 'iced' ? 0x3b2012 : 0x5a3420);
+          f(r, S.st.server.kind);
         }
         const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(1.6 * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(1.6);
       }
@@ -533,8 +576,8 @@ export function createScene(canvas) {
     } else if (dg.src === 'server' && dg.over?.startsWith('slot:') && V.can(dg.over)) {
       // カップの右上で傾ける
       const a = anchors['drop:' + dg.over];
-      tilt = dg.pouring ? 1.0 : 0.35;
-      if (a) goal = new THREE.Vector3(a.x + 0.42, 0.62, a.z);
+      tilt = dg.pouring ? 1.15 : 0.35;
+      if (a) goal = new THREE.Vector3(a.x + 0.62, 0.95, a.z + 0.15);
     } else if (dg.over && V.can(dg.over)) {
       const a = anchors['drop:' + dg.over];
       if (a) goal = p.clone().lerp(new THREE.Vector3(a.x, Math.max(0.6, a.y + 0.3), a.z), 0.5);

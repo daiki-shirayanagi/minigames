@@ -69,7 +69,7 @@
       'dose>dripper': '挽いた粉をドリッパーへ',
       'dripper>server': 'ドリッパーをサーバーの上へ',
       'dripper>stand': 'ドリッパーをいったん置き台へ',
-      'dripper>trash': '使ったペーパーをゴミ箱へ',
+      'dripper>trash': 'ドリッパーをゴミ箱にかざして、ペーパーを捨てよう',
       'kettle>dripper': d.step === 'pour' ? 'もう一度ケトルで、たっぷり注ごう' : 'ケトルをドリッパーの上で持って、少し注ごう（蒸らし）',
       'cups>slot': 'カップを受け渡し台へ置こう',
       'server>slot': 'サーバーをカップの上で傾けて注ごう',
@@ -174,11 +174,11 @@
   }
   function up(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    const { src, over, moved } = drag;
+    const { src, over, moved, dumped } = drag;
     drag = null; S.dragKettle = false; S.st.server.cupT = 0;
     lastAct = now;
     if (!moved) { idleTip(src); return; }
-    if (!over || G.isHold(src, over)) return;
+    if (!over || G.isHold(src, over) || (dumped && over === 'trash')) return;
     const r = G.drop(S, src, over, emit);
     if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
   }
@@ -284,6 +284,7 @@
 
   onMount(() => {
     window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + S.slots.length } : a; }; // 自動テスト用
+    window.__cafeDrag = () => drag && { ...drag, cupT: S.st.server.cupT, slots: [...S.slots], n: S.st.server.n };
     window.__cafeAt = (k) => { const p = scene?.project(k), r = stageEl?.getBoundingClientRect(); return p && r ? [r.left + p.x, r.top + p.y] : null; };
     try {
       saved = JSON.parse(localStorage.getItem(G.SAVE_KEY));
@@ -296,6 +297,12 @@
       if (running) {
         G.tick(S, dt, emit);
         // ケトルをドリッパー（サーバー）の上で持っている間は注ぐ
+        // ドリッパーをゴミ箱にかざすと、中身（ペーパーと粉）だけ捨てる。持ったまま置き台かサーバーへ戻せる
+        if (drag?.src === 'dripper' && drag.moved && drag.over === 'trash' && G.check(S, 'dripper', 'trash').ok) {
+          G.drop(S, 'dripper', 'trash', emit);
+          drag.dumped = true;
+          say('ポイッ！ 置き台かサーバーへ戻そう');
+        }
         if (drag?.src === 'server' && drag.moved && drag.over?.startsWith('slot:')) {
           const r = G.pourCup(S, dt, +drag.over.slice(5), emit);
           drag.pouring = r.ok && !r.done;

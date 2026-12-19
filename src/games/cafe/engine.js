@@ -25,7 +25,7 @@ const FINISHED = new Set(Object.keys(MENU));
 // ---------- 時間などの数字 ----------
 export const T = {
   grind: 2.5, doseCap: 1, doseCapAuto: 2,
-  cupPour: 0.9, // サーバーからカップへ注ぐ秒数
+  cupPour: 1.6, // サーバーからカップへ注ぐ秒数（溜まっていくのが見える長さ）
   kettleHeat: 5, kettleHeatFast: 1.5, kettleUse: 55, // 1回のドリップで使うお湯（満タン100）
   pourRate: 0.55, bloomAt: 0.22, bloom: 3, drip: 3, dripYield: 2,
   machine: 8, machineYield: 4,
