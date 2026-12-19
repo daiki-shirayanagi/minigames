@@ -6,7 +6,7 @@ const DAYS = +process.argv[2] || 14;
 const REACT = +process.argv[3] || 1.2; // 1回ドラッグするのにかかる秒数
 const S = G.newState();
 const dt = 0.05;
-let cool = 0, idle = 0, drags = 0, fails = 0, holding = false;
+let cool = 0, idle = 0, drags = 0, fails = 0, holding = null;
 const bought = [];
 const rows = [];
 const failMsg = {};
@@ -19,9 +19,13 @@ while (S.day <= DAYS) {
   }
   G.tick(S, dt);
   if (holding) {
-    const a = G.advise(S);
-    if (a && a.hold) { G.pour(S, dt); continue; }
-    holding = false; S.dragKettle = false; cool = 0.4;
+    // 持ったまま: ケトルはドリッパーへ / サーバーはカップへ
+    const a = holding;
+    let go = false;
+    if (a.from === 'kettle') { const b = G.advise(S); go = !!b && b.from === 'kettle' && G.pour(S, dt).ok; }
+    else if (a.from === 'server') go = !G.pourCup(S, dt, +a.to.slice(5)).done && S.slots[+a.to.slice(5)] === 'cup';
+    if (go) continue;
+    holding = null; S.dragKettle = false; cool = 0.4;
   }
   cool -= dt;
   if (cool <= 0) {
@@ -30,7 +34,7 @@ while (S.day <= DAYS) {
     const a = G.advise(S);
     if (a) {
       drags++;
-      if (a.hold) { holding = true; S.dragKettle = true; }
+      if (a.hold) { holding = a; if (a.from === 'kettle') S.dragKettle = true; }
       else {
         const r = G.drop(S, a.from, a.to);
         if (!r.ok) { fails++; const k = `${a.from}->${a.to}: ${r.msg}`; failMsg[k] = (failMsg[k] || 0) + 1; }

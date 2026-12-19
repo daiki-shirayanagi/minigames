@@ -34,6 +34,7 @@ export function createAudio() {
     switch (name) {
       case 'tap': tone(660, t, 0.06, 0.08, 'triangle'); break;
       case 'grind': hiss(t, 0.5, 0.08, 900, 2); tone(120, t, 0.4, 0.05, 'sawtooth'); break;
+      case 'crunch': hiss(t, 0.12, 0.07, 700, 3); tone(140 + Math.random() * 60, t, 0.08, 0.04, 'sawtooth'); break;
       case 'kettle': hiss(t, 0.35, 0.05, 3000); break;
       case 'set': tone(330, t, 0.08, 0.1, 'triangle'); break;
       case 'pour': case 'pourCup': hiss(t, 0.45, 0.07, 1400, 1.5); break;

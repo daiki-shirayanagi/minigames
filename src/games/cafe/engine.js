@@ -1,5 +1,6 @@
 // ひだまりカフェ: ゲームの中身（DOM なしの純粋なロジック）
-// 道具を「ドラッグして決まった場所へ運ぶ」操作: drop(S, 運ぶ物, 置き場所) / pour(S, dt)（ケトルをドリッパーの上で持っている間）
+// 道具を「ドラッグして決まった場所へ運ぶ」操作: drop(S, 運ぶ物, 置き場所)
+// 持ったまま続ける操作: pour(S, dt)（ケトルをドリッパーの上で傾ける）/ pourCup(S, dt, i)（サーバーを受け渡し台のカップの上で傾ける）
 // S はセーブできる素のオブジェクト。画面（Cafe.svelte）は S を $state にして表示するだけ。tools/cafe-bot.mjs から node でも動く。
 import { makeLook, seeded } from './people.js';
 
@@ -16,14 +17,15 @@ export const MENU = {
 };
 export const ITEM_NAME = {
   ...Object.fromEntries(Object.entries(MENU).map(([k, v]) => [k, v.name])),
-  shot: 'エスプレッソ', shotIce: '氷入りエスプレッソ', shotChoco: 'チョコ入りエスプレッソ',
+  shot: 'エスプレッソ', shotIce: '氷入りエスプレッソ', shotChoco: 'チョコ入りエスプレッソ', cup: '空のカップ',
 };
-const NEXT_OF = { shot: ['latte', 'ilatte', 'mocha'], shotIce: ['ilatte'], shotChoco: ['mocha'] };
+const NEXT_OF = { shot: ['latte', 'ilatte', 'mocha'], shotIce: ['ilatte'], shotChoco: ['mocha'], cup: ['hot', 'iced'] };
 const FINISHED = new Set(Object.keys(MENU));
 
 // ---------- 時間などの数字 ----------
 export const T = {
   grind: 2.5, doseCap: 1, doseCapAuto: 2,
+  cupPour: 0.9, // サーバーからカップへ注ぐ秒数
   kettleHeat: 5, kettleHeatFast: 1.5, kettleUse: 55, // 1回のドリップで使うお湯（満タン100）
   pourRate: 0.55, bloomAt: 0.22, bloom: 3, drip: 3, dripYield: 2,
   machine: 8, machineYield: 4,
@@ -120,7 +122,7 @@ export function newState() {
       // ドリッパー: at = 'stand'（置き台）/ 'server'（サーバーの上）
       // step: '' → 'ready'（粉まで入った）→ 'bloom'（蒸らし）→ 'pour'（本注ぎ）→ 'drip'（落ちている）→ 'used'
       dripper: { at: 'stand', paper: false, grounds: false, water: 0, step: '', t: 0 },
-      server: { n: 0, kind: null, ice: false },
+      server: { n: 0, kind: null, ice: false, cupT: 0 },
       machine: { busy: 0 },
       espresso: { dose: false, cup: false, busy: 0, out: 0 },
       pitcher: { foam: false, busy: 0 },
@@ -351,6 +353,10 @@ export function canDrag(S, src) {
   if (src.startsWith('slot:')) return !!S.slots[+src.slice(5)];
   return false;
 }
+// 持ったまま続ける組み合わせ（離しても何も起きない）
+export function isHold(src, tgt) {
+  return (src === 'kettle' && (tgt === 'dripper' || tgt === 'server')) || (src === 'server' && tgt?.startsWith('slot:'));
+}
 // 掴んだときの見た目（カップなら中身）
 export function itemOf(S, src) {
   if (src.startsWith('slot:')) return S.slots[+src.slice(5)];
@@ -394,7 +400,8 @@ function act(S, src, tgt, emit) {
     if (si >= 0) return yes(() => S.slots.splice(si, 1), 'trash');
     if (src === 'dripper') {
       if (!d.paper && !d.grounds) return no('まだ使っていないよ');
-      return yes(() => Object.assign(d, { at: 'stand', paper: false, grounds: false, water: 0, step: '', t: 0 }), 'trash');
+      // ペーパーだけ捨てる。ドリッパーはその場（サーバーの上か置き台）に残る
+      return yes(() => Object.assign(d, { paper: false, grounds: false, water: 0, step: '', t: 0 }), 'trash');
     }
     if (src === 'server') return yes(() => Object.assign(sv, { n: 0, kind: null, ice: false }), 'trash');
     if (src === 'shotOut') return yes(() => e.out--, 'trash');
@@ -446,23 +453,28 @@ function act(S, src, tgt, emit) {
       return no(d.step === 'used' ? '使ったペーパーはゴミ箱へ' : 'ドリッパーはサーバーの上へ');
     case 'kettle':
       if (tgt === 'stove') return yes(() => {}, 'tap');
-      return no(tgt === 'dripper' || tgt === 'server' ? '' : 'ケトルはドリッパーの上で傾けよう');
+      if (isHold(src, tgt)) return d.at === 'server' && d.grounds ? { ok: true, hold: true } : no(d.at === 'server' ? '先にペーパーと粉を' : 'ドリッパーをサーバーの上へ');
+      return no('ケトルはドリッパーの上で傾けよう');
     case 'cups':
-      if (tgt === 'server') {
-        if (d.at === 'server') return no(d.step === 'used' ? 'ドリッパーをゴミ箱へ片づけてから' : 'ドリッパーをどけてから');
-        if (sv.n < 1) return no(sv.ice ? 'まだ氷だけだよ' : 'サーバーが空っぽ');
+      if (ti >= 0 || tgt === 'slots') {
+        if (cupAt) return no('そこにはもうカップがあるよ');
         if (!freeSlot()) return no('受け渡し台がいっぱい');
-        return yes(() => { S.slots.push(sv.kind); sv.n--; if (!sv.n) sv.kind = null; }, 'pourCup');
+        return yes(() => S.slots.push('cup'), 'set');
       }
+      if (tgt === 'server') return no('カップは受け渡し台へ置いて、サーバーから注ごう');
       if (tgt === 'espresso') {
         if (e.cup || e.busy) return no('カップはもう置いてあるよ');
         if (e.out) return no('先にエスプレッソを取ろう');
         return yes(() => (e.cup = true), 'set');
       }
-      return no('カップはサーバーへ（注ぐ）');
+      return no('カップは受け渡し台へ');
     case 'server':
-      if (ti >= 0 || tgt === 'cups') return no('カップをサーバーへドラッグしてね');
-      return no('');
+      if (ti >= 0) {
+        if (cupAt !== 'cup') return no(cupAt ? 'からっぽのカップに注ごう' : '先にカップを置こう');
+        if (sv.n < 1) return no(sv.ice ? 'まだ氷だけだよ' : 'サーバーが空っぽ');
+        return { ok: true, hold: true };
+      }
+      return no('カップの上で傾けて注ごう');
     case 'ice':
       if (tgt === 'server') {
         if (d.at === 'server') return no('ドリッパーをどけてから');
@@ -526,6 +538,19 @@ export function pour(S, dt, emit = () => {}) {
   return { ok: true };
 }
 
+// サーバーを受け渡し台の空のカップの上で持っている間
+export function pourCup(S, dt, i, emit = () => {}) {
+  const sv = S.st.server;
+  if (S.phase !== 'open' || S.slots[i] !== 'cup' || sv.n < 1) { sv.cupT = 0; return { ok: false }; }
+  sv.cupT += dt;
+  if (sv.cupT >= T.cupPour) {
+    sv.cupT = 0;
+    S.slots[i] = sv.kind; sv.n--; if (!sv.n) sv.kind = null;
+    emit('pourCup', 'slot:' + i);
+    return { ok: true, done: true };
+  }
+  return { ok: true };
+}
 function pay(S, c, emit) {
   const mult = 1 + 0.08 * lv(S, 'deco');
   const price = Math.round(c.order.reduce((a, k) => a + MENU[k].price, 0) * mult / 10) * 10;
@@ -581,11 +606,25 @@ export function advise(S) {
   for (const c of cs) for (const k of remaining(c)) needs.push(k);
   const want = [...needs];
   const take = (k) => { const i = want.indexOf(k); if (i >= 0) { want.splice(i, 1); return true; } return false; };
-  const use = S.slots.map((k) => (FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
+  const use = S.slots.map((k) => (k === 'cup' ? null : FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
+  // 空のカップは、まだ足りないホット・アイスの数だけ使う（want からは引かない: 淹れる指示が要るので）
+  let cupsOk = want.filter((x) => x === 'hot' || x === 'iced').length;
+  for (let i = 0; i < S.slots.length; i++) if (use[i] === null) use[i] = cupsOk-- > 0;
+  const grind = () => (!has(S, 'grinder') && !st.grinder.busy && st.grinder.dose < doseCap(S) ? { from: 'beans', to: 'grinder' } : null);
+  // サーバーのコーヒーを注ぐ前に、上のドリッパーをどける（使ったペーパーは先に捨てる）
+  const clearServer = () => (d.at !== 'server' ? null : d.step === 'used' ? { from: 'dripper', to: 'trash' } : !['bloom', 'drip'].includes(d.step) ? { from: 'dripper', to: 'stand' } : null);
   // 2) 途中のカップを仕上げる / いらない物を捨てる
   for (let i = 0; i < S.slots.length; i++) {
     const k = S.slots[i], to = 'slot:' + i;
     if (!use[i]) { if (!free || !FINISHED.has(k)) return { from: to, to: 'trash' }; continue; }
+    if (k === 'cup') {
+      const need = needs.filter((x) => x === 'hot' || x === 'iced');
+      if (sv.n > 0 && need.includes(sv.kind)) {
+        if (canDrag(S, 'server')) return { from: 'server', to, hold: true };
+        const c = clearServer(); if (c) return c;
+      }
+      continue;
+    }
     if (k === 'shotIce') return { from: 'milk', to };
     if (k === 'shot' || k === 'shotChoco') {
       const target = k === 'shotChoco' ? 'mocha' : ['latte', 'ilatte', 'mocha'].find((n) => needs.includes(n));
@@ -595,19 +634,18 @@ export function advise(S) {
       if (!st.pitcher.busy && !has(S, 'steamer')) return { from: 'milk', to: 'wand' };
     }
   }
-  const grind = () => (!has(S, 'grinder') && !st.grinder.busy && st.grinder.dose < doseCap(S) ? { from: 'beans', to: 'grinder' } : null);
   let svLeft = sv.n;
   for (const k of want) {
     let a = null;
     if (k === 'hot' || k === 'iced') {
       if (sv.n > 0 && sv.kind === k) {
         if (svLeft-- > 0 && !has(S, 'hall')) {
-          if (d.at === 'server') a = d.step === 'used' ? { from: 'dripper', to: 'trash' } : null;
-          else if (free) a = { from: 'cups', to: 'server' };
+          if (free && !S.slots.includes('cup')) a = { from: 'cups', to: 'slots' };
+          else if (d.at === 'server') a = clearServer();
         }
       } else if (sv.n > 0) {
         if (!want.includes(sv.kind) && d.at !== 'server') a = { from: 'server', to: 'trash' };
-        else if (d.at === 'server' && d.step === 'used') a = { from: 'dripper', to: 'trash' };
+        else if (d.at === 'server') a = clearServer();
       } else if (has(S, 'machine')) {
         if (!has(S, 'dripStaff') && !st.machine.busy) {
           if (sv.ice !== (k === 'iced')) a = k === 'iced' ? ok('ice', 'server') : ok('server', 'trash');

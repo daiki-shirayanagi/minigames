@@ -58,12 +58,34 @@ export function mkCup(k) {
   // マグ
   g.add(cyl(0.13, 0.11, 0.2, 0xffffff).translateY(0.1));
   const h = tor(0.05, 0.015, 0xffffff); h.position.set(0.13, 0.1, 0); g.add(h);
+  if (k === 'cup') { // 空のカップ。注いでいる間は fill が下から増える
+    g.add(cyl(0.115, 0.115, 0.01, 0xe9e2d8).translateY(0.03));
+    const fill = cyl(0.115, 0.1, 1, LIQ.hot); fill.visible = false; g.add(fill); g.userData.fill = fill;
+    return g;
+  }
   g.add(cyl(0.115, 0.115, 0.01, LIQ[k] || LIQ.hot).translateY(0.19));
   if (k === 'latte' || k === 'mocha') {
     g.add(cyl(0.09, 0.09, 0.012, 0xfbf3e6).translateY(0.195));
     const hc = k === 'mocha' ? 0x7a472b : 0xc9a077;
     for (const x of [-0.018, 0.018]) g.add(Object.assign(sph(0.025, hc), {}).translateX(x).translateY(0.2).translateZ(-0.005)).children.at(-1).scale.set(1, 0.2, 1);
     const tip = sph(0.025, hc); tip.position.set(0, 0.2, 0.025); tip.scale.set(0.8, 0.2, 1); g.add(tip);
+  }
+  return g;
+}
+
+// 豆をすくう計量スプーン（full: 豆を山盛りに）
+function mkScoop(full) {
+  const g = new THREE.Group();
+  const bowl = sph(0.13, toon(0xc9cdd2, { side: THREE.DoubleSide }), 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); bowl.position.y = 0.13; g.add(bowl);
+  const rim = tor(0.13, 0.012, 0xb4b9bf); rim.rotation.x = Math.PI / 2; rim.position.y = 0.13; g.add(rim);
+  const h = rbox(0.3, 0.035, 0.06, 0.015, 0xb4b9bf); h.position.set(0.27, 0.16, 0); h.rotation.z = 0.25; g.add(h);
+  if (full) {
+    const heap = sph(0.12, 0x4a2816); heap.scale.y = 0.5; heap.position.y = 0.13; g.add(heap);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, r = 0.03 + (i % 3) * 0.03;
+      const b = sph(0.032, i % 2 ? 0x5a3218 : 0x6b3b1e); b.scale.set(1, 0.6, 0.75);
+      b.position.set(Math.cos(a) * r, 0.17 + (0.09 - r) * 0.5, Math.sin(a) * r); b.rotation.set(a, a * 0.7, 0); g.add(b);
+    }
   }
   return g;
 }
@@ -145,9 +167,10 @@ function build(scene) {
   // 棚の物
   B.beans = (() => { const s = sph(0.26, 0xc9a26b); s.scale.set(1, 1.15, 0.9); s.position.y = 0.28; const tie = tor(0.13, 0.035, 0x8a5a36); tie.rotation.x = Math.PI / 2; tie.position.y = 0.52; const g = grp(s, tie);
     for (const [x, z] of [[-0.06, 0], [0.05, 0.03], [0, -0.05], [0.07, -0.04]]) { const b = sph(0.045, 0x5a3218); b.scale.set(1, 0.6, 0.75); b.position.set(x, 0.58, z); g.add(b); }
-    const lab = rbox(0.24, 0.13, 0.02, 0.01, 0xf4e2c3); lab.position.set(0, 0.28, 0.23); g.add(lab); return { g }; })();
+    const lab = rbox(0.24, 0.13, 0.02, 0.01, 0xf4e2c3); lab.position.set(0, 0.28, 0.23); g.add(lab);
+    const sp = mkScoop(false); sp.position.set(0.08, 0.56, 0.02); sp.rotation.set(0.2, 0.4, 0.9); g.add(sp); return { g }; })();
   B.paper = (() => { const g = new THREE.Group(); for (let i = 0; i < 4; i++) { const c = cyl(0.2, 0.09, 0.2, 0xfffdf8, 24, true); c.material = toon(0xfffdf8, { side: THREE.DoubleSide }); c.position.y = 0.1 + i * 0.05; g.add(c); } return { g }; })();
-  B.cups = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.06, 0.2]]) { const c = mkCup('empty'); c.children.at(-1).visible = false; c.position.set(x, y, z); g.add(c); } return { g }; })();
+  B.cups = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.06, 0.2]]) { const c = mkCup('cup'); c.position.set(x, y, z); g.add(c); } return { g }; })();
   B.ice = (() => { const b = cyl(0.25, 0.2, 0.26, 0x9fd6ff); b.position.y = 0.13; const g = grp(b); const m = toon(0xffffff, { transparent: true, opacity: 0.9 });
     for (const [x, z] of [[-0.09, 0], [0.08, 0.04], [0, -0.08], [0.02, 0.09]]) { const c = rbox(0.1, 0.1, 0.1, 0.02, m); c.position.set(x, 0.3, z); c.rotation.set(x * 6, z * 7, 0.3); g.add(c); } return { g }; })();
   B.milk = (() => { const b = rbox(0.24, 0.36, 0.24, 0.02, 0xffffff); b.position.y = 0.18; const band = rbox(0.25, 0.1, 0.25, 0.01, 0x5b8bd9); band.position.y = 0.2;
@@ -304,8 +327,9 @@ export function createScene(canvas) {
   function layoutOf(S) {
     const L = G.layout(S);
     const rows = [L.row1, ...(L.row2.length ? [L.row2] : [])];
-    const zs = rows.length === 2 ? [-1.0, 0.55] : [-0.55];
-    const shelfZ = rows.length === 2 ? 1.95 : 1.35;
+    // 奥（受け渡し台のすぐ手前）が棚、手前が道具の段
+    const zs = rows.length === 2 ? [0.15, 1.6] : [0.5];
+    const shelfZ = rows.length === 2 ? -1.15 : -1.05;
     const P = {};
     rows.forEach((r, ri) => r.forEach((id, i) => { P[id] = new THREE.Vector3(-1.85 + (i + 0.5) * (3.7 / r.length), 0, zs[ri]); }));
     L.shelf.forEach((id, i) => { P[id] = new THREE.Vector3(-1.95 + (i + 0.5) * (3.9 / L.shelf.length), 0, shelfZ); });
@@ -365,6 +389,7 @@ export function createScene(canvas) {
     SV.lid.visible = d.at !== 'server' || G.has(S, 'machine');
     SV.steam.visible = sv.n > 0 && sv.kind === 'hot'; SV.steam.userData.tick(t);
     SV.g.visible = SV.g.visible && dragSrc !== 'server';
+    SV.g.rotation.set(0, 0, 0); srvStream.visible = false;
     // ケトル
     const K = B.kettle, ks = st.kettle;
     K.g.visible = !G.has(S, 'machine') && dragSrc !== 'kettle';
@@ -411,6 +436,12 @@ export function createScene(canvas) {
       if (sc.g) {
         sc.g.position.set(slotX(i), 0.03, PZ);
         sc.g.visible = dragSrc !== 'slot:' + i;
+        const f = sc.g.userData.fill;
+        if (f) { // サーバーから注いでいる途中の量
+          const r = dragSrc === 'server' && V.drag.over === 'slot:' + i ? Math.min(1, S.st.server.cupT / G.T.cupPour) : 0;
+          f.visible = r > 0.02; f.scale.y = 0.16 * r; f.position.y = 0.035 + 0.08 * r;
+          if (f.visible) f.material = toon(S.st.server.kind === 'iced' ? 0x3b2012 : 0x5a3420);
+        }
         const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(1.6 * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(1.6);
       }
       if (i < cap) { setZone('slot:' + i, slotX(i), 0, PZ, 0.8, 0.6, 0.7); anchors['src:slot:' + i] = new THREE.Vector3(slotX(i), 0.25, PZ); anchors['drop:slot:' + i] = anchors['src:slot:' + i]; }
@@ -472,6 +503,7 @@ export function createScene(canvas) {
     const item = G.itemOf(S, src);
     if (item) { const c = mkCup(item); c.scale.setScalar(1.7); return c; }
     const map = { beans: 'beans', paper: 'paper', cups: 'cups', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
+    if (src === 'beans') { const c = mkScoop(true); c.scale.setScalar(1.5); return c; }
     if (map[src]) { const c = B[src].g.clone(); c.scale.setScalar(0.85); return c; }
     if (src === 'dose') return B.grinder.dose.clone();
     if (src === 'pitcher') return B.wand.pitcher.clone();
@@ -498,6 +530,11 @@ export function createScene(canvas) {
       const dp = B.dripper.g.position;
       tilt = dg.pouring ? 0.7 : 0.25;
       goal = new THREE.Vector3(dp.x - 0.56, dp.y + 0.5, dp.z);
+    } else if (dg.src === 'server' && dg.over?.startsWith('slot:') && V.can(dg.over)) {
+      // カップの右上で傾ける
+      const a = anchors['drop:' + dg.over];
+      tilt = dg.pouring ? 1.0 : 0.35;
+      if (a) goal = new THREE.Vector3(a.x + 0.42, 0.62, a.z);
     } else if (dg.over && V.can(dg.over)) {
       const a = anchors['drop:' + dg.over];
       if (a) goal = p.clone().lerp(new THREE.Vector3(a.x, Math.max(0.6, a.y + 0.3), a.z), 0.5);
@@ -514,8 +551,18 @@ export function createScene(canvas) {
         const len = Math.max(0.05, tip.y - bottom);
         K.stream.position.set(tip.x, tip.y - len / 2, tip.z); K.stream.scale.y = len;
       }
+    } else if (dg.src === 'server') {
+      carry.rotation.z += (tilt - carry.rotation.z) * 0.3; carry.rotation.x = 0;
+      srvStream.visible = !!dg.pouring;
+      if (dg.pouring) {
+        const lip = carry.localToWorld(new THREE.Vector3(-0.22, 0.42, 0));
+        const bot = 0.33, len = Math.max(0.05, lip.y - bot);
+        srvStream.position.set(lip.x, bot + len / 2, lip.z); srvStream.scale.set(1, len, 1);
+        srvStream.material = toon(S.st.server.kind === 'iced' ? 0x3b2012 : 0x5a3420);
+      }
     } else carry.rotation.set(Math.sin(t * 4) * 0.05, 0, Math.sin(t * 3) * 0.05);
   }
+  const srvStream = cyl(0.025, 0.02, 1, 0x5a3420, 8); srvStream.visible = false; scene.add(srvStream);
 
   // ---------- 当たり判定 ----------
   const visibleChain = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };

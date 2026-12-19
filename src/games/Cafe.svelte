@@ -58,6 +58,7 @@
       if (d.step === 'bloom') return 'じっくり蒸らし中… ふくらむのを待とう';
       if (d.step === 'drip') return 'ぽたぽた落ちるのを待とう';
       if (S.st.grinder.busy) return '豆を挽いているところ';
+      if (S.st.server.cupT) return '注いでいるところ';
       if (S.st.kettle.heat) return 'お湯を沸かしているところ';
       return S.cust.length ? 'ちょっと待とう' : 'お客さんを待とう';
     }
@@ -70,7 +71,8 @@
       'dripper>stand': 'ドリッパーをいったん置き台へ',
       'dripper>trash': '使ったペーパーをゴミ箱へ',
       'kettle>dripper': d.step === 'pour' ? 'もう一度ケトルで、たっぷり注ごう' : 'ケトルをドリッパーの上で持って、少し注ごう（蒸らし）',
-      'cups>server': 'カップをサーバーへ（注ぐ）',
+      'cups>slot': 'カップを受け渡し台へ置こう',
+      'server>slot': 'サーバーをカップの上で傾けて注ごう',
       'slot>cust': 'カップをお客さんへ渡そう',
       'slot>trash': 'いらないカップはゴミ箱へ',
       'ice>server': 'アイス用に、先に氷をサーバーへ',
@@ -90,12 +92,18 @@
     return T[k] || '';
   }
   const goal = $derived.by(() => {
-    if (S.served < 3) return { tut: true, text: drag?.src === 'kettle' ? (drag.pouring ? 'そのまま注ごう…' : 'ドリッパーの上で持っていよう') : drag ? '置く場所まで運ぼう' : tipText(adv) };
+    if (S.served < 3) return { tut: true, text: dragText() || tipText(adv) };
     const next = [...shop].filter((x) => !x.max).sort((a, b) => a.price - b.price)[0] || shop[0];
     if (!next) return { text: '全部そろった！ のんびり営業しよう' };
     return { item: next, text: `${next.icon} ${next.name}${next.max ? ` Lv${next.lv + 1}` : ''}`, p: Math.min(1, S.coins / next.price) };
   });
 
+  function dragText() {
+    if (!drag?.moved) return '';
+    if (drag.src === 'kettle') return drag.pouring ? 'そのまま注ごう…' : 'ドリッパーの上で持っていよう';
+    if (drag.src === 'server' && drag.over?.startsWith('slot:')) return drag.pouring ? 'とくとく…' : 'からっぽのカップの上へ';
+    return '置く場所まで運ぼう';
+  }
   const yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
   const sky = $derived.by(() => {
     const p = G.dayProgress(S);
@@ -167,10 +175,10 @@
   function up(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const { src, over, moved } = drag;
-    drag = null; S.dragKettle = false;
+    drag = null; S.dragKettle = false; S.st.server.cupT = 0;
     lastAct = now;
     if (!moved) { idleTip(src); return; }
-    if (!over || src === 'kettle') return;
+    if (!over || G.isHold(src, over)) return;
     const r = G.drop(S, src, over, emit);
     if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
   }
@@ -178,7 +186,7 @@
     const msg = {
       kettle: S.st.kettle.heat ? 'お湯を沸かしているところ' : 'ケトルを持ってドリッパーの上へ。持っている間お湯が注がれる',
       dose: '豆をグラインダーへ入れると粉ができる',
-      server: 'カップをサーバーへドラッグすると注げる',
+      server: S.st.dripper.at === 'server' ? 'ドリッパーをどけてから' : 'サーバーを空のカップの上へ持っていくと注げる',
       shotOut: 'まだ抽出していないよ',
       pitcher: 'ミルクをスチームノズルへドラッグして泡立てよう',
       case: 'オーブンでケーキを焼こう',
@@ -219,7 +227,7 @@
   let finger = $state(null);
   function placeFinger() {
     if (!hintOn || !root || drag || !scene) { finger = null; return; }
-    const to = adv.to === 'slots' ? 'slot:' + Math.max(0, S.slots.findIndex((k, i) => !k && i < cap)) : adv.to;
+    const to = adv.to === 'slots' ? 'slot:' + Math.min(S.slots.length, cap - 1) : adv.to;
     const a = scene.project('src:' + adv.from), b = scene.project('drop:' + to);
     if (!a || !b) { finger = null; return; }
     const r0 = root.getBoundingClientRect(), r1 = stageEl.getBoundingClientRect();
@@ -275,7 +283,7 @@
   function setMute(m) { muted = m; audio.setMuted(m); }
 
   onMount(() => {
-    window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + S.slots.findIndex((k, i) => !k && i < cap) } : a; }; // 自動テスト用
+    window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + S.slots.length } : a; }; // 自動テスト用
     window.__cafeAt = (k) => { const p = scene?.project(k), r = stageEl?.getBoundingClientRect(); return p && r ? [r.left + p.x, r.top + p.y] : null; };
     try {
       saved = JSON.parse(localStorage.getItem(G.SAVE_KEY));
@@ -288,12 +296,17 @@
       if (running) {
         G.tick(S, dt, emit);
         // ケトルをドリッパー（サーバー）の上で持っている間は注ぐ
-        if (drag?.src === 'kettle' && drag.moved && (drag.over === 'dripper' || drag.over === 'server')) {
+        if (drag?.src === 'server' && drag.moved && drag.over?.startsWith('slot:')) {
+          const r = G.pourCup(S, dt, +drag.over.slice(5), emit);
+          drag.pouring = r.ok && !r.done;
+          if (r.ok && now - pourMsgAt > 0.5) { pourMsgAt = now; audio.play('pour'); }
+          if (r.done) lastAct = now;
+        } else if (drag?.src === 'kettle' && drag.moved && (drag.over === 'dripper' || drag.over === 'server')) {
           const r = G.pour(S, dt, emit);
           drag.pouring = r.ok;
           if (!r.ok && r.msg && now - pourMsgAt > 1.5) { pourMsgAt = now; say(r.msg); }
           if (r.ok && now - pourMsgAt > 0.6) { pourMsgAt = now; audio.play('pour'); }
-        } else if (drag) drag.pouring = false;
+        } else if (drag) { drag.pouring = false; if (drag.src === 'server') S.st.server.cupT = 0; }
       }
       if (scene && started) {
         const l = drag ? local(drag.x, drag.y) : null;
