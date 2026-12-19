@@ -13,6 +13,7 @@ export const MENU = {
   latte: { name: 'カフェラテ', price: 520 },
   ilatte: { name: 'アイスラテ', price: 560 },
   cake: { name: 'ケーキ', price: 480 },
+  shot: { name: 'エスプレッソ', price: 380 },
   mocha: { name: 'カフェモカ', price: 620 },
 };
 export const ITEM_NAME = {
@@ -120,7 +121,7 @@ export function shopPreview(S) {
 export function menuOf(S) {
   const m = ['hot'];
   if (has(S, 'iced')) m.push('iced');
-  if (has(S, 'espresso')) m.push('latte');
+  if (has(S, 'espresso')) m.push('shot', 'latte');
   if (has(S, 'ilatte')) m.push('ilatte');
   if (has(S, 'cake')) m.push('cake');
   if (has(S, 'mocha')) m.push('mocha');
@@ -380,13 +381,13 @@ function staffTick(S, dt, emit) {
       if (st.pitcher.foam && foamR(S) <= 0) st.pitcher.foam = false;
       // まだ台にも出ていない分
       const want = [];
-      for (const c of byUrg) for (const k of remaining(c)) if (k === 'latte' || k === 'ilatte' || k === 'mocha') want.push(k);
+      for (const c of byUrg) for (const k of remaining(c)) if (k === 'shot' || k === 'latte' || k === 'ilatte' || k === 'mocha') want.push(k);
       S.slots.forEach((x, i) => { const w = want.indexOf(x); if (w >= 0 && !isStale(S, i)) want.splice(w, 1); });
       for (const k of want) {
         if (st.espresso.out < 1 || freeSpot(S) < 0) break;
-        const foam = k !== 'ilatte';
+        const foam = k !== 'ilatte' && k !== 'shot';
         if (foam && !st.pitcher.foam) continue;
-        const r = avgR(shotR(S), foam ? foamR(S) : 1);
+        const r = k === 'shot' ? shotR(S) : avgR(shotR(S), foam ? foamR(S) : 1);
         st.espresso.out--; st.espresso.fr.shift(); if (foam) st.pitcher.foam = false;
         F.barista = { t: T.barista, job: { k, r } };
         break;
@@ -757,7 +758,7 @@ export function advise(S) {
   for (const c of cs) for (const k of remaining(c)) needs.push(k);
   const want = [...needs];
   const take = (k) => { const i = want.indexOf(k); if (i >= 0) { want.splice(i, 1); return true; } return false; };
-  const use = S.slots.map((k, i) => (!k ? true : isStale(S, i) ? false : VESSELS.has(k) ? null : FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
+  const use = S.slots.map((k, i) => (!k ? true : isStale(S, i) ? false : VESSELS.has(k) ? null : NEXT_OF[k] ? take(k) || NEXT_OF[k].some((n) => take(n)) : take(k)));
   // 空のカップは、まだ足りないホット・アイスの数だけ使う（want からは引かない: 淹れる指示が要るので）
   const left = { cup: want.filter((x) => x === 'hot').length, glass: want.filter((x) => x === 'iced').length };
   for (let i = 0; i < S.slots.length; i++) if (use[i] === null) use[i] = left[S.slots[i] === 'cup' ? 'cup' : 'glass']-- > 0;
@@ -831,14 +832,14 @@ export function advise(S) {
         else if (!d.grounds) a = st.grinder.dose > 0 ? { from: 'dose', to: 'dripper' } : grind();
         else if (d.at === 'stand') a = { from: 'dripper', to: 'server' };
       }
-    } else if (k === 'latte' || k === 'ilatte' || k === 'mocha') {
+    } else if (k === 'shot' || k === 'latte' || k === 'ilatte' || k === 'mocha') {
       if (has(S, 'barista')) continue;
       if (e.out > 0) a = free ? { from: 'shotOut', to: 'slots' } : null;
       else if (!e.busy) {
         if (!e.dose) a = st.grinder.dose > 0 ? { from: 'dose', to: 'espresso' } : grind();
         else if (!e.cup) a = { from: 'cups', to: 'espresso' };
       }
-      if (!a && k !== 'ilatte' && !st.pitcher.foam && !st.pitcher.busy && !has(S, 'steamer')) a = { from: 'milk', to: 'wand' };
+      if (!a && k !== 'ilatte' && k !== 'shot' && !st.pitcher.foam && !st.pitcher.busy && !has(S, 'steamer')) a = { from: 'milk', to: 'wand' };
     } else if (k === 'cake') {
       const c = cs.find((c) => remaining(c).includes('cake'));
       if (st.case.n > 0 && c) a = { from: 'case', to: 'cust:' + c.id };
