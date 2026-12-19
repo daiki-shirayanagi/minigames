@@ -4024,7 +4024,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         }
         if (!o.growl && pd < 18) {
           o.growl = true; snd.play('howl', 0.7);
-          say(allyOpen() && !allies().length ? `${o.name}だ！ひとりでは手ごわい。🤝 村で仲間を呼んで、いっしょに戦おう` : `${o.name}だ！火のそばまで逃げれば追ってこない`, 3.5);
+          if (allyOpen() && !allies().length) allyHint = true; // 🤝 ボタンを光らせて、呼び方を示す
+          say(allyOpen() && !allies().length ? `${o.name}だ！ひとりでは手ごわい。村で 🤝 から仲間を呼ぼう` : `${o.name}だ！火のそばまで逃げれば追ってこない`, 3.5);
         }
         else if (pd > 30) o.growl = false;
       } else if (!night && o.kind === 'wild' && !o.ice) {
@@ -5220,6 +5221,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   let allyKey = '';
+  let allyHint = false; // ボスに会ったのに仲間がいない → 仲間を呼ぶまで 🤝 ボタンを光らせる
   function syncUI(night) {
     const q = QUESTS[S.q];
     ui.day = S.day; ui.best = S.best; ui.night = night;
@@ -5250,8 +5252,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     // 仲間（🤝 ボタンとパネル）
     {
       const T = TRAIN[allyLv()], tt = T && TRAIN_T[T.k];
+      if (allyHint && allies().length) allyHint = false;
       const a = allyOpen() ? {
-        n: allies().length, max: allyMax(), lv: allyLv(), lvMax: TRAIN.length, dmg: Math.round(allyDmg(allyLv())), inVillage: zoneOf(player.x, player.z) === 0,
+        hint: allyHint, n: allies().length, max: allyMax(), lv: allyLv(), lvMax: TRAIN.length, dmg: Math.round(allyDmg(allyLv())), inVillage: zoneOf(player.x, player.z) === 0,
         train: T ? { icon: tt[0], t: tt[1], hint: tt[3], cur: Math.floor(S.ally.p || 0), need: T.n, unit: tt[2], lock: chOf(S.q) < T.ch ? T.ch : 0, on: trainOn } : null,
       } : null;
       const key = JSON.stringify(a);

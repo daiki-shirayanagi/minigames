@@ -285,12 +285,12 @@
             {/if}
             <div class="atip">修行で仲間の力が上がると、攻撃が強くなり、連れていける人数も増える。ボスは章が進むほど大きく、強くなる</div>
             <div class="abtns">
-              <button class="btn dropbtn" disabled={!a.inVillage || a.n >= a.max} onclick={() => engine.callAllies()}>{a.inVillage ? (a.n >= a.max ? '満員' : '🙋 仲間を呼ぶ') : '村の中で呼べる'}</button>
+              <button class="btn dropbtn" class:hint={a.hint && a.inVillage} disabled={!a.inVillage || a.n >= a.max} onclick={() => engine.callAllies()}>{a.inVillage ? (a.n >= a.max ? '満員' : '🙋 仲間を呼ぶ') : '村の中で呼べる'}</button>
               {#if a.n}<button class="btn dropbtn" onclick={() => engine.dismissAllies()}>🏠 村に帰す</button>{/if}
             </div>
           </div>
         {/if}
-        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
+        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
       {/if}
       {#if ui.riding}
         <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
@@ -626,6 +626,8 @@
   @keyframes bagin { from { transform: translateY(8px); opacity: 0; } }
   .bagsep { font-size: 13px; margin-left: 2px; }
   .allybtn .amax { font-size: 12px; opacity: .8; }
+  .allybtn.hint, .allypanel .dropbtn.hint { animation: allyhint 1s ease-in-out infinite alternate; }
+  @keyframes allyhint { from { box-shadow: 0 0 0 0 #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1); } to { box-shadow: 0 0 0 5px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1.08); } }
   .allybtn.on { box-shadow: 0 0 0 3px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); }
   .allypanel { width: min(320px, calc(100vw - 24px)); padding: 10px 12px 12px; }
   .allypanel .ah { font-size: 15px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
