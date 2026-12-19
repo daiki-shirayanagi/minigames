@@ -437,6 +437,31 @@ const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool'); // �
 // 住人は POP_MAX 人までなので、大きな館は第4〜7章の4つだけ（第8章からの館はなくした）。ワールド生成は変えないよう WPADS には残す
 const MANOR_OLD = PADS.filter((p) => p.kind === 'manor' && +p.id.slice(5) > 4);
 for (const p of MANOR_OLD) PADS.splice(PADS.indexOf(p), 1);
+// 第3章からは木が足りず鉄・石炭が余っていた（働き手の産出: 木 105・石炭 86・鉄 64 /分 に対し、第4章の材料は 木 5570・石炭 3109・鉄 1697）。
+// 第3章以降の材料（建物・かまど・装備・村の道具）は木を 1/4 減らし、減らした分を鉄（×0.35）と石炭（×0.2）に回して、3つがそろう時間を近づける
+// 第3・4章は木を 1/4、第5・6章は 15%、第7章からは 8% 減らす（後の章ほど木こり小屋が強く、鉄の産出は頭打ちなので減らす量も小さく）
+const WOOD_CUT = (c) => (c <= 4 ? 0.25 : c <= 6 ? 0.15 : 0.06), WOOD_TO = { iron: 0.4, coal: 0.1 };
+// その材料が使われるおおよその章: かまど Lv の条件と、要る資源が解放される章から
+const costCh = (c, flvNeed = c.flv || 0) => Math.max(3, flvNeed > 12 ? Math.floor((flvNeed - 5) / 2) : flvNeed > 10 ? 3 : 0,
+  ...['crystal', 'obsidian', 'gear', 'star'].filter((t) => c[t]).map((t) => ({ crystal: 3, obsidian: 4, gear: 6, star: 7 })[t]));
+const shifted = new WeakSet();
+function shiftWood(c, flvNeed) {
+  if (!c || shifted.has(c)) return c;
+  shifted.add(c);
+  const m = Math.round(((c.wood || 0) * WOOD_CUT(costCh(c, flvNeed))) / 5) * 5;
+  if (m <= 0) return c;
+  c.wood -= m;
+  for (const t in WOOD_TO) c[t] = (c[t] || 0) + Math.round((m * WOOD_TO[t]) / 5) * 5;
+  return c;
+}
+const lateCost = (c) => !!c && ['crystal', 'obsidian', 'gear', 'star'].some((t) => c[t]);
+{
+  FURN.forEach((f, lv) => { if (lateCost(f?.cost)) shiftWood(f.cost, lv); });
+  const i3 = PADS.findIndex((p) => p.id === 'glacier');
+  PADS.forEach((p, i) => { for (const c of p.levels || []) if ((i >= i3 && p.id !== 'deco1') || lateCost(c)) shiftWood(c); });
+  for (const k in VTOOLS) for (const c of VTOOLS[k].cost) if (lateCost(c)) shiftWood(c);
+  for (const k in UPS) { const f = UPS[k].cost; UPS[k].cost = (n) => { const c = f(n); return lateCost(c) ? shiftWood(c) : c; }; }
+}
 const BOSS_Q = CH2 + 12, BEAR_Q = CH3 + 10;
 const CARAVAN = { x: -127, z: 20 }; // 遭難したキャラバン（湖の向こう）
 const PILE = {
@@ -532,6 +557,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     me: { got: {}, kills: 0, boss: 0, baths: 0, walk: 0, sled: 0 },
     // 仲間の力（修行で上がる Lv と、いまの修行の進み）
     ally: { lv: 0, p: 0 },
+    // バランス調整用のデバッグ記録（画面には出さない）: 手に入れた資材（入手元ごと）、使った資材（使い道ごと）、日ごとの在庫の記録
+    dbg: { gain: {}, spend: {}, log: [] },
   });
   let upRefund = null; // 打ち止めより上の Lv だった古いセーブに返した装備と材料
   const load = () => {
@@ -545,6 +572,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (s.me == null) o.recFrom = Date.now();
         o.me = { ...fresh().me, ...o.me, got: { ...(o.me?.got || {}) } };
         o.ally = { ...fresh().ally, ...o.ally };
+        // デバッグ記録を取りはじめる前のセーブ: いつから数えたかを残す
+        if (s.dbg == null) o.dbgFrom = { at: Date.now(), day: o.day, q: o.q, stock: { ...o.stock } };
+        o.dbg = { gain: { ...o.dbg?.gain }, spend: { ...o.dbg?.spend }, log: [...(o.dbg?.log || [])] };
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
@@ -634,12 +664,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return fresh();
   };
   let S = load();
+  // デバッグ記録: book = 'gain'（入手元ごと）/ 'spend'（使い道ごと）
+  const dbgAdd = (book, key, t, n = 1) => { const m = (S.dbg[book][key] ||= {}); m[t] = (m[t] || 0) + n; };
+  if (upRefund) for (const [k, back] of upRefund) for (const t in back) dbgAdd('gain', 'refund_' + k, t, back[t]);
   let carryNow = null; // 背負っている荷を種類ごとに数える（プレイヤーができてから入る）
   const save = () => { if (carryNow) S.carry = carryNow(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch {} };
   const flv = () => flvOf(S);
   const heatR = () => FURN[flv()].r;
   const maxFuel = () => FURN[flv()].max;
   const lit = () => S.fuel > 0;
+  // 火の強さ 0..1: 燃料が半分以上なら 1、そこから減るほど弱まる。暖かい円の大きさ・かまどのそばの気温・温まる速さに効く
+  const fireK = () => Math.max(0, Math.min(1, S.fuel / maxFuel() / 0.5));
+  const heatTarget = () => lit() ? Math.max(Math.min(6, heatR()), heatR() * (0.4 + 0.6 * fireK())) : 0;
   const up = (k) => S.built['up_' + k] || 0;
   const upSum = () => Object.keys(UPS).reduce((n, k) => n + up(k), 0);
   // 「このクエストが出てから」数えるクエスト用: 出たときの値を S.qBase に覚えておく
@@ -1094,7 +1130,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       }
       return null;
     }
-    layout() { this.items.forEach((it, i) => { this.slot(i, it.tp); it.mesh.visible = i < 80; }); }
+    layout() { this.items.forEach((it, i) => { this.slot(i, it.tp); it.mesh.visible = !this.hidden && i < 80; }); } // hidden = 見た目だけ消す（飾りで遊んでいる間）
     update(dt) { const k = Math.min(1, dt * 14); for (const it of this.items) if (!it.flying) it.mesh.position.lerp(it.tp, k); }
     clear() { for (const it of this.items) it.mesh.parent?.remove(it.mesh); this.items = []; }
   }
@@ -1386,7 +1422,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         ])));
         return piv;
       });
-      g.userData.tick = (t) => { seats[0].rotation.x = Math.sin(t * 1.6) * 0.35; seats[1].rotation.x = Math.sin(t * 1.6 + 2.2) * 0.22; };
+      g.userData.seat0 = seats[0]; // 主人公が乗っている間は、遊ぶ処理がこの座面をこぐ
+      g.userData.tick = (t) => { if (!g.userData.ride) seats[0].rotation.x = Math.sin(t * 1.6) * 0.35; seats[1].rotation.x = Math.sin(t * 1.6 + 2.2) * 0.22; };
     } else if (id === 'sauna') {
       // 奥にサウナ小屋（煙突から湯気）、手前に外気浴のいすと水風呂の樽
       add([
@@ -2524,6 +2561,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       p.pend[it.type]--;
       const paid = paidOf(p);
       paid[it.type] = (paid[it.type] || 0) + 1;
+      dbgAdd('spend', p.id, it.type);
       const c = padCost(p);
       if (c && TYPES.every((t) => (paid[t] || 0) >= (c[t] || 0))) completePad(p);
     });
@@ -2711,6 +2749,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const was = lit();
       sAt('feed', 0, 0, isPlayer ? 1 : 0.6);
       S.fuel = Math.min(maxFuel(), S.fuel + FUEL[it.type]);
+      dbgAdd('spend', isPlayer ? 'fuel_player' : 'fuel_stoker', it.type);
       if (isPlayer && it.type === 'coal') S.coalFed++;
       if (!was) onLit();
     }, 1.6);
@@ -2751,6 +2790,194 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   if (S.carry) for (const t in S.carry) if (TYPES.includes(t)) for (let i = 0; i < Math.min(S.carry[t] | 0, 999); i++) player.carrier.add(t);
   const keys = new Set();
   const joy = { x: 0, z: 0 };
+
+  // =====================================================================
+  // 飾りで遊ぶ: 建った飾りのそばでその飾りをタップすると主人公が遊ぶ（すべる・つかる・こぐ…）。
+  //   飾りの外をタップ（または移動）でやめる。座標は飾りのモデルの中（拡大前）の値
+  // =====================================================================
+  const lerp = (a, b, k) => a + (b - a) * k;
+  // 折れ線の上を u (0..1) だけ進んだ位置と向き
+  const along = (pts, u) => {
+    const seg = []; let tot = 0;
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); tot += l; }
+    let d = Math.max(0, Math.min(1, u)) * tot, i = 0;
+    while (i < seg.length - 1 && d > seg[i]) { d -= seg[i]; i++; }
+    const a = pts[i], b = pts[i + 1], k = seg[i] ? d / seg[i] : 0;
+    return { x: lerp(a[0], b[0], k), z: lerp(a[1], b[1], k), face: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+  };
+  const pose = (P, o = {}) => {
+    P.legL.rotation.x = o.legL ?? 0; P.legR.rotation.x = o.legR ?? 0;
+    P.armL.rotation.x = o.armL ?? 0; P.armR.rotation.x = o.armR ?? 0;
+    P.armL.rotation.z = o.armZ ? -o.armZ : 0; P.armR.rotation.z = o.armZ || 0;
+    P.inner.rotation.x = o.lean || 0; P.inner.position.y = o.bob || 0; P.inner.position.z = 0;
+  };
+  const walkPose = (P, t, sp = 11) => { const s = Math.sin(t * sp) * 0.7; pose(P, { legL: s, legR: -s, armL: -s * 0.7, armR: s * 0.7, bob: Math.abs(Math.sin(t * sp)) * 0.06 }); };
+  const SIT = -1.5; // 足を前に出して座る
+  // 遊び方: door = やめたときに出る場所、at(t) = 遊んでいる t 秒目の位置 [x, y, z]・向き・dy（ワールドでの上下のずれ）。ポーズもここでつける
+  const PLAYS = {
+    slide: {
+      door: [1.7, 2.8],
+      at(t, P, st) {
+        const T = 5.6, k = t % T;
+        if (k < 1.5) { // 雪の階段をのぼる
+          const u = k / 1.5, z = lerp(-3.6, -1.3, u), y = Math.min(1.7, Math.max(0, (z + 3.3) / 1.65 * 1.7));
+          walkPose(P, t, 9); return { x: 0, y, z, face: 0 };
+        }
+        if (k < 1.9) { pose(P, { legL: SIT, legR: SIT, armL: -0.4, armR: -0.4 }); return { x: 0, y: 1.7, z: -1.2, dy: -0.5, face: 0 }; }
+        if (k < 2.75) { // すべりおりる（だんだん速く、ばんざい）
+          const u = Math.pow((k - 1.9) / 0.85, 1.7), z = lerp(-1.2, 2.25, u);
+          if (!st.whee) { st.whee = 1; snd.play('pick'); }
+          pose(P, { legL: SIT, legR: SIT, armL: -2.8, armR: -2.8, armZ: 0.35, lean: -0.35 });
+          return { x: 0, y: Math.max(0, 1.7 * (1 - (z + 1.2) / 3.4)) + 0.1, z, dy: -0.5, face: 0 };
+        }
+        st.whee = 0;
+        if (k < 3.3) { const u = (k - 2.75) / 0.55; pose(P, { legL: SIT, legR: SIT, armL: -1.2, armR: -1.2 }); return { x: 0, y: 0, z: lerp(2.25, 2.9, Math.sin(u * Math.PI / 2)), dy: -0.48, face: 0 }; }
+        const a = along([[0, 2.9], [1.5, 2.5], [1.5, -3.3], [0, -3.6]], (k - 3.3) / (T - 3.3));
+        walkPose(P, t, 11); return { x: a.x, y: 0, z: a.z, face: a.face };
+      },
+    },
+    onsen: {
+      door: [0, 3.0], heal: true,
+      at(t, P) {
+        pose(P, { legL: SIT, legR: SIT, armL: -0.3, armR: -0.3, armZ: 0.5, bob: Math.sin(t * 0.9) * 0.03 });
+        return { x: -0.7, y: 0, z: 0.55, dy: -0.62, face: 0.35 + Math.sin(t * 0.3) * 0.15 };
+      },
+    },
+    kamakura: {
+      door: [0, 2.7],
+      at(t, P) {
+        // 入口にちょこんと座って、ろうそくの明かりで手をあたためる（小さめにして、入口におさまるように）
+        pose(P, { legL: SIT, legR: SIT, armL: -1.1 + Math.sin(t * 2) * 0.08, armR: -1.1 - Math.sin(t * 2) * 0.08, lean: Math.sin(t * 0.7) * 0.05 });
+        return { x: 0, y: 0.25, z: 1.72, dy: -0.42, face: 0, s: 0.8 };
+      },
+    },
+    swing: {
+      door: [-0.75, 1.9],
+      at(t, P, st, g) {
+        const amp = Math.min(0.75, 0.15 + t * 0.12), a = Math.sin(t * 1.7) * amp, L = 1.84;
+        if (g.userData.seat0) g.userData.seat0.rotation.x = a;
+        pose(P, { legL: SIT + Math.cos(t * 1.7) * 0.45, legR: SIT + Math.cos(t * 1.7) * 0.45, armL: -2.75, armR: -2.75, lean: a });
+        return { x: -0.75, y: 2.55 - L * Math.cos(a), z: L * Math.sin(a), dy: -0.5, face: 0 };
+      },
+      ride: true,
+    },
+    sauna: {
+      door: [-0.45, 0.9],
+      at(t, P, st) {
+        const T = 13, k = t % T;
+        if (k < 0.8) { // いすから小屋の戸へ
+          const a = along([[st.k0 ? -1.1 : -0.45, st.k0 ? 1.4 : 0.9], [-0.45, 0.6], [-0.45, 0.1]], k / 0.8);
+          walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: Math.PI };
+        }
+        if (k < 5) { P.g.visible = false; st.k0 = 1; pose(P); return { x: -0.45, y: 0, z: -0.3, face: Math.PI }; }
+        P.g.visible = true;
+        if (k < 6.0) { const a = along([[-0.45, 0.1], [0.6, 0.9], [1.35, 2.25]], (k - 5) / 1.0); walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: a.face }; }
+        if (k < 8.2) { // 水風呂の樽につかる（ぶるぶる）
+          pose(P, { legL: SIT, legR: SIT, armL: -0.4, armR: -0.4, armZ: 0.2, bob: Math.sin(t * 40) * 0.012 });
+          return { x: 1.35, y: 0, z: 1.5, dy: -0.95, face: 0.3 };
+        }
+        if (k < 9.0) { const a = along([[1.35, 2.25], [0, 2.6], [-1.1, 2.0]], (k - 8.2) / 0.8); walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: a.face }; }
+        // 外気浴のいすでととのう
+        if (!st.said) { st.said = 1; say('🧖 ととのった…', 2.2); }
+        pose(P, { legL: SIT + 0.25, legR: SIT + 0.25, armL: -0.3, armR: -0.3, armZ: 0.45, lean: -0.75, bob: Math.sin(t * 0.8) * 0.015 });
+        return { x: -1.1, y: 0.42, z: 1.55, dy: -0.47, face: Math.PI };
+      },
+    },
+    rink: {
+      door: [0, 3.0],
+      at(t, P) {
+        const a = Math.PI / 2 + t * 0.85, rx = 2.85, rz = 1.85;
+        const s = Math.sin(t * 3.4) * 0.45;
+        pose(P, { legL: s, legR: -s, armL: -0.25, armR: -0.25, armZ: 1.15, bob: 0.02 });
+        return { x: Math.cos(a) * rx, y: 0.1, z: Math.sin(a) * rz, face: Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz) };
+      },
+    },
+  };
+  const playPads = pads.filter((p) => p.kind === 'deco');
+  const playOf = (p) => p && S.built[p.id] && p.bld && PLAYS[S.decoPick[p.id]] ? PLAYS[S.decoPick[p.id]] : null;
+  const playR = (p) => (decoOf(p)?.col || 3.3) * (p.bld.children[0]?.scale.x || 1); // 飾りの大きさ（当たり判定の半径。リンクは歩ける氷なので氷の広さ）
+  const playReach = (p) => playOf(p) && Math.hypot(p.x - player.x, p.z - player.z) < playR(p) + 4.2;
+  let play = null; // { p, P: 遊び方, t, enter: { x, z, k, n } }
+  const playLbl = new Map();
+  const _pv = new V3();
+  const playWorld = (p, x, y, z) => { const g = p.bld.children[0]; p.bld.updateMatrixWorld(true); return g.localToWorld(_pv.set(x, y, z)); };
+  function startPlay(p) {
+    const P = playOf(p);
+    if (!P || play) return;
+    const g = p.bld.children[0];
+    if (P.ride) g.userData.ride = true;
+    const st = {}, a = P.at(0, pl, st, g), w = playWorld(p, a.x, a.y, a.z);
+    const n = Math.min(1.1, Math.max(0.25, Math.hypot(w.x - player.x, w.z - player.z) / 5));
+    play = { p, P, t: 0, st, from: { x: player.x, z: player.z }, n };
+    player.vx = player.vz = 0; player.dump = null;
+    player.carrier.hidden = true; player.carrier.layout(); // 遊ぶ間は背中の荷物を見た目だけ降ろす
+    snd.play('put');
+  }
+  function stopPlay() {
+    if (!play) return;
+    const { p, P } = play, g = p.bld.children[0];
+    if (P.ride) { g.userData.ride = false; }
+    play = null;
+    player.carrier.hidden = false; player.carrier.layout();
+    pose(pl); pl.g.visible = true; pl.g.position.y = 0; pl.g.scale.setScalar(1);
+    const d = playWorld(p, P.door[0], 0, P.door[1]);
+    player.x = d.x; player.z = d.z; player.vx = player.vz = 0;
+    pushOut(player, 0.35);
+  }
+  function updPlay(dt) {
+    const { p, P, st } = play, g = p.bld.children[0];
+    let x, y, z, face;
+    const a = P.at(Math.max(0, play.t - play.n), pl, st, g), w = playWorld(p, a.x, a.y, a.z);
+    const rot = p.bld.rotation.y;
+    if (play.t < play.n) { // 飾りの遊ぶ位置まで歩いていく
+      const k = play.t / play.n;
+      x = lerp(play.from.x, w.x, k); z = lerp(play.from.z, w.z, k); y = 0;
+      face = Math.atan2(w.x - play.from.x, w.z - play.from.z);
+      pl.g.visible = true; walkPose(pl, play.t);
+    } else { x = w.x; y = w.y + (a.dy || 0); z = w.z; face = rot + a.face; }
+    pl.g.scale.setScalar(play.t < play.n ? 1 : a.s || 1);
+    play.t += dt;
+    player.x = x; player.z = z; player.face = face; player.moving = false;
+    pl.g.position.set(x, y, z);
+    pl.g.rotation.y = face;
+  }
+  // 画面のタップ（px、ゲーム画面の左上から）。遊んでいる間は飾りの外でやめる。遊んでいないときは、そばの飾りに当たれば遊ぶ
+  const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _gp = new THREE.Plane(new V3(0, 1, 0), 0), _hit = new V3();
+  _ray.layers.enableAll(); // まとめ描き（batcher）に回した元のメッシュはレイヤー1にある
+  function decoHit(p, sx, sy) {
+    if (!p.bld) return false;
+    _ndc.set((sx / root.clientWidth) * 2 - 1, -(sy / root.clientHeight) * 2 + 1);
+    _ray.setFromCamera(_ndc, camera);
+    if (_ray.intersectObject(p.bld, true).length) return true;
+    if (_ray.ray.intersectPlane(_gp, _hit) && Math.hypot(_hit.x - p.x, _hit.z - p.z) < playR(p) + 0.3) return true;
+    // 頭の上の「あそぶ」の札
+    const L = playLbl.get(p.id);
+    if (L?.show) { _a.copy(L.pos).project(camera); const lx = ((_a.x + 1) / 2) * root.clientWidth, ly = ((1 - _a.y) / 2) * root.clientHeight; if (Math.hypot(sx - lx, sy - ly + 14) < 40) return true; }
+    return false;
+  }
+  function tapAt(sx, sy) {
+    if (!running || cine || ui.decoForce || ui.scene) return false;
+    if (play) { if (!decoHit(play.p, sx, sy)) { stopPlay(); return true; } return false; }
+    const p = playPads.find((q) => playReach(q) && decoHit(q, sx, sy));
+    if (p) { startPlay(p); return true; }
+    return false;
+  }
+  function playKey() {
+    if (play) { stopPlay(); return; }
+    let best = null, bd = 1e9;
+    for (const q of playPads) if (playReach(q)) { const d = Math.hypot(q.x - player.x, q.z - player.z); if (d < bd) { bd = d; best = q; } }
+    if (best) startPlay(best);
+  }
+  function updPlayLabels() {
+    for (const p of playPads) {
+      const near = !play && playReach(p);
+      let L = playLbl.get(p.id);
+      if (!L && near) { L = mkLabel('pile play'); L.set('👆 あそぶ'); playLbl.set(p.id, L); }
+      if (!L) continue;
+      L.show = near;
+      if (near) { if (p.playH == null) { const bx = new THREE.Box3(); p.bld.traverse((o) => { if (o.isMesh && !o.material.transparent) bx.expandByObject(o); }); p.playH = bx.max.y; } L.pos.set(p.x, p.playH + 0.3, p.z); } // 札の高さ: 湯気（半透明）は除いた飾りのてっぺん
+    }
+  }
 
   // =====================================================================
   // 生存者
@@ -2872,7 +3099,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     while (giftDue()) {
       S.popGift = (S.popGift || 0) + 1; n = POP_GIFT_AT[S.popGift - 1];
       const g = popGift(S.popGift, chOf(S.q));
-      for (const t in g) got[t] = (got[t] || 0) + g[t];
+      for (const t in g) { got[t] = (got[t] || 0) + g[t]; dbgAdd('gain', 'gift', t, g[t]); }
     }
     return { n, got };
   }
@@ -3673,7 +3900,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           o.t -= dt;
           if (o.t <= 0) {
             o.t = 1.1 / (1 + 0.15 * vtLv('pick')); o.p.swing = 0.28;
-            hitNode(n, o.carrier);
+            hitNode(n, o.carrier, k);
             if (n.amt <= 0) { n.res = null; o.node = null; }
             if (o.carrier.space() <= 0) { o.task = 'return'; if (o.node) { o.node.res = null; o.node = null; } }
           }
@@ -3732,6 +3959,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           o.g.visible = true; o.task = 'home';
           const n = 2 + padLevel(o.job.pad);
           for (let i = 0; i < n; i++) o.carrier.add('meat');
+          dbgAdd('gain', 'hunter', 'meat', n);
         }
       } else if (o.task === 'home') {
         if (!S.built.pile) { if (moveTo(o, o.job.pad.x, o.job.pad.z + 2, 3.8, dt, 0.5)) o.task = 'wait'; }
@@ -3749,6 +3977,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   function stunPerson(o) {
     if (o.state === 'stun') return;
+    for (const it of o.carrier.items) dbgAdd('spend', 'lost_worker', it.type); // オオカミに倒された働き手が落とした荷
     o.carrier.clear();
     if (o.node) { o.node.res = null; o.node = null; }
     o.g.visible = true;
@@ -3806,7 +4035,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (d > reach) go(o, tgt.x, tgt.z, 6.6, dt, reach - 0.1);
       else {
         o.moving = false; faceTo(o, tgt.x, tgt.z, dt);
-        if (o.atk <= 0) { o.atk = 0.9; o.p.swing = 0.28; hurtWolf(tgt, allyDmg(allyLv()), o.x, o.z); }
+        if (o.atk <= 0) { o.atk = 0.9; o.p.swing = 0.28; hurtWolf(tgt, allyDmg(allyLv()), o.x, o.z, false, true); }
       }
       return;
     }
@@ -3874,8 +4103,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // =====================================================================
   // 採取
   // =====================================================================
-  function hitNode(n, carrier) {
+  function hitNode(n, carrier, src = 'player') {
     n.amt--; n.shake = 0.25;
+    dbgAdd('gain', src, n.give);
     sAt(n.type === 'wood' ? 'chop' : n.type === 'fish' ? 'pick' : 'mine', n.x, n.z, carrier === player.carrier ? 1 : 0.5);
     carrier.add(n.give, new V3(n.x, n.type === 'wood' ? 1.3 : n.type === 'fish' ? 0.5 : 0.9, n.z));
     if (carrier === player.carrier) S.me.got[n.give] = (S.me.got[n.give] || 0) + 1;
@@ -3949,18 +4179,20 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return o;
   }
   // かまど・ストーブ・前哨キャンプ・温泉のそば
-  function inHeat(x, z) {
-    if (Math.hypot(x - AREAS.spring.x, z - AREAS.spring.z) < SPRING_R + 1) return true;
-    for (const p of warmPads) { const r = warmR(p); if (r && Math.hypot(x - p.x, z - p.z) < r) return true; }
-    for (const L of lavaPools) if (Math.hypot(x - L.x, z - L.z) < L.r + 3.5) return true;
-    if (!lit()) return false;
+  function inHeat(x, z) { return heatAt(x, z) > 0; }
+  // 0: 寒い / 1: かまど以外の暖かい所（いつでも全開）/ 2: かまどの円の中だけ（火の強さで弱まる）
+  function heatAt(x, z) {
+    if (Math.hypot(x - AREAS.spring.x, z - AREAS.spring.z) < SPRING_R + 1) return 1;
+    for (const p of warmPads) { const r = warmR(p); if (r && Math.hypot(x - p.x, z - p.z) < r) return 1; }
+    for (const L of lavaPools) if (Math.hypot(x - L.x, z - L.z) < L.r + 3.5) return 1;
+    if (!lit()) return 0;
+    for (const p of pads) if (p.kind === 'heater' && S.built[p.id] && Math.hypot(x - p.x, z - p.z) < 5) return 1;
     const r = heat.cur;
-    if (x * x + z * z < r * r) return true;
-    for (const p of pads) if (p.kind === 'heater' && S.built[p.id] && Math.hypot(x - p.x, z - p.z) < 5) return true;
-    return false;
+    if (x * x + z * z < r * r) return 2;
+    return 0;
   }
   function removeWolf(o) { scene.remove(o.w.g); o.w.mat.dispose(); wolves.splice(wolves.indexOf(o), 1); if (o.label) o.label.kill(); }
-  function hurtWolf(o, dmg, fx, fz, mine = false) {
+  function hurtWolf(o, dmg, fx, fz, mine = false, byAlly = false) {
     o.hp -= dmg; o.flash = 0.15;
     sAt('hit', o.x, o.z);
     const dx = o.x - fx, dz = o.z - fz, d = Math.hypot(dx, dz) || 1, kb = o.boss ? 0.25 : 0.9;
@@ -3984,7 +4216,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       S.kills++;
       if (mine) { if (o.boss) S.me.boss++; else S.me.kills++; }
       if (o.boss) celebrate(o.x, o.z);
-      else if (curTrain()?.k === 'wolf' && nearAllies().length) trainAdd(1);
+      // 修行「オオカミをたおす」: 仲間が倒した分は、プレイヤーから離れていても数える
+      else if (curTrain()?.k === 'wolf' && (byAlly || nearAllies().length)) trainAdd(1);
       sAt('yelp', o.x, o.z);
       burst(o.x, o.z, 0xdfe6f0, 10);
     }
@@ -4490,9 +4723,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   function collapse(why) {
+    stopPlay();
     // 背中の荷物は失う（何を失ったかを画面に出す）
     const lost = {};
-    for (const it of player.carrier.items) lost[it.type] = (lost[it.type] || 0) + 1;
+    for (const it of player.carrier.items) { lost[it.type] = (lost[it.type] || 0) + 1; dbgAdd('spend', 'lost_faint', it.type); }
     const dogs = DOGS.filter((d) => d.state === 'follow').length;
     player.carrier.clear(); player.dump = null;
     dogsLost();
@@ -4521,6 +4755,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function knock(o, fx, fz, k) { const d = Math.hypot(o.x - fx, o.z - fz) || 1; o.x += ((o.x - fx) / d) * k; o.z += ((o.z - fz) / d) * k; pushOut(o, 0.35); }
   function hitPlayer(fx, fz, k = 2.5) {
     if (player.hurtCd > 0 || chSafe > 0) return;
+    stopPlay();
     player.hp -= 1; player.hurt = 0.3; player.hurtCd = 1; ui.hit++; snd.play('hurt');
     knock(player, fx, fz, k);
   }
@@ -4586,6 +4821,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     S.time += dt;
     if (S.time >= DAY_LEN) {
       S.time -= DAY_LEN; S.day++; S.best = Math.max(S.best, S.day);
+      dbgLog();
       say(`☀️ 朝が来た — ${S.day}日目`); snd.play('morning'); save();
     }
     const night = S.time > NIGHT_START && S.time < NIGHT_END;
@@ -4607,8 +4843,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       S.fuel -= dt * 0.7 * (1 + fuelPop() * 0.03) * (blizz ? 2 : 1) * (night ? 1.25 : 1);
       if (S.fuel <= 0) { S.fuel = 0; say('⚠️ かまどの火が消えた！みんな凍えている', 4); snd.play('out'); }
     }
-    const targetR = lit() ? heatR() : 0;
-    heat.cur += (targetR - heat.cur) * Math.min(1, dt * 2.5);
+    heat.cur += (heatTarget() - heat.cur) * Math.min(1, dt * 2.5);
 
     // ---- プレイヤー ----
     let jx = joy.x, jz = joy.z;
@@ -4617,6 +4852,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (keys.has('w') || keys.has('arrowup')) jz -= 1;
     if (keys.has('s') || keys.has('arrowdown')) jz += 1;
     if (cine || fairy) jx = jz = 0; // 点火の場面・エンドロール・妖精が贈り物を届ける間は動かない
+    if (play && (cine || Math.hypot(jx, jz) > 0.1)) stopPlay(); // 飾りで遊んでいる間に動かしたらやめる
+    if (play) { jx = jz = 0; player.vx = player.vz = 0; }
     const jl = Math.hypot(jx, jz);
     if (jl > 1) { jx /= jl; jz /= jl; }
     const cold = player.warmth < 25;
@@ -4647,11 +4884,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       stepT -= dt;
       if (stepT <= 0) { stepT = (riding ? 0.22 : 0.3) / player.spK; snd.play('step', (riding ? 0.5 : 0.8) + R() * 0.4); }
     }
-    const warm = inHeat(player.x, player.z);
+    const hAt = play ? 1 : heatAt(player.x, player.z), warm = hAt > 0;
     if (warm) {
-      player.warmth = Math.min(100, player.warmth + 30 * dt);
+      player.warmth = Math.min(100, player.warmth + 30 * (hAt === 2 ? 0.4 + 0.6 * fireK() : 1) * dt); // 弱い火だと温まるのもゆっくり
       // 温泉に浸かるとハートが爆速で回復する（1秒で約3個）
-      const bath = Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1;
+      const bath = Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1 || !!(play && play.P.heal && play.t > play.n); // 村の温泉につかっても同じ
       const hp0 = player.hp;
       player.hp = Math.min(hpMax(), player.hp + (bath ? 3 : 0.5) * dt);
       if (bath && !inBath) S.me.baths++;
@@ -4678,7 +4915,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
 
     // 攻撃 > 採取
     player.swingCd -= dt;
-    if (player.swingCd <= 0) {
+    if (player.swingCd <= 0 && !play) {
       let tgt = null, bd = 1e9;
       for (const w of wolves) { const d = Math.hypot(w.x - player.x, w.z - player.z) - (w.rad || (w.boss ? 1.3 : 0)); if (d < 2.3 && d < bd) { bd = d; tgt = w; } }
       if (tgt) {
@@ -4732,13 +4969,17 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         scene.remove(d.m); drops.splice(i, 1);
         snd.play('pick');
         player.carrier.add(d.type, d.m.position.clone());
-        if (!d.mine) S.me.got[d.type] = (S.me.got[d.type] || 0) + 1; // オオカミやボスが落とした物を拾った
+        if (!d.mine) { S.me.got[d.type] = (S.me.got[d.type] || 0) + 1; dbgAdd('gain', 'player_drop', d.type); } // オオカミやボスが落とした物を拾った
       } else if (d.t > (d.mine ? 600 : 90)) { scene.remove(d.m); drops.splice(i, 1); }
     }
-    pl.g.position.set(player.x, 0, player.z);
-    pl.g.rotation.y = player.face;
-    animPerson(pl, player.moving && !riding, dt);
-    updCheer(dt);
+    if (play) updPlay(dt);
+    else {
+      pl.g.position.set(player.x, 0, player.z);
+      pl.g.rotation.y = player.face;
+      animPerson(pl, player.moving && !riding, dt);
+      updCheer(dt);
+    }
+    updPlayLabels();
     player.carrier.update(dt);
     updDogs(dt, spd);
 
@@ -5207,6 +5448,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         return;
       }
       sledHunger -= 1; hungry = false;
+      dbgAdd('spend', 'dogs', 'meat');
       const lead = DOGS.find((d) => d.inTeam) || player;
       fly(it.mesh, it.wp, new V3(lead.x, 0.6, lead.z), 0.3, () => scene.remove(it.mesh), 0.6);
       const left = player.carrier.count('meat');
@@ -5237,7 +5479,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.qn = Math.min(S.q + 1, QUESTS.length); ui.qmax = QUESTS.length;
     const ar = areaAt(player.x, player.z), zn = zoneOf(player.x, player.z);
     const spring = ar === 'spring' && Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1;
-    ui.temp = spring ? 38 : inHeat(player.x, player.z) ? 18 : -(22 + Math.round(nightK * 14) + Math.round(blizK * 20) + (zn === 2 ? 8 : 0) - (ar ? AREAS[ar].temp : 0) - (S.spring ? 25 : 0));
+    const hAt2 = heatAt(player.x, player.z);
+    ui.temp = spring ? 38 : hAt2 === 2 ? Math.round(4 + 14 * fireK()) : hAt2 ? 18 : -(22 + Math.round(nightK * 14) + Math.round(blizK * 20) + (zn === 2 ? 8 : 0) - (ar ? AREAS[ar].temp : 0) - (S.spring ? 25 : 0));
     ui.area = S.q >= CH2 ? (ar ? `${AREAS[ar].icon} ${AREAS[ar].name}` : zn === 0 ? '🏘️ 村' : zn === 1 ? '🏔️ 峠' : regAt(player.x, player.z) ? (regAt(player.x, player.z).id === 'coast' ? '🧊 氷河の裂け目' : `🧭 ${regAt(player.x, player.z).gapName}`) : '❄️ 雪原') : '';
     ui.ch = chOf(S.q); ui.spring = !!S.spring;
     // クエスト番号（章ごと）
@@ -5306,7 +5549,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   };
   resize();
   addEventListener('resize', resize);
-  const kd = (e) => { const k = e.key.toLowerCase(); if (running && (k === 'q' || k === ' ') && !e.repeat) { dropAll(); e.preventDefault(); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); } };
+  const kd = (e) => { const k = e.key.toLowerCase(); if (running && (k === 'q' || k === ' ') && !e.repeat) { dropAll(); e.preventDefault(); return; } if (running && k === 'enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) { playKey(); e.preventDefault(); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); } };
   const ku = (e) => keys.delete(e.key.toLowerCase());
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   const vis = () => { if (document.hidden) save(); snd.suspend(document.hidden); };
@@ -5317,7 +5560,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     placeTowers(false);
     for (const p of pads) if (S.built[p.id] && p.kind !== 'up' && p.kind !== 'vtool' && p.kind !== 'furnace') placeBuilding(p, false);
     setFurnScale();
-    heat.cur = lit() ? heatR() : 0;
+    heat.cur = heatTarget();
     initPeople();
     rebuildColliders();
     if (shopWant()) placeShop('here'); // つづきから: 買える道具があれば道具屋はもう来ている
@@ -5326,6 +5569,72 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   setup();
   if (S.ended) { melt = { x: 0, z: 0, r: 1e4 }; setMelt(1e4); } // エンドロールを見たあとは、雪が解けた春の地面のまま
   raf = requestAnimationFrame(frame);
+
+  // =====================================================================
+  // バランス調整用のデバッグ書き出し（一般のプレイヤーには見せない。タイトルの 🔥 長押しなどで開く）
+  // =====================================================================
+  const sumBook = (book) => { const o = Object.fromEntries(TYPES.map((t) => [t, 0])); for (const k in book) for (const t in book[k]) o[t] += book[k][t]; return o; };
+  // 朝ごとに記録する（在庫と、そこまでの累計の入手・消費）。古いものから捨てて 400 日分まで
+  function dbgLog() {
+    S.dbg.log.push({ day: S.day, q: S.q, ch: chOf(S.q), flv: flv(), pop: S.pop, fuel: Math.round(S.fuel), playSec: Math.round(S.playSec || 0), stock: { ...S.stock }, gain: sumBook(S.dbg.gain), spend: sumBook(S.dbg.spend) });
+    if (S.dbg.log.length > 400) S.dbg.log.splice(0, S.dbg.log.length - 400);
+  }
+  function debugDump() {
+    const ch = chOf(S.q), q = QUESTS[S.q];
+    const workers = {}, perPad = {}, states = {};
+    for (const o of people) {
+      states[o.state] = (states[o.state] || 0) + 1;
+      if (o.state !== 'work' || !o.job) continue;
+      workers[o.job.kind] = (workers[o.job.kind] || 0) + 1;
+      perPad[o.job.pad.id] = (perPad[o.job.pad.id] || 0) + 1;
+    }
+    // 残っている資源（種類ごと、行ける場所かどうか）
+    const res = {};
+    for (const n of nodes) {
+      if (n.rg === undefined) n.rg = regAt(n.x, n.z);
+      const r = (res[n.give] ||= { open: { nodes: 0, amt: 0 }, locked: { nodes: 0, amt: 0 }, depleted: 0 });
+      if (n.amt <= 0) { r.depleted++; continue; }
+      const b = !n.rg || regOpen(n.rg) ? r.open : r.locked;
+      b.nodes++; b.amt += n.amt;
+    }
+    const buildings = pads.filter((p) => padLevel(p) > 0 || padActive(p, true) || S.paid[p.id]).map((p) => {
+      const c = padCost(p), paid = S.paid[p.id];
+      return {
+        id: p.id, kind: p.kind, name: padTitle(p), lv: padLevel(p),
+        maxLv: p.kind === 'up' ? upMax(p.up) : p.kind === 'vtool' ? VTOOLS[p.vt].cost.length : (p.levels || []).length,
+        workers: perPad[p.id] || 0,
+        next: c ? { ...c } : null, paid: paid && Object.keys(paid).length ? { ...paid } : undefined,
+      };
+    });
+    const gainTot = sumBook(S.dbg.gain), spendTot = sumBook(S.dbg.spend);
+    return {
+      kind: 'frost-camp-debug', v: 1, at: new Date().toISOString(), ua: navigator.userAgent,
+      progress: {
+        day: S.day, time: Math.round(S.time), ch, q: S.q, qmax: QUESTS.length, quest: q?.t || null, qprog: q?.prog ? q.prog() : null,
+        flv: flv(), fuel: Math.round(S.fuel), maxFuel: maxFuel(), heatR: heatR(), heatCur: +heat.cur.toFixed(1), stokerRate: STOKE_RATE[S.built.stoker || 0],
+        pop: S.pop, beds: beds(), fuelPop: fuelPop(), blizzDone: S.blizzDone, bossKills: S.bossKills, faints: S.faints || 0,
+        playMin: Math.round((S.playSec || 0) / 60), chDay: S.chDay, ended: !!S.ended,
+      },
+      stock: { ...S.stock }, carry: carryNow ? carryNow() : {}, cartWait: { ...S.cartWait },
+      equip: Object.fromEntries(Object.keys(UPS).map((k) => [k, up(k)])),
+      villageTools: Object.fromEntries(Object.keys(VTOOLS).map((k) => [k, vtLv(k)])),
+      ally: { ...S.ally, max: allyMax() }, dogs: dogCount(), sled: S.built.kennel || 0,
+      // running=false はタイトル画面（まだ働き手が割り当てられていない）。slots は建物の Lv から決まる働き手の枠
+      workers: { running, byKind: workers, slots: jobSlots().reduce((o, j) => { o[j.kind] = (o[j.kind] || 0) + 1; return o; }, {}), states, total: people.length },
+      buildings,
+      resources: res,
+      // 自力で集めた資材（プレイヤーが採った・拾った分）
+      player: { ...S.me, got: { ...S.me.got } },
+      totals: { gain: gainTot, spend: spendTot, net: Object.fromEntries(TYPES.map((t) => [t, gainTot[t] - spendTot[t]])) },
+      // 入手元ごと（player=自分で採取, player_drop=オオカミなどの落とし物, lumber/mine/ironmine/...=働き手, hunter, gift=妖精, refund_*=打ち止めの返却）
+      gainBy: S.dbg.gain,
+      // 使い道ごと（建物・装備のマス id、fuel_player/fuel_stoker=かまど, dogs=犬ぞりの肉, lost_faint=倒れて失った荷）
+      spendBy: S.dbg.spend,
+      recFrom: S.dbgFrom || null,
+      daily: S.dbg.log,
+      save: JSON.parse(JSON.stringify(S)),
+    };
+  }
 
   return {
     start() {
@@ -5339,6 +5648,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (newCh) { S.chSeen = c; S.ch2 = true; if (c >= 3) S.ch3 = true; save(); wait(0.4, () => chapterFx(c, 0)); }
       // 10章までクリア済みで、まだエンドロールを見ていないセーブ: 点火の場面からエンドロールを流す
       if (S.q >= QUESTS.length && !S.ended) wait(1.2, finale);
+      if (!S.dbg.log.length) dbgLog(); // デバッグ記録の最初の1行（遊びはじめた時点の在庫）
       checkPopGift((newCh ? 5 : 1) + (upRefund ? upRefund.length * 6.5 : 0.5));
       if (upRefund) {
         const list = upRefund; upRefund = null; save();
@@ -5353,6 +5663,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       }
     },
     setJoy(x, z) { joy.x = x; joy.z = z; },
+    tap: tapAt,
     dropAll,
     pickDeco,
     toggleSled,
@@ -5369,11 +5680,13 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       };
     },
     // 今の画面（3D）を1枚の画像に。サマリ画像の背景に使う
+    debugDump,
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
     debug: { S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
       // 自動プレイ（tools/frost-playthrough.mjs）用
+      play: () => play && { id: S.decoPick[play.p.id], t: play.t }, playKey, startPlay: (id) => startPlay(padById[id]), stopPlay,
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS, shop: () => shop.st } },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();

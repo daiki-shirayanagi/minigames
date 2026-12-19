@@ -4,6 +4,7 @@
   import { pwa } from '../pwa.svelte.js';
   import Summary from './frost/Summary.svelte';
   import StoryScene from './frost/StoryScene.svelte';
+  import DebugPanel from './frost/DebugPanel.svelte';
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
 
@@ -29,6 +30,17 @@
   let bagOpen = $state(false); // リュックの中身パネル
   let allyOpen = $state(false); // 仲間と修行のパネル
   let mapBig = $state(false); // ミニマップの拡大表示
+  // バランス調整用のデバッグ画面（隠し: タイトルの 🔥 か、遊んでいるときの「◯日目」を 1.5 秒長押し）
+  let dbgOpen = $state(false);
+  function longPress(node) {
+    let t = null;
+    const cancel = () => { clearTimeout(t); t = null; };
+    const down = (e) => { e.stopPropagation(); cancel(); t = setTimeout(() => { t = null; dbgOpen = true; }, 1500); };
+    node.addEventListener('pointerdown', down);
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) node.addEventListener(ev, cancel);
+    node.addEventListener('contextmenu', (e) => e.preventDefault());
+    return { destroy: () => { cancel(); node.removeEventListener('pointerdown', down); } };
+  }
   let decoRe = $state(''); // 「選びなおす」で選ぶ画面をひらいた飾りのマス（閉じれば今の飾りのまま）
   $effect(() => { if (decoRe && ui.deco?.pad !== decoRe) decoRe = ''; }); // マスから離れたら閉じる
   const decoShow = $derived(!!ui.deco && (!ui.deco.cur || decoRe === ui.deco.pad));
@@ -68,7 +80,7 @@
   }
 
   // ---- 仮想スティック（画面のどこでもドラッグ） ----
-  let jid = null;
+  let jid = null, tapAt = null; // tapAt = 押した位置と時刻（ほとんど動かさずに離したらタップ）
   const R = 56;
   function pdown(e) {
     engine?.audio.unlock();
@@ -76,9 +88,11 @@
     jid = e.pointerId;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
     joyUI = { ox: e.clientX, oy: e.clientY, kx: 0, ky: 0 };
+    tapAt = { x: e.clientX, y: e.clientY, t: performance.now() };
   }
   function pmove(e) {
     if (e.pointerId !== jid || !joyUI) return;
+    if (tapAt && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) > 10) tapAt = null;
     let dx = e.clientX - joyUI.ox, dy = e.clientY - joyUI.oy;
     const d = Math.hypot(dx, dy);
     if (d > R) {
@@ -94,6 +108,12 @@
   function pup(e) {
     if (e.pointerId !== jid) return;
     jid = null; joyUI = null; engine.setJoy(0, 0);
+    // タップ: 飾りで遊ぶ／飾りの外でやめる
+    if (tapAt && e.type === 'pointerup' && performance.now() - tapAt.t < 450) {
+      const r = root.getBoundingClientRect();
+      engine.tap(e.clientX - r.left, e.clientY - r.top);
+    }
+    tapAt = null;
   }
 
   // 被弾・気絶の画面フラッシュ
@@ -221,7 +241,7 @@
     <div class="hud">
       <div class="row">
         <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る" onpointerdown={(e) => e.stopPropagation()}>←</a>
-        <span class="pill">{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目</span>
+        <span class="pill daypill" use:longPress>{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目</span>
         <span class="pill">👥<b>{ui.pop}</b>/{ui.beds}</span>
         <span class="pill" class:warmtemp={ui.temp > 0}>🌡️<b>{ui.temp}</b>℃</span>
         {#if ui.area}<span class="pill area">{ui.area}</span>{/if}
@@ -352,6 +372,10 @@
     <Summary {engine} onclose={() => (ui.summaryOpen = false)} />
   {/if}
 
+  {#if dbgOpen}
+    <DebugPanel {engine} onclose={() => (dbgOpen = false)} />
+  {/if}
+
   {#if joyUI}
     <div class="joy" style="left:{joyUI.ox}px;top:{joyUI.oy}px">
       <div class="knob" style="transform:translate({joyUI.kx}px,{joyUI.ky}px)"></div>
@@ -362,7 +386,7 @@
     <div class="title">
       <a class="btn btn--icon back tl" href="#/" aria-label="一覧へ戻る">←</a>
       <div class="logo">
-        <div class="flame">🔥</div>
+        <div class="flame" use:longPress>🔥</div>
         <h1>極寒キャンプ</h1>
         <p>吹雪の荒野で、かまどの火を守りぬけ</p>
       </div>
@@ -407,6 +431,8 @@
   .labels :global(.lbl.pad .cost) { display: flex; gap: 6px; justify-content: center; font-size: 13px; margin-top: 1px; }
   .labels :global(.lbl.pad .cost .ok) { color: #7cf0a0; }
   .labels :global(.lbl.pile) { background: rgba(255, 255, 255, .85); color: #2a2440; border-radius: 8px; padding: 2px 7px; font-size: 13px; }
+  .labels :global(.lbl.play) { background: #fff; color: #d0306a; font-weight: 700; border-radius: 12px; padding: 3px 9px; animation: playhint 1.4s ease-in-out infinite; }
+  @keyframes playhint { 50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, .35); } }
   .labels :global(.lbl.boss) {
     background: rgba(60, 10, 25, .85); border-radius: 10px; padding: 4px 9px 6px; font-size: 12px; color: #fff;
   }
@@ -533,6 +559,7 @@
     white-space: nowrap; font-size: 12px;
   }
   .pill b { color: #fff; font-size: 16px; }
+  .daypill { pointer-events: auto; -webkit-touch-callout: none; }
   .pill.warmtemp b { color: #ffb36b; }
   .bars { display: flex; flex-direction: column; gap: 5px; width: min(340px, 100%); }
   .bar {
