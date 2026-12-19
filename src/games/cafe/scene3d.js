@@ -38,27 +38,25 @@ export function mkCup(k) {
     g.add(w, cr, sph(0.035, 0xff4d5e)); g.children[3].position.set(0, 0.2, 0);
     return g;
   }
-  if (k === 'shotIce' || k === 'milkIce') {
-    // 氷のグラス（空のグラスと同じ見た目）の底に、エスプレッソか泡ミルクが入っている
+  if (['shotIce', 'milkIce', 'chocoIce', 'shotChocoIce', 'milkChocoIce'].includes(k)) {
+    // 氷のグラス（空のグラスと同じ見た目）の底から、チョコ・エスプレッソ・泡ミルクが重なっている
     const eg = mkEmptyCup('glassIce'); eg.userData.setFill = null;
-    if (k === 'shotIce') {
-      const liq = cyl(0.098, 0.098, 0.07, toon(0x3a1d0e, { transparent: true, opacity: 0.92 }), 24); liq.position.y = 0.04; liq.castShadow = false;
-      const crema = cyl(0.099, 0.099, 0.006, 0xb97838, 24); crema.position.y = 0.078;
-      eg.add(liq, crema);
-    } else {
-      const milk = cyl(0.1, 0.098, 0.13, toon(0xf6efe4, { transparent: true, opacity: 0.9 }), 24); milk.position.y = 0.07; milk.castShadow = false;
-      const foam = cyl(0.104, 0.104, 0.04, 0xfffbf4, 24); foam.position.y = 0.155;
-      eg.add(milk, foam);
-    }
+    let y = 0.005;
+    const layer = (h, c, op = 0.92) => { const m = cyl(0.098, 0.098, h, toon(c, { transparent: true, opacity: op }), 24); m.position.y = y + h / 2; m.castShadow = false; eg.add(m); y += h; };
+    if (/choco/i.test(k)) layer(0.035, 0x2e140a, 0.95);
+    if (k.startsWith('shot')) { layer(0.06, 0x3a1d0e); const crema = cyl(0.099, 0.099, 0.006, 0xb97838, 24); crema.position.y = y; eg.add(crema); }
+    if (k.startsWith('milk')) { layer(0.11, k.includes('Choco') ? 0xd9c2a8 : 0xf6efe4, 0.9); const foam = cyl(0.104, 0.104, 0.04, 0xfffbf4, 24); foam.position.y = y + 0.015; eg.add(foam); }
     return eg;
   }
-  if (k === 'iced' || k === 'ilatte' || k === 'shotIce' || k === 'milkIce') {
+  if (k === 'iced' || k === 'ilatte' || k === 'imocha') {
     const gl = cyl(0.12, 0.1, 0.28, glassMat(), 24, true); gl.position.y = 0.14; gl.castShadow = false;
     const half = k === 'shotIce' || k === 'milkIce'; // 途中（エスプレッソかミルクだけ）
     const fill = k === 'shotIce' ? 0.08 : k === 'milkIce' ? 0.15 : 0.24;
-    if (k === 'ilatte') {
-      g.add(Object.assign(cyl(0.105, 0.095, 0.17, 0xefe1cc), {}).translateY(0.09));
-      g.add(cyl(0.11, 0.105, 0.06, 0x8a5330).translateY(0.21));
+    if (k === 'ilatte' || k === 'imocha') {
+      const mo = k === 'imocha';
+      if (mo) g.add(cyl(0.1, 0.095, 0.03, 0x2e140a).translateY(0.02)); // 底にチョコ
+      g.add(cyl(0.105, 0.095, mo ? 0.14 : 0.17, mo ? 0xc79a76 : 0xefe1cc).translateY(mo ? 0.105 : 0.09));
+      g.add(cyl(0.11, 0.105, 0.06, mo ? 0x5a2e15 : 0x8a5330).translateY(0.21));
     } else g.add(cyl(0.1, 0.095, fill, k === 'milkIce' ? 0xf4ede2 : 0x4a2716).translateY(fill / 2 + 0.005));
     const ice = toon(0xffffff, { transparent: true, opacity: 0.75 });
     for (const [x, y, z] of [[-0.03, 0.16, 0.03], [0.04, 0.2, -0.02], [0, 0.24, 0.04]]) { const c = rbox(0.07, 0.07, 0.07, 0.015, ice); c.position.set(x, half ? y - 0.04 : y, z); c.rotation.set(x * 9, y * 5, 0.3); g.add(c); }

@@ -94,9 +94,9 @@
       'pitcher>espresso': '泡ミルクをマシンのエスプレッソへ（そのままラテに）',
       'glasses>slots': 'グラスをタップか、台の上をなぞって置こう',
       'milk>wand': 'ミルクをスチームノズルへ（泡立てる）',
-      'pitcher>slot': ['glassIce', 'shotIce'].includes(S.slots[+a.to.slice(5)]) ? '泡ミルクを氷のグラスへ' : '泡ミルクをエスプレッソへ注ごう',
+      'pitcher>slot': /Ice$/.test(S.slots[+a.to.slice(5)] || '') ? '泡ミルクを氷のグラスへ' : '泡ミルクをエスプレッソへ注ごう',
       'ice>slot': '氷をタップか、グラスの上をなぞって入れよう',
-      'choco>slot': 'エスプレッソにチョコを',
+      'choco>slot': /Ice$|ilatte/.test(S.slots[+a.to.slice(5)] || '') ? 'チョコを氷のグラスへ' : 'エスプレッソにチョコを',
       'dough>oven': '生地をオーブンへ',
       'case>cust': 'ケーキをお客さんへ',
     };

@@ -1,5 +1,5 @@
 <script>
-  // ドリンクの絵（SVG）。k: hot / iced / latte / ilatte / mocha / cake / shot / shotIce / shotChoco
+  // ドリンクの絵（SVG）。k: hot / iced / latte / ilatte / mocha / imocha / cake / shot / shotChoco / 途中の氷のグラス（〜Ice）
   let { k, size = 36 } = $props();
   const MUG = { hot: '#5a3420', latte: '#c9a077', mocha: '#7a472b', shotChoco: '#4a2614' };
 </script>
@@ -17,18 +17,23 @@
     <path d="M11 20 h18 l-2 10 a3 3 0 0 1 -3 2 h-8 a3 3 0 0 1 -3 -2 Z" fill="#fff" stroke="#cbbfb2" stroke-width=".8" />
     <path d="M29 22 a3.5 3.5 0 0 1 0 6" fill="none" stroke="#fff" stroke-width="2.4" />
     <ellipse cx="20" cy="20.5" rx="9" ry="2" fill="#7a431d" /><ellipse cx="20" cy="20.3" rx="6" ry="1.1" fill="#b97838" />
-  {:else if k === 'iced' || k === 'ilatte' || k === 'shotIce' || k === 'milkIce'}
+  {:else if k === 'iced' || k === 'ilatte' || k === 'imocha' || /Ice$/.test(k)}
     <!-- グラス -->
-    {#if k !== 'shotIce' && k !== 'milkIce'}<path d="M24 3 l-3 10" stroke="#ff7a59" stroke-width="2.2" stroke-linecap="round" />{/if}
+    {#if !/Ice$/.test(k)}<path d="M24 3 l-3 10" stroke="#ff7a59" stroke-width="2.2" stroke-linecap="round" />{/if}
     {#if k === 'iced'}
       <path d="M10.6 13 h18.8 l-2 21 h-14.8 Z" fill="#4a2716" />
     {:else if k === 'ilatte'}
       <path d="M11 17 h18 l-1.7 17 h-14.6 Z" fill="#efe1cc" />
       <path d="M10.6 13 h18.8 l-.4 4.5 h-18 Z" fill="#8a5330" />
-    {:else if k === 'milkIce'}
-      <path d="M11.8 22 h16.4 l-1.2 12 h-14 Z" fill="#f4ede2" />
+    {:else if k === 'imocha'}
+      <path d="M11 17 h18 l-1.7 17 h-14.6 Z" fill="#c79a76" />
+      <path d="M12.4 30.5 h15.2 l-.4 3.5 h-14.4 Z" fill="#2e140a" />
+      <path d="M10.6 13 h18.8 l-.4 4.5 h-18 Z" fill="#5a2e15" />
     {:else}
-      <path d="M12.3 27 h15.4 l-.7 7 h-14 Z" fill="#4a2716" />
+      <!-- 途中のグラス: 底からチョコ・エスプレッソ・泡ミルク -->
+      {#if /hoco/.test(k)}<path d="M12.6 31 h14.8 l-.4 3 h-14 Z" fill="#2e140a" />{/if}
+      {#if k.startsWith('shot')}<path d="M12.3 26 h15.4 l-.5 5 h-14.4 Z" fill="#4a2716" />{/if}
+      {#if k.startsWith('milk')}<path d="M11.8 21 h16.4 l-.9 10 h-14.6 Z" fill={/Choco/.test(k) ? '#d9c2a8' : '#f4ede2'} />{/if}
     {/if}
     <g fill="#fff" fill-opacity=".75" stroke="#cfe8ff" stroke-width=".6">
       <rect x="13" y="15" width="6" height="6" rx="1.2" transform="rotate(-12 16 18)" />
