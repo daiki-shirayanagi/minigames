@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import * as G from './cafe/engine.js';
   import Cup from './cafe/Cup.svelte';
-  import { recipe, NOTE } from './cafe/recipes.js';
+  import { recipe, NOTE, demoState } from './cafe/recipes.js';
   import { createScene } from './cafe/scene3d.js';
   import Person from './cafe/Person.svelte';
   import { makeLook, seeded, STAFF_LOOK } from './cafe/people.js';
@@ -51,7 +51,32 @@
   $effect(() => {
     if (started && !book && !paused && !shopOpen && !news && S.phase === 'open' && unseen.length) openBook(unseen[0]);
   });
-  function openBook(k) { book = k || book || menu[0]; markSeen(book); }
+  function openBook(k) { book = k || book || menu[0]; setStep(0); markSeen(book); }
+  function pickBook(k) { book = k; setStep(0); markSeen(k); }
+  function goStep(d) { const n = recipe(S, book).length; setStep((bstep + d + n) % n); }
+  // 作り方を見せるお店（その手順の手前まで進めた、見せるだけの状態）
+  const demoLook = makeLook(seeded(7));
+  let demoS = $state.raw(null);
+  function setStep(n) { bstep = n; bT = 0; demoS = book ? demoState($state.snapshot(S), book, n, demoLook) : null; }
+  function closeBook() {
+    const k = menu.find((x) => !S.seen.includes(x));
+    if (k) { pickBook(k); return; }
+    book = null; demoF = null; demoS = null; audio.unlock(); lastAct = now;
+  }
+  // 作り方の指: いまの手順の操作を、お店の上で見せる
+  let bstep = $state(0), bT = 0, demoF = $state(null);
+  function placeDemo(dt) {
+    const steps = recipe(S, book), st = steps[Math.min(bstep, steps.length - 1)];
+    if ((bT += dt) > (st?.a?.[2] ? 3.6 : 3.0)) setStep((bstep + 1) % steps.length);
+    const a = st?.a;
+    if (!a || !scene || !root) { demoF = null; return; }
+    const p1 = scene.project('src:' + a[0]) || scene.project('drop:' + a[0]);
+    const p2 = a[1] ? scene.project('drop:' + a[1]) || scene.project('src:' + a[1]) : p1;
+    if (!p1 || !p2) { demoF = null; return; }
+    const r0 = root.getBoundingClientRect(), r1 = stageEl.getBoundingClientRect();
+    const ox = r1.left - r0.left, oy = r1.top - r0.top;
+    demoF = { x1: p1.x + ox, y1: p1.y + oy, x2: p2.x + ox, y2: p2.y + oy, hold: !!a[2], tap: !a[1], key: book + bstep };
+  }
   function markSeen(k) { if (k && !S.seen.includes(k)) { S.seen.push(k); save(); } }
   const STAFF = [
     { id: 'hall', name: 'ホール', busy: () => S.fly.length > 0 },
@@ -280,10 +305,11 @@
       saved = JSON.parse(localStorage.getItem(G.SAVE_KEY));
       if (saved) saveInfo = { day: saved.day, coins: saved.coins, served: saved.served };
     } catch {}
-    let raf, last = performance.now(), fT = 0;
+    let raf, last = performance.now();
     const loop = (t) => {
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t; now = t / 1000;
+      if (book && started) placeDemo(dt);
       if (running) {
         G.tick(S, dt, emit);
         // ケトルをドリッパー（サーバー）の上で持っている間は注ぐ
@@ -316,7 +342,7 @@
       if (scene && started) {
         const l = drag ? local(drag.x, drag.y) : null;
         const view = { drag: drag && { ...drag, x: l.x, y: l.y }, can: (id) => G.check(S, drag.src, id).ok, pop };
-        scene.sync(S, view, running ? dt : dt * 0.3);
+        scene.sync(book && demoS ? demoS : S, view, running ? dt : book ? dt : dt * 0.3);
         scene.render();
         frame++;
       }
@@ -405,7 +431,7 @@
       <!-- お店（3D） -->
       <div class="stage" bind:this={stageEl} role="application" aria-label="カウンター" onpointerdown={stageDown}>
         <canvas bind:this={canvas}></canvas>
-        {#if scene && frame >= 0}
+        {#if scene && frame >= 0 && !book}
           {#if G.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
           {#each S.cust as c (c.id)}
             {@const p = pr('cust:' + c.id)}
@@ -552,24 +578,35 @@
 
     {#if book}
       {@const steps = recipe(S, book)}
-      <div class="ov" role="dialog" aria-label="作り方">
-        <div class="card book">
-          <h2>📖 作り方</h2>
+      {@const st = steps[Math.min(bstep, steps.length - 1)]}
+      <div class="demo" role="dialog" aria-label="作り方">
+        <div class="dpan">
           <div class="tabs">
+            <b class="dt">📖 作り方</b>
             {#each menu as k (k)}
-              <button class="tab" class:on={book === k} onclick={() => { book = k; markSeen(k); }} aria-label={G.MENU[k].name}>
-                <Cup {k} size={34} />{#if !S.seen.includes(k)}<i class="nw">NEW</i>{/if}
+              <button class="tab" class:on={book === k} onclick={() => pickBook(k)} aria-label={G.MENU[k].name}>
+                <Cup {k} size={28} />{#if !S.seen.includes(k)}<i class="nw">NEW</i>{/if}
               </button>
             {/each}
           </div>
-          <div class="rhead"><Cup k={book} size={56} /><div><b>{G.MENU[book].name}</b><small>{yen(G.MENU[book].price)}</small></div></div>
-          {#if NOTE[book]}<p class="rnote">{NOTE[book]}</p>{/if}
-          <ol class="steps">
-            {#each steps as st, i}<li><span class="si">{st.i}</span><span>{st.t}</span></li>{/each}
-          </ol>
-          <button class="btn go" onclick={() => { for (const k of menu) if (!S.seen.includes(k)) { book = k; markSeen(k); return; } book = null; audio.unlock(); lastAct = now; }}>{unseen.length ? 'つぎの新メニューへ' : S.phase === 'open' ? '営業する' : '閉じる'}</button>
+          <div class="dname"><b>{G.MENU[book].name}</b><small>{yen(G.MENU[book].price)}</small>{#if NOTE[book]}<span class="rnote">{NOTE[book]}</span>{/if}</div>
+          {#if st}
+            <div class="dstep2">
+              <button class="nav" aria-label="前へ" onclick={() => goStep(-1)}>◀</button>
+              <p><span class="no">{bstep + 1}/{steps.length}</span>{st.t}</p>
+              <button class="nav" aria-label="次へ" onclick={() => goStep(1)}>▶</button>
+            </div>
+          {/if}
+          <button class="btn go" onclick={closeBook}>{unseen.length ? 'つぎの新メニューへ' : '営業する'}</button>
         </div>
       </div>
+      {#if demoF}
+        {#key demoF.key}
+          <div class="finger" class:hold={demoF.hold} class:tap={demoF.tap} style="--x1:{demoF.x1}px;--y1:{demoF.y1}px;--x2:{demoF.x2}px;--y2:{demoF.y2}px">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 30 C8 26 5 21 5 18 c0 -2 3 -2 4 0 l2 3 V5 c0 -3 4 -3 4 0 v9 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v7 c0 4 -2 7 -4 9 Z" fill="#fff" stroke="#3b2416" stroke-width="1.6" stroke-linejoin="round" /></svg>
+          </div>
+        {/key}
+      {/if}
     {/if}
 
     {#if news}
@@ -694,17 +731,24 @@
   .dot { position: absolute; top: 6px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: #e74c3c; }
   .recbtn { white-space: nowrap; font-weight: 800; min-height: 46px; background: #fff3dc; color: var(--ink); box-shadow: 0 4px 0 #2e1b10; }
   .recbtn.glow { background: #ffe1a8; animation: sglow 1.4s ease-in-out infinite; }
-  .book { max-width: 360px; width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; gap: 8px; }
-  .book h2 { margin: 0; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-  .tab { position: relative; border: 2px solid #e6d3b8; background: #fffaf2; border-radius: 12px; padding: 4px; cursor: pointer; line-height: 0; }
+  .demo { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+  .dpan { pointer-events: auto; position: absolute; left: 8px; right: 8px; top: 8px; background: var(--cream); border-radius: 18px; padding: 10px; box-shadow: 0 5px 0 #2e1b10; display: flex; flex-direction: column; gap: 6px; animation: cin .3s cubic-bezier(.3, 1.4, .5, 1); }
+  .dpan .btn.go { min-height: 40px; padding: 6px; }
+  .dt { font-size: 14px; white-space: nowrap; margin-right: 2px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; }
+  .tab { position: relative; border: 2px solid #e6d3b8; background: #fffaf2; border-radius: 10px; padding: 2px; cursor: pointer; line-height: 0; }
   .tab.on { border-color: #c0703a; background: #ffe9cc; }
   .tab .nw { position: absolute; top: -7px; right: -8px; background: #e74c3c; color: #fff; font-style: normal; font-size: 9px; font-weight: 900; line-height: 14px; padding: 0 5px; border-radius: 999px; }
-  .rhead { display: flex; align-items: center; gap: 10px; justify-content: center; }
-  .rhead b { display: block; font-size: 18px; } .rhead small { color: #8a6a4a; font-weight: 700; }
-  .rnote { margin: 0; font-size: 12px; font-weight: 800; color: #a0502a; background: #fff1e0; border-radius: 8px; padding: 4px 8px; }
-  .steps { text-align: left; margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; }
-  .steps li span.si { display: inline-block; width: 1.5em; }
+  .dname { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; justify-content: center; }
+  .dname b { font-size: 16px; } .dname small { color: #8a6a4a; font-weight: 700; }
+  .rnote { font-size: 11px; font-weight: 800; color: #a0502a; background: #fff1e0; border-radius: 8px; padding: 2px 8px; }
+  .dstep2 { display: flex; align-items: center; gap: 6px; }
+  .dstep2 p { flex: 1; margin: 0; font-size: 14px; font-weight: 800; line-height: 1.4; min-height: 3.6em; display: flex; flex-direction: column; justify-content: center; }
+  .dstep2 .no { font-size: 11px; color: #a0703c; }
+  .nav { flex: none; width: 34px; height: 34px; border-radius: 50%; border: none; background: #f0dcc0; color: var(--ink); font-size: 14px; cursor: pointer; }
+  .finger { z-index: 50; }
+  .finger.tap { animation: fingt 1.2s ease-in-out infinite; }
+  @keyframes fingt { 0%, 100% { transform: translate(calc(var(--x1) - 12px), var(--y1)) scale(1); } 50% { transform: translate(calc(var(--x1) - 12px), var(--y1)) scale(.8); } }
   .rep { color: #ffe08a; font-weight: 800; background: #0003; border-radius: 999px; padding: 8px 12px; white-space: nowrap; }
 
   .toast { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); background: #2b1a10ee; color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 800; font-size: 14px; z-index: 30; pointer-events: none; animation: tin .2s ease-out; white-space: nowrap; }

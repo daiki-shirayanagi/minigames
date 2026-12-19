@@ -764,6 +764,7 @@ export function createScene(canvas) {
     // お客さん
     const n = G.seats(S);
     const seatX = (i) => -2.0 + (i + 0.5) * (4.0 / n);
+    anchors['drop:seat'] = new THREE.Vector3(seatX(0), 0.6, CZ); // 作り方の指: お客さんの席
     const alive = new Set();
     for (const c of S.cust) {
       alive.add(c.id);
