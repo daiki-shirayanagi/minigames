@@ -2888,11 +2888,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return { g, wings, arm, star };
   }
   const FAIRY_AT = new V3(PILE.coal.x, 2.5, PILE.gear.z + 1.6); // 資材置き場の手前（カメラ側）に浮かぶ
+  const FAIRY_LEAD = 1.1;
+  const PILE_C = new V3(PILE.coal.x, 1.4, (PILE.wood.z + PILE.gear.z) / 2 + 0.6); // 妖精の場面でカメラが見る所
   function startFairy() {
     const f = makeFairy();
-    f.t = 0; f.from = new V3(FAIRY_AT.x - 10, 9, FAIRY_AT.z - 8); f.sparkT = 0;
-    f.g.position.copy(f.from); scene.add(f.g);
-    fairy = f; snd.play('found');
+    // 最初の1秒はカメラが資材置き場へ寄るのを待ってから飛んでくる
+    f.t = -FAIRY_LEAD; f.from = new V3(FAIRY_AT.x - 10, 9, FAIRY_AT.z - 8); f.sparkT = 0;
+    f.g.position.copy(f.from); f.g.visible = false; scene.add(f.g);
+    fairy = f;
   }
   function fairyDeliver() {
     const { n, got } = claimGift();
@@ -2923,6 +2926,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       startFairy();
     }
     const f = fairy; f.t += dt;
+    chSafe = Math.max(chSafe, 0.5); // 見ている間は襲われず、寒さも止まる
+    if (f.t < 0) return;
+    if (!f.g.visible) { f.g.visible = true; snd.play('found'); }
     const t = f.t, bob = Math.sin(t * 4) * 0.12;
     for (const [i, w] of f.wings.entries()) w.rotation.y = (i ? -1 : 1) * (0.3 + Math.sin(t * 28) * 0.5);
     f.star.rotation.y += dt * 4;
@@ -4511,7 +4517,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (keys.has('d') || keys.has('arrowright')) jx += 1;
     if (keys.has('w') || keys.has('arrowup')) jz -= 1;
     if (keys.has('s') || keys.has('arrowdown')) jz += 1;
-    if (cine) jx = jz = 0; // 点火の場面とエンドロールの間は動かない
+    if (cine || fairy) jx = jz = 0; // 点火の場面・エンドロール・妖精が贈り物を届ける間は動かない
     const jl = Math.hypot(jx, jz);
     if (jl > 1) { jx /= jl; jz /= jl; }
     const cold = player.warmth < 25;
@@ -4725,6 +4731,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 見た目の更新
   // =====================================================================
   const camPos = new V3(0, 20, 18), camLook = new V3();
+  let fairyCamK = 0;
   const tmpC = new THREE.Color();
   // 時刻 → 暗さ(0..1)。夕暮れ 84→106、夜明け 136→150 をなめらかにつなぐ
   const smooth = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -4903,6 +4910,13 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         _b.set(Math.sin(a) * r, 30 - 16 * near, Math.cos(a) * r); cine.pos.lerp(_b, Math.min(1, dt * 0.9));
       }
       camLook.copy(cine.look); _a.copy(cine.pos);
+    }
+    // 妖精が贈り物を届ける間は資材置き場を映す（寄って、妖精が帰りはじめたらプレイヤーへ戻る）
+    fairyCamK += ((fairy && fairy.t < 5.4 ? 1 : 0) - fairyCamK) * Math.min(1, dt * 2.2);
+    if (fairyCamK > 0.001 && !cine) {
+      const e = fairyCamK * fairyCamK * (3 - 2 * fairyCamK), fd = Math.min(dist, 20);
+      camLook.lerp(PILE_C, e);
+      _a.lerp(_b.set(PILE_C.x, PILE_C.y + fd * 0.66, PILE_C.z + fd * 0.6), e);
     }
     // 章の演出: ぐっと寄ってから戻る＋揺れ
     if (camPulse > 0) { camPulse = Math.max(0, camPulse - dt * 0.45); const z = Math.sin(Math.min(1, (1 - camPulse) * 3) * Math.PI) * 0.28 + camPulse * 0.12; _a.lerp(camLook, z); }
