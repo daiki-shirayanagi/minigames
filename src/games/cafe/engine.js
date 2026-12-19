@@ -307,13 +307,18 @@ function updatePeak(S, emit) {
 export const peakOf = (S) => S.peak || null;
 function pickOrder(S) {
   const m = menuOf(S), pk = S.peak?.k;
-  // ふだんはどれも同じくらい。ピーク中は、その時のメニューが4割ほどに
-  const w = m.map((k) => (k === pk ? Math.max(2, (m.length - 1) * 2 / 3) : 1));
+  // コーヒー系とエスプレッソ系は 1:1（ケーキは別に 15%）。同じ系の中はどれも同じくらい
+  const grp = (k) => (k === 'cake' ? 'cake' : k === 'hot' || k === 'iced' ? 'coffee' : 'esp');
+  const n = {}; for (const k of m) n[grp(k)] = (n[grp(k)] || 0) + 1;
+  const share = { cake: n.cake ? 0.15 : 0 }; const rest = 1 - share.cake;
+  share.coffee = n.esp ? rest / 2 : rest; share.esp = n.esp ? rest / 2 : 0;
+  // ピーク中は、その時のメニューが3倍出やすい
+  const w = m.map((k) => share[grp(k)] / n[grp(k)] * (k === pk ? 3 : 1));
   const one = () => { let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < m.length; i++) { r -= w[i]; if (r <= 0) return m[i]; } return m[0]; };
-  let n = 1;
-  if (S.served >= 8 && Math.random() < 0.1 + 0.05 * (seats(S) - 2)) n = 2;
-  if (slotCap(S) >= 4 && n === 2 && Math.random() < 0.2) n = 3;
-  return Array.from({ length: n }, one).sort((a, b) => m.indexOf(a) - m.indexOf(b));
+  let cnt = 1;
+  if (S.served >= 8 && Math.random() < 0.1 + 0.05 * (seats(S) - 2)) cnt = 2;
+  if (slotCap(S) >= 4 && cnt === 2 && Math.random() < 0.2) cnt = 3;
+  return Array.from({ length: cnt }, one).sort((a, b) => m.indexOf(a) - m.indexOf(b));
 }
 function addCustomer(S) {
   const order = pickOrder(S);
