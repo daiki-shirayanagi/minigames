@@ -673,6 +673,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const heatR = () => FURN[flv()].r;
   const maxFuel = () => FURN[flv()].max;
   const lit = () => S.fuel > 0;
+  // 火の強さ 0..1: 燃料が半分以上なら 1、そこから減るほど弱まる。暖かい円の大きさ・かまどのそばの気温・温まる速さに効く
+  const fireK = () => Math.max(0, Math.min(1, S.fuel / maxFuel() / 0.5));
+  const heatTarget = () => lit() ? Math.max(Math.min(6, heatR()), heatR() * (0.4 + 0.6 * fireK())) : 0;
   const up = (k) => S.built['up_' + k] || 0;
   const upSum = () => Object.keys(UPS).reduce((n, k) => n + up(k), 0);
   // 「このクエストが出てから」数えるクエスト用: 出たときの値を S.qBase に覚えておく
@@ -4174,15 +4177,17 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return o;
   }
   // かまど・ストーブ・前哨キャンプ・温泉のそば
-  function inHeat(x, z) {
-    if (Math.hypot(x - AREAS.spring.x, z - AREAS.spring.z) < SPRING_R + 1) return true;
-    for (const p of warmPads) { const r = warmR(p); if (r && Math.hypot(x - p.x, z - p.z) < r) return true; }
-    for (const L of lavaPools) if (Math.hypot(x - L.x, z - L.z) < L.r + 3.5) return true;
-    if (!lit()) return false;
+  function inHeat(x, z) { return heatAt(x, z) > 0; }
+  // 0: 寒い / 1: かまど以外の暖かい所（いつでも全開）/ 2: かまどの円の中だけ（火の強さで弱まる）
+  function heatAt(x, z) {
+    if (Math.hypot(x - AREAS.spring.x, z - AREAS.spring.z) < SPRING_R + 1) return 1;
+    for (const p of warmPads) { const r = warmR(p); if (r && Math.hypot(x - p.x, z - p.z) < r) return 1; }
+    for (const L of lavaPools) if (Math.hypot(x - L.x, z - L.z) < L.r + 3.5) return 1;
+    if (!lit()) return 0;
+    for (const p of pads) if (p.kind === 'heater' && S.built[p.id] && Math.hypot(x - p.x, z - p.z) < 5) return 1;
     const r = heat.cur;
-    if (x * x + z * z < r * r) return true;
-    for (const p of pads) if (p.kind === 'heater' && S.built[p.id] && Math.hypot(x - p.x, z - p.z) < 5) return true;
-    return false;
+    if (x * x + z * z < r * r) return 2;
+    return 0;
   }
   function removeWolf(o) { scene.remove(o.w.g); o.w.mat.dispose(); wolves.splice(wolves.indexOf(o), 1); if (o.label) o.label.kill(); }
   function hurtWolf(o, dmg, fx, fz, mine = false) {
@@ -4835,8 +4840,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       S.fuel -= dt * 0.7 * (1 + fuelPop() * 0.03) * (blizz ? 2 : 1) * (night ? 1.25 : 1);
       if (S.fuel <= 0) { S.fuel = 0; say('⚠️ かまどの火が消えた！みんな凍えている', 4); snd.play('out'); }
     }
-    const targetR = lit() ? heatR() : 0;
-    heat.cur += (targetR - heat.cur) * Math.min(1, dt * 2.5);
+    heat.cur += (heatTarget() - heat.cur) * Math.min(1, dt * 2.5);
 
     // ---- プレイヤー ----
     let jx = joy.x, jz = joy.z;
@@ -4877,9 +4881,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       stepT -= dt;
       if (stepT <= 0) { stepT = (riding ? 0.22 : 0.3) / player.spK; snd.play('step', (riding ? 0.5 : 0.8) + R() * 0.4); }
     }
-    const warm = !!play || inHeat(player.x, player.z);
+    const hAt = play ? 1 : heatAt(player.x, player.z), warm = hAt > 0;
     if (warm) {
-      player.warmth = Math.min(100, player.warmth + 30 * dt);
+      player.warmth = Math.min(100, player.warmth + 30 * (hAt === 2 ? 0.4 + 0.6 * fireK() : 1) * dt); // 弱い火だと温まるのもゆっくり
       // 温泉に浸かるとハートが爆速で回復する（1秒で約3個）
       const bath = Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1 || !!(play && play.P.heal && play.t > play.n); // 村の温泉につかっても同じ
       const hp0 = player.hp;
@@ -5472,7 +5476,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.qn = Math.min(S.q + 1, QUESTS.length); ui.qmax = QUESTS.length;
     const ar = areaAt(player.x, player.z), zn = zoneOf(player.x, player.z);
     const spring = ar === 'spring' && Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1;
-    ui.temp = spring ? 38 : inHeat(player.x, player.z) ? 18 : -(22 + Math.round(nightK * 14) + Math.round(blizK * 20) + (zn === 2 ? 8 : 0) - (ar ? AREAS[ar].temp : 0) - (S.spring ? 25 : 0));
+    const hAt2 = heatAt(player.x, player.z);
+    ui.temp = spring ? 38 : hAt2 === 2 ? Math.round(4 + 14 * fireK()) : hAt2 ? 18 : -(22 + Math.round(nightK * 14) + Math.round(blizK * 20) + (zn === 2 ? 8 : 0) - (ar ? AREAS[ar].temp : 0) - (S.spring ? 25 : 0));
     ui.area = S.q >= CH2 ? (ar ? `${AREAS[ar].icon} ${AREAS[ar].name}` : zn === 0 ? '🏘️ 村' : zn === 1 ? '🏔️ 峠' : regAt(player.x, player.z) ? (regAt(player.x, player.z).id === 'coast' ? '🧊 氷河の裂け目' : `🧭 ${regAt(player.x, player.z).gapName}`) : '❄️ 雪原') : '';
     ui.ch = chOf(S.q); ui.spring = !!S.spring;
     // クエスト番号（章ごと）
@@ -5552,7 +5557,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     placeTowers(false);
     for (const p of pads) if (S.built[p.id] && p.kind !== 'up' && p.kind !== 'vtool' && p.kind !== 'furnace') placeBuilding(p, false);
     setFurnScale();
-    heat.cur = lit() ? heatR() : 0;
+    heat.cur = heatTarget();
     initPeople();
     rebuildColliders();
     if (shopWant()) placeShop('here'); // つづきから: 買える道具があれば道具屋はもう来ている
@@ -5603,7 +5608,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       kind: 'frost-camp-debug', v: 1, at: new Date().toISOString(), ua: navigator.userAgent,
       progress: {
         day: S.day, time: Math.round(S.time), ch, q: S.q, qmax: QUESTS.length, quest: q?.t || null, qprog: q?.prog ? q.prog() : null,
-        flv: flv(), fuel: Math.round(S.fuel), maxFuel: maxFuel(), heatR: heatR(), stokerRate: STOKE_RATE[S.built.stoker || 0],
+        flv: flv(), fuel: Math.round(S.fuel), maxFuel: maxFuel(), heatR: heatR(), heatCur: +heat.cur.toFixed(1), stokerRate: STOKE_RATE[S.built.stoker || 0],
         pop: S.pop, beds: beds(), fuelPop: fuelPop(), blizzDone: S.blizzDone, bossKills: S.bossKills, faints: S.faints || 0,
         playMin: Math.round((S.playSec || 0) / 60), chDay: S.chDay, ended: !!S.ended,
       },
