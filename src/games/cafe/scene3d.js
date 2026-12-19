@@ -38,16 +38,17 @@ export function mkCup(k) {
     g.add(w, cr, sph(0.035, 0xff4d5e)); g.children[3].position.set(0, 0.2, 0);
     return g;
   }
-  if (k === 'iced' || k === 'ilatte' || k === 'shotIce') {
+  if (k === 'iced' || k === 'ilatte' || k === 'shotIce' || k === 'milkIce') {
     const gl = cyl(0.12, 0.1, 0.28, glassMat(), 24, true); gl.position.y = 0.14; gl.castShadow = false;
-    const fill = k === 'shotIce' ? 0.08 : 0.24;
+    const half = k === 'shotIce' || k === 'milkIce'; // 途中（エスプレッソかミルクだけ）
+    const fill = k === 'shotIce' ? 0.08 : k === 'milkIce' ? 0.15 : 0.24;
     if (k === 'ilatte') {
       g.add(Object.assign(cyl(0.105, 0.095, 0.17, 0xefe1cc), {}).translateY(0.09));
       g.add(cyl(0.11, 0.105, 0.06, 0x8a5330).translateY(0.21));
-    } else g.add(cyl(0.1, 0.095, fill, 0x4a2716).translateY(fill / 2 + 0.005));
+    } else g.add(cyl(0.1, 0.095, fill, k === 'milkIce' ? 0xf4ede2 : 0x4a2716).translateY(fill / 2 + 0.005));
     const ice = toon(0xffffff, { transparent: true, opacity: 0.75 });
-    for (const [x, y, z] of [[-0.03, 0.16, 0.03], [0.04, 0.2, -0.02], [0, 0.24, 0.04]]) { const c = rbox(0.07, 0.07, 0.07, 0.015, ice); c.position.set(x, k === 'shotIce' ? y - 0.1 : y, z); c.rotation.set(x * 9, y * 5, 0.3); g.add(c); }
-    if (k !== 'shotIce') { const st = cyl(0.012, 0.012, 0.34, 0xff7a59, 8); st.position.set(0.04, 0.3, 0); st.rotation.z = -0.25; g.add(st); }
+    for (const [x, y, z] of [[-0.03, 0.16, 0.03], [0.04, 0.2, -0.02], [0, 0.24, 0.04]]) { const c = rbox(0.07, 0.07, 0.07, 0.015, ice); c.position.set(x, half ? y - 0.04 : y, z); c.rotation.set(x * 9, y * 5, 0.3); g.add(c); }
+    if (!half) { const st = cyl(0.012, 0.012, 0.34, 0xff7a59, 8); st.position.set(0.04, 0.3, 0); st.rotation.z = -0.25; g.add(st); }
     g.add(gl);
     return g;
   }
@@ -513,6 +514,7 @@ export function createScene(canvas) {
   // 受け渡し台のカップ・お客さん
   const slotCups = []; // { k, g }
   const people = new Map(); // cust id → { P, x, born }
+  const flying = new Map(); // ホール係が運んでいる物: fly id → group
   const anchors = {}; // 画面に重ねる表示の位置（名前 → Vector3）
   let carry = null, carryKey = '';
   let pos = {}; // id → Vector3（道具の置き場所）
@@ -611,7 +613,7 @@ export function createScene(canvas) {
       SV.liquid.material = toon(kindNow === 'iced' ? 0x3b2012 : 0x5a3420);
       SV.ice.visible = false; // サーバーはいつも熱いコーヒー（氷はグラスへ）
       SV.lid.visible = !mach && d.at !== 'server'; // マシンのころは中身（氷・コーヒー）が見えるようにふたなし
-      SV.steam.visible = sv.n > 0 && sv.kind === 'hot'; SV.steam.userData.tick(t);
+      SV.steam.visible = sv.n > 0 && sv.kind === 'hot' && G.srvR(sv) > 0; SV.steam.userData.tick(t);
       SV.g.visible = dragSrc !== id;
       if (dragSrc !== id) SV.g.rotation.set(0, 0, 0);
       if (mach) {
@@ -717,6 +719,22 @@ export function createScene(canvas) {
       anchors['drop:cust:' + c.id] = new THREE.Vector3(x, y + 0.45, CZ);
     }
     for (const [id, p] of people) if (!alive.has(id)) { scene.remove(p.P.g); people.delete(id); }
+
+    // ホール係が運んでいる物: 受け渡し台からお客さんへ、ふわっと弧を描いて動く
+    const flyNow = new Set();
+    for (const f of S.fly || []) {
+      const c = S.cust.find((x) => x.id === f.cid);
+      if (!c) continue;
+      flyNow.add(f.id);
+      let g = flying.get(f.id);
+      if (!g) { g = mkCup(f.k); g.traverse((m) => (m.castShadow = false)); flying.set(f.id, g); scene.add(g); }
+      const a = Math.min(1, f.t / G.T.hallFly), e = a * a * (3 - 2 * a);
+      const x0 = slotX(Math.min(f.i, cap - 1)), x1 = seatX(c.slot);
+      g.position.set(x0 + (x1 - x0) * e, 0.03 + (0.5 - 0.03) * e + Math.sin(a * Math.PI) * 0.45, PZ + (CZ + 0.45 - PZ) * e);
+      g.scale.setScalar(1.45 * (1 - 0.25 * e));
+      g.rotation.z = Math.sin(a * Math.PI * 2) * 0.12;
+    }
+    for (const [id, g] of flying) if (!flyNow.has(id)) { scene.remove(g); flying.delete(id); }
 
     // 置ける所の光
     for (const [id, Z] of zones) {

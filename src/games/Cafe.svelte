@@ -49,7 +49,7 @@
   const focusNew = $derived(!!newest && (S.servedBy[newest] || 0) < 2);
   const hintOn = $derived(!!adv && (S.served < 3 || focusNew || now - lastAct > 6));
   const STAFF = [
-    { id: 'hall', name: 'ホール', busy: () => !!S.staff.hall },
+    { id: 'hall', name: 'ホール', busy: () => S.fly.length > 0 },
     { id: 'dripStaff', name: 'ドリップ', busy: () => !!S.staff.drip || (G.machIds(S).some((m) => S.st[m].busy > 0) && G.lv(S, 'dripStaff') > 0) },
     { id: 'patissier', name: 'パティシエ', busy: () => S.st.oven.busy > 0 },
     { id: 'barista', name: 'バリスタ', busy: () => !!S.staff.barista },
@@ -84,15 +84,19 @@
       'server>slot': S.slots[+a.to.slice(5)] === 'glassIce' ? '氷のグラスに、熱いコーヒーを注ごう' : 'サーバーをカップの上で傾けて注ごう',
       'slot>cust': 'カップをお客さんへ渡そう',
       'slot>trash': 'いらないカップや時間切れの物はゴミ箱へ',
-      'server>trash': G.has(S, 'machine') ? 'サーバーの中身を捨てて空けよう' : 'サーバーの中身を捨てて切りかえよう',
+      'server>trash': G.isSrv(a.from) && G.srvR(G.srvOf(S, a.from)) <= 0 ? '冷めたサーバーのコーヒーは捨てよう' : G.has(S, 'machine') ? 'サーバーの中身を捨てて空けよう' : 'サーバーの中身を捨てて切りかえよう',
       'dose>machine': '粉をコーヒーマシンへ',
       'dose>espresso': '粉をエスプレッソマシンへ',
       'cups>espresso': 'カップをエスプレッソマシンへ',
       'shotOut>slots': 'エスプレッソを受け渡し台へ',
+      'shotOut>slot': 'エスプレッソを氷のグラスへ',
+      'slot>slot': 'エスプレッソを氷のグラスへ',
+      'pitcher>espresso': '泡ミルクをマシンのエスプレッソへ（そのままラテに）',
+      'glasses>slots': 'グラスをタップか、台の上をなぞって置こう',
       'milk>wand': 'ミルクをスチームノズルへ（泡立てる）',
       'pitcher>slot': '泡ミルクをエスプレッソへ注ごう',
-      'ice>slot': S.slots[+a.to.slice(5)] === 'glass' ? '氷をタップか、グラスの上をなぞって入れよう' : 'エスプレッソに氷を',
-      'milk>slot': '冷たいミルクを注ごう',
+      'ice>slot': '氷をタップか、グラスの上をなぞって入れよう',
+      'milk>slot': '冷たいミルクを氷のグラスへ',
       'choco>slot': 'エスプレッソにチョコを',
       'dough>oven': '生地をオーブンへ',
       'case>cust': 'ケーキをお客さんへ',
@@ -286,6 +290,7 @@
       audio.play('pay');
       return;
     }
+    if (e === 'peak') { say(`${x.name}のピーク！ ${G.ITEM_NAME[x.k]}の注文が多くなりそう`); return; }
     if (e === 'angry') addFx(x, '帰っちゃった…', 'bad');
     if (e === 'done' || e === 'brew') pop = { ...pop, [x]: (pop[x] || 0) + 1 };
     if (e === 'close') save();
@@ -440,7 +445,7 @@
       <div class="top">
         <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>
         <div class="clock">
-          <span>{G.dayProgress(S) > 0.88 ? '🌙' : '☀️'} <b>{S.day}</b>日目 <b class="tm">{G.clockText(S)}</b></span>
+          <span>{G.dayProgress(S) > 0.88 ? '🌙' : '☀️'} <b>{S.day}</b>日目 <b class="tm">{G.clockText(S)}</b>{#if G.peakOf(S)}{@const pk = G.peakOf(S)}<span class="pk" title="{pk.name}のピーク: {G.ITEM_NAME[pk.k]}が人気"><Cup k={pk.k} size={18} />人気</span>{/if}</span>
           <div class="cbar"><i style="transform:scaleX({G.dayProgress(S)})"></i></div>
         </div>
         <span class="coins">🪙 <b>{yen(S.coins)}</b></span>
@@ -522,7 +527,7 @@
             {/if}
           {/each}
           <!-- マシンに出ているエスプレッソと泡ミルクの鮮度 -->
-          {#each [S.st.espresso.out > 0 && { k: 'src:shotOut', r: G.shotR(S) }, S.st.pitcher.foam && !G.has(S, 'steamer') && { k: 'src:pitcher', r: G.foamR(S) }].filter(Boolean) as g (g.k)}
+          {#each [S.st.espresso.out > 0 && { k: 'src:shotOut', r: G.shotR(S) }, S.st.pitcher.foam && !G.has(S, 'steamer') && { k: 'src:pitcher', r: G.foamR(S) }, ...G.srvIds(S).map((id) => G.srvOf(S, id).n > 0 && { k: 'src:' + id, r: G.srvR(G.srvOf(S, id)) })].filter(Boolean) as g (g.k)}
             {@const p = pr(g.k)}
             {#if p}
               {#if g.r > 0}
@@ -647,6 +652,7 @@
   /* 上の帯 */
   .top { display: flex; align-items: center; gap: 8px; color: var(--cream); }
   .clock { flex: 1; min-width: 0; font-size: 13px; font-weight: 700; }
+  .pk { display: inline-flex; align-items: center; gap: 1px; margin-left: 6px; padding: 0 6px 0 3px; border-radius: 9px; background: #ffe1c4; color: #a4471a; font-size: 11px; font-weight: 800; vertical-align: middle; }
   .clock b { font-size: 16px; } .clock .tm { font-variant-numeric: tabular-nums; margin-left: 4px; }
   .cbar { height: 5px; background: #0004; border-radius: 3px; overflow: hidden; margin-top: 2px; }
   .cbar i { display: block; height: 100%; background: #ffd27a; transform-origin: left; }

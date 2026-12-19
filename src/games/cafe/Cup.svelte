@@ -17,14 +17,16 @@
     <path d="M11 20 h18 l-2 10 a3 3 0 0 1 -3 2 h-8 a3 3 0 0 1 -3 -2 Z" fill="#fff" stroke="#cbbfb2" stroke-width=".8" />
     <path d="M29 22 a3.5 3.5 0 0 1 0 6" fill="none" stroke="#fff" stroke-width="2.4" />
     <ellipse cx="20" cy="20.5" rx="9" ry="2" fill="#7a431d" /><ellipse cx="20" cy="20.3" rx="6" ry="1.1" fill="#b97838" />
-  {:else if k === 'iced' || k === 'ilatte' || k === 'shotIce'}
+  {:else if k === 'iced' || k === 'ilatte' || k === 'shotIce' || k === 'milkIce'}
     <!-- グラス -->
-    {#if k !== 'shotIce'}<path d="M24 3 l-3 10" stroke="#ff7a59" stroke-width="2.2" stroke-linecap="round" />{/if}
+    {#if k !== 'shotIce' && k !== 'milkIce'}<path d="M24 3 l-3 10" stroke="#ff7a59" stroke-width="2.2" stroke-linecap="round" />{/if}
     {#if k === 'iced'}
       <path d="M10.6 13 h18.8 l-2 21 h-14.8 Z" fill="#4a2716" />
     {:else if k === 'ilatte'}
       <path d="M11 17 h18 l-1.7 17 h-14.6 Z" fill="#efe1cc" />
       <path d="M10.6 13 h18.8 l-.4 4.5 h-18 Z" fill="#8a5330" />
+    {:else if k === 'milkIce'}
+      <path d="M11.8 22 h16.4 l-1.2 12 h-14 Z" fill="#f4ede2" />
     {:else}
       <path d="M12.3 27 h15.4 l-.7 7 h-14 Z" fill="#4a2716" />
     {/if}

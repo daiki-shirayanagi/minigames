@@ -18,9 +18,9 @@ export const MENU = {
 };
 export const ITEM_NAME = {
   ...Object.fromEntries(Object.entries(MENU).map(([k, v]) => [k, v.name])),
-  shot: 'エスプレッソ', shotIce: '氷入りエスプレッソ', shotChoco: 'チョコ入りエスプレッソ', cup: '空のカップ', glass: '空のグラス', glassIce: '氷入りのグラス',
+  shot: 'エスプレッソ', shotIce: '氷とエスプレッソのグラス', milkIce: '氷とミルクのグラス', shotChoco: 'チョコ入りエスプレッソ', cup: '空のカップ', glass: '空のグラス', glassIce: '氷入りのグラス',
 };
-const NEXT_OF = { shot: ['latte', 'ilatte', 'mocha'], shotIce: ['ilatte'], shotChoco: ['mocha'], cup: ['hot'], glass: ['iced'], glassIce: ['iced'] };
+const NEXT_OF = { shot: ['latte', 'ilatte', 'mocha'], shotIce: ['ilatte'], milkIce: ['ilatte'], shotChoco: ['mocha'], cup: ['hot'], glass: ['iced', 'ilatte'], glassIce: ['iced', 'ilatte'] };
 // サーバーのコーヒーはいつも熱い。カップに注ぐとホット、氷を入れたグラスに注ぐとアイスコーヒー
 const POURED = { cup: 'hot', glassIce: 'iced' };
 const VESSELS = new Set(['cup', 'glass', 'glassIce']); // 受け渡し台の、まだ中身のない器
@@ -39,6 +39,8 @@ export const T = {
   day: 300, // 8:00〜20:00 を何秒で回すか
   // できあがった物をおいしく出せる秒数（受け渡し台に置いてから）。過ぎても消えないが、もう出せない
   fresh: { hot: 45, iced: 35, latte: 45, ilatte: 35, mocha: 45, cake: 90, shot: 40, shotIce: 40, shotChoco: 40 },
+  server: 120, // サーバーのコーヒーがおいしい秒数（淹れてから）
+  hallFly: 0.9, hallGap: 0.35, // ホール係: 1つ運ぶのにかかる秒数 / 次を出すまでの間
   foam: 40, // 泡ミルクがおいしい秒数（オートスチーマーがあれば落ちない）
 };
 const OPEN_MIN = 8 * 60, CLOSE_MIN = 20 * 60, LAST_ORDER = 19 * 60 + 30;
@@ -139,6 +141,7 @@ function place(S, k, ti = -1, r = 1) {
   setSlot(S, i, k, r);
 }
 const OLD_SHOT = '時間がたったエスプレッソ。ゴミ箱へ';
+const OLD_SRV = 'サーバーのコーヒーが冷めちゃった。ゴミ箱へ';
 // 受け渡し台の i 番に k を置く（できあがった物なら、おいしく出せる時間を付ける）
 // r: 鮮度の割合（0〜1）。省略すると出来たて
 function setSlot(S, i, k, r = 1) {
@@ -150,6 +153,7 @@ export const isStale = (S, i) => !!T.fresh[S.slots[i]] && S.fresh[i] != null && 
 const freshR = (S, i) => (T.fresh[S.slots[i]] && S.fresh[i] != null ? Math.max(0, S.fresh[i] / T.fresh[S.slots[i]]) : 1);
 // マシンに出ているエスプレッソ（いちばん古い1つ）と、泡ミルクの鮮度の割合
 export const shotR = (S) => (S.st.espresso.out > 0 ? Math.max(0, (S.st.espresso.fr[0] ?? T.fresh.shot) / T.fresh.shot) : 1);
+export const srvR = (sv) => (sv.n > 0 ? Math.max(0, (sv.fr ?? T.server) / T.server) : 1);
 export const foamR = (S) => (has(S, 'steamer') ? 1 : Math.max(0, (S.st.pitcher.fr ?? T.foam) / T.foam));
 // 混ぜたら鮮度は平均（アイスラテの冷たいミルクはいつも新鮮）
 const avgR = (...rs) => rs.reduce((a, b) => a + b, 0) / rs.length;
@@ -180,11 +184,11 @@ function srvFree(S, id) {
   const m = srvAt(S, id);
   return !(m && S.st[m].busy);
 }
-const pourable = (S, id, k) => { const s = srvOf(S, id); return s.n > 0 && (!k || s.kind === k) && srvFree(S, id); };
+const pourable = (S, id, k) => { const s = srvOf(S, id); return s.n > 0 && srvR(s) > 0 && (!k || s.kind === k) && srvFree(S, id); };
 // サーバーの数をそろえ、マシンが空ならサーバーをセットしておく（買ったとき・新しい日）
 function setupServers(S) {
   const st = S.st;
-  while (st.xsv.length < srvCount(S) - 1) st.xsv.push({ n: 0, kind: null, ice: false, cupT: 0 });
+  while (st.xsv.length < srvCount(S) - 1) st.xsv.push({ n: 0, kind: null, ice: false, cupT: 0, fr: 0 });
   const ids = srvIds(S);
   for (const m of machIds(S)) {
     if (st[m].on >= 0) continue;
@@ -207,7 +211,7 @@ export function newState() {
       // ドリッパー: at = 'stand'（置き台）/ 'server'（サーバーの上）
       // step: '' → 'ready'（粉まで入った）→ 'bloom'（蒸らし）→ 'pour'（本注ぎ）→ 'drip'（落ちている）→ 'used'
       dripper: { at: 'stand', paper: false, grounds: false, water: 0, step: '', t: 0 },
-      server: { n: 0, kind: null, ice: false, cupT: 0 },
+      server: { n: 0, kind: null, ice: false, cupT: 0, fr: 0 }, // fr: コーヒーがおいしい残り秒数
       xsv: [], // 2つ目からのサーバー（コーヒーマシンを買うと増える）
       machine: { busy: 0, on: -1 },
       machine2: { busy: 0, on: -1 },
@@ -218,6 +222,9 @@ export function newState() {
     },
     staff: { hall: null, drip: null, barista: null },
     cust: [], nextIn: 2, cid: 1,
+    peak: null, // いまのピークと、よく出るメニュー { day, name, k }
+    fly: [], // ホール係が運んでいる途中の物 { id, cid, k, i（台の場所）, t（経過秒） }
+    fid: 1,
     dayStats: { sales: 0, tips: 0, served: 0, lost: 0 },
   };
 }
@@ -228,7 +235,9 @@ export function fixState(s) {
   if (!Array.isArray(s.st.xsv)) s.st.xsv = [];
   if (s.st.machine.on === -1 && !s.st.machine.busy && s.own?.machine && !(s.st.machine2.on >= 0)) s.st.machine.on = 0;
   setupServers(s);
-  for (const sv of [s.st.server, ...s.st.xsv]) { sv.ice = false; if (sv.n > 0) sv.kind = 'hot'; } // サーバーに氷は入れなくなった
+  for (const sv of [s.st.server, ...s.st.xsv]) { sv.ice = false; if (sv.n > 0) sv.kind = 'hot'; if (sv.n > 0 && !(sv.fr > 0)) sv.fr = T.server; } // 前の版のサーバーは淹れたて扱い // サーバーに氷は入れなくなった
+  if (!Array.isArray(s.fly)) s.fly = [];
+  if (s.staff?.hall?.job) { s.fly.push({ id: s.fid++, ...s.staff.hall.job, i: 0, t: 0 }); s.staff.hall = null; } // 前の版: 運んでいる途中の1つ
   s.staff = { ...base.staff, ...(s.staff || {}) };
   if (!Array.isArray(s.fresh)) s.fresh = s.slots.map((k) => (k && T.fresh[k] ? T.fresh[k] : null));
   s.slots.forEach((k, i) => { if (k && T.fresh[k] && s.fresh[i] == null) s.fresh[i] = T.fresh[k]; });
@@ -256,9 +265,22 @@ function arrivalGap(S) {
   const base = 24 / (1 + 0.15 * storeLevel(S) + 0.07 * lv(S, 'deco'));
   return base / rushFactor(S) * (0.7 + Math.random() * 0.6);
 }
+// 混む時間帯（ピーク）。ピークごとに「よく出るメニュー」をランダムに1つ決める
+const PEAKS = [['朝', 8 * 60, 10 * 60], ['ランチ', 12 * 60, 14 * 60], ['夕方', 17 * 60, 19 * 60]];
+function updatePeak(S, emit) {
+  const p = PEAKS.find(([, a, b]) => S.clock >= a && S.clock < b), m = menuOf(S);
+  if (!p || m.length < 2) { S.peak = null; return; }
+  if (S.peak?.day === S.day && S.peak.name === p[0] && m.includes(S.peak.k)) return;
+  const was = S.peak?.day === S.day && S.peak.name === p[0];
+  S.peak = { day: S.day, name: p[0], k: m[Math.floor(Math.random() * m.length)] };
+  if (!was) emit('peak', S.peak);
+}
+// いまのピーク（{ name, k }）/ null
+export const peakOf = (S) => S.peak || null;
 function pickOrder(S) {
-  const m = menuOf(S);
-  const w = m.map((k, i) => (i === m.length - 1 && m.length > 1 ? 1.6 : 1));
+  const m = menuOf(S), pk = S.peak?.k;
+  // ふだんはどれも同じくらい。ピーク中は、その時のメニューが4割ほどに
+  const w = m.map((k) => (k === pk ? Math.max(2, (m.length - 1) * 2 / 3) : 1));
   const one = () => { let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < m.length; i++) { r -= w[i]; if (r <= 0) return m[i]; } return m[0]; };
   let n = 1;
   if (S.served >= 8 && Math.random() < 0.1 + 0.05 * (seats(S) - 2)) n = 2;
@@ -284,10 +306,12 @@ export function tick(S, dt, emit = () => {}) {
   if (S.phase !== 'open') return;
   S.t += dt;
   if (S.served >= 3 || S.day > 1) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / T.day);
+  updatePeak(S, emit);
   const st = S.st;
   const run = (o, k, done) => { if (o[k] > 0) { o[k] -= dt; if (o[k] <= 0) { o[k] = 0; done(); } } };
   S.slots.forEach((k, i) => { if (T.fresh[k] && S.fresh[i] > 0) { S.fresh[i] = Math.max(0, S.fresh[i] - dt); if (!S.fresh[i]) emit('stale', i); } });
   st.espresso.fr = st.espresso.fr.map((f) => Math.max(0, f - dt));
+  for (const id of srvIds(S)) { const sv = srvOf(S, id); if (sv.n > 0 && sv.fr > 0) sv.fr = Math.max(0, sv.fr - dt); }
   if (st.pitcher.foam && !has(S, 'steamer')) st.pitcher.fr = Math.max(0, st.pitcher.fr - dt);
   run(st.grinder, 'busy', () => { st.grinder.dose++; emit('done', 'grinder'); });
   run(st.kettle, 'heat', () => { st.kettle.w = 100; emit('done', 'kettle'); });
@@ -340,6 +364,7 @@ export function tick(S, dt, emit = () => {}) {
 function brewInto(sv, n) {
   sv.kind = 'hot';
   sv.n += n;
+  sv.fr = T.server;
 }
 
 // ---------- スタッフ ----------
@@ -347,23 +372,26 @@ function staffTick(S, dt, emit) {
   const st = S.st, F = S.staff;
   const byUrg = activeCust(S).sort((a, b) => a.pat - b.pat);
   if (has(S, 'hall')) {
-    if (F.hall) {
-      F.hall.t -= dt;
-      if (F.hall.t <= 0) { finishDelivery(S, F.hall.job, emit); F.hall = null; }
-    } else {
+    // 運んでいる物は、台からお客さんへ動いていき、着いたら渡す
+    for (const f of S.fly) { f.t += dt; if (f.t >= T.hallFly) finishDelivery(S, f, emit); }
+    S.fly = S.fly.filter((f) => f.t < T.hallFly);
+    if (F.hall) { F.hall.t -= dt; if (F.hall.t <= 0) F.hall = null; }
+    if (!F.hall) {
       outer: for (const c of byUrg) {
         for (const k of remaining(c)) {
           const i = servable(S, k);
           if (i < 0) continue; // ホール係は受け渡し台にできた物を運ぶだけ
           setSlot(S, i, null);
           c.coming.push(k);
-          F.hall = { t: T.hall, job: { cid: c.id, k } };
+          S.fly.push({ id: S.fid++, cid: c.id, k, i, t: 0 });
+          F.hall = { t: T.hallGap };
           break outer;
         }
       }
     }
   }
   if (has(S, 'dripStaff') && has(S, 'machine')) {
+    for (const id of srvIds(S)) { const sv = srvOf(S, id); if (sv.n > 0 && srvR(sv) <= 0 && srvFree(S, id)) Object.assign(sv, { n: 0, kind: null, fr: 0 }); } // 冷めたコーヒーは捨てる
     if (F.drip) {
       F.drip.t -= dt;
       if (F.drip.t <= 0) { staffBrew(S, emit); F.drip = null; }
@@ -494,6 +522,8 @@ function act(S, src, tgt, emit) {
   const no = (msg) => ({ ok: false, msg });
   const yes = (fn, snd = 'tap') => { if (go) { fn(); emit(snd, tgt); } return { ok: true }; };
   const freeSlot = () => freeSpot(S) >= 0;
+  // 氷のグラス（ミルク入りでも）にエスプレッソ r を入れる
+  const intoGlass = (i, r) => (S.slots[i] === 'milkIce' ? setSlot(S, i, 'ilatte', avgR(r, 1)) : setSlot(S, i, 'shotIce', r));
   if (src === tgt) return no('');
   // 受け渡し台のカップ
   const slotI = (x) => (x?.startsWith('slot:') ? +x.slice(5) : -1);
@@ -521,7 +551,7 @@ function act(S, src, tgt, emit) {
     }
     if (isSrv(src)) {
       if (!sv.n) return no('サーバーは空っぽだよ');
-      return yes(() => Object.assign(sv, { n: 0, kind: null, ice: false }), 'trash');
+      return yes(() => Object.assign(sv, { n: 0, kind: null, ice: false, fr: 0 }), 'trash');
     }
     if (src === 'shotOut') return yes(() => { e.out--; e.fr.shift(); }, 'trash');
     if (src === 'pitcher') return yes(() => (st.pitcher.foam = false), 'trash');
@@ -612,6 +642,7 @@ function act(S, src, tgt, emit) {
         if (!VESSELS.has(cupAt)) return no(cupAt ? 'からっぽのカップかグラスに注ごう' : '先にカップかグラスを置こう');
         if (cupAt === 'glass') return no('先にグラスに氷を入れよう');
         if (sv.n < 1) return no('サーバーが空っぽ');
+        if (srvR(sv) <= 0) return no(OLD_SRV);
         return { ok: true, hold: true };
       }
       return no(has(S, 'machine') ? 'カップの上で傾けて注ぐか、マシンにセットしよう' : 'カップの上で傾けて注ごう');
@@ -621,21 +652,29 @@ function act(S, src, tgt, emit) {
         if (gi < 0) return no('氷を入れるグラスがないよ');
         return yes(() => setSlot(S, gi, 'glassIce'), 'ice');
       }
-      if (cupAt === 'shot' && isStale(S, ti)) return no(OLD_SHOT);
       if (cupAt === 'glass') return yes(() => setSlot(S, ti, 'glassIce'), 'ice');
-      if (cupAt === 'glassIce') return no('氷はもう入っているよ');
-      if (cupAt === 'shot') return yes(() => setSlot(S, ti, 'shotIce', freshR(S, ti)), 'ice');
-      return no(has(S, 'ilatte') ? '氷はグラスか、エスプレッソのカップへ' : '氷は受け渡し台のグラスへ');
+      if (cupAt === 'glassIce' || cupAt === 'shotIce' || cupAt === 'milkIce') return no('氷はもう入っているよ');
+      return no('氷は受け渡し台のグラスへ');
     case 'milk':
       if (tgt === 'wand') {
         if (st.pitcher.foam || st.pitcher.busy) return no('泡ミルクはもうあるよ');
         return yes(() => (st.pitcher.busy = T.steam), 'steam');
       }
+      // アイスラテ: 氷のグラスに、エスプレッソと冷たいミルク（どちらが先でもよい）
       if (cupAt === 'shotIce' && isStale(S, ti)) return no(OLD_SHOT);
       if (cupAt === 'shotIce') return yes(() => setSlot(S, ti, 'ilatte', avgR(freshR(S, ti), 1)), 'milk');
+      if (cupAt === 'glassIce' && has(S, 'ilatte')) return yes(() => setSlot(S, ti, 'milkIce'), 'milk');
+      if (cupAt === 'milkIce') return no('ミルクはもう入っているよ');
+      if (cupAt === 'glass') return no(has(S, 'ilatte') ? '先にグラスに氷を入れよう' : 'ミルクはスチームノズルへ');
       return no(cupAt ? 'このカップにはミルクの泡を' : 'ミルクはスチームノズルへ');
     case 'pitcher':
       if (foamR(S) <= 0) return no('泡ミルクが冷めちゃった。ゴミ箱へ');
+      if (tgt === 'espresso' || tgt === 'shotOut') { // マシンに出ているエスプレッソに注いで、そのままラテに
+        if (!e.out) return no('先にエスプレッソを淹れよう');
+        if (shotR(S) <= 0) return no(OLD_SHOT);
+        if (!freeSlot()) return no('受け渡し台がいっぱい');
+        return yes(() => { place(S, 'latte', -1, avgR(shotR(S), foamR(S))); e.out--; e.fr.shift(); st.pitcher.foam = false; }, 'foam');
+      }
       if ((cupAt === 'shot' || cupAt === 'shotChoco') && isStale(S, ti)) return no(OLD_SHOT);
       if (cupAt === 'shot') return yes(() => { setSlot(S, ti, 'latte', avgR(freshR(S, ti), foamR(S))); st.pitcher.foam = false; }, 'foam');
       if (cupAt === 'shotChoco') return yes(() => { setSlot(S, ti, 'mocha', avgR(freshR(S, ti), foamR(S))); st.pitcher.foam = false; }, 'foam');
@@ -645,9 +684,10 @@ function act(S, src, tgt, emit) {
       if (cupAt === 'shot') return yes(() => setSlot(S, ti, 'shotChoco', freshR(S, ti)), 'milk');
       return no('チョコはエスプレッソのカップへ');
     case 'shotOut':
+      if (shotR(S) <= 0) return no(OLD_SHOT);
+      if (has(S, 'ilatte') && (cupAt === 'glassIce' || cupAt === 'milkIce')) return yes(() => { const r = shotR(S); intoGlass(ti, r); e.out--; e.fr.shift(); }, 'pourCup');
       if (ti >= 0 || tgt === 'slots') {
         if (!freeSlot()) return no('受け渡し台がいっぱい');
-        if (shotR(S) <= 0) return no(OLD_SHOT);
         return yes(() => { const r = shotR(S); place(S, 'shot', ti, r); e.out--; e.fr.shift(); }, 'pourCup');
       }
       return no('エスプレッソは受け渡し台へ');
@@ -662,6 +702,11 @@ function act(S, src, tgt, emit) {
         return yes(() => { place(S, 'cake', ti); st.case.n--; }, 'pourCup');
       }
       return no('ケーキはお客さんへ');
+  }
+  // 台のエスプレッソを、氷のグラスへ
+  if (S.slots[si] === 'shot' && has(S, 'ilatte') && (cupAt === 'glassIce' || cupAt === 'milkIce')) {
+    if (isStale(S, si)) return no(OLD_SHOT);
+    return yes(() => { const r = freshR(S, si); setSlot(S, si, null); intoGlass(ti, r); }, 'pourCup');
   }
   if (si >= 0) return no(tgt.startsWith('slot:') ? '' : 'お客さんへドラッグして渡そう');
   return no('');
@@ -688,11 +733,11 @@ export function pour(S, dt, emit = () => {}) {
 export function pourCup(S, dt, i, emit = () => {}, id = 'server') {
   const sv = srvOf(S, id);
   const res = POURED[S.slots[i]];
-  if (S.phase !== 'open' || !srvFree(S, id) || sv.n < 1 || !res) { sv.cupT = 0; return { ok: false }; }
+  if (S.phase !== 'open' || !srvFree(S, id) || sv.n < 1 || !res || srvR(sv) <= 0) { sv.cupT = 0; return { ok: false }; }
   sv.cupT += dt;
   if (sv.cupT >= T.cupPour) {
     sv.cupT = 0;
-    setSlot(S, i, res); sv.n--; if (!sv.n) sv.kind = null;
+    setSlot(S, i, res, srvR(sv)); sv.n--; if (!sv.n) { sv.kind = null; sv.fr = 0; }
     emit('pourCup', 'slot:' + i);
     return { ok: true, done: true };
   }
@@ -732,7 +777,7 @@ export function nextDay(S) {
   S.dayStats = { sales: 0, tips: 0, served: 0, lost: 0 };
   // 新しい日は片付いたお店から: 台のカップ、サーバーのコーヒー、ドリッパーや機械の中身を全部リセット
   const fresh = newState();
-  S.slots = []; S.fresh = []; S.st = fresh.st; S.staff = fresh.staff; S.cust = [];
+  S.slots = []; S.fresh = []; S.st = fresh.st; S.staff = fresh.staff; S.cust = []; S.fly = [];
   setupServers(S);
 }
 export const clockText = (S) => { const m = Math.floor(S.clock); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
@@ -758,11 +803,33 @@ export function advise(S) {
   for (const c of cs) for (const k of remaining(c)) needs.push(k);
   const want = [...needs];
   const take = (k) => { const i = want.indexOf(k); if (i >= 0) { want.splice(i, 1); return true; } return false; };
-  const use = S.slots.map((k, i) => (!k ? true : isStale(S, i) ? false : VESSELS.has(k) ? null : NEXT_OF[k] ? take(k) || NEXT_OF[k].some((n) => take(n)) : take(k)));
-  // 空のカップは、まだ足りないホット・アイスの数だけ使う（want からは引かない: 淹れる指示が要るので）
-  const left = { cup: want.filter((x) => x === 'hot').length, glass: want.filter((x) => x === 'iced').length };
-  for (let i = 0; i < S.slots.length; i++) if (use[i] === null) use[i] = left[S.slots[i] === 'cup' ? 'cup' : 'glass']-- > 0;
-  const hasVessel = (k) => (k === 'hot' ? S.slots.includes('cup') : S.slots.includes('glass') || S.slots.includes('glassIce'));
+  const bar = has(S, 'barista');
+  const tgtOf = []; // 途中の物が、何になる予定か
+  const use = S.slots.map((k, i) => {
+    if (!k) return true;
+    if (isStale(S, i)) return false;
+    if (VESSELS.has(k)) return null;
+    if (take(k)) { tgtOf[i] = k; return true; }
+    const n = (NEXT_OF[k] || []).find((n) => want.includes(n));
+    if (n) { take(n); tgtOf[i] = n; return true; }
+    return false;
+  });
+  // 台のエスプレッソのうち、アイスラテ用（氷のグラスへ入れる）
+  const shotIl = tgtOf.filter((n, i) => n === 'ilatte' && S.slots[i] === 'shot').length;
+  // 空の器は、まだ足りない数だけ使う（want からは引かない: 淹れる指示が要るので）。グラスはアイスコーヒーが先、残りをアイスラテに
+  const left = { cup: want.filter((x) => x === 'hot').length, iced: want.filter((x) => x === 'iced').length, ilatte: bar ? 0 : want.filter((x) => x === 'ilatte').length + shotIl };
+  const purp = [];
+  for (let i = 0; i < S.slots.length; i++) {
+    if (use[i] !== null) continue;
+    if (S.slots[i] === 'cup') { use[i] = left.cup-- > 0; continue; }
+    const p = left.iced > 0 ? 'iced' : left.ilatte > 0 ? 'ilatte' : null;
+    if (p) { left[p]--; purp[i] = p; }
+    use[i] = !!p;
+  }
+  let ilG = purp.filter((p) => p === 'ilatte').length - shotIl; // アイスラテ用に空いているグラス
+  const hasVessel = (k) => (k === 'hot' ? S.slots.includes('cup') : purp.includes('iced'));
+  const shotFor = () => S.slots.findIndex((x, j) => x === 'shot' && tgtOf[j] === 'ilatte' && !isStale(S, j));
+  const makeShot = () => (e.busy || e.out ? null : !e.dose ? (st.grinder.dose > 0 ? { from: 'dose', to: 'espresso' } : grind()) : !e.cup ? { from: 'cups', to: 'espresso' } : null);
   const vessel = (k) => ({ from: k === 'hot' ? 'cups' : 'glasses', to: 'slots' });
   const grind = () => (!has(S, 'grinder') && !st.grinder.busy && st.grinder.dose < doseCap(S) ? { from: 'beans', to: 'grinder' } : null);
   // サーバーのコーヒーを注ぐ前に、上のドリッパーをどける（使ったペーパーは先に捨てる）
@@ -770,6 +837,7 @@ export function advise(S) {
   // 冷めたエスプレッソ・泡ミルクは捨てる
   if (e.out > 0 && shotR(S) <= 0 && !has(S, 'barista')) return { from: 'shotOut', to: 'trash' };
   if (st.pitcher.foam && foamR(S) <= 0 && !has(S, 'barista')) return { from: 'pitcher', to: 'trash' };
+  if (!has(S, 'dripStaff')) for (const id of srvIds(S)) { const x = srvOf(S, id); if (x.n > 0 && srvR(x) <= 0 && srvFree(S, id) && canDrag(S, id)) return { from: id, to: 'trash' }; }
   // 2) 途中のカップを仕上げる / いらない物を捨てる
   for (let i = 0; i < S.slots.length; i++) {
     const k = S.slots[i], to = 'slot:' + i;
@@ -777,15 +845,32 @@ export function advise(S) {
     if (!use[i]) { if (!free || !FINISHED.has(k) || isStale(S, i)) return { from: to, to: 'trash' }; continue; }
     if (VESSELS.has(k)) {
       if (k === 'glass') return { from: 'ice', to }; // グラスにはまず氷
+      if (purp[i] === 'ilatte') { // アイスラテ: エスプレッソとミルク（どちらが先でも）
+        if (e.out > 0 && shotR(S) > 0) return { from: 'shotOut', to };
+        const j = shotFor(); if (j >= 0) return { from: 'slot:' + j, to };
+        return { from: 'milk', to };
+      }
       const sid = srvIds(S).find((id) => pourable(S, id));
       if (sid) return { from: sid, to, hold: true };
       if (sv.n > 0) { const c = clearServer(); if (c) return c; }
       continue;
     }
     if (k === 'shotIce') return { from: 'milk', to };
+    if (k === 'milkIce') {
+      if (e.out > 0 && shotR(S) > 0) return { from: 'shotOut', to };
+      const j = shotFor(); if (j >= 0) return { from: 'slot:' + j, to };
+      const m = makeShot(); if (m) return m;
+      continue;
+    }
     if (k === 'shot' || k === 'shotChoco') {
-      const target = k === 'shotChoco' ? 'mocha' : ['latte', 'ilatte', 'mocha'].find((n) => needs.includes(n));
-      if (target === 'ilatte') return { from: 'ice', to };
+      const target = k === 'shotChoco' ? 'mocha' : tgtOf[i];
+      if (target === 'shot') continue;
+      if (target === 'ilatte') { // 氷のグラスを用意（あれば上でグラスの方から入れる）
+        if (purp.includes('ilatte')) continue;
+        const gi = S.slots.indexOf('glass'); if (gi >= 0) return { from: 'ice', to: 'slot:' + gi };
+        if (free) return { from: 'glasses', to: 'slots' };
+        continue;
+      }
       if (target === 'mocha' && k === 'shot') return { from: 'choco', to };
       if (st.pitcher.foam) return { from: 'pitcher', to };
       if (!st.pitcher.busy && !has(S, 'steamer')) return { from: 'milk', to: 'wand' };
@@ -832,9 +917,14 @@ export function advise(S) {
         else if (!d.grounds) a = st.grinder.dose > 0 ? { from: 'dose', to: 'dripper' } : grind();
         else if (d.at === 'stand') a = { from: 'dripper', to: 'server' };
       }
+    } else if (k === 'ilatte' && !bar) {
+      // グラスがあればエスプレッソを淹れる（入れるのは上のグラスの所で）。なければグラスから
+      if (ilG-- > 0) a = makeShot();
+      else if (free) a = { from: 'glasses', to: 'slots' };
     } else if (k === 'shot' || k === 'latte' || k === 'ilatte' || k === 'mocha') {
-      if (has(S, 'barista')) continue;
-      if (e.out > 0) a = free ? { from: 'shotOut', to: 'slots' } : null;
+      if (bar) continue;
+      if (k === 'latte' && e.out > 0 && shotR(S) > 0 && st.pitcher.foam && foamR(S) > 0 && free) a = { from: 'pitcher', to: 'espresso' }; // マシンの上でそのままラテに
+      else if (e.out > 0) a = free ? { from: 'shotOut', to: 'slots' } : null;
       else if (!e.busy) {
         if (!e.dose) a = st.grinder.dose > 0 ? { from: 'dose', to: 'espresso' } : grind();
         else if (!e.cup) a = { from: 'cups', to: 'espresso' };
