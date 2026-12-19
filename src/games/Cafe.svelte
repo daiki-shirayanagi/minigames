@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import * as G from './cafe/engine.js';
   import Cup from './cafe/Cup.svelte';
+  import { recipe, NOTE } from './cafe/recipes.js';
   import { createScene } from './cafe/scene3d.js';
   import Person from './cafe/Person.svelte';
   import { makeLook, seeded, STAFF_LOOK } from './cafe/people.js';
@@ -33,7 +34,8 @@
   // BGM はお店にいる間ずっと（タイトル画面と、アプリを閉じている間は止める）
   $effect(() => { audio.music(started && !hidden); });
 
-  const running = $derived(started && !paused && !shopOpen && !news && S.phase === 'open');
+  let book = $state(null); // 作り方の画面（開いているメニュー）
+  const running = $derived(started && !paused && !shopOpen && !news && !book && S.phase === 'open');
 
   // ---------- 表示用 ----------
   const lay = $derived(G.layout(S));
@@ -43,11 +45,14 @@
   const shopAll = $derived(G.shopPreview(S));
   const canBuy = $derived(shop.some((x) => S.coins >= x.price));
   const total = G.SHOP.filter((x) => !x.max).length;
-  const adv = $derived(running && !drag ? G.advise(S) : null);
   const menu = $derived(G.menuOf(S));
-  const newest = $derived(menu.length > 1 ? menu[menu.length - 1] : null);
-  const focusNew = $derived(!!newest && (S.servedBy[newest] || 0) < 2);
-  const hintOn = $derived(!!adv && (S.served < 3 || focusNew || now - lastAct > 6));
+  // 作り方: まだ見ていないメニューがあれば、営業の前に開く（見ている間は時間が止まる）
+  const unseen = $derived(menu.filter((k) => !S.seen.includes(k)));
+  $effect(() => {
+    if (started && !book && !paused && !shopOpen && !news && S.phase === 'open' && unseen.length) openBook(unseen[0]);
+  });
+  function openBook(k) { book = k || book || menu[0]; markSeen(book); }
+  function markSeen(k) { if (k && !S.seen.includes(k)) { S.seen.push(k); save(); } }
   const STAFF = [
     { id: 'hall', name: 'ホール', busy: () => S.fly.length > 0 },
     { id: 'dripStaff', name: 'ドリップ', busy: () => !!S.staff.drip || (G.machIds(S).some((m) => S.st[m].busy > 0) && G.lv(S, 'dripStaff') > 0) },
@@ -55,67 +60,12 @@
   ];
   const staff = $derived(STAFF.filter((x) => G.lv(S, x.id) > 0));
 
-  // 次にやることの一言
-  function tipText(a) {
-    const d = S.st.dripper;
-    if (!a) {
-      if (d.step === 'bloom') return 'じっくり蒸らし中… ふくらむのを待とう';
-      if (d.step === 'drip') return 'ぽたぽた落ちるのを待とう';
-      if (S.st.grinder.busy) return '豆を挽いているところ';
-      if (G.srvIds(S).some((id) => G.srvOf(S, id).cupT)) return '注いでいるところ';
-      if (G.machIds(S).some((m) => S.st[m].busy)) return 'コーヒーマシンで淹れているところ';
-      if (S.st.kettle.heat) return 'お湯を沸かしているところ';
-      return S.cust.length ? 'ちょっと待とう' : 'お客さんを待とう';
-    }
-    const norm = (x) => x.replace(/:\d+$/, '').replace(/^(server|machine|shotOut|pitcher|wand)\d$/, '$1');
-    const k = `${norm(a.from)}>${norm(a.to)}`;
-    const T = {
-      'beans>grinder': '豆をグラインダーへ運ぼう',
-      'paper>dripper': 'ペーパーをドリッパーへ',
-      'dose>dripper': '挽いた粉をドリッパーへ',
-      'dripper>server': 'ドリッパーをサーバーの上へ',
-      'dripper>stand': 'ドリッパーをいったん置き台へ',
-      'dripper>trash': 'ドリッパーをゴミ箱にかざして、ペーパーを捨てよう',
-      'kettle>dripper': d.step === 'pour' ? 'もう一度ケトルで、たっぷり注ごう' : 'ケトルをドリッパーの上で持って、少し注ごう（蒸らし）',
-      'cups>slot': 'カップをタップか、台の上をなぞって置こう',
-      'glasses>slot': 'アイス用に、グラスをタップか台の上をなぞって置こう',
-      'server>machine': '空のサーバーをマシンにセット（入れかえ）',
-      'server>slot': S.slots[+a.to.slice(5)] === 'glassIce' ? '氷のグラスに、熱いコーヒーを注ごう' : 'サーバーをカップの上で傾けて注ごう',
-      'slot>cust': 'カップをお客さんへ渡そう',
-      'slot>counter': 'できあがり！ タップで受け渡し台へ（ホール係が運ぶ）',
-      'slot>trash': 'いらないカップや時間切れの物はゴミ箱へ',
-      'server>trash': G.isSrv(a.from) && G.srvR(G.srvOf(S, a.from)) <= 0 ? '冷めたサーバーのコーヒーは捨てよう' : G.has(S, 'machine') ? 'サーバーの中身を捨てて空けよう' : 'サーバーの中身を捨てて切りかえよう',
-      'dose>machine': '粉をコーヒーマシンへ',
-      'dose>espresso': '粉をエスプレッソマシンへ',
-      'cups>espresso': 'カップをエスプレッソマシンへ',
-      'shotOut>slots': G.itemOf(S, a.from) === 'latte' ? 'できたラテを受け渡し台へ' : 'エスプレッソを受け渡し台へ',
-      'shotOut>trash': 'いらない物・時間切れの物はゴミ箱へ',
-      'milk>slot': 'ミルクを氷のグラスへ',
-      'shotOut>slot': 'エスプレッソを氷のグラスへ',
-      'slot>slot': 'エスプレッソを氷のグラスへ',
-      'glasses>slots': 'グラスをタップか、台の上をなぞって置こう',
-      'milk>wand': 'ミルクをスチームノズルへ（泡立てる）',
-      'pitcher>slot': S.slots[+a.to.slice(5)] === 'shotChoco' ? '泡ミルクをチョコ入りエスプレッソへ（モカ）' : '泡ミルクをエスプレッソへ（カフェラテ）',
-      'ice>slot': '氷をタップか、グラスの上をなぞって入れよう',
-      'choco>slot': /Ice$|ilatte/.test(S.slots[+a.to.slice(5)] || '') ? 'チョコを氷のグラスへ' : 'エスプレッソにチョコを',
-      'dough>oven': '生地をオーブンへ',
-      'case>cust': 'ケーキをお客さんへ',
-    };
-    return T[k] || '';
-  }
   const goal = $derived.by(() => {
-    if (S.served < 3) return { tut: true, text: dragText() || tipText(adv) };
     const next = [...shop].filter((x) => !x.max).sort((a, b) => a.price - b.price)[0] || shop[0];
     if (!next) return { text: '全部そろった！ のんびり営業しよう' };
     return { item: next, text: `${next.icon} ${G.itemName(next, next.lv + 1)}`, p: Math.min(1, S.coins / next.price) };
   });
 
-  function dragText() {
-    if (!drag?.moved) return '';
-    if (drag.src === 'kettle') return drag.pouring ? 'そのまま注ごう…' : 'ドリッパーの上で持っていよう';
-    if (G.isSrv(drag.src) && drag.over?.startsWith('slot:')) return drag.pouring ? 'とくとく…' : 'からっぽのカップの上へ';
-    return '置く場所まで運ぼう';
-  }
   const yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
   const sky = $derived.by(() => {
     const p = G.dayProgress(S);
@@ -270,18 +220,6 @@
   const cntOf = () => [
   ].filter(Boolean);
 
-  // ---------- ヒントの指 ----------
-  let finger = $state(null);
-  function placeFinger() {
-    if (!hintOn || !root || drag || !scene) { finger = null; return; }
-    const to = adv.to === 'slots' ? 'slot:' + Math.max(0, G.freeSpot(S)) : adv.to;
-    const a = scene.project('src:' + adv.from), b = scene.project('drop:' + to);
-    if (!a || !b) { finger = null; return; }
-    const r0 = root.getBoundingClientRect(), r1 = stageEl.getBoundingClientRect();
-    const ox = r1.left - r0.left, oy = r1.top - r0.top;
-    finger = { x1: a.x + ox, y1: a.y + oy, x2: b.x + ox, y2: b.y + oy, hold: !!adv.hold, key: adv.from + adv.to };
-  }
-
   // ---------- 操作の結果 ----------
   function say(msg) {
     toast = msg; clearTimeout(toastT);
@@ -311,7 +249,8 @@
     const r = G.buy(S, it.id, emit);
     if (!r.ok) { if (r.msg) say(r.msg); return; }
     save();
-    if (it.how) { news = it; shopOpen = false; }
+    if (it.cat === 'メニュー') { shopOpen = false; } // 新メニューは、営業にもどるときに作り方を開く
+    else if (it.how) { news = it; shopOpen = false; }
     else say(`${STAFF_LOOK[it.id] ? '' : it.icon + ' '}${G.itemName(it, G.lv(S, it.id))} を入れた！`);
   }
   function nextDay() { G.nextDay(S); save(); }
@@ -381,7 +320,6 @@
         scene.render();
         frame++;
       }
-      if ((fT -= dt) <= 0) { fT = 0.25; placeFinger(); }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -411,7 +349,7 @@
   function key(e) {
     if (!started || e.repeat) return;
     if (e.key === 'Escape' || e.key === 'p') {
-      if (news) news = null; else if (shopOpen) shopOpen = false; else if (S.phase === 'open') paused = !paused;
+      if (news) news = null; else if (book) book = null; else if (shopOpen) shopOpen = false; else if (S.phase === 'open') paused = !paused;
       e.preventDefault();
     }
   }
@@ -455,10 +393,8 @@
         <span class="coins">🪙 <b>{yen(S.coins)}</b></span>
         <button class="btn btn--icon pz" aria-label="休憩（P）" onclick={() => (paused = true)}>⏸</button>
       </div>
-      <button class="goal" class:tut={goal.tut} onclick={() => { if (!goal.tut) shopOpen = true; }}>
-        {#if goal.tut}
-          <span class="gk">はじめての一杯</span><span class="gt">{goal.text}</span><b>{S.served}/3</b>
-        {:else if goal.item}
+      <button class="goal" onclick={() => (shopOpen = true)}>
+        {#if goal.item}
           <span class="gk">つぎ</span><span class="gt">{goal.text}</span>
           <span class="gp"><i style="transform:scaleX({goal.p})"></i></span><b class:ok={goal.p >= 1}>{yen(goal.item.price)}</b>
         {:else}
@@ -492,21 +428,18 @@
           {/each}
           {#each [...lay.row1, ...lay.row2] as id (id)}
             {@const p = pr('lab:' + id)}
-            {#if p && labelOf(id)}
+            {@const info = id === 'case' ? `×${S.st.case.n}` : ''}
+            {#if p && (barOf(id) != null || autoOf(id) || info)}
               <div class="sl" style="left:{p.x}px;top:{p.y}px">
                 {@render bar(barOf(id))}
-                <span>{#if autoOf(id)}<em title="自動"></em>{/if}{labelOf(id)}</span>
+                {#if autoOf(id) || info}<span>{#if autoOf(id)}<em title="自動"></em>{/if}{info}</span>{/if}
               </div>
             {/if}
           {/each}
           {#each lay.srv as id (id)}
             {@const p = pr('lab:' + id)}
             {@const sv = G.srvOf(S, id)}
-            {#if p}<div class="svl" class:hot={sv.n > 0} style="left:{p.x}px;top:{p.y}px">{labelOf(id)}</div>{/if}
-          {/each}
-          {#each lay.shelf as id (id)}
-            {@const p = pr('lab:' + id)}
-            {#if p}<div class="sl sh" style="left:{p.x}px;top:{p.y}px"><span>{G.LABEL[id]}</span></div>{/if}
+            {#if p && (sv.n > 0 || labelOf(id) === '抽出中')}<div class="svl" class:hot={sv.n > 0} style="left:{p.x}px;top:{p.y}px">{labelOf(id)}</div>{/if}
           {/each}
           {#if S.st.dripper.at === 'server' && S.st.dripper.grounds && !G.has(S, 'machine')}
             {@const p = pr('src:dripper')}
@@ -551,17 +484,9 @@
 
       <div class="foot">
         <button class="btn shopbtn" class:glow={canBuy} onclick={() => (shopOpen = true)}>🛒 お店を育てる{#if canBuy}<span class="dot"></span>{/if}</button>
-        <span class="rep">⭐ {S.rep}</span>
+        <button class="btn recbtn" class:glow={unseen.length > 0} onclick={() => openBook()}>📖 作り方</button>
       </div>
     </div>
-
-    {#if finger}
-      {#key finger.key}
-        <div class="finger" class:hold={finger.hold} style="--x1:{finger.x1}px;--y1:{finger.y1}px;--x2:{finger.x2}px;--y2:{finger.y2}px">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 30 C8 26 5 21 5 18 c0 -2 3 -2 4 0 l2 3 V5 c0 -3 4 -3 4 0 v9 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v7 c0 4 -2 7 -4 9 Z" fill="#fff" stroke="#3b2416" stroke-width="1.6" stroke-linejoin="round" /></svg>
-        </div>
-      {/key}
-    {/if}
 
     {#if toast}<div class="toast">{toast}</div>{/if}
 
@@ -621,6 +546,28 @@
             </div>
           {/each}
           <p class="note">※ 買い物中はお店の時間が止まります</p>
+        </div>
+      </div>
+    {/if}
+
+    {#if book}
+      {@const steps = recipe(S, book)}
+      <div class="ov" role="dialog" aria-label="作り方">
+        <div class="card book">
+          <h2>📖 作り方</h2>
+          <div class="tabs">
+            {#each menu as k (k)}
+              <button class="tab" class:on={book === k} onclick={() => { book = k; markSeen(k); }} aria-label={G.MENU[k].name}>
+                <Cup {k} size={34} />{#if !S.seen.includes(k)}<i class="nw">NEW</i>{/if}
+              </button>
+            {/each}
+          </div>
+          <div class="rhead"><Cup k={book} size={56} /><div><b>{G.MENU[book].name}</b><small>{yen(G.MENU[book].price)}</small></div></div>
+          {#if NOTE[book]}<p class="rnote">{NOTE[book]}</p>{/if}
+          <ol class="steps">
+            {#each steps as st, i}<li><span class="si">{st.i}</span><span>{st.t}</span></li>{/each}
+          </ol>
+          <button class="btn go" onclick={() => { for (const k of menu) if (!S.seen.includes(k)) { book = k; markSeen(k); return; } book = null; audio.unlock(); lastAct = now; }}>{unseen.length ? 'つぎの新メニューへ' : S.phase === 'open' ? '営業する' : '閉じる'}</button>
         </div>
       </div>
     {/if}
@@ -745,6 +692,19 @@
   .shopbtn.glow { background: #ffc23d; animation: sglow 1.4s ease-in-out infinite; }
   @keyframes sglow { 50% { background: #ffe08a; } }
   .dot { position: absolute; top: 6px; right: 12px; width: 10px; height: 10px; border-radius: 50%; background: #e74c3c; }
+  .recbtn { white-space: nowrap; font-weight: 800; min-height: 46px; background: #fff3dc; color: var(--ink); box-shadow: 0 4px 0 #2e1b10; }
+  .recbtn.glow { background: #ffe1a8; animation: sglow 1.4s ease-in-out infinite; }
+  .book { max-width: 360px; width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; gap: 8px; }
+  .book h2 { margin: 0; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .tab { position: relative; border: 2px solid #e6d3b8; background: #fffaf2; border-radius: 12px; padding: 4px; cursor: pointer; line-height: 0; }
+  .tab.on { border-color: #c0703a; background: #ffe9cc; }
+  .tab .nw { position: absolute; top: -7px; right: -8px; background: #e74c3c; color: #fff; font-style: normal; font-size: 9px; font-weight: 900; line-height: 14px; padding: 0 5px; border-radius: 999px; }
+  .rhead { display: flex; align-items: center; gap: 10px; justify-content: center; }
+  .rhead b { display: block; font-size: 18px; } .rhead small { color: #8a6a4a; font-weight: 700; }
+  .rnote { margin: 0; font-size: 12px; font-weight: 800; color: #a0502a; background: #fff1e0; border-radius: 8px; padding: 4px 8px; }
+  .steps { text-align: left; margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; }
+  .steps li span.si { display: inline-block; width: 1.5em; }
   .rep { color: #ffe08a; font-weight: 800; background: #0003; border-radius: 999px; padding: 8px 12px; white-space: nowrap; }
 
   .toast { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); background: #2b1a10ee; color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 800; font-size: 14px; z-index: 30; pointer-events: none; animation: tin .2s ease-out; white-space: nowrap; }

@@ -246,6 +246,7 @@ export function newState() {
   return {
     v: 2, t: 0, day: 1, clock: OPEN_MIN, phase: 'open',
     coins: 0, rep: 0, served: 0, lost: 0, best: 0,
+    seen: [], // 作り方を見たメニュー（まだのメニューは、営業の前に作り方を開く）
     servedBy: {}, own: {},
     slots: [], // 受け渡し台に置いたカップ。添字が台の場所で、空いた所は null（取っても他のカップは動かない）
     fresh: [], // できあがった物の残り秒数（slots と同じ添字）。0 になったら出せない
@@ -275,6 +276,7 @@ export function newState() {
 }
 export function fixState(s) {
   const base = newState();
+  if (!Array.isArray(s.seen)) s.seen = menuOf(s); // 前の版から続ける人には、いまあるメニューは見たことに
   for (const k of Object.keys(base)) if (s[k] === undefined) s[k] = base[k];
   for (const k of Object.keys(base.st)) if (k !== 'xsv') s.st[k] = { ...base.st[k], ...(s.st[k] || {}) };
   if (!Array.isArray(s.st.xsv)) s.st.xsv = [];
