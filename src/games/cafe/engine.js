@@ -68,8 +68,8 @@ export const SHOP = [
   { id: 'steamer', icon: '♨️', cat: '自動化', name: 'オートスチーマー', cost: 15000, after: ['espresso'],
     desc: 'ミルクの泡をいつも用意しておく' },
   { id: 'hall', icon: '', cat: 'スタッフ', name: 'ホール係', cost: 20000, after: [],
-    desc: '受け渡し台のカップとサーバーのコーヒーをお客さんへ運ぶ',
-    how: ['できた物は受け渡し台に置けば運んでくれる', 'サーバーのコーヒーもカップに注いで運ぶ'] },
+    desc: '受け渡し台にできた物を、お客さんへ運ぶ',
+    how: ['できあがった物を受け渡し台に置けば、お客さんへ運んでくれる', 'コーヒーを注いだり、ケーキを台に出すのは自分で'] },
   { id: 'cake', icon: '🍰', cat: 'メニュー', name: 'ケーキ', cost: 18000, after: [],
     desc: 'オーブンで焼いてショーケースに並べる',
     how: ['生地をオーブンへドラッグすると4つ焼ける', 'ショーケースからお客さんへドラッグ'] },
@@ -334,14 +334,11 @@ function staffTick(S, dt, emit) {
       F.hall.t -= dt;
       if (F.hall.t <= 0) { finishDelivery(S, F.hall.job, emit); F.hall = null; }
     } else {
-      let sid;
       outer: for (const c of byUrg) {
         for (const k of remaining(c)) {
           const i = servable(S, k);
-          if (i >= 0) { setSlot(S, i, null); }
-          else if ((k === 'hot' || k === 'iced') && (sid = srvIds(S).find((id) => pourable(S, id)))) { const s = srvOf(S, sid); s.n--; if (!s.n) s.kind = null; }
-          else if (k === 'cake' && st.case.n > 0) st.case.n--;
-          else continue;
+          if (i < 0) continue; // ホール係は受け渡し台にできた物を運ぶだけ
+          setSlot(S, i, null);
           c.coming.push(k);
           F.hall = { t: T.hall, job: { cid: c.id, k } };
           break outer;
@@ -791,11 +788,11 @@ export function advise(S) {
     if ((k === 'hot' || k === 'iced') && mach) {
       if (avail > 0) {
         avail--;
-        if (!has(S, 'hall') && free && !hasVessel(k) && srvIds(S).some((id) => pourable(S, id))) a = vessel(k);
+        if (free && !hasVessel(k) && srvIds(S).some((id) => pourable(S, id))) a = vessel(k);
       } else if (!has(S, 'dripStaff')) a = brew();
     } else if (k === 'hot' || k === 'iced') {
       if (sv.n > 0) {
-        if (svLeft-- > 0 && !has(S, 'hall')) {
+        if (svLeft-- > 0) {
           if (free && !hasVessel(k)) a = vessel(k);
           else if (d.at === 'server') a = clearServer();
         }
@@ -816,7 +813,6 @@ export function advise(S) {
       }
       if (!a && k !== 'ilatte' && !st.pitcher.foam && !st.pitcher.busy && !has(S, 'steamer')) a = { from: 'milk', to: 'wand' };
     } else if (k === 'cake') {
-      if (has(S, 'hall') && st.case.n > 0) continue;
       const c = cs.find((c) => remaining(c).includes('cake'));
       if (st.case.n > 0 && c) a = { from: 'case', to: 'cust:' + c.id };
       else if (!st.oven.busy && st.case.n === 0 && !has(S, 'patissier')) a = { from: 'dough', to: 'oven' };
