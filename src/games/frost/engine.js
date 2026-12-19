@@ -4035,7 +4035,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (d > reach) go(o, tgt.x, tgt.z, 6.6, dt, reach - 0.1);
       else {
         o.moving = false; faceTo(o, tgt.x, tgt.z, dt);
-        if (o.atk <= 0) { o.atk = 0.9; o.p.swing = 0.28; hurtWolf(tgt, allyDmg(allyLv()), o.x, o.z); }
+        if (o.atk <= 0) { o.atk = 0.9; o.p.swing = 0.28; hurtWolf(tgt, allyDmg(allyLv()), o.x, o.z, false, true); }
       }
       return;
     }
@@ -4192,7 +4192,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return 0;
   }
   function removeWolf(o) { scene.remove(o.w.g); o.w.mat.dispose(); wolves.splice(wolves.indexOf(o), 1); if (o.label) o.label.kill(); }
-  function hurtWolf(o, dmg, fx, fz, mine = false) {
+  function hurtWolf(o, dmg, fx, fz, mine = false, byAlly = false) {
     o.hp -= dmg; o.flash = 0.15;
     sAt('hit', o.x, o.z);
     const dx = o.x - fx, dz = o.z - fz, d = Math.hypot(dx, dz) || 1, kb = o.boss ? 0.25 : 0.9;
@@ -4216,7 +4216,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       S.kills++;
       if (mine) { if (o.boss) S.me.boss++; else S.me.kills++; }
       if (o.boss) celebrate(o.x, o.z);
-      else if (curTrain()?.k === 'wolf' && nearAllies().length) trainAdd(1);
+      // 修行「オオカミをたおす」: 仲間が倒した分は、プレイヤーから離れていても数える
+      else if (curTrain()?.k === 'wolf' && (byAlly || nearAllies().length)) trainAdd(1);
       sAt('yelp', o.x, o.z);
       burst(o.x, o.z, 0xdfe6f0, 10);
     }
