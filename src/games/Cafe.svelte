@@ -52,7 +52,6 @@
     { id: 'hall', name: 'ホール', busy: () => S.fly.length > 0 },
     { id: 'dripStaff', name: 'ドリップ', busy: () => !!S.staff.drip || (G.machIds(S).some((m) => S.st[m].busy > 0) && G.lv(S, 'dripStaff') > 0) },
     { id: 'patissier', name: 'パティシエ', busy: () => S.st.oven.busy > 0 },
-    { id: 'barista', name: 'バリスタ', busy: () => !!S.staff.barista },
   ];
   const staff = $derived(STAFF.filter((x) => G.lv(S, x.id) > 0));
 
