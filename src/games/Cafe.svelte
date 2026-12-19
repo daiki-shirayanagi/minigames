@@ -257,6 +257,7 @@
       audio.play('pay');
       return;
     }
+    if (e === 'open') { say('開店！ いらっしゃいませ'); audio.play('arrive'); return; }
     if (e === 'peak') { say(`${x.name}のピーク！ ${G.ITEM_NAME[x.k]}の注文が多くなりそう`); return; }
     if (e === 'angry') addFx(x, '帰っちゃった…', 'bad');
     if (e === 'done' || e === 'brew') pop = { ...pop, [x]: (pop[x] || 0) + 1 };
@@ -437,6 +438,7 @@
         <canvas bind:this={canvas}></canvas>
         {#if scene && frame >= 0 && !book}
           {#if G.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
+          {#if G.isPrep(S)}<div class="lo prep">仕込み時間<small>開店まで あと{G.prepLeft(S)}分</small></div>{/if}
           {#each S.cust as c (c.id)}
             {@const p = pr('cust:' + c.id)}
             {#if p && !c.leave}
@@ -667,6 +669,8 @@
   .stage { position: relative; flex: 1; min-height: 0; border-radius: 16px; overflow: hidden; touch-action: none; cursor: grab; background: #f3e1c6; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .stage > :not(canvas) { pointer-events: none; }
+  .lo.prep { left: 50%; right: auto; transform: translateX(-50%); background: #2f7d5b; font-size: 14px; padding: 4px 14px; display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
+  .lo.prep small { font-size: 10px; font-weight: 700; opacity: .9; }
   .lo { position: absolute; top: 10px; right: 10px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; z-index: 2; }
   .bub { position: absolute; transform: translate(-50%, -100%); background: #fffaf0; border-radius: 12px; padding: 3px 5px 4px; box-shadow: 0 2px 0 #0002; animation: bin .35s cubic-bezier(.3, 1.6, .5, 1); }
   .bub::after { content: ''; position: absolute; left: 50%; bottom: -5px; border: 5px solid transparent; border-top-color: #fffaf0; border-bottom: 0; transform: translateX(-50%); }

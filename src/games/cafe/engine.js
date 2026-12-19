@@ -48,6 +48,7 @@ export const T = {
   foam: 40, // 泡ミルクがおいしい秒数（オートスチーマーがあれば落ちない）
 };
 const OPEN_MIN = 8 * 60, CLOSE_MIN = 20 * 60, LAST_ORDER = 19 * 60 + 30;
+const PREP_MIN = 30; // 開店前の仕込み時間（2日目から。お客さんはまだ来ない）
 
 // ---------- お店を育てる ----------
 export const SHOP = [
@@ -362,7 +363,9 @@ const activeCust = (S) => S.cust.filter((c) => !c.leave && !c.gone);
 export function tick(S, dt, emit = () => {}) {
   if (S.phase !== 'open') return;
   S.t += dt;
+  const prep = S.clock < OPEN_MIN;
   if (S.served >= 3 || S.day > 1) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / T.day);
+  if (prep && S.clock >= OPEN_MIN) emit('open');
   updatePeak(S, emit);
   const st = S.st;
   const run = (o, k, done) => { if (o[k] > 0) { o[k] -= dt; if (o[k] <= 0) { o[k] = 0; done(); } } };
@@ -409,7 +412,7 @@ export function tick(S, dt, emit = () => {}) {
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
   if (S.clock < LAST_ORDER) {
     const tutLimit = S.served < 1 ? 1 : S.served < 3 ? 2 : seats(S);
-    S.nextIn -= dt;
+    if (S.clock >= OPEN_MIN) S.nextIn -= dt;
     if (S.nextIn <= 0) {
       if (S.cust.length < Math.min(seats(S), tutLimit)) { addCustomer(S); emit('arrive'); S.nextIn = S.served < 3 ? 10 : arrivalGap(S); }
       else S.nextIn = 1.5;
@@ -843,7 +846,7 @@ export function buy(S, id, emit = () => {}) {
 }
 export function nextDay(S) {
   if (S.phase !== 'closed') return;
-  S.day++; S.clock = OPEN_MIN; S.phase = 'open'; S.nextIn = 2;
+  S.day++; S.clock = OPEN_MIN - PREP_MIN; S.phase = 'open'; S.nextIn = 2;
   S.dayStats = { sales: 0, tips: 0, served: 0, lost: 0 };
   // 新しい日は片付いたお店から: 台のカップ、サーバーのコーヒー、ドリッパーや機械の中身を全部リセット
   const fresh = newState();
@@ -851,7 +854,10 @@ export function nextDay(S) {
   setupServers(S);
 }
 export const clockText = (S) => { const m = Math.floor(S.clock); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
-export const dayProgress = (S) => (S.clock - OPEN_MIN) / (CLOSE_MIN - OPEN_MIN);
+export const dayProgress = (S) => Math.max(0, (S.clock - OPEN_MIN) / (CLOSE_MIN - OPEN_MIN));
+// 仕込み時間中か / 開店までの残り分
+export const isPrep = (S) => S.phase === 'open' && S.clock < OPEN_MIN;
+export const prepLeft = (S) => Math.max(0, Math.ceil(OPEN_MIN - S.clock));
 export const lastOrder = (S) => S.clock >= LAST_ORDER;
 
 // ---------- 次にやるとよいこと（ヒントの指と、自動プレイの両方で使う） ----------
