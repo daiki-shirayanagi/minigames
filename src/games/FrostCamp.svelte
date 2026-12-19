@@ -269,24 +269,23 @@
         {@const a = ui.ally}
         {#if allyOpen}
           <div class="bagpanel allypanel" id="frost-ally" role="dialog" aria-label="仲間と修行" onpointerdown={(e) => e.stopPropagation()}>
-            <div class="ah">🤝 仲間 <b>{a.n}/{a.max}人</b><span class="alv">仲間の力 Lv{a.lv}/{a.lvMax}・攻撃 {a.dmg}</span></div>
+            <div class="ah">🤝 <b>{a.n}/{a.max}</b><span class="alv">💪 Lv{a.lv}</span></div>
             {#if a.train}
               <div class="atrain" class:on={a.train.on}>
-                <div class="att">{a.train.icon} 修行：{a.train.t}</div>
+                <div class="att">{a.train.icon} {a.train.t}</div>
                 {#if a.train.lock}
-                  <small>第{a.train.lock}章からできる</small>
+                  <small>🔒 第{a.train.lock}章</small>
                 {:else}
                   <div class="abar"><i style="width:{Math.min(100, (a.train.cur / a.train.need) * 100)}%"></i></div>
-                  <small><b>{a.train.cur}/{a.train.need}{a.train.unit}</b>　{a.train.hint}</small>
+                  <small><b>{a.train.cur}/{a.train.need}{a.train.unit}</b></small>
                 {/if}
               </div>
             {:else}
-              <div class="atrain"><div class="att">💪 修行はすべてやりとげた！</div></div>
+              <div class="atrain"><div class="att">💪 修行おわり！</div></div>
             {/if}
-            <div class="atip">修行で仲間の力が上がると、攻撃が強くなり、連れていける人数も増える。ボスは章が進むほど大きく、強くなる</div>
             <div class="abtns">
-              <button class="btn dropbtn" class:hint={a.hint && a.inVillage} disabled={!a.inVillage || a.n >= a.max} onclick={() => engine.callAllies()}>{a.inVillage ? (a.n >= a.max ? '満員' : '🙋 仲間を呼ぶ') : '村の中で呼べる'}</button>
-              {#if a.n}<button class="btn dropbtn" onclick={() => engine.dismissAllies()}>🏠 村に帰す</button>{/if}
+              <button class="btn dropbtn" class:hint={a.hint && a.inVillage} disabled={!a.inVillage || a.n >= a.max} onclick={() => engine.callAllies()}>{a.inVillage ? (a.n >= a.max ? '満員' : '🙋 呼ぶ') : '🙋 村で呼べる'}</button>
+              {#if a.n}<button class="btn dropbtn" onclick={() => engine.dismissAllies()}>🏠 帰す</button>{/if}
             </div>
           </div>
         {/if}
@@ -629,10 +628,10 @@
   .allybtn.hint, .allypanel .dropbtn.hint { animation: allyhint 1s ease-in-out infinite alternate; }
   @keyframes allyhint { from { box-shadow: 0 0 0 0 #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1); } to { box-shadow: 0 0 0 5px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1.08); } }
   .allybtn.on { box-shadow: 0 0 0 3px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); }
-  .allypanel { width: min(320px, calc(100vw - 24px)); padding: 10px 12px 12px; }
+  .allypanel { width: min(240px, calc(100vw - 24px)); padding: 10px 12px 12px; }
   .allypanel .ah { font-size: 15px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
   .allypanel .ah b { font-size: 17px; color: #b8440f; }
-  .allypanel .alv { font-size: 12px; color: #6a6580; }
+  .allypanel .alv { margin-left: auto; font-size: 13px; color: #6a6580; font-weight: 800; }
   .atrain { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(15, 13, 43, .06); }
   .atrain.on { background: rgba(255, 210, 74, .3); }
   .atrain .att { font-size: 14px; }
@@ -640,7 +639,6 @@
   .atrain small b { color: #2a2440; font-size: 13px; }
   .abar { margin-top: 6px; height: 8px; border-radius: 4px; background: rgba(15, 13, 43, .15); overflow: hidden; }
   .abar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb340, #ff7a2a); transition: width .2s; }
-  .atip { margin-top: 8px; font-size: 11px; color: #6a6580; font-weight: 700; }
   .abtns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
   .abtns .dropbtn:disabled { opacity: .5; }
   .inv { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }

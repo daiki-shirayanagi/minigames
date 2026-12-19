@@ -97,12 +97,12 @@ const TRAIN = [
   { k: 'fire', n: 15, ch: 5 }, { k: 'bath', n: 15, ch: 6 }, { k: 'fall', n: 15, ch: 7 }, { k: 'run', n: 800, ch: 8 },
   { k: 'wolf', n: 8, ch: 9 }, { k: 'fall', n: 25, ch: 10 },
 ];
-const TRAIN_T = {
-  bath: ['♨️', '仲間と雪原の温泉につかる', '秒', '温泉の湯の中に、仲間といっしょに立っていよう'],
-  fall: ['🏞️', '仲間と湯けむりの滝に打たれる', '秒', '温泉の東の崖にある滝つぼに、仲間といっしょに立っていよう'],
-  run: ['🏃', '仲間と雪原を走る', 'm', '犬ぞりには乗らずに、村の外の雪原を仲間と歩こう'],
-  fire: ['🔥', '夜、仲間とかまどを囲む', '秒', '夜のあいだ、火のついたかまどのそばに仲間といよう'],
-  wolf: ['🐺', '仲間といっしょにオオカミをたおす', '匹', '仲間を連れて、オオカミをたおそう（だれがたおしてもよい）'],
+const TRAIN_T = { // [アイコン, 短い名前（仲間パネルに出す）, 単位]
+  bath: ['♨️', '雪原の温泉につかる', '秒'],
+  fall: ['🏞️', '湯けむりの滝に打たれる', '秒'],
+  run: ['🏃', '雪原を歩く', 'm'],
+  fire: ['🔥', '夜にかまどを囲む', '秒'],
+  wolf: ['🐺', 'オオカミをたおす', '匹'],
 };
 const ALLY_N = [2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 5]; // 仲間の力 Lv ごとの、連れていける人数
 const allyDmg = (lv) => 2 + 1.6 * lv; // 仲間の1撃（0.9秒ごと）
@@ -5255,7 +5255,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (allyHint && allies().length) allyHint = false;
       const a = allyOpen() ? {
         hint: allyHint, n: allies().length, max: allyMax(), lv: allyLv(), lvMax: TRAIN.length, dmg: Math.round(allyDmg(allyLv())), inVillage: zoneOf(player.x, player.z) === 0,
-        train: T ? { icon: tt[0], t: tt[1], hint: tt[3], cur: Math.floor(S.ally.p || 0), need: T.n, unit: tt[2], lock: chOf(S.q) < T.ch ? T.ch : 0, on: trainOn } : null,
+        train: T ? { icon: tt[0], t: tt[1], cur: Math.floor(S.ally.p || 0), need: T.n, unit: tt[2], lock: chOf(S.q) < T.ch ? T.ch : 0, on: trainOn } : null,
       } : null;
       const key = JSON.stringify(a);
       if (key !== allyKey) { allyKey = key; ui.ally = a; }
