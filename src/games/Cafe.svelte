@@ -71,8 +71,8 @@
       'dripper>stand': 'ドリッパーをいったん置き台へ',
       'dripper>trash': 'ドリッパーをゴミ箱にかざして、ペーパーを捨てよう',
       'kettle>dripper': d.step === 'pour' ? 'もう一度ケトルで、たっぷり注ごう' : 'ケトルをドリッパーの上で持って、少し注ごう（蒸らし）',
-      'cups>slot': 'カップをタップして受け渡し台へ置こう',
-      'glasses>slot': 'アイス用に、グラスをタップして台へ置こう',
+      'cups>slot': 'カップをタップか、台の上をなぞって置こう',
+      'glasses>slot': 'アイス用に、グラスをタップか台の上をなぞって置こう',
       'server>slot': S.st.server.kind === 'iced' ? 'サーバーをグラスの上で傾けて注ごう' : 'サーバーをカップの上で傾けて注ごう',
       'slot>cust': 'カップをお客さんへ渡そう',
       'slot>trash': 'いらないカップはゴミ箱へ',
@@ -175,7 +175,7 @@
   }
   function up(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    const { src, over, moved, dumped } = drag;
+    const { src, over, moved, dumped, laid } = drag;
     drag = null; S.dragKettle = false; S.st.server.cupT = 0;
     lastAct = now;
     if (!moved) {
@@ -187,7 +187,7 @@
       }
       idleTip(src); return;
     }
-    if (!over || G.isHold(src, over) || (dumped && over === 'trash')) return;
+    if (!over || G.isHold(src, over) || (dumped && over === 'trash') || (laid && over.startsWith('slot:'))) return;
     const r = G.drop(S, src, over, emit);
     if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
   }
@@ -307,6 +307,10 @@
       if (running) {
         G.tick(S, dt, emit);
         // ケトルをドリッパー（サーバー）の上で持っている間は注ぐ
+        // カップ・グラスを持ったまま受け渡し台の空いた場所を通ると、そこへ次々に置いていく
+        if ((drag?.src === 'cups' || drag?.src === 'glasses') && drag.moved && drag.over?.startsWith('slot:') && !S.slots[+drag.over.slice(5)]) {
+          if (G.drop(S, drag.src, drag.over, emit).ok) drag.laid = (drag.laid || 0) + 1;
+        }
         // ドリッパーをゴミ箱にかざすと、中身（ペーパーと粉）だけ捨てる。持ったまま置き台かサーバーへ戻せる
         if (drag?.src === 'dripper' && drag.moved && drag.over === 'trash' && G.check(S, 'dripper', 'trash').ok) {
           G.drop(S, 'dripper', 'trash', emit);
