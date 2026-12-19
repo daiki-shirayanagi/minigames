@@ -1127,7 +1127,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       }
       return null;
     }
-    layout() { this.items.forEach((it, i) => { this.slot(i, it.tp); it.mesh.visible = i < 80; }); }
+    layout() { this.items.forEach((it, i) => { this.slot(i, it.tp); it.mesh.visible = !this.hidden && i < 80; }); } // hidden = 見た目だけ消す（飾りで遊んでいる間）
     update(dt) { const k = Math.min(1, dt * 14); for (const it of this.items) if (!it.flying) it.mesh.position.lerp(it.tp, k); }
     clear() { for (const it of this.items) it.mesh.parent?.remove(it.mesh); this.items = []; }
   }
@@ -2907,6 +2907,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const n = Math.min(1.1, Math.max(0.25, Math.hypot(w.x - player.x, w.z - player.z) / 5));
     play = { p, P, t: 0, st, from: { x: player.x, z: player.z }, n };
     player.vx = player.vz = 0; player.dump = null;
+    player.carrier.hidden = true; player.carrier.layout(); // 遊ぶ間は背中の荷物を見た目だけ降ろす
     snd.play('put');
   }
   function stopPlay() {
@@ -2914,6 +2915,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const { p, P } = play, g = p.bld.children[0];
     if (P.ride) { g.userData.ride = false; }
     play = null;
+    player.carrier.hidden = false; player.carrier.layout();
     pose(pl); pl.g.visible = true; pl.g.position.y = 0; pl.g.scale.setScalar(1);
     const d = playWorld(p, P.door[0], 0, P.door[1]);
     player.x = d.x; player.z = d.z; player.vx = player.vz = 0;
