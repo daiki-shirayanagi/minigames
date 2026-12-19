@@ -218,7 +218,7 @@
   // 台の下の文字・進み具合
   function labelOf(id) {
     const st = S.st;
-    if (G.isSrv(id)) { const s = G.srvOf(S, id); const m = G.srvAt(S, id); if (m && S.st[m].busy) return '抽出中'; return s.n ? `コーヒー ×${s.n}` : G.has(S, 'machine') ? '空' : 'サーバー'; }
+    if (G.isSrv(id)) { const s = G.srvOf(S, id); const m = G.srvAt(S, id); if (m && S.st[m].busy) return '抽出中'; return s.n ? `×${s.n}` : G.has(S, 'machine') ? '空' : 'サーバー'; }
     if (id === 'case') return `ケーキ ×${st.case.n}`;
     if (G.isMach(id)) return 'コーヒーマシン';
     if (id === 'rack') return lay.row1.length > 3 ? '' : 'サーバー置き';
