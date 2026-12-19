@@ -23,7 +23,7 @@ while (S.day <= DAYS) {
     const a = holding;
     let go = false;
     if (a.from === 'kettle') { const b = G.advise(S); go = !!b && b.from === 'kettle' && G.pour(S, dt).ok; }
-    else if (a.from === 'server') go = !G.pourCup(S, dt, +a.to.slice(5)).done && ['cup', 'glass'].includes(S.slots[+a.to.slice(5)]);
+    else if (G.isSrv(a.from)) go = !G.pourCup(S, dt, +a.to.slice(5), undefined, a.from).done && ['cup', 'glass'].includes(S.slots[+a.to.slice(5)]);
     if (go) continue;
     holding = null; S.dragKettle = false; cool = 0.4;
   }

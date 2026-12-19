@@ -49,7 +49,7 @@
   const hintOn = $derived(!!adv && (S.served < 3 || focusNew || now - lastAct > 6));
   const STAFF = [
     { id: 'hall', name: 'ホール', busy: () => !!S.staff.hall },
-    { id: 'dripStaff', name: 'ドリップ', busy: () => !!S.staff.drip || (S.st.machine.busy > 0 && G.lv(S, 'dripStaff') > 0) },
+    { id: 'dripStaff', name: 'ドリップ', busy: () => !!S.staff.drip || (G.machIds(S).some((m) => S.st[m].busy > 0) && G.lv(S, 'dripStaff') > 0) },
     { id: 'patissier', name: 'パティシエ', busy: () => S.st.oven.busy > 0 },
     { id: 'barista', name: 'バリスタ', busy: () => !!S.staff.barista },
   ];
@@ -62,11 +62,13 @@
       if (d.step === 'bloom') return 'じっくり蒸らし中… ふくらむのを待とう';
       if (d.step === 'drip') return 'ぽたぽた落ちるのを待とう';
       if (S.st.grinder.busy) return '豆を挽いているところ';
-      if (S.st.server.cupT) return '注いでいるところ';
+      if (G.srvIds(S).some((id) => G.srvOf(S, id).cupT)) return '注いでいるところ';
+      if (G.machIds(S).some((m) => S.st[m].busy)) return 'コーヒーマシンで淹れているところ';
       if (S.st.kettle.heat) return 'お湯を沸かしているところ';
       return S.cust.length ? 'ちょっと待とう' : 'お客さんを待とう';
     }
-    const k = `${a.from}>${a.to.replace(/:\d+$/, '')}`;
+    const norm = (x) => x.replace(/:\d+$/, '').replace(/^(server|machine)\d$/, '$1');
+    const k = `${norm(a.from)}>${norm(a.to)}`;
     const T = {
       'beans>grinder': '豆をグラインダーへ運ぼう',
       'paper>dripper': 'ペーパーをドリッパーへ',
@@ -77,11 +79,13 @@
       'kettle>dripper': d.step === 'pour' ? 'もう一度ケトルで、たっぷり注ごう' : 'ケトルをドリッパーの上で持って、少し注ごう（蒸らし）',
       'cups>slot': 'カップをタップか、台の上をなぞって置こう',
       'glasses>slot': 'アイス用に、グラスをタップか台の上をなぞって置こう',
-      'server>slot': S.st.server.kind === 'iced' ? 'サーバーをグラスの上で傾けて注ごう' : 'サーバーをカップの上で傾けて注ごう',
+      'server>machine': G.srvOf(S, a.from)?.ice ? '氷入りのサーバーをマシンにセット（アイス用）' : '氷なしのサーバーをマシンにセット（ホット用）',
+      'ice>machine': 'アイス用に、マシンのサーバーへ氷を',
+      'server>slot': G.srvOf(S, a.from)?.kind === 'iced' ? 'サーバーをグラスの上で傾けて注ごう' : 'サーバーをカップの上で傾けて注ごう',
       'slot>cust': 'カップをお客さんへ渡そう',
       'slot>trash': 'いらないカップや時間切れの物はゴミ箱へ',
       'ice>server': 'アイス用に、先に氷をサーバーへ',
-      'server>trash': 'サーバーの中身を捨てて切りかえよう',
+      'server>trash': G.has(S, 'machine') ? 'サーバーの中身を捨てて空けよう' : 'サーバーの中身を捨てて切りかえよう',
       'dose>machine': '粉をコーヒーマシンへ',
       'dose>espresso': '粉をエスプレッソマシンへ',
       'cups>espresso': 'カップをエスプレッソマシンへ',
@@ -106,7 +110,7 @@
   function dragText() {
     if (!drag?.moved) return '';
     if (drag.src === 'kettle') return drag.pouring ? 'そのまま注ごう…' : 'ドリッパーの上で持っていよう';
-    if (drag.src === 'server' && drag.over?.startsWith('slot:')) return drag.pouring ? 'とくとく…' : 'からっぽのカップの上へ';
+    if (G.isSrv(drag.src) && drag.over?.startsWith('slot:')) return drag.pouring ? 'とくとく…' : 'からっぽのカップの上へ';
     return '置く場所まで運ぼう';
   }
   const yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
@@ -180,7 +184,7 @@
   function up(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const { src, over, moved, dumped, laid } = drag;
-    drag = null; S.dragKettle = false; S.st.server.cupT = 0;
+    drag = null; S.dragKettle = false; for (const id of G.srvIds(S)) G.srvOf(S, id).cupT = 0;
     lastAct = now;
     if (!moved) {
       // カップ・グラスはタップするだけで、受け渡し台の空いている所へ順に置ける
@@ -204,27 +208,30 @@
       pitcher: 'ミルクをスチームノズルへドラッグして泡立てよう',
       case: 'オーブンでケーキを焼こう',
       dripper: 'ドリップ中は動かせないよ',
-    }[src] || `${G.LABEL[src] || 'カップ'}をドラッグして運ぼう`;
+    }[src] || (G.isSrv(src) ? (G.srvAt(S, src) ? 'いま抽出中' : '空っぽだよ') : '') || `${G.LABEL[src] || 'カップ'}をドラッグして運ぼう`;
     say(msg);
   }
   // 台の下の文字・進み具合
   function labelOf(id) {
     const st = S.st;
-    if (id === 'server') return st.server.n ? `${st.server.kind === 'iced' ? 'アイス' : 'ホット'} ×${st.server.n}` : st.server.ice ? '氷入り' : 'サーバー';
+    if (G.isSrv(id)) { const s = G.srvOf(S, id); const m = G.srvAt(S, id); if (m && S.st[m].busy) return s.ice ? 'アイス抽出中' : 'ホット抽出中'; return s.n ? `${s.kind === 'iced' ? 'アイス' : 'ホット'} ×${s.n}` : s.ice ? '氷入り' : G.has(S, 'machine') ? '空' : 'サーバー'; }
     if (id === 'case') return `ケーキ ×${st.case.n}`;
+    if (G.isMach(id)) return G.has(S, 'machine2') ? 'マシン' : 'コーヒーマシン';
+    if (id === 'rack') return lay.row1.length > 3 ? '' : 'サーバー置き';
     if (id === 'stand') return 'ドリッパー';
     if (id === 'stove') return 'ケトル';
     if (id === 'wand') return 'スチーム';
     if (id === 'espresso') return 'エスプレッソ';
     return G.LABEL[id];
   }
-  const autoOf = (id) => ({ grinder: 'grinder', machine: 'dripStaff', espresso: 'autoEsp', wand: 'steamer', oven: 'patissier' })[id] && G.has(S, { grinder: 'grinder', machine: 'dripStaff', espresso: 'autoEsp', wand: 'steamer', oven: 'patissier' }[id]);
+  const AUTO = { grinder: 'grinder', machine: 'dripStaff', machine2: 'dripStaff', espresso: 'autoEsp', wand: 'steamer', oven: 'patissier' };
+  const autoOf = (id) => AUTO[id] && G.has(S, AUTO[id]);
   function barOf(id) {
     const st = S.st;
     if (id === 'grinder') return prog(st.grinder, 'busy', G.T.grind);
-    if (id === 'server') { const d = st.dripper; return d.at === 'server' && d.step === 'bloom' ? 1 - d.t / G.T.bloom : d.at === 'server' && d.step === 'drip' ? 1 - d.t / G.T.drip : prog(st.machine, 'busy', G.T.machine); }
+    if (id === 'server') { const d = st.dripper; return d.at === 'server' && d.step === 'bloom' ? 1 - d.t / G.T.bloom : d.at === 'server' && d.step === 'drip' ? 1 - d.t / G.T.drip : null; }
     if (id === 'stove') return prog(st.kettle, 'heat', G.has(S, 'kettle') ? G.T.kettleHeatFast : G.T.kettleHeat);
-    if (id === 'machine') return prog(st.machine, 'busy', G.T.machine);
+    if (G.isMach(id)) return prog(st[id], 'busy', G.T.machine);
     if (id === 'espresso') return prog(st.espresso, 'busy', G.T.esp);
     if (id === 'wand') return prog(st.pitcher, 'busy', G.T.steam);
     if (id === 'oven') return prog(st.oven, 'busy', G.T.oven);
@@ -298,7 +305,8 @@
   onMount(() => {
     window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + G.freeSpot(S) } : a; }; // 自動テスト用
     window.__cafeSlots = () => [...S.slots];
-    window.__cafeDrag = () => drag && { ...drag, cupT: S.st.server.cupT, slots: [...S.slots], n: S.st.server.n };
+    window.__cafeDrag = () => drag && { ...drag, cupT: G.isSrv(drag.src) ? G.srvOf(S, drag.src).cupT : 0, slots: [...S.slots] };
+    window.__cafeS = () => $state.snapshot(S);
     window.__cafeAt = (k) => { const p = scene?.project(k), r = stageEl?.getBoundingClientRect(); return p && r ? [r.left + p.x, r.top + p.y] : null; };
     try {
       saved = JSON.parse(localStorage.getItem(G.SAVE_KEY));
@@ -321,8 +329,8 @@
           drag.dumped = true;
           say('ポイッ！ 置き台かサーバーへ戻そう');
         }
-        if (drag?.src === 'server' && drag.moved && drag.over?.startsWith('slot:')) {
-          const r = G.pourCup(S, dt, +drag.over.slice(5), emit);
+        if (G.isSrv(drag?.src) && drag.moved && drag.over?.startsWith('slot:')) {
+          const r = G.pourCup(S, dt, +drag.over.slice(5), emit, drag.src);
           drag.pouring = r.ok && !r.done;
           if (r.ok && now - pourMsgAt > 0.5) { pourMsgAt = now; audio.play('pour'); }
           if (r.done) lastAct = now;
@@ -331,7 +339,7 @@
           drag.pouring = r.ok;
           if (!r.ok && r.msg && now - pourMsgAt > 1.5) { pourMsgAt = now; say(r.msg); }
           if (r.ok && now - pourMsgAt > 0.6) { pourMsgAt = now; audio.play('pour'); }
-        } else if (drag) { drag.pouring = false; if (drag.src === 'server') S.st.server.cupT = 0; }
+        } else if (drag) { drag.pouring = false; if (G.isSrv(drag.src)) G.srvOf(S, drag.src).cupT = 0; }
       }
       if (scene && started) {
         const l = drag ? local(drag.x, drag.y) : null;
@@ -451,12 +459,17 @@
           {/each}
           {#each [...lay.row1, ...lay.row2] as id (id)}
             {@const p = pr('lab:' + id)}
-            {#if p}
+            {#if p && labelOf(id)}
               <div class="sl" style="left:{p.x}px;top:{p.y}px">
                 {@render bar(barOf(id))}
                 <span>{#if autoOf(id)}<em title="自動"></em>{/if}{labelOf(id)}</span>
               </div>
             {/if}
+          {/each}
+          {#each lay.srv as id (id)}
+            {@const p = pr('lab:' + id)}
+            {@const sv = G.srvOf(S, id)}
+            {#if p}<div class="svl" class:iced={sv.ice || sv.kind === 'iced'} class:hot={sv.kind === 'hot'} style="left:{p.x}px;top:{p.y}px">{labelOf(id)}</div>{/if}
           {/each}
           {#each lay.shelf as id (id)}
             {@const p = pr('lab:' + id)}
@@ -650,6 +663,9 @@
   .gauge i { position: absolute; left: 0; right: 0; bottom: 0; background: #7cc4ff; }
   .gauge b { position: absolute; left: 0; right: 0; height: 2px; background: #fff; }
   .dstep { position: absolute; transform: translate(-50%, -48px); font-size: 10px; font-weight: 800; color: #5b361e; background: #fffaf0; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+  .svl { position: absolute; transform: translate(-50%, -100%); padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: 800; background: #fffdf8e6; color: #7a6a5a; box-shadow: 0 1px 3px #0003; pointer-events: none; white-space: nowrap; }
+  .svl.hot { background: #ffe1c4; color: #8a3f12; }
+  .svl.iced { background: #d8efff; color: #1f5f8a; }
   .fresh { position: absolute; width: 40px; height: 5px; transform: translate(-50%, 26px); border-radius: 3px; background: #0003; overflow: hidden; box-shadow: 0 0 0 1.5px #fff; }
   .fresh i { display: block; height: 100%; transform-origin: left; transition: background .5s; }
   .stale { position: absolute; transform: translate(-50%, 20px); font-size: 10px; font-weight: 800; color: #fff; background: #8a7f78; border-radius: 999px; padding: 0 6px; white-space: nowrap; }

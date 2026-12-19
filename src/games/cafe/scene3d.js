@@ -285,7 +285,7 @@ function build(scene) {
     g.userData.src = 'dripper';
     return { g, paper, grounds, bloom, drops };
   })();
-  B.server = (() => {
+  const mkServer = (id) => {
     const gl = cyl(0.22, 0.2, 0.42, glassMat(), 28, true); gl.position.y = 0.21; gl.castShadow = false;
     const bottom = cyl(0.2, 0.2, 0.01, glassMat()); bottom.position.y = 0.005;
     const liquid = cyl(0.19, 0.185, 1, 0x5a3420); liquid.position.y = 0.01;
@@ -294,8 +294,15 @@ function build(scene) {
     const lid = cyl(0.23, 0.23, 0.04, 0x3a3a3a); lid.position.y = 0.43;
     const h = tor(0.09, 0.022, 0x3a3a3a, Math.PI); h.position.set(0.24, 0.22, 0); h.rotation.z = -Math.PI / 2;
     const steam = steamFx(); steam.position.y = 0.48;
-    const g = grp(bottom, liquid, ice, gl, lid, h, steam); g.userData.src = 'server';
+    const g = grp(bottom, liquid, ice, gl, lid, h, steam); g.userData.src = id;
     return { g, liquid, ice, lid, steam };
+  };
+  for (const id of ['server', 'server2', 'server3', 'server4']) B[id] = mkServer(id);
+  // サーバー置き（コーヒーマシンのとなり）: 木のトレーに丸い敷物
+  B.rack = (() => {
+    const tray = rbox(0.98, 0.05, 0.5, 0.025, 0xb07a4f); tray.position.y = 0.025;
+    const rings = [0, 1, 2, 3].map(() => { const r = tor(0.17, 0.02, 0x8a5a3b); r.rotation.x = Math.PI / 2; return r; });
+    return { g: grp(tray, ...rings), tray, rings };
   })();
   B.stove = (() => { const b = rbox(0.6, 0.08, 0.5, 0.03, 0x3c3f46); b.position.y = 0.04; const r = tor(0.15, 0.02, 0x25272c); r.rotation.x = Math.PI / 2; r.position.y = 0.09;
     const flame = new THREE.Group(); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const f = mesh(new THREE.ConeGeometry(0.03, 0.08, 8), toon(0x4aa8ff, { emissive: 0x1a5aff })); f.position.set(Math.cos(a) * 0.14, 0.12, Math.sin(a) * 0.14); flame.add(f); }
@@ -314,9 +321,19 @@ function build(scene) {
     const g = grp(body, stream, steam); g.userData.src = 'kettle';
     return { g, body, stream, steam, tip: new THREE.Vector3(0.44, 0.38, 0) };
   })();
-  B.machine = (() => { const body = rbox(0.62, 0.7, 0.5, 0.08, 0x33353c); body.position.y = 0.35; const scr = rbox(0.26, 0.1, 0.02, 0.01, toon(0x7fe0b8, { emissive: 0x2a7a5a }));
-    scr.position.set(-0.1, 0.55, 0.25); const light = sph(0.04, 0x666666); light.position.set(0.18, 0.55, 0.25); const noz = cyl(0.05, 0.03, 0.08, 0x222222); noz.position.set(0, 0.3, 0.18);
-    return { g: grp(body, scr, light, noz), light, scr }; })();
+  // コーヒーマシン: 手前の台にサーバーをセットする（上の注ぎ口から落ちる）
+  const mkMachine = () => {
+    const base = rbox(0.62, 0.05, 0.6, 0.02, 0x2a2c31); base.position.set(0, 0.025, 0.05);
+    const plate = cyl(0.2, 0.2, 0.012, 0x55585f); plate.position.set(0, 0.056, 0.14);
+    const col = rbox(0.62, 0.66, 0.28, 0.06, 0x33353c); col.position.set(0, 0.33, -0.15);
+    const head = rbox(0.62, 0.16, 0.56, 0.05, 0x3d4047); head.position.set(0, 0.6, 0);
+    const scr = rbox(0.26, 0.07, 0.02, 0.01, toon(0x7fe0b8, { emissive: 0x2a7a5a })); scr.position.set(-0.1, 0.61, 0.285);
+    const light = sph(0.035, 0x666666); light.position.set(0.18, 0.61, 0.285);
+    const noz = cyl(0.06, 0.035, 0.05, 0x222222); noz.position.set(0, 0.505, 0.14);
+    const drops = [sph(0.02, 0x4a2716), sph(0.016, 0x4a2716)];
+    return { g: grp(base, plate, col, head, scr, light, noz, ...drops), light, scr, drops };
+  };
+  B.machine = mkMachine(); B.machine2 = mkMachine();
   B.espresso = (() => { const body = rbox(0.7, 0.36, 0.5, 0.08, 0xc9cdd2); body.position.y = 0.5; const top = rbox(0.72, 0.06, 0.52, 0.02, 0xaab0b7); top.position.y = 0.7;
     const head = cyl(0.08, 0.08, 0.06, 0x8d939a); head.position.set(0, 0.29, 0.14); const pf = rbox(0.24, 0.04, 0.06, 0.015, 0x2a2a2a); pf.position.set(0.12, 0.25, 0.16);
     const dosed = cyl(0.07, 0.07, 0.03, 0x6b3b1e); dosed.position.set(0, 0.25, 0.14);
@@ -412,9 +429,24 @@ export function createScene(canvas) {
     const zs = rows.length === 2 ? [0.15, 1.6] : [0.5];
     const shelfZ = rows.length === 2 ? -1.15 : -1.05;
     const P = {};
-    rows.forEach((r, ri) => r.forEach((id, i) => { P[id] = new THREE.Vector3(-1.85 + (i + 0.5) * (3.7 / r.length), 0, zs[ri]); }));
+    // 段の中の幅（コーヒーマシンのころは、粉を置くグラインダーを広めに、サーバー置きはサーバーの数で）
+    const nPad = G.padCount(S);
+    const wOf = (id) => (!L.srv.length ? 1 : id === 'grinder' ? 1.2 : id === 'rack' ? (nPad > 1 ? 1 : 0.7) : 1);
+    rows.forEach((r, ri) => {
+      const tot = r.reduce((a, id) => a + wOf(id), 0); let x = -1.85;
+      for (const id of r) { const w = (wOf(id) / tot) * 3.7; P[id] = new THREE.Vector3(x + w / 2, 0, zs[ri]); x += w; }
+    });
     L.shelf.forEach((id, i) => { P[id] = new THREE.Vector3(-1.95 + (i + 0.5) * (3.9 / L.shelf.length), 0, shelfZ); });
-    return { L, P };
+    // コーヒーマシンのころのサーバー: マシンの上か、サーバー置きのそれぞれの場所
+    const pads = [];
+    if (L.srv.length) {
+      const r = P.rack;
+      const offs = nPad === 1 ? [[0, 0]] : nPad === 2 ? [[-0.24, 0], [0.24, 0]] : [[-0.24, 0.26], [0.24, 0.26], [0, -0.26]];
+      for (const [x, z] of offs) pads.push(r.clone().add(new THREE.Vector3(x, 0.06, z)));
+      let k = 0; // マシンに乗っていないサーバーを、置き場の手前から順に
+      L.srv.forEach((id) => { const m = G.srvAt(S, id); P[id] = m ? P[m].clone().add(new THREE.Vector3(0, 0.075, 0.17)) : pads[Math.min(k++, pads.length - 1)]; });
+    }
+    return { L, P, pads };
   }
 
   // ---------- 毎フレーム ----------
@@ -422,9 +454,9 @@ export function createScene(canvas) {
   function sync(S, V, dt) {
     clock.t += dt; const t = clock.t;
     const st = S.st;
-    const { L, P } = layoutOf(S); pos = P;
+    const { L, P, pads } = layoutOf(S); pos = P;
     for (const z of zones.values()) z.used = false;
-    const shown = new Set([...L.shelf, ...L.row1, ...L.row2]);
+    const shown = new Set([...L.shelf, ...L.row1, ...L.row2, ...L.srv]);
     const dragSrc = V.drag?.moved ? V.drag.src : null;
     // 置き場所
     for (const id of Object.keys(B)) {
@@ -461,21 +493,38 @@ export function createScene(canvas) {
       dz.mark.position.y = dp.y + 0.02; dz.mark.scale.setScalar(0.5);
       anchors['src:dripper'] = dp.clone().add(new THREE.Vector3(0, 0.15, 0));
     }
-    // サーバー
-    const sv = st.server, SV = B.server;
-    // ドリップ中・マシン抽出中は、できあがる分が少しずつサーバーに溜まっていく
-    const coming = d.at === 'server' && d.step === 'drip' ? G.T.dripYield * (1 - d.t / G.T.drip)
-      : d.at === 'server' && d.step === 'bloom' ? 0.12 * (1 - d.t / G.T.bloom)
-      : st.machine.busy > 0 ? G.T.machineYield * (1 - st.machine.busy / G.T.machine) : 0;
-    const amount = sv.n + coming, kindNow = coming > 0 && !sv.n ? (sv.ice ? 'iced' : 'hot') : sv.kind;
-    const lv = Math.min(1, amount / 4);
-    SV.liquid.visible = amount > 0.02; SV.liquid.scale.y = Math.max(0.01, lv * 0.38); SV.liquid.position.y = 0.01 + lv * 0.19;
-    SV.liquid.material = toon(kindNow === 'iced' ? 0x3b2012 : 0x5a3420);
-    SV.ice.visible = sv.ice || (sv.n > 0 && sv.kind === 'iced');
-    SV.lid.visible = d.at !== 'server' || G.has(S, 'machine');
-    SV.steam.visible = sv.n > 0 && sv.kind === 'hot'; SV.steam.userData.tick(t);
-    SV.g.visible = SV.g.visible && dragSrc !== 'server';
-    SV.g.rotation.set(0, 0, 0); srvStream.visible = false;
+    // サーバー（ドリップ・マシン抽出中は、できあがる分が少しずつ溜まっていく）
+    const mach = G.has(S, 'machine'), scap = G.srvCap(S);
+    srvStream.visible = false;
+    for (const id of ['server', 'server2', 'server3', 'server4']) {
+      const SV = B[id];
+      if (!SV.g.visible) continue;
+      const sv = G.srvOf(S, id), m = mach ? G.srvAt(S, id) : null;
+      const coming = !mach && d.at === 'server' && d.step === 'drip' ? G.T.dripYield * (1 - d.t / G.T.drip)
+        : !mach && d.at === 'server' && d.step === 'bloom' ? 0.12 * (1 - d.t / G.T.bloom)
+        : m && st[m].busy > 0 ? scap * (1 - st[m].busy / G.T.machine) : 0;
+      const amount = sv.n + coming, kindNow = coming > 0 && !sv.n ? (sv.ice ? 'iced' : 'hot') : sv.kind;
+      const lv = Math.min(1, amount / (mach ? scap : 4));
+      SV.liquid.visible = amount > 0.02; SV.liquid.scale.y = Math.max(0.01, lv * 0.38); SV.liquid.position.y = 0.01 + lv * 0.19;
+      SV.liquid.material = toon(kindNow === 'iced' ? 0x3b2012 : 0x5a3420);
+      SV.ice.visible = sv.ice || (sv.n > 0 && sv.kind === 'iced');
+      SV.lid.visible = !mach && d.at !== 'server'; // マシンのころは中身（氷・コーヒー）が見えるようにふたなし
+      SV.steam.visible = sv.n > 0 && sv.kind === 'hot'; SV.steam.userData.tick(t);
+      SV.g.visible = dragSrc !== id;
+      if (dragSrc !== id) SV.g.rotation.set(0, 0, 0);
+      if (mach) {
+        SV.g.userData.base = G.has(S, 'srvBig') ? 1.1 : 0.92;
+        setZone(id, P[id].x, 0, P[id].z, 0.42, 0.8, 0.42);
+        anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.3, 0));
+        anchors['lab:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.62, 0));
+      }
+    }
+    if (mach) { // 空いている場所の敷物
+      const R = B.rack;
+      R.tray.scale.z = pads.length > 2 ? 1.75 : 1; R.tray.scale.x = pads.length > 1 ? 1 : 0.55;
+      R.rings.forEach((r, i) => { r.visible = i < pads.length; if (r.visible) r.position.copy(pads[i]).sub(P.rack).divideScalar(R.g.userData.base || 1.22).setY(0.06); });
+      setZone('rack', P.rack.x, 0, P.rack.z, pads.length > 1 ? 1.0 : 0.6, 0.8, pads.length > 2 ? 1.1 : 0.6);
+    }
     // ケトル
     const K = B.kettle, ks = st.kettle;
     K.g.visible = !G.has(S, 'machine') && dragSrc !== 'kettle';
@@ -484,7 +533,11 @@ export function createScene(canvas) {
     B.stove.flame.visible = ks.heat > 0;
     B.stove.flame.children.forEach((f, i) => (f.scale.y = 0.8 + Math.sin(t * 20 + i) * 0.3));
     // コーヒーマシン
-    B.machine.light.material = toon(st.machine.busy ? 0xff8a3a : 0x666666, st.machine.busy ? { emissive: 0xff5a00 } : {});
+    for (const m of ['machine', 'machine2']) {
+      const M = B[m], busy = st[m].busy > 0;
+      M.light.material = toon(busy ? 0xff8a3a : 0x666666, busy ? { emissive: 0xff5a00 } : {});
+      M.drops.forEach((o, i) => { o.visible = busy; o.position.set(i ? 0.02 : -0.02, 0.47 - ((t * 1.4 + i * 0.5) % 1) * 0.3, 0.14); });
+    }
     // エスプレッソ
     const E = B.espresso, e = st.espresso;
     E.dosed.visible = e.dose || e.busy > 0;
@@ -508,7 +561,7 @@ export function createScene(canvas) {
       const k = V.pop[id]; if (o.g.userData.popK !== k) { o.g.userData.popK = k; o.g.userData.popT = 0.35; }
     }
     for (const o of Object.values(B)) { const u = o.g.userData; if (u.popT > 0) { u.popT -= dt; const s = 1 + Math.sin((1 - u.popT / 0.35) * Math.PI) * 0.12; const b = u.base || 1; o.g.scale.set(s * b, s * b, s * b); } else o.g.scale.setScalar(u.base || 1); }
-    for (const id of [...L.shelf, ...L.row1, ...L.row2]) if (!anchors['src:' + id] || ['grinder', 'stand', 'stove', 'machine', 'espresso', 'wand', 'oven'].includes(id) || L.shelf.includes(id) || id === 'server' || id === 'case') anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.25, 0));
+    for (const id of [...L.shelf, ...L.row1, ...L.row2]) if (!anchors['src:' + id] || ['grinder', 'stand', 'stove', 'machine', 'espresso', 'wand', 'oven'].includes(id) || L.shelf.includes(id) || id === 'server' || id === 'case' || id === 'rack' || id === 'machine2') anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.25, 0));
     if (P.grinder) anchors['src:dose'] = P.grinder.clone().add(new THREE.Vector3(0.51, 0.12, 0.22));
 
     // 受け渡し台
@@ -529,8 +582,9 @@ export function createScene(canvas) {
         }
         const f = sc.g.userData.setFill;
         if (f) { // サーバーから注いでいる途中の量
-          const r = dragSrc === 'server' && V.drag.over === 'slot:' + i ? Math.min(1, S.st.server.cupT / G.T.cupPour) : 0;
-          f(r, S.st.server.kind);
+          const pouring = G.isSrv(dragSrc) && V.drag.over === 'slot:' + i;
+          const sv = pouring ? G.srvOf(S, dragSrc) : null;
+          f(sv ? Math.min(1, sv.cupT / G.T.cupPour) : 0, sv?.kind);
         }
         const u = sc.g.userData; if (u.popT > 0) { u.popT -= dt; sc.g.scale.setScalar(1.45 * (1 + Math.sin((1 - u.popT / 0.3) * Math.PI) * 0.15)); } else sc.g.scale.setScalar(1.45);
       }
@@ -589,7 +643,7 @@ export function createScene(canvas) {
   function makeCarry(S, src) {
     if (src === 'kettle') return B.kettle.g;
     if (src === 'dripper') return B.dripper.g;
-    if (src === 'server') return B.server.g;
+    if (G.isSrv(src)) return B[src].g;
     const item = G.itemOf(S, src);
     if (item) { const c = mkCup(item); c.scale.setScalar(1.7); return c; }
     const map = { beans: 'beans', paper: 'paper', cups: 'cups', glasses: 'glasses', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
@@ -621,7 +675,7 @@ export function createScene(canvas) {
       const dp = B.dripper.g.position;
       tilt = dg.pouring ? 0.7 : 0.25;
       goal = new THREE.Vector3(dp.x - 0.56, dp.y + 0.5, dp.z);
-    } else if (dg.src === 'server' && dg.over?.startsWith('slot:') && V.can(dg.over)) {
+    } else if (G.isSrv(dg.src) && dg.over?.startsWith('slot:') && V.can(dg.over)) {
       // カップの右上で傾ける
       const a = anchors['drop:' + dg.over];
       tilt = dg.pouring ? 1.15 : 0.35;
@@ -642,14 +696,14 @@ export function createScene(canvas) {
         const len = Math.max(0.05, tip.y - bottom);
         K.stream.position.set(tip.x, tip.y - len / 2, tip.z); K.stream.scale.y = len;
       }
-    } else if (dg.src === 'server') {
+    } else if (G.isSrv(dg.src)) {
       carry.rotation.z += (tilt - carry.rotation.z) * 0.3; carry.rotation.x = 0;
       srvStream.visible = !!dg.pouring;
       if (dg.pouring) {
         const lip = carry.localToWorld(new THREE.Vector3(-0.22, 0.42, 0));
         const bot = 0.33, len = Math.max(0.05, lip.y - bot);
         srvStream.position.set(lip.x, bot + len / 2, lip.z); srvStream.scale.set(1, len, 1);
-        srvStream.material = toon(S.st.server.kind === 'iced' ? 0x3b2012 : 0x5a3420);
+        srvStream.material = toon(G.srvOf(S, dg.src).kind === 'iced' ? 0x3b2012 : 0x5a3420);
       }
     } else carry.rotation.set(Math.sin(t * 4) * 0.05, 0, Math.sin(t * 3) * 0.05);
   }
