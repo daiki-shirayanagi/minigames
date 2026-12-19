@@ -279,10 +279,14 @@ function build(scene) {
     const grip = sph(0.055, 0xf08a3c); grip.scale.y = 1.15; grip.position.set(0.34, 0.17, 0);
     const gstem = cyl(0.015, 0.015, 0.06, 0x8a5a36); gstem.position.set(0.34, 0.12, 0);
     crank.add(post, cap, arm, gstem, grip);
-    const dose = grp(cyl(0.12, 0.1, 0.08, 0xb9c1c9).translateY(0.04), (() => { const m = sph(0.1, 0x6b3b1e); m.scale.y = 0.45; m.position.y = 0.09; return m; })());
-    dose.scale.setScalar(1.35); dose.add(pad(0.34, 0.3, 0.34));
-    dose.position.set(0.42, 0, 0.18); dose.userData.src = 'dose';
-    return { g: grp(foot, box, lid, panel, drawer, knob, collar, neck, hop, rim, beansIn, crank, dose), crank, beansIn, dose };
+    const mkDose = () => {
+      const d = grp(cyl(0.12, 0.1, 0.08, 0xb9c1c9).translateY(0.04), (() => { const m = sph(0.1, 0x6b3b1e); m.scale.y = 0.45; m.position.y = 0.09; return m; })());
+      d.scale.setScalar(1.35); d.add(pad(0.34, 0.3, 0.34));
+      d.position.set(0.42, 0, 0.18); d.userData.src = 'dose';
+      return d;
+    };
+    const dose = mkDose(), dose2 = mkDose(); // 2つ挽けるようになったら2つ並べる
+    return { g: grp(foot, box, lid, panel, drawer, knob, collar, neck, hop, rim, beansIn, crank, dose, dose2), crank, beansIn, dose, dose2 };
   })();
   B.stand = (() => { const t = tor(0.16, 0.03, 0xa06a42); t.rotation.x = Math.PI / 2; t.position.y = 0.42; const g = grp(t, cyl(0.25, 0.25, 0.04, 0x8a5a3b).translateY(0.02));
     for (const s of [-1, 1]) g.add(cyl(0.025, 0.025, 0.4, 0xa06a42).translateX(0.17 * s).translateY(0.22)); return { g }; })();
@@ -593,7 +597,11 @@ export function createScene(canvas) {
     const gr = B.grinder;
     if (st.grinder.busy) { gr.crank.rotation.y += dt * 6; gr.g.rotation.z = Math.sin(t * 40) * 0.01; } else gr.g.rotation.z = 0;
     gr.beansIn.visible = st.grinder.busy > 0;
-    gr.dose.visible = st.grinder.dose > (dragSrc === 'dose' ? 1 : 0);
+    const nDose = Math.max(0, st.grinder.dose - (dragSrc === 'dose' ? 1 : 0));
+    gr.dose.visible = nDose > 0; gr.dose2.visible = nDose > 1;
+    // 2つのときは手前と奥に並べる（横に出すとマシンと重なるので）
+    gr.dose.position.z = nDose > 1 ? 0.04 : 0.18; gr.dose2.position.z = 0.36;
+    gr.dose.scale.setScalar(nDose > 1 ? 1.15 : 1.35); gr.dose2.scale.setScalar(1.15);
     // ドリッパー
     const d = st.dripper, D = B.dripper;
     D.g.visible = !G.has(S, 'machine') && dragSrc !== 'dripper';
