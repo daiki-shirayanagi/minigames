@@ -92,8 +92,8 @@ export const SHOP = [
   { id: 'esp2', icon: '☕', cat: '自動化', name: '2連エスプレッソ', cost: 34000, after: ['espresso'],
     desc: '一度に2ショット抽出できる' },
   { id: 'barista', icon: '', cat: 'スタッフ', name: 'バリスタ', cost: 60000, after: ['autoEsp', 'steamer'],
-    desc: 'ラテもモカも、注文を見て作って運ぶ',
-    how: ['これでお店はほとんど自動！', '内装を整えて売上をのばそう'] },
+    desc: '注文を見てラテやモカを作り、受け渡し台に置く',
+    how: ['ラテ・モカ・アイスラテを作って受け渡し台に置いてくれる', 'お客さんへ運ぶのはホール係か自分で'] },
   { id: 'deco', icon: '🪴', cat: 'お店', name: '内装', cost: 10000, after: [], max: 10, grow: 1.55,
     desc: '値段が少し上がり、お客さんが増える' },
 ];
@@ -371,20 +371,24 @@ function staffTick(S, dt, emit) {
     }
   }
   if (has(S, 'barista')) {
+    // バリスタは作るだけ: できたラテ・モカ・アイスラテを受け渡し台に置く（運ぶのはホール係か自分）
     if (F.barista) {
       F.barista.t -= dt;
-      if (F.barista.t <= 0) { finishDelivery(S, F.barista.job, emit); F.barista = null; }
+      if (F.barista.t <= 0 && freeSpot(S) >= 0) { place(S, F.barista.job.k, -1, F.barista.job.r ?? 1); emit('done', 'espresso'); F.barista = null; }
     } else {
-      for (const c of byUrg) {
-        const k = remaining(c).find((x) => ['latte', 'ilatte', 'mocha'].includes(x));
-        while (st.espresso.out > 0 && shotR(S) <= 0) { st.espresso.out--; st.espresso.fr.shift(); } // 冷めたエスプレッソは捨てる
-        if (st.pitcher.foam && foamR(S) <= 0) st.pitcher.foam = false;
-        if (!k || st.espresso.out < 1) continue;
+      while (st.espresso.out > 0 && shotR(S) <= 0) { st.espresso.out--; st.espresso.fr.shift(); } // 冷めたエスプレッソは捨てる
+      if (st.pitcher.foam && foamR(S) <= 0) st.pitcher.foam = false;
+      // まだ台にも出ていない分
+      const want = [];
+      for (const c of byUrg) for (const k of remaining(c)) if (k === 'latte' || k === 'ilatte' || k === 'mocha') want.push(k);
+      S.slots.forEach((x, i) => { const w = want.indexOf(x); if (w >= 0 && !isStale(S, i)) want.splice(w, 1); });
+      for (const k of want) {
+        if (st.espresso.out < 1 || freeSpot(S) < 0) break;
         const foam = k !== 'ilatte';
         if (foam && !st.pitcher.foam) continue;
+        const r = avgR(shotR(S), foam ? foamR(S) : 1);
         st.espresso.out--; st.espresso.fr.shift(); if (foam) st.pitcher.foam = false;
-        c.coming.push(k);
-        F.barista = { t: T.barista, job: { cid: c.id, k } };
+        F.barista = { t: T.barista, job: { k, r } };
         break;
       }
     }
