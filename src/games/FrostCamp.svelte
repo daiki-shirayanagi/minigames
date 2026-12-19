@@ -4,6 +4,7 @@
   import { pwa } from '../pwa.svelte.js';
   import Summary from './frost/Summary.svelte';
   import StoryScene from './frost/StoryScene.svelte';
+  import DebugPanel from './frost/DebugPanel.svelte';
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
 
@@ -29,6 +30,17 @@
   let bagOpen = $state(false); // リュックの中身パネル
   let allyOpen = $state(false); // 仲間と修行のパネル
   let mapBig = $state(false); // ミニマップの拡大表示
+  // バランス調整用のデバッグ画面（隠し: タイトルの 🔥 か、遊んでいるときの「◯日目」を 1.5 秒長押し）
+  let dbgOpen = $state(false);
+  function longPress(node) {
+    let t = null;
+    const cancel = () => { clearTimeout(t); t = null; };
+    const down = (e) => { e.stopPropagation(); cancel(); t = setTimeout(() => { t = null; dbgOpen = true; }, 1500); };
+    node.addEventListener('pointerdown', down);
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) node.addEventListener(ev, cancel);
+    node.addEventListener('contextmenu', (e) => e.preventDefault());
+    return { destroy: () => { cancel(); node.removeEventListener('pointerdown', down); } };
+  }
   let decoRe = $state(''); // 「選びなおす」で選ぶ画面をひらいた飾りのマス（閉じれば今の飾りのまま）
   $effect(() => { if (decoRe && ui.deco?.pad !== decoRe) decoRe = ''; }); // マスから離れたら閉じる
   const decoShow = $derived(!!ui.deco && (!ui.deco.cur || decoRe === ui.deco.pad));
@@ -221,7 +233,7 @@
     <div class="hud">
       <div class="row">
         <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る" onpointerdown={(e) => e.stopPropagation()}>←</a>
-        <span class="pill">{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目</span>
+        <span class="pill daypill" use:longPress>{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目</span>
         <span class="pill">👥<b>{ui.pop}</b>/{ui.beds}</span>
         <span class="pill" class:warmtemp={ui.temp > 0}>🌡️<b>{ui.temp}</b>℃</span>
         {#if ui.area}<span class="pill area">{ui.area}</span>{/if}
@@ -352,6 +364,10 @@
     <Summary {engine} onclose={() => (ui.summaryOpen = false)} />
   {/if}
 
+  {#if dbgOpen}
+    <DebugPanel {engine} onclose={() => (dbgOpen = false)} />
+  {/if}
+
   {#if joyUI}
     <div class="joy" style="left:{joyUI.ox}px;top:{joyUI.oy}px">
       <div class="knob" style="transform:translate({joyUI.kx}px,{joyUI.ky}px)"></div>
@@ -362,7 +378,7 @@
     <div class="title">
       <a class="btn btn--icon back tl" href="#/" aria-label="一覧へ戻る">←</a>
       <div class="logo">
-        <div class="flame">🔥</div>
+        <div class="flame" use:longPress>🔥</div>
         <h1>極寒キャンプ</h1>
         <p>吹雪の荒野で、かまどの火を守りぬけ</p>
       </div>
@@ -533,6 +549,7 @@
     white-space: nowrap; font-size: 12px;
   }
   .pill b { color: #fff; font-size: 16px; }
+  .daypill { pointer-events: auto; -webkit-touch-callout: none; }
   .pill.warmtemp b { color: #ffb36b; }
   .bars { display: flex; flex-direction: column; gap: 5px; width: min(340px, 100%); }
   .bar {
