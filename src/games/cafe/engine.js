@@ -107,6 +107,16 @@ export function menuOf(S) {
   return m;
 }
 export const slotCap = (S) => (has(S, 'tray3') ? 6 : has(S, 'tray2') ? 5 : 4);
+// 受け渡し台のいちばん左の空き（なければ -1）
+export function freeSpot(S) {
+  for (let i = 0; i < slotCap(S); i++) if (!S.slots[i]) return i;
+  return -1;
+}
+// 置きたい場所 ti が空いていればそこへ、だめなら左から空いている所へ
+function place(S, k, ti = -1) {
+  const i = ti >= 0 && ti < slotCap(S) && !S.slots[ti] ? ti : freeSpot(S);
+  S.slots[i] = k;
+}
 export const seats = (S) => (has(S, 'seat4') ? 4 : has(S, 'seat3') ? 3 : 2);
 const doseCap = (S) => (has(S, 'grinder') ? T.doseCapAuto : T.doseCap);
 
@@ -116,7 +126,7 @@ export function newState() {
     v: 2, t: 0, day: 1, clock: OPEN_MIN, phase: 'open',
     coins: 0, rep: 0, served: 0, lost: 0, best: 0,
     servedBy: {}, own: {},
-    slots: [], // 受け渡し台に置いたカップ
+    slots: [], // 受け渡し台に置いたカップ。添字が台の場所で、空いた所は null（取っても他のカップは動かない）
     st: {
       grinder: { dose: 0, busy: 0 },
       kettle: { w: 100, heat: 0 },
@@ -258,7 +268,7 @@ function staffTick(S, dt, emit) {
       outer: for (const c of byUrg) {
         for (const k of remaining(c)) {
           const i = S.slots.indexOf(k);
-          if (i >= 0) { S.slots.splice(i, 1); }
+          if (i >= 0) { S.slots[i] = null; }
           else if (k === st.server.kind && st.server.n > 0 && st.dripper.at !== 'server') { st.server.n--; if (!st.server.n) st.server.kind = null; }
           else if (k === 'cake' && st.case.n > 0) st.case.n--;
           else continue;
@@ -380,7 +390,7 @@ function act(S, src, tgt, emit) {
   const go = !!emit;
   const no = (msg) => ({ ok: false, msg });
   const yes = (fn, snd = 'tap') => { if (go) { fn(); emit(snd, tgt); } return { ok: true }; };
-  const freeSlot = () => S.slots.length < slotCap(S);
+  const freeSlot = () => freeSpot(S) >= 0;
   if (src === tgt) return no('');
   // 受け渡し台のカップ
   const slotI = (x) => (x?.startsWith('slot:') ? +x.slice(5) : -1);
@@ -393,13 +403,13 @@ function act(S, src, tgt, emit) {
     if (!k) return no('');
     if (!remaining(c).includes(k)) return no(FINISHED.has(k) ? 'ご注文とちがうよ' : 'まだできあがっていないよ');
     return yes(() => {
-      if (si >= 0) S.slots.splice(si, 1); else st.case.n--;
+      if (si >= 0) S.slots[si] = null; else st.case.n--;
       c.got.push(k);
       if (remaining(c).length === 0 && c.coming.length === 0) pay(S, c, emit);
     }, 'give');
   }
   if (tgt === 'trash') {
-    if (si >= 0) return yes(() => S.slots.splice(si, 1), 'trash');
+    if (si >= 0) return yes(() => (S.slots[si] = null), 'trash');
     if (src === 'dripper') {
       if (!d.paper && !d.grounds) return no('まだ使っていないよ');
       // ペーパーだけ捨てる。ドリッパーはその場（サーバーの上か置き台）に残る
@@ -460,13 +470,13 @@ function act(S, src, tgt, emit) {
     case 'glasses':
       if (ti >= 0 || tgt === 'slots') {
         if (!freeSlot()) return no('受け渡し台がいっぱい');
-        return yes(() => S.slots.push('glass'), 'set'); // 台のどこに置いても、空いている所へ順に並ぶ
+        return yes(() => place(S, 'glass', ti), 'set'); // 空いた場所ならそこへ、埋まっていれば左から空いている所へ
       }
       return no('グラスは受け渡し台へ（アイスコーヒー用）');
     case 'cups':
       if (ti >= 0 || tgt === 'slots') {
         if (!freeSlot()) return no('受け渡し台がいっぱい');
-        return yes(() => S.slots.push('cup'), 'set');
+        return yes(() => place(S, 'cup', ti), 'set');
       }
       if (tgt === 'server') return no('カップは受け渡し台へ置いて、サーバーから注ごう');
       if (tgt === 'espresso') {
@@ -510,7 +520,7 @@ function act(S, src, tgt, emit) {
     case 'shotOut':
       if (ti >= 0 || tgt === 'slots') {
         if (!freeSlot()) return no('受け渡し台がいっぱい');
-        return yes(() => { S.slots.push('shot'); e.out--; }, 'pourCup');
+        return yes(() => { place(S, 'shot', ti); e.out--; }, 'pourCup');
       }
       return no('エスプレッソは受け渡し台へ');
     case 'dough':
@@ -521,7 +531,7 @@ function act(S, src, tgt, emit) {
     case 'case':
       if (ti >= 0 || tgt === 'slots') {
         if (!freeSlot()) return no('受け渡し台がいっぱい');
-        return yes(() => { S.slots.push('cake'); st.case.n--; }, 'pourCup');
+        return yes(() => { place(S, 'cake', ti); st.case.n--; }, 'pourCup');
       }
       return no('ケーキはお客さんへ');
   }
@@ -604,12 +614,12 @@ export function advise(S) {
   if (S.phase !== 'open') return null;
   const st = S.st, d = st.dripper, sv = st.server, e = st.espresso;
   const cs = activeCust(S).sort((a, b) => a.pat - b.pat);
-  const free = S.slots.length < slotCap(S);
+  const free = freeSpot(S) >= 0;
   const ok = (from, to) => (canDrag(S, from) && check(S, from, to).ok ? { from, to } : null);
   // 1) 受け渡し台から渡せる物
   for (let i = 0; i < S.slots.length; i++) {
     const k = S.slots[i];
-    if (!FINISHED.has(k)) continue;
+    if (!k || !FINISHED.has(k)) continue;
     const c = cs.find((c) => remaining(c).includes(k));
     if (c) return { from: 'slot:' + i, to: 'cust:' + c.id };
   }
@@ -617,7 +627,7 @@ export function advise(S) {
   for (const c of cs) for (const k of remaining(c)) needs.push(k);
   const want = [...needs];
   const take = (k) => { const i = want.indexOf(k); if (i >= 0) { want.splice(i, 1); return true; } return false; };
-  const use = S.slots.map((k) => (k === 'cup' || k === 'glass' ? null : FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
+  const use = S.slots.map((k) => (!k ? true : k === 'cup' || k === 'glass' ? null : FINISHED.has(k) ? take(k) : NEXT_OF[k].some((n) => take(n))));
   // 空のカップは、まだ足りないホット・アイスの数だけ使う（want からは引かない: 淹れる指示が要るので）
   const left = { cup: want.filter((x) => x === 'hot').length, glass: want.filter((x) => x === 'iced').length };
   for (let i = 0; i < S.slots.length; i++) if (use[i] === null) use[i] = left[S.slots[i]]-- > 0;
@@ -627,6 +637,7 @@ export function advise(S) {
   // 2) 途中のカップを仕上げる / いらない物を捨てる
   for (let i = 0; i < S.slots.length; i++) {
     const k = S.slots[i], to = 'slot:' + i;
+    if (!k) continue;
     if (!use[i]) { if (!free || !FINISHED.has(k)) return { from: to, to: 'trash' }; continue; }
     if (k === 'cup' || k === 'glass') {
       if (sv.n > 0 && VESSEL[sv.kind] === k && needs.includes(sv.kind)) {

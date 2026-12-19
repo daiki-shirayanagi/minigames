@@ -236,7 +236,7 @@
   let finger = $state(null);
   function placeFinger() {
     if (!hintOn || !root || drag || !scene) { finger = null; return; }
-    const to = adv.to === 'slots' ? 'slot:' + Math.min(S.slots.length, cap - 1) : adv.to;
+    const to = adv.to === 'slots' ? 'slot:' + Math.max(0, G.freeSpot(S)) : adv.to;
     const a = scene.project('src:' + adv.from), b = scene.project('drop:' + to);
     if (!a || !b) { finger = null; return; }
     const r0 = root.getBoundingClientRect(), r1 = stageEl.getBoundingClientRect();
@@ -292,7 +292,8 @@
   function setMute(m) { muted = m; audio.setMuted(m); }
 
   onMount(() => {
-    window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + S.slots.length } : a; }; // 自動テスト用
+    window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + G.freeSpot(S) } : a; }; // 自動テスト用
+    window.__cafeSlots = () => [...S.slots];
     window.__cafeDrag = () => drag && { ...drag, cupT: S.st.server.cupT, slots: [...S.slots], n: S.st.server.n };
     window.__cafeAt = (k) => { const p = scene?.project(k), r = stageEl?.getBoundingClientRect(); return p && r ? [r.left + p.x, r.top + p.y] : null; };
     try {
