@@ -532,6 +532,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     me: { got: {}, kills: 0, boss: 0, baths: 0, walk: 0, sled: 0 },
     // 仲間の力（修行で上がる Lv と、いまの修行の進み）
     ally: { lv: 0, p: 0 },
+    // バランス調整用のデバッグ記録（画面には出さない）: 手に入れた資材（入手元ごと）、使った資材（使い道ごと）、日ごとの在庫の記録
+    dbg: { gain: {}, spend: {}, log: [] },
   });
   let upRefund = null; // 打ち止めより上の Lv だった古いセーブに返した装備と材料
   const load = () => {
@@ -545,6 +547,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (s.me == null) o.recFrom = Date.now();
         o.me = { ...fresh().me, ...o.me, got: { ...(o.me?.got || {}) } };
         o.ally = { ...fresh().ally, ...o.ally };
+        // デバッグ記録を取りはじめる前のセーブ: いつから数えたかを残す
+        if (s.dbg == null) o.dbgFrom = { at: Date.now(), day: o.day, q: o.q, stock: { ...o.stock } };
+        o.dbg = { gain: { ...o.dbg?.gain }, spend: { ...o.dbg?.spend }, log: [...(o.dbg?.log || [])] };
         // 古いセーブ: 白熊の記録と見た章を新しい形へ
         if (o.k_bear == null) { o.k_bear = o.bearKills || 0; o.d_bear = o.bearDay || 0; }
         o.chSeen = Math.max(o.chSeen || 1, o.ch3 ? 3 : o.ch2 ? 2 : 1);
@@ -634,6 +639,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return fresh();
   };
   let S = load();
+  // デバッグ記録: book = 'gain'（入手元ごと）/ 'spend'（使い道ごと）
+  const dbgAdd = (book, key, t, n = 1) => { const m = (S.dbg[book][key] ||= {}); m[t] = (m[t] || 0) + n; };
+  if (upRefund) for (const [k, back] of upRefund) for (const t in back) dbgAdd('gain', 'refund_' + k, t, back[t]);
   let carryNow = null; // 背負っている荷を種類ごとに数える（プレイヤーができてから入る）
   const save = () => { if (carryNow) S.carry = carryNow(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch {} };
   const flv = () => flvOf(S);
@@ -2525,6 +2533,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       p.pend[it.type]--;
       const paid = paidOf(p);
       paid[it.type] = (paid[it.type] || 0) + 1;
+      dbgAdd('spend', p.id, it.type);
       const c = padCost(p);
       if (c && TYPES.every((t) => (paid[t] || 0) >= (c[t] || 0))) completePad(p);
     });
@@ -2712,6 +2721,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const was = lit();
       sAt('feed', 0, 0, isPlayer ? 1 : 0.6);
       S.fuel = Math.min(maxFuel(), S.fuel + FUEL[it.type]);
+      dbgAdd('spend', isPlayer ? 'fuel_player' : 'fuel_stoker', it.type);
       if (isPlayer && it.type === 'coal') S.coalFed++;
       if (!was) onLit();
     }, 1.6);
@@ -3059,7 +3069,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     while (giftDue()) {
       S.popGift = (S.popGift || 0) + 1; n = POP_GIFT_AT[S.popGift - 1];
       const g = popGift(S.popGift, chOf(S.q));
-      for (const t in g) got[t] = (got[t] || 0) + g[t];
+      for (const t in g) { got[t] = (got[t] || 0) + g[t]; dbgAdd('gain', 'gift', t, g[t]); }
     }
     return { n, got };
   }
@@ -3860,7 +3870,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           o.t -= dt;
           if (o.t <= 0) {
             o.t = 1.1 / (1 + 0.15 * vtLv('pick')); o.p.swing = 0.28;
-            hitNode(n, o.carrier);
+            hitNode(n, o.carrier, k);
             if (n.amt <= 0) { n.res = null; o.node = null; }
             if (o.carrier.space() <= 0) { o.task = 'return'; if (o.node) { o.node.res = null; o.node = null; } }
           }
@@ -3919,6 +3929,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           o.g.visible = true; o.task = 'home';
           const n = 2 + padLevel(o.job.pad);
           for (let i = 0; i < n; i++) o.carrier.add('meat');
+          dbgAdd('gain', 'hunter', 'meat', n);
         }
       } else if (o.task === 'home') {
         if (!S.built.pile) { if (moveTo(o, o.job.pad.x, o.job.pad.z + 2, 3.8, dt, 0.5)) o.task = 'wait'; }
@@ -3936,6 +3947,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   function stunPerson(o) {
     if (o.state === 'stun') return;
+    for (const it of o.carrier.items) dbgAdd('spend', 'lost_worker', it.type); // オオカミに倒された働き手が落とした荷
     o.carrier.clear();
     if (o.node) { o.node.res = null; o.node = null; }
     o.g.visible = true;
@@ -4061,8 +4073,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // =====================================================================
   // 採取
   // =====================================================================
-  function hitNode(n, carrier) {
+  function hitNode(n, carrier, src = 'player') {
     n.amt--; n.shake = 0.25;
+    dbgAdd('gain', src, n.give);
     sAt(n.type === 'wood' ? 'chop' : n.type === 'fish' ? 'pick' : 'mine', n.x, n.z, carrier === player.carrier ? 1 : 0.5);
     carrier.add(n.give, new V3(n.x, n.type === 'wood' ? 1.3 : n.type === 'fish' ? 0.5 : 0.9, n.z));
     if (carrier === player.carrier) S.me.got[n.give] = (S.me.got[n.give] || 0) + 1;
@@ -4680,7 +4693,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     stopPlay();
     // 背中の荷物は失う（何を失ったかを画面に出す）
     const lost = {};
-    for (const it of player.carrier.items) lost[it.type] = (lost[it.type] || 0) + 1;
+    for (const it of player.carrier.items) { lost[it.type] = (lost[it.type] || 0) + 1; dbgAdd('spend', 'lost_faint', it.type); }
     const dogs = DOGS.filter((d) => d.state === 'follow').length;
     player.carrier.clear(); player.dump = null;
     dogsLost();
@@ -4775,6 +4788,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     S.time += dt;
     if (S.time >= DAY_LEN) {
       S.time -= DAY_LEN; S.day++; S.best = Math.max(S.best, S.day);
+      dbgLog();
       say(`☀️ 朝が来た — ${S.day}日目`); snd.play('morning'); save();
     }
     const night = S.time > NIGHT_START && S.time < NIGHT_END;
@@ -4923,7 +4937,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         scene.remove(d.m); drops.splice(i, 1);
         snd.play('pick');
         player.carrier.add(d.type, d.m.position.clone());
-        if (!d.mine) S.me.got[d.type] = (S.me.got[d.type] || 0) + 1; // オオカミやボスが落とした物を拾った
+        if (!d.mine) { S.me.got[d.type] = (S.me.got[d.type] || 0) + 1; dbgAdd('gain', 'player_drop', d.type); } // オオカミやボスが落とした物を拾った
       } else if (d.t > (d.mine ? 600 : 90)) { scene.remove(d.m); drops.splice(i, 1); }
     }
     if (play) updPlay(dt);
@@ -5402,6 +5416,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         return;
       }
       sledHunger -= 1; hungry = false;
+      dbgAdd('spend', 'dogs', 'meat');
       const lead = DOGS.find((d) => d.inTeam) || player;
       fly(it.mesh, it.wp, new V3(lead.x, 0.6, lead.z), 0.3, () => scene.remove(it.mesh), 0.6);
       const left = player.carrier.count('meat');
@@ -5522,6 +5537,71 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   if (S.ended) { melt = { x: 0, z: 0, r: 1e4 }; setMelt(1e4); } // エンドロールを見たあとは、雪が解けた春の地面のまま
   raf = requestAnimationFrame(frame);
 
+  // =====================================================================
+  // バランス調整用のデバッグ書き出し（一般のプレイヤーには見せない。タイトルの 🔥 長押しなどで開く）
+  // =====================================================================
+  const sumBook = (book) => { const o = Object.fromEntries(TYPES.map((t) => [t, 0])); for (const k in book) for (const t in book[k]) o[t] += book[k][t]; return o; };
+  // 朝ごとに記録する（在庫と、そこまでの累計の入手・消費）。古いものから捨てて 400 日分まで
+  function dbgLog() {
+    S.dbg.log.push({ day: S.day, q: S.q, ch: chOf(S.q), flv: flv(), pop: S.pop, fuel: Math.round(S.fuel), playSec: Math.round(S.playSec || 0), stock: { ...S.stock }, gain: sumBook(S.dbg.gain), spend: sumBook(S.dbg.spend) });
+    if (S.dbg.log.length > 400) S.dbg.log.splice(0, S.dbg.log.length - 400);
+  }
+  function debugDump() {
+    const ch = chOf(S.q), q = QUESTS[S.q];
+    const workers = {}, perPad = {}, states = {};
+    for (const o of people) {
+      states[o.state] = (states[o.state] || 0) + 1;
+      if (o.state !== 'work' || !o.job) continue;
+      workers[o.job.kind] = (workers[o.job.kind] || 0) + 1;
+      perPad[o.job.pad.id] = (perPad[o.job.pad.id] || 0) + 1;
+    }
+    // 残っている資源（種類ごと、行ける場所かどうか）
+    const res = {};
+    for (const n of nodes) {
+      if (n.rg === undefined) n.rg = regAt(n.x, n.z);
+      const r = (res[n.give] ||= { open: { nodes: 0, amt: 0 }, locked: { nodes: 0, amt: 0 }, depleted: 0 });
+      if (n.amt <= 0) { r.depleted++; continue; }
+      const b = !n.rg || regOpen(n.rg) ? r.open : r.locked;
+      b.nodes++; b.amt += n.amt;
+    }
+    const buildings = pads.filter((p) => padLevel(p) > 0 || padActive(p, true) || S.paid[p.id]).map((p) => {
+      const c = padCost(p), paid = S.paid[p.id];
+      return {
+        id: p.id, kind: p.kind, name: padTitle(p), lv: padLevel(p),
+        maxLv: p.kind === 'up' ? upMax(p.up) : p.kind === 'vtool' ? VTOOLS[p.vt].cost.length : (p.levels || []).length,
+        workers: perPad[p.id] || 0,
+        next: c ? { ...c } : null, paid: paid && Object.keys(paid).length ? { ...paid } : undefined,
+      };
+    });
+    const gainTot = sumBook(S.dbg.gain), spendTot = sumBook(S.dbg.spend);
+    return {
+      kind: 'frost-camp-debug', v: 1, at: new Date().toISOString(), ua: navigator.userAgent,
+      progress: {
+        day: S.day, time: Math.round(S.time), ch, q: S.q, qmax: QUESTS.length, quest: q?.t || null, qprog: q?.prog ? q.prog() : null,
+        flv: flv(), fuel: Math.round(S.fuel), maxFuel: maxFuel(), heatR: heatR(), stokerRate: STOKE_RATE[S.built.stoker || 0],
+        pop: S.pop, beds: beds(), fuelPop: fuelPop(), blizzDone: S.blizzDone, bossKills: S.bossKills, faints: S.faints || 0,
+        playMin: Math.round((S.playSec || 0) / 60), chDay: S.chDay, ended: !!S.ended,
+      },
+      stock: { ...S.stock }, carry: carryNow ? carryNow() : {}, cartWait: { ...S.cartWait },
+      equip: Object.fromEntries(Object.keys(UPS).map((k) => [k, up(k)])),
+      villageTools: Object.fromEntries(Object.keys(VTOOLS).map((k) => [k, vtLv(k)])),
+      ally: { ...S.ally, max: allyMax() }, dogs: dogCount(), sled: S.built.kennel || 0,
+      workers: { byKind: workers, states, total: people.length },
+      buildings,
+      resources: res,
+      // 自力で集めた資材（プレイヤーが採った・拾った分）
+      player: { ...S.me, got: { ...S.me.got } },
+      totals: { gain: gainTot, spend: spendTot, net: Object.fromEntries(TYPES.map((t) => [t, gainTot[t] - spendTot[t]])) },
+      // 入手元ごと（player=自分で採取, player_drop=オオカミなどの落とし物, lumber/mine/ironmine/...=働き手, hunter, gift=妖精, refund_*=打ち止めの返却）
+      gainBy: S.dbg.gain,
+      // 使い道ごと（建物・装備のマス id、fuel_player/fuel_stoker=かまど, dogs=犬ぞりの肉, lost_faint=倒れて失った荷）
+      spendBy: S.dbg.spend,
+      recFrom: S.dbgFrom || null,
+      daily: S.dbg.log,
+      save: JSON.parse(JSON.stringify(S)),
+    };
+  }
+
   return {
     start() {
       snd.unlock();
@@ -5534,6 +5614,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (newCh) { S.chSeen = c; S.ch2 = true; if (c >= 3) S.ch3 = true; save(); wait(0.4, () => chapterFx(c, 0)); }
       // 10章までクリア済みで、まだエンドロールを見ていないセーブ: 点火の場面からエンドロールを流す
       if (S.q >= QUESTS.length && !S.ended) wait(1.2, finale);
+      if (!S.dbg.log.length) dbgLog(); // デバッグ記録の最初の1行（遊びはじめた時点の在庫）
       checkPopGift((newCh ? 5 : 1) + (upRefund ? upRefund.length * 6.5 : 0.5));
       if (upRefund) {
         const list = upRefund; upRefund = null; save();
@@ -5565,6 +5646,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       };
     },
     // 今の画面（3D）を1枚の画像に。サマリ画像の背景に使う
+    debugDump,
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
