@@ -384,6 +384,7 @@ PADS.find((p) => p.id === 'quarry').levels.push({ wood: 450, coal: 180, iron: 12
 const CH_RES = { 4: 'obsidian', 5: 'obsidian', 6: 'gear', 7: 'star', 8: 'star', 9: 'gear', 10: 'star' };
 const chFurn = (c) => [2 * c + 5, 2 * c + 6];
 // 名所の建物（2段階）。warm=完成後に暖かい範囲
+const LM_BY_ITEMS = ['engine', 'flame'];
 const LANDMARKS = {
   forge: { qs: ['古い鍛冶場に、大鍛冶炉の炉を組もう', '大鍛冶炉に火を入れよう'], ch: 4, rg: 'volcano', at: [-8, 12], name: '⚒️ 大鍛冶炉', msgs: ['⚒️ 大鍛冶炉が組みあがった！', '⚒️ 大鍛冶炉に火が入った！谷じゅうに槌の音がひびく'], warm: 9 },
   shrine: { qs: ['森の祠を建て直そう', '森の祠に灯をともそう'], ch: 5, rg: 'forest', at: [-10, -12], name: '⛩️ 森の祠', msgs: ['⛩️ 森の祠が建ち直った！', '⛩️ 祠に灯がともった！森の木々がやさしく光る'], warm: 7 },
@@ -426,7 +427,8 @@ const LANDMARKS = {
     add(lmId, 'landmark', W(rg, lm.at[0], lm.at[1]), [
       { wood: 300 + 50 * j, coal: 150 + 20 * j, iron: 80 + 10 * j, crystal: 20 + 5 * j, ...res(c, 20) },
       { coal: 300 + 40 * j, iron: 100 + 10 * j, crystal: 40, ...res(c, 40), flv: chFurn(c)[1] },
-    ], (s) => s.q >= q0 + 7, { lm: lmId });
+    // 第6章の暖房機関・第10章の永遠の灯の台座は、部品・灯のかけらを集めると資材なしで1段目ができる（1段目のマスは出さない）
+    ], (s) => s.q >= q0 + 7 && (!LM_BY_ITEMS.includes(lmId) || (s.built[lmId] || 0) >= 1), { lm: lmId });
   }
   add('yhut', 'lodge', W(REG.yeti, -10, 12), [{ wood: 400, coal: 160, iron: 80, star: 10 }], (s) => s.q >= CH[8] + 4, { title: '山小屋' });
   add('beacon3', 'beacon', W(REG.tower, -14, 12), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
@@ -4395,6 +4397,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const mkFlame = (s = 1) => { const m = new THREE.Mesh(flameGeo, flameM); m.scale.setScalar(s); return m; };
   const flick = (m, t, s = 1, k = 0) => { m.scale.set(s * (0.9 + Math.sin(t * 13 + k) * 0.1), s * (0.85 + Math.sin(t * 17 + k * 2) * 0.2), s * (0.9 + Math.cos(t * 11 + k) * 0.1)); };
   const qOn = (q) => S.q === q;
+  // 集め終わったら名所の1段目を資材なしで完成させる（途中まで置いた資材は資材置き場へ返す）
+  function lmDone(id) {
+    const p = padById[id];
+    if (!p || (S.built[id] || 0) >= 1) return;
+    const pd = S.paid[id];
+    if (pd) for (const t of TYPES) if (pd[t]) S.stock[t] = (S.stock[t] || 0) + pd[t];
+    completePad(p);
+  }
 
   // ---- 第6章: 砦に散らばった暖房機関の部品（近づくと拾う。光の柱で遠くから見える） ----
   const PARTS6 = [[-16, -18], [20, -12], [-4, 22], [18, 16], [-22, 8]].map(([f, s2]) => W(REG.ruins, f, s2));
@@ -4420,7 +4430,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       p.beam.material.opacity = 0.25 + Math.sin(t * 3 + i) * 0.1;
       if (Math.hypot(player.x - p.x, player.z - p.z) < 1.9) {
         S.parts6.push(i); burst(p.x, p.z, 0xffd27a, 16, 0.8); snd.play('found');
-        say(S.parts6.length >= PARTS6.length ? '⚙️ 部品がそろった！暖房機関を直そう' : `⚙️ 暖房機関の部品を見つけた！（${S.parts6.length}/${PARTS6.length}）`, 3);
+        if (S.parts6.length >= PARTS6.length) lmDone('engine');
+        else say(`⚙️ 暖房機関の部品を見つけた！（${S.parts6.length}/${PARTS6.length}）`, 3);
         save();
       }
     });
@@ -4578,7 +4589,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           w.st = 'gone';
           fly(w.g.clone(), new V3(w.x, 1.2, w.z), new V3(FLAME10.x, 1.2, FLAME10.z), 0.6, null, 1.5);
           S.embers10 = (S.embers10 || 0) + 1; snd.play('lit'); burst(FLAME10.x, FLAME10.z, 0xffa23a, 14, 1.2);
-          say(S.embers10 >= WISP10.length ? '🔥 灯のかけらがみんなそろった！' : `🔥 灯のかけらを台座に届けた（${S.embers10}/${WISP10.length}）`, 3);
+          if (S.embers10 >= WISP10.length) lmDone('flame');
+          else say(`🔥 灯のかけらを台座に届けた（${S.embers10}/${WISP10.length}）`, 3);
           save();
         }
       }
@@ -4817,9 +4829,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ];
     // 第6〜10章は、同じ並びの中の1つを章ごとの遊びに差しかえる（クエストの数と番号は同じ）
     const at = (q, o) => { list[q - CH[4]] = o; };
-    at(Q6, { t: '砦に散らばった部品を5つ集めて、暖房機関を修理しよう', prog: () => [Math.min(5, S.parts6.length) + ((S.built.engine || 0) >= 1 ? 1 : 0), 6],
-      done: () => S.parts6.length >= 5 && (S.built.engine || 0) >= 1,
-      target: () => (S.parts6.length < 5 ? nearestOf(parts6.filter((_, i) => !S.parts6.includes(i))) : padT('engine')()) });
+    at(Q6, { t: '砦に散らばった部品を5つ集めて、暖房機関を修理しよう', prog: () => [Math.min(5, S.parts6.length), 5],
+      done: () => S.parts6.length >= 5 && (lmDone('engine'), true),
+      target: () => nearestOf(parts6.filter((_, i) => !S.parts6.includes(i))) });
     at(Q7, { t: '夜にだけ現れる光の道をたどって、星の泉を見つけよう', done: () => !!S.found.starpool,
       target: () => (regAt(player.x, player.z) !== REG.aurora ? findT('aurora') : pathK() ? path7Next() : PATH7[0]) });
     at(Q8, { grp: 'climbers', t: '吹雪の山道にのろしを3つ灯して、登山隊を助けよう', prog: () => [Math.min(3, S.cairns8.length) + GROUPS.climbers.n - S.climbers, 3 + GROUPS.climbers.n],
@@ -4827,12 +4839,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     at(Q9, { grp: 'citizens', t: 'たいまつの火で凍った扉をとかして、都の人たちを助けよう', prog: () => [GROUPS.citizens.n - S.citizens, GROUPS.citizens.n],
       done: () => S.citizens <= 0,
       target: () => (people.some((o) => o.state === 'follow' || (o.state === 'wild' && o.caravan === 'citizens')) || S.doors9.length >= DOORS9.length ? groupT() : regAt(player.x, player.z) !== REG.city ? findT('city') : torchT > 0 ? nextDoor() : BRAZ9) });
-    at(Q10, { t: '塔のまわりをただよう灯のかけらを5つ集めて、永遠の灯の台座を築こう', prog: () => [Math.min(5, S.embers10 || 0) + ((S.built.flame || 0) >= 1 ? 1 : 0), 6],
-      done: () => (S.embers10 || 0) >= 5 && (S.built.flame || 0) >= 1,
+    at(Q10, { t: '塔のまわりをただよう灯のかけらを5つ集めて、永遠の灯の台座を築こう', prog: () => [Math.min(5, S.embers10 || 0), 5],
+      done: () => (S.embers10 || 0) >= 5 && (lmDone('flame'), true),
       target: () => {
         const left = 5 - (S.embers10 || 0), c = wispCarried();
-        if (left <= 0) return padT('flame')();
-        if (c > 0 && (c >= left || !nextWisp())) return padT('flame')() || { x: FLAME10.x, z: FLAME10.z };
+        if (left <= 0) return null;
+        if (c > 0 && (c >= left || !nextWisp())) return { x: FLAME10.x, z: FLAME10.z };
         return regAt(player.x, player.z) === REG.tower ? nextWisp() || { x: FLAME10.x, z: FLAME10.z } : findT('tower');
       } });
     return list;
