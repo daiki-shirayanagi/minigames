@@ -176,9 +176,9 @@ window.__frostBot = (e) => {
       if (T && (T.k === 'bath' || T.k === 'fall')) { const A = B.AREAS[T.k === 'bath' ? 'spring' : 'falls']; st.act = 'train ' + T.k; steer(A.x, A.z - (T.k === 'fall' ? 1.5 : 0), 1, dt); return; }
       if (T && T.k === 'fire' && isNight()) { st.act = 'train fire'; steer(0, 3, 1.5, dt); return; }
     }
-    // かまどの火（火夫小屋ができるまで）
-    if (S.everLit && !S.built.stoker && S.fuel < B.maxFuel() * 0.35) {
-      st.act = 'fuel';
+    // かまどの火（火夫小屋ができるまで。できてからも、火夫の補給が追いつかず残りわずかなら自分でくべる）
+    if (S.everLit && S.fuel < B.maxFuel() * (S.built.stoker ? 0.12 : 0.35)) {
+      st.act = 'fuel'; if (S.built.stoker) st.selfFuel = (st.selfFuel || 0) + dt;
       if (carried('wood') + carried('coal') >= 6) { steer(0, 2.4, 0.4, dt); return; }
       if (S.built.pile && S.stock.wood + S.stock.coal >= 6) { const t = S.stock.coal >= 3 ? 'coal' : 'wood'; const ps = pileStand(t); if (dist(P, ps) < 0.5) P.noPick = false; steer(ps.x, ps.z, 0.3, dt); return; }
       const nd = nodeFor('wood'); if (nd) { steer(nd.x, nd.z, 0.2, dt); return; }

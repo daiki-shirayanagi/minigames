@@ -81,7 +81,7 @@ while (!done) {
 }
 const out = await pg.evaluate(() => {
   const b = window.__b, d = window.__frost.debug;
-  return { rec: window.__rec.ch, qTimes: b.st.qTimes, warps: b.st.warps, blockQ: b.st.blockQ, stuck: d.stuckLog.slice(), q: d.S.q, ended: !!d.S.ended, me: d.S.me, faints: d.S.faints || 0, totalT: b.st.t, titles: d.quests.map((q) => q.t) };
+  return { rec: window.__rec.ch, qTimes: b.st.qTimes, warps: b.st.warps, blockQ: b.st.blockQ, stuck: d.stuckLog.slice(), q: d.S.q, ended: !!d.S.ended, me: d.S.me, faints: d.S.faints || 0, totalT: b.st.t, selfFuel: b.st.selfFuel || 0, stoker: d.S.built.stoker || 0, titles: d.quests.map((q) => q.t) };
 });
 out.errs = errs;
 writeFileSync(`/tmp/frost-playthrough-${SEED}.json`, JSON.stringify(out, null, 1));
@@ -98,5 +98,6 @@ console.log('\n長くかかったクエスト (>15分):');
 for (const q of out.qTimes) if (q.t > 900) console.log(`  q${q.q} ${(q.t / 60).toFixed(0)}分 ${out.titles[q.q]}`);
 console.log('ワープ', out.warps.length, JSON.stringify(out.warps.slice(0, 15)));
 console.log('働き手の近道', out.stuck.length, '気絶', out.faints, 'エラー', errs.length, errs.slice(0, 5));
+console.log('火夫小屋', 'Lv' + out.stoker, '火夫がいるのに自分でくべた時間', (out.selfFuel / 60).toFixed(1), '分');
 console.log('合計', (out.totalT / 3600).toFixed(1), '時間', out.ended ? 'エンディング到達' : '未到達 q' + out.q);
 await browser.close(); server.close();

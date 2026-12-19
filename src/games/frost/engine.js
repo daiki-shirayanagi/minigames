@@ -147,6 +147,9 @@ for (let lv = 13; lv <= 26; lv++) {
   FURN.push({ r: Math.min(48, 42 + k * 0.5), max: 2400 + 250 * k, cost });
 }
 const FURN_MAX = FURN.length - 1;
+// 火夫小屋の Lv ごとの補給の速さ（燃料/秒）。かまどの燃え方は 0.7×(1+0.03×住人(70人まで))、夜 ×1.25、寒波 ×2
+//  Lv1: 〜10人 / Lv2: 〜25人 / Lv3: 〜55人 / Lv4: 70人の夜まで。人が増えて Lv が追いつかないと火がゆっくり減る
+const STOKE_RATE = [0, 1.0, 1.3, 2.0, 2.5];
 // Lv6 からは鉄が要る（かまど Lv7 から）
 // Lv11 からは氷晶も要る（かまど Lv11 から）
 // Lv13 からは章ごとの資源も（かまどが同じ Lv 以上のとき）
@@ -310,7 +313,7 @@ const PADS = [
   P('mine', 'mine', 14, -9, [{ wood: 25 }, { wood: 60, coal: 20, flv: 2 }, { wood: 130, coal: 70, flv: 4 }], (s) => s.q >= 7),
   P('heater', 'heater', 21, -16, [{ wood: 20, coal: 6 }], (s) => s.q >= 7),
   P('furnace', 'furnace', 0, -3.9, FURN.slice(2).map((f) => f.cost), (s) => s.q >= 8),
-  P('stoker', 'stoker', 4.5, -6.5, [{ wood: 25, coal: 10 }, { wood: 80, coal: 40, flv: 3 }], (s) => s.q >= 9),
+  P('stoker', 'stoker', 6.5, -9.5, [{ wood: 25, coal: 10 }, { wood: 80, coal: 40, flv: 5 }], (s) => s.q >= 9),
   P('tent3', 'tent', -1.5, 7.5, [{ wood: 30, coal: 5 }], (s) => s.q >= 9),
   P('hunter', 'hunter', -10, -8, [{ wood: 35, coal: 10 }, { wood: 90, coal: 30, meat: 10, flv: 3 }], (s) => s.q >= 10),
   P('tower1', 'tower', 8, 9.5, [{ wood: 40, coal: 20 }], (s) => s.q >= 12),
@@ -366,7 +369,9 @@ const PADS = [
   P('lighthouse', 'lighthouse', 17, 191, [{ wood: 250, coal: 100, iron: 50 }, { wood: 350, coal: 150, iron: 90, crystal: 20 }, { coal: 300, iron: 80, crystal: 40, flv: 12 }], (s) => s.q >= CH3 + 8),
 ];
 // 既存の建物は第2章で上の段階を追加（鉄とかまど Lv7 以上が要る）
-for (const [id, lv] of [['lumber', { wood: 200, coal: 80, iron: 15, flv: 7 }], ['mine', { wood: 220, coal: 100, iron: 15, flv: 7 }], ['hunter', { wood: 160, coal: 60, meat: 30, iron: 10, flv: 7 }], ['stoker', { wood: 160, coal: 80, iron: 10, flv: 8 }]]) PADS.find((p) => p.id === id).levels.push(lv);
+for (const [id, lv] of [['lumber', { wood: 200, coal: 80, iron: 15, flv: 7 }], ['mine', { wood: 220, coal: 100, iron: 15, flv: 7 }], ['hunter', { wood: 160, coal: 60, meat: 30, iron: 10, flv: 7 }], ['stoker', { wood: 160, coal: 80, iron: 10, flv: 9 }]]) PADS.find((p) => p.id === id).levels.push(lv);
+// 火夫小屋 Lv4（第3章のなかば）。Lv が低いままだと住人が増えるにつれて補給が追いつかず、火がだんだん弱まる
+PADS.find((p) => p.id === 'stoker').levels.push({ wood: 300, coal: 150, iron: 40, crystal: 10, flv: 11 });
 // 木と石炭が足りなくなりやすいので、木こり小屋と炭鉱は第3章・第5章でさらに上げられる（Lv = 働き手の数。余りがちな鉄を多めに使う）
 PADS.find((p) => p.id === 'lumber').levels.push({ wood: 300, coal: 120, iron: 80, crystal: 10, flv: 11 }, { wood: 400, coal: 160, iron: 150, crystal: 20, obsidian: 20, flv: 15 });
 PADS.find((p) => p.id === 'mine').levels.push({ wood: 320, coal: 100, iron: 80, crystal: 10, flv: 11 }, { wood: 420, coal: 140, iron: 150, crystal: 20, obsidian: 20, flv: 15 });
@@ -2693,10 +2698,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   // かまどへ燃料
-  let furnPend = 0;
+  let furnPend = 0, stokeBudget = 0;
   function feedFurnace(carrier, isPlayer) {
     const it = carrier.take((t) => FUEL[t] && S.fuel + furnPend + FUEL[t] <= maxFuel() + FUEL[t] * 0.5);
     if (!it) return false;
+    if (!isPlayer) stokeBudget -= FUEL[it.type];
     furnPend += FUEL[it.type];
     fly(it.mesh, it.wp, new V3(0, 2.8, 0), 0.32, () => {
       scene.remove(it.mesh);
@@ -3688,7 +3694,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (moveTo(o, Math.cos(a) * 2.7, Math.sin(a) * 2.7, 3.4, dt, 0.35)) { o.task = 'feed'; o.t = 0; }
       } else if (o.task === 'feed') {
         o.t -= dt; faceTo(o, 0, 0, dt);
-        if (o.t <= 0) { o.t = 0.15; if (!feedFurnace(o.carrier, false)) o.task = ''; }
+        if (o.t <= 0) { o.t = 0.15; if (stokeBudget >= FUEL.coal && !feedFurnace(o.carrier, false)) o.task = ''; } // 補給の速さは火夫小屋の Lv で決まる（STOKE_RATE）
       } else {
         if (o.carrier.n && S.fuel < maxFuel() - 25) o.task = 'deliver';
         else if (o.carrier.n < 6 && S.fuel < maxFuel() - 30 && S.stock.coal + S.stock.wood > 0 && S.built.pile) {
@@ -4594,6 +4600,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (blizz <= 0) { blizz = 0; S.blizzDone++; S.nextBlizz = S.day + 2 + Math.floor(R() * 2); say('🌤️ 寒波を乗りこえた！'); snd.play('calm'); save(); }
     }
     // ---- かまど ----
+    stokeBudget = Math.min(FUEL.coal * 2, stokeBudget + dt * STOKE_RATE[S.built.stoker || 0]);
     if (S.fuel > 0) {
       S.fuel -= dt * 0.7 * (1 + fuelPop() * 0.03) * (blizz ? 2 : 1) * (night ? 1.25 : 1);
       if (S.fuel <= 0) { S.fuel = 0; say('⚠️ かまどの火が消えた！みんな凍えている', 4); snd.play('out'); }
