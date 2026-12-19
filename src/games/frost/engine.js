@@ -300,6 +300,7 @@ const DECO_SLOTS = [
 ];
 // 前の飾り（場所ごとに決まった1つ）の材料。古いセーブで新しい場所に移せなかった分を返す
 const DECO_OLD = { slide: { wood: 30, coal: 10 }, xtree: { wood: 80, iron: 30, crystal: 10 }, onsen: { wood: 100, iron: 80, obsidian: 15 } };
+const SHOP = { x: 1.5, z: 17.6 }; // さすらいの道具屋の屋台（荷そり）が止まる所: 村の南のはずれ、テントや工房から離れた道ばた
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
   P('tent1', 'tent', -4.5, 4.5, [{ wood: 8 }], (s) => s.q >= 2),
@@ -318,10 +319,10 @@ const PADS = [
   P('up_axe', 'up', 13.6, -0.6, null, (s) => s.built.workshop > 0, { up: 'axe' }),
   P('up_boots', 'up', 13.6, -3.4, null, (s) => s.built.workshop > 0, { up: 'boots' }),
   P('up_armor', 'up', 13.6, 5.0, null, (s) => s.built.workshop > 0 && (s.built.up_coat || 0) >= UPS.coat.max, { up: 'armor' }),
-  // 村の道具の台は資材置き場の左下（右側は工房・強化の台・長屋で混み合うため）
-  P('vt_basket', 'vtool', -7, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'basket' }),
-  P('vt_pick', 'vtool', -4.2, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
-  P('vt_shoes', 'vtool', -1.4, 10.4, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
+  // 村の道具は、さすらいの道具屋（村の南のはずれに来る荷そりの屋台）の前と両わきの台で買う。道具屋がいるときだけ出る
+  P('vt_basket', 'vtool', SHOP.x - 3.6, SHOP.z + 0.6, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'basket' }),
+  P('vt_pick', 'vtool', SHOP.x, SHOP.z + 3.0, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'pick' }),
+  P('vt_shoes', 'vtool', SHOP.x + 3.6, SHOP.z + 0.6, null, (s) => s.built.workshop > 0 && s.q >= CH2, { vt: 'shoes' }),
   P('tent4', 'tent', -5, -8, [{ wood: 45, coal: 10 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('tent5', 'tent', 2.5, 10.5, [{ wood: 55, coal: 15 }], (s) => s.q >= 12 && flvOf(s) >= 3),
   P('heater2', 'heater', -21, 16, [{ wood: 30, coal: 15 }], (s) => flvOf(s) >= 3),
@@ -2320,8 +2321,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (p.kind === 'vtool') return VTOOLS[p.vt].cost[lv] || null;
     return p.levels[lv] || null;
   }
-  function padActive(p) {
+  function padActive(p, anyShop = false) {
     if (!p.gate(S)) return false;
+    if (p.kind === 'vtool' && !anyShop && shop.st !== 'here') return false; // 道具屋がいないときは買えない
     const c = padCost(p);
     // まだ解放されていない資源が要る段階は出さない（例: 第3章でかまど Lv13 の黒曜石）
     return !!c && !(c.flv && flv() < c.flv) && !TYPES.some((t) => c[t] && chOf(S.q) < UNLOCK[t]);
@@ -2339,6 +2341,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const q of PASSES) if (x * q.dx + z * q.dz > 0 && Math.abs(x * q.dz - z * q.dx) < PASS_W + 2) return false;
     for (const n of nodes) if (n.inner && Math.hypot(n.x - x, n.z - z) < Math.max(1.4, NODE[n.type].col * n.s) + 1.6) return false;
     for (const c of extraCol) if (Math.hypot(c.x - x, c.z - z) < c.r + 1.6) return false;
+    if (Math.hypot(SHOP.x - x, SHOP.z - z) < 5) return false; // 道具屋の屋台
     for (const q of pads) {
       if (q === p || !q.inner || (q.kind === 'tower' && towerPads.indexOf(q) > towerPads.indexOf(p))) continue;
       if (q.kind === 'deco') { if (Math.hypot(q.x - x, q.z - z) < q.slot.clear + 3) return false; continue; }
@@ -2965,6 +2968,84 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: R() < 0.5 ? 0xfff2a0 : 0xffc3dc, transparent: true, depthWrite: false }));
       const p = new V3(); f.star.getWorldPosition(p); m.position.copy(p); scene.add(m);
       tween(0.8, (k) => { m.position.y = p.y - k * 0.6; m.scale.setScalar(0.35 * (1 - k)); m.material.opacity = 1 - k; }, () => { scene.remove(m); m.material.dispose(); });
+    }
+  }
+  // ---- さすらいの道具屋 ----
+  // 買える村の道具があるとき（第2章の Lv1、氷晶が出る第3章の Lv2、黒曜石が出る第4章の Lv3）に南から荷そりを引いて来て、
+  // 村のはずれに屋台を出す。その段を買い終わるまでいて、買い終えたら帰る。セーブには何も足さない（いる／いないは道具の Lv から決まる）
+  const vtPads = pads.filter((p) => p.kind === 'vtool');
+  const shopWant = () => vtPads.some((p) => padActive(p, true));
+  // 南東の木のすき間から来る（木の中を通らない道すじ）
+  const SHOP_PATH = [[9.5, 38], [9.5, 23.5], [SHOP.x, SHOP.z]];
+  const SHOP_SEG = SHOP_PATH.slice(1).map(([x, z], i) => Math.hypot(x - SHOP_PATH[i][0], z - SHOP_PATH[i][1]));
+  const SHOP_LEN = SHOP_SEG.reduce((a, b) => a + b, 0), SHOP_SPD = 3;
+  const shop = { st: 'away', t: 0, g: null, man: null, sled: null };
+  function makeShop() {
+    const g = new THREE.Group(), sled = new THREE.Group();
+    const RED = 0xc8443c, CREAM = 0xf3e6c8, PLANK = 0x9a6a3e;
+    const ps = [
+      part(Box(0.12, 0.1, 3.0), 0x5a4030, [-0.85, 0.05, 0]), part(Box(0.12, 0.1, 3.0), 0x5a4030, [0.85, 0.05, 0]), // そりの足
+      part(Box(0.12, 0.35, 0.12), 0x5a4030, [-0.85, 0.2, 1.55], [0.6, 0, 0]), part(Box(0.12, 0.35, 0.12), 0x5a4030, [0.85, 0.2, 1.55], [0.6, 0, 0]),
+      part(Box(2.0, 0.16, 2.6), PLANK, [0, 0.32, 0]), // 荷台
+      part(Box(0.9, 0.7, 0.8), 0xb98a52, [-0.45, 0.75, -0.6]), part(Box(0.7, 0.55, 0.7), 0x8f6a42, [0.5, 0.68, -0.7]), // 木箱
+      part(Box(0.5, 0.42, 0.5), 0xb98a52, [0.45, 1.16, -0.7], [0, 0.4, 0]),
+      part(Cyl(0.32, 0.32, 1.3, 8), 0x7a8f5a, [0.3, 0.72, 0.45], [0, 0, Math.PI / 2]), // 巻いた布
+      part(Box(0.42, 0.42, 0.42), 0xd8c08a, [-0.55, 0.61, 0.55]), // かご
+      // 屋根（赤と白のしま）
+      part(Cyl(0.05, 0.05, 2.3, 6), 0x5a4030, [-0.95, 1.5, -1.15]), part(Cyl(0.05, 0.05, 2.3, 6), 0x5a4030, [0.95, 1.5, -1.15]),
+      part(Cyl(0.05, 0.05, 1.8, 6), 0x5a4030, [-0.95, 1.25, 1.15]), part(Cyl(0.05, 0.05, 1.8, 6), 0x5a4030, [0.95, 1.25, 1.15]),
+    ];
+    for (let i = 0; i < 5; i++) ps.push(part(Box(0.44, 0.06, 2.6), i % 2 ? CREAM : RED, [-0.88 + i * 0.44, 2.45, 0], [-0.2, 0, 0]));
+    for (let i = 0; i < 5; i++) ps.push(part(Box(0.44, 0.28, 0.06), i % 2 ? RED : CREAM, [-0.88 + i * 0.44, 2.07, 1.29])); // 屋根のふち
+    const body = meshOf(merged(ps));
+    const lamp = new THREE.Mesh(Ico(0.13), new THREE.MeshBasicMaterial({ color: 0xffd27a })); lamp.position.set(0.95, 1.85, 1.3);
+    sled.add(body, lamp);
+    const man = makePerson(0x6b5a8e, 0x8a5a2c); // 紫のコートに茶色の帽子
+    man.g.add(meshOf(merged([part(Box(0.55, 0.65, 0.3), 0x8a6a44, [0, 1.0, -0.3]), part(Box(0.6, 0.12, 0.34), 0x5a4030, [0, 1.36, -0.3])]))); // 背負い箱
+    g.add(sled, man.g);
+    return { g, sled, man };
+  }
+  function setShopPose(d) { // d = 屋台からの道のりの残り（0 で屋台の前）
+    const { g, sled, man } = shop;
+    if (d <= 0) {
+      g.position.set(SHOP.x, 0, SHOP.z); g.rotation.y = 0;
+      sled.position.set(0, 0, 0); man.g.position.set(1.5, 0, 1.6); man.g.rotation.y = 0;
+      return;
+    }
+    let u = SHOP_LEN - d, i = 0;
+    while (i < SHOP_SEG.length - 1 && u > SHOP_SEG[i]) u -= SHOP_SEG[i++];
+    const [x0, z0] = SHOP_PATH[i], [x1, z1] = SHOP_PATH[i + 1], k = Math.min(1, u / SHOP_SEG[i]);
+    const back = shop.st === 'go';
+    g.position.set(x0 + (x1 - x0) * k, 0, z0 + (z1 - z0) * k);
+    g.rotation.y = Math.atan2(x1 - x0, z1 - z0) + (back ? Math.PI : 0); // 進む向きが +z
+    sled.position.set(0, 0, 0); man.g.position.set(0, 0, 2.2); man.g.rotation.y = 0; // 先に立って、そりを引く
+  }
+  function placeShop(st) {
+    if (!shop.g) { Object.assign(shop, makeShop()); shop.g.position.set(SHOP.x, 0, SHOP.z); scene.add(shop.g); }
+    shop.g.visible = true; shop.st = st; shop.t = 0;
+    setShopPose(st === 'come' ? SHOP_LEN : 0);
+  }
+  function updShop(dt) {
+    const want = shopWant();
+    if (shop.st === 'away') {
+      if (!want || ui.cine || ui.credits || chSafe > 0 || fairy) return;
+      placeShop('come'); say('🧳 さすらいの道具屋が来た！', 3.5); snd.play('found');
+    }
+    const { man } = shop; shop.t += dt;
+    if (shop.st === 'come') { // 歩いてくる
+      const d = Math.max(0, SHOP_LEN - shop.t * SHOP_SPD);
+      setShopPose(d); animPerson(man, true, dt);
+      if (d <= 0) { shop.st = 'here'; shop.t = 0; setShopPose(0); burst(SHOP.x, SHOP.z + 3, 0xffe27a, 12); }
+    } else if (shop.st === 'here') {
+      animPerson(man, false, dt);
+      shop.w = (shop.w || 0) + dt;
+      man.armL.rotation.z = shop.w % 7 < 1.2 ? -2.3 - Math.sin(shop.w * 9) * 0.35 : 0; // ときどき手をふる
+      if (want) shop.t = 0;
+      else if (shop.t > 3) { shop.st = 'go'; shop.t = 0; man.armL.rotation.z = 0; }
+    } else if (shop.st === 'go') { // 来た道を帰っていく
+      const d = Math.min(SHOP_LEN, shop.t * SHOP_SPD);
+      setShopPose(d); animPerson(man, true, dt);
+      if (d >= SHOP_LEN) { shop.st = 'away'; shop.g.visible = false; }
     }
   }
   const freeBeds = () => beds() - S.pop - people.filter((o) => o.state === 'follow').length;
@@ -4727,6 +4808,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     updFlights(dt);
     updTweens(dt);
     updFairy(dt);
+    updShop(dt);
     updFinale(dt);
 
     saveT -= dt;
@@ -5227,6 +5309,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     heat.cur = lit() ? heatR() : 0;
     initPeople();
     rebuildColliders();
+    if (shopWant()) placeShop('here'); // つづきから: 買える道具があれば道具屋はもう来ている
     syncUI(false);
   }
   setup();
@@ -5280,7 +5363,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     perf: { batcher, renderer, scene, DPR_MAX },
     debug: { S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
       // 自動プレイ（tools/frost-playthrough.mjs）用
-      bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS } },
+      bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS, shop: () => shop.st } },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
       cancelAnimationFrame(raf);
