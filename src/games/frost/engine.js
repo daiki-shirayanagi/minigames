@@ -147,6 +147,8 @@ for (let lv = 13; lv <= 26; lv++) {
   FURN.push({ r: Math.min(48, 42 + k * 0.5), max: 2400 + 250 * k, cost });
 }
 const FURN_MAX = FURN.length - 1;
+// かまど強化のクエストが出たまま強化しないと、燃料がおよそ FURN_WEAK_T 秒で上限の 25% まで減り、火夫はそこまでしか補給しない
+const FURN_WEAK_FLOOR = 0.25, FURN_WEAK_T = 300;
 // Lv6 からは鉄が要る（かまど Lv7 から）
 // Lv11 からは氷晶も要る（かまど Lv11 から）
 // Lv13 からは章ごとの資源も（かまどが同じ Lv 以上のとき）
@@ -309,7 +311,7 @@ const PADS = [
   P('mine', 'mine', 14, -9, [{ wood: 25 }, { wood: 60, coal: 20, flv: 2 }, { wood: 130, coal: 70, flv: 4 }], (s) => s.q >= 7),
   P('heater', 'heater', 21, -16, [{ wood: 20, coal: 6 }], (s) => s.q >= 7),
   P('furnace', 'furnace', 0, -3.9, FURN.slice(2).map((f) => f.cost), (s) => s.q >= 8),
-  P('stoker', 'stoker', 4.5, -6.5, [{ wood: 25, coal: 10 }, { wood: 80, coal: 40, flv: 3 }], (s) => s.q >= 9),
+  P('stoker', 'stoker', 6.5, -9.5, [{ wood: 25, coal: 10 }, { wood: 80, coal: 40, flv: 3 }], (s) => s.q >= 9),
   P('tent3', 'tent', -1.5, 7.5, [{ wood: 30, coal: 5 }], (s) => s.q >= 9),
   P('hunter', 'hunter', -10, -8, [{ wood: 35, coal: 10 }, { wood: 90, coal: 30, meat: 10, flv: 3 }], (s) => s.q >= 10),
   P('tower1', 'tower', 8, 9.5, [{ wood: 40, coal: 20 }], (s) => s.q >= 12),
@@ -3600,8 +3602,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         o.t -= dt; faceTo(o, 0, 0, dt);
         if (o.t <= 0) { o.t = 0.15; if (!feedFurnace(o.carrier, false)) o.task = ''; }
       } else {
-        if (o.carrier.n && S.fuel < maxFuel() - 25) o.task = 'deliver';
-        else if (o.carrier.n < 6 && S.fuel < maxFuel() - 30 && S.stock.coal + S.stock.wood > 0 && S.built.pile) {
+        // 火が弱まっているとき（かまど強化待ち）は、燃料が 25% を切るまで補給が追いつかない
+        const top = furnWeak() ? maxFuel() * FURN_WEAK_FLOOR : maxFuel();
+        if (o.carrier.n && S.fuel < top - 25) o.task = 'deliver';
+        else if (o.carrier.n < 6 && S.fuel < top - 30 && S.stock.coal + S.stock.wood > 0 && S.built.pile) {
           o.fetchType = S.stock.coal > 0 ? 'coal' : 'wood'; o.task = 'fetch';
         } else moveTo(o, pad.x - 0.8, pad.z + 2.0, 2, dt, 0.4);
       }
@@ -4095,6 +4099,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ...chapterQuests(),
   ];
   if (QUESTS.length !== CH[11]) console.error('quest count', QUESTS.length, CH[11]);
+  // クエストごとに「かまどを LvN に」の N（かまどのクエストでなければ 0）
+  const FURN_QLV = QUESTS.map((q) => { const m = /^かまどを\s*(?:最大\s*)?Lv(\d+)/.exec(q.t); return m ? +m[1] : 0; });
+  // 火夫小屋があって、かまど強化のクエストが出ているのにまだ強化していない
+  const furnWeak = () => S.built.stoker > 0 && !S.spring && FURN_QLV[S.q] > flv();
+  let wasWeak = false;
   // 第4章〜第10章: どの章も 道 → 発見 → キャンプ → 2つの課題 → かまど → 救助 → 名所 → 装備 → ボス → 人口 → かまど → 名所の完成
   function findT(key) {
     const A = AREAS[key], rg = regAt(A.x, A.z);
@@ -4504,8 +4513,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (blizz <= 0) { blizz = 0; S.blizzDone++; S.nextBlizz = S.day + 2 + Math.floor(R() * 2); say('🌤️ 寒波を乗りこえた！'); snd.play('calm'); save(); }
     }
     // ---- かまど ----
+    // かまど強化のクエストが出ているのにまだ強化していないと、火が弱まる:
+    //  いつもより早く燃え、火夫は FURN_WEAK_FLOOR（燃料の 25%）を切るまで補給しない（村が大きくなって火夫の補給が追いつかない）
+    const weak = furnWeak();
+    if (weak && !wasWeak) say('🔥 かまどの火が弱まってきた…強化しよう', 4);
+    wasWeak = weak;
     if (S.fuel > 0) {
       S.fuel -= dt * 0.7 * (1 + fuelPop() * 0.03) * (blizz ? 2 : 1) * (night ? 1.25 : 1);
+      if (weak && S.fuel > maxFuel() * FURN_WEAK_FLOOR) S.fuel = Math.max(maxFuel() * FURN_WEAK_FLOOR, S.fuel - dt * maxFuel() * (1 - FURN_WEAK_FLOOR) / FURN_WEAK_T);
       if (S.fuel <= 0) { S.fuel = 0; say('⚠️ かまどの火が消えた！みんな凍えている', 4); snd.play('out'); }
     }
     const targetR = lit() ? heatR() : 0;
@@ -4797,7 +4812,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       f.f.rotation.y += dt * 0.8;
     }
     updSparks(dt, on);
-    const fuelK = Math.min(1, S.fuel / 60);
+    const fuelK = Math.min(1, S.fuel / Math.max(60, maxFuel() * 0.5)); // 燃料が半分を切ると炎が小さくなる
     const flame = furnace.userData.flame;
     flame.scale.multiplyScalar(0.6 + 0.4 * fuelK + (flv() - 1) * 0.025);
     glowMat.color.copy(coldGlow).lerp(hotGlow, on ? 0.6 + fl * 3 : 0);
