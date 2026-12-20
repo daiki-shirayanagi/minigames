@@ -24,6 +24,7 @@
     ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
     decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts }
     memo: [], // 残り資材メモ（新しい順、最大3件）[{ id, name, left[{icon,n}] }]
+    wishPick: null, wish: '', // 星の泉でお祈り中に出す願いの選択肢 [{id,icon,name,desc}] / 効いている願いのアイコン
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
@@ -59,6 +60,7 @@
     if (!started || e.repeat) return;
     const k = e.key.toLowerCase();
     if (ui.decoForce && ['1', '2', '3'].includes(k)) { const o = ui.decoForce.opts[+k - 1]; if (o) engine.pickDeco(ui.decoForce.pad, o.id); e.preventDefault(); return; }
+    if (ui.wishPick && ['1', '2', '3'].includes(k)) { const o = ui.wishPick[+k - 1]; if (o) engine.pickWish(o.id); e.preventDefault(); return; }
     if (decoShow && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) pickDeco(o.id); e.preventDefault(); return; }
     if (decoShow && ui.deco.cur && k === 'escape') { decoRe = ''; e.preventDefault(); return; }
     if (k === 'e' || k === 'i') { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; e.preventDefault(); }
@@ -260,7 +262,7 @@
     <div class="hud">
       <div class="row">
         {#if !install.frostOnly}<a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る" onpointerdown={(e) => e.stopPropagation()}>←</a>{/if}
-        <span class="pill daypill" use:longPress>{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目</span>
+        <span class="pill daypill" use:longPress>{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目{#if ui.wish}<span class="wishmark">{ui.wish}</span>{/if}</span>
         <span class="pill">👥<b>{ui.pop}</b>/{ui.beds}</span>
         <span class="pill" class:warmtemp={ui.temp > 0}>🌡️<b>{ui.temp}</b>℃</span>
         {#if ui.area}<span class="pill area">{ui.area}</span>{/if}
@@ -356,6 +358,18 @@
         <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
       {/if}
     </div>
+    {#if ui.wishPick}
+      <div class="decopick" role="dialog" aria-label="願い事を選ぶ" onpointerdown={(e) => e.stopPropagation()}>
+        <div class="dh">🌠 願い事は？</div>
+        <div class="dopts">
+          {#each ui.wishPick as o, i (o.id)}
+            <button class="dopt" onclick={() => engine.pickWish(o.id)}>
+              <span class="di">{o.icon}</span><b>{o.name}</b><small>{o.desc}</small><kbd>{i + 1}</kbd>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     {#if decoShow}
       <div class="decopick" role="dialog" aria-label="置く飾りを選ぶ" onpointerdown={(e) => e.stopPropagation()}>
         <div class="dh">🎀 どれを置く？</div>
@@ -713,6 +727,7 @@
     border-radius: 16px; padding: 8px 10px 10px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
     animation: bagin .15s ease-out;
   }
+  .wishmark { margin-left: 4px; }
   .decopick .dh { text-align: center; margin-bottom: 6px; }
   .decoback { position: absolute; inset: 0; z-index: 20; background: rgba(15, 13, 43, .45); display: grid; place-items: center; animation: bagin .2s ease-out; }
   .decopick.force { position: relative; left: auto; bottom: auto; transform: none; padding: 12px 12px 10px; }

@@ -2290,7 +2290,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const WATCH_SCARE = [0, 45, 75, 120]; // 見張り小屋 Lv ごとの、ボスが働き場に近づかない秒数
   const STUCK_T = 25, STUCK_WALK = 90, stuckLog = [], delivered = {}; // delivered: 働き場ごとに運んだ数（確認用）
   function go(o, tx, tz, speed, dt, stop = 0.15) {
-    if (o.job && JOB_RES[o.job.kind]) speed *= 1 + 0.1 * vtLv('shoes'); // かんじき
+    if (o.job && JOB_RES[o.job.kind]) speed *= (1 + 0.1 * vtLv('shoes')) * (wishOn('work') ? 1.3 : 1); // かんじき・豊作の願い
     const s = southWay(o, tx, tz);
     const w = waypoint(o, s ? s.x : tx, s ? s.z : tz) || s;
     const ox = o.x, oz = o.z;
@@ -2979,9 +2979,20 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         return { x: Math.cos(a) * rx, y: 0.1, z: Math.sin(a) * rz, face: Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz) };
       },
     },
+    wish: {
+      door: [0, 3.5], wishing: true,
+      at(t, P, st, g, c = C0) {
+        // 星の泉のほとりに並んで、手を合わせてお祈りする（仲間は主人公の左右に並ぶ）
+        const j = c.i ? (c.i % 2 ? -1 : 1) * Math.ceil(c.i / 2) : 0, a = j * 0.42, x = Math.sin(a) * 2.95, z = Math.cos(a) * 2.95;
+        const k = Math.min(1, t / 0.6);
+        pose(P, { armL: -1.3 * k, armR: -1.3 * k, armZ: -0.5 * k, lean: 0.2 * k, bob: Math.sin(t * 1.2 + c.i) * 0.01 });
+        if (!c.i) wishFx(t, st);
+        return { x, y: 0, z, face: Math.atan2(-x, -z) };
+      },
+    },
   };
   const playPads = pads.filter((p) => p.kind === 'deco');
-  const playOf = (p) => p && S.built[p.id] && p.bld && PLAYS[S.decoPick[p.id]] ? PLAYS[S.decoPick[p.id]] : null;
+  const playOf = (p) => (p?.wish ? (S.found.starpool && p.bld.children[0].visible ? PLAYS.wish : null) : p && S.built[p.id] && p.bld && PLAYS[S.decoPick[p.id]] ? PLAYS[S.decoPick[p.id]] : null);
   const playR = (p) => (decoOf(p)?.col || 3.3) * (p.bld.children[0]?.scale.x || 1); // 飾りの大きさ（当たり判定の半径。リンクは歩ける氷なので氷の広さ）
   const playReach = (p) => playOf(p) && Math.hypot(p.x - player.x, p.z - player.z) < playR(p) + 4.2;
   let play = null; // { p, P: 遊び方, t, enter: { x, z, k, n } }
@@ -3014,7 +3025,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const { p, P } = play, g = p.bld.children[0];
     if (P.ride) { g.userData.ride = false; g.userData.ride1 = false; }
     const crew = play.crew;
-    play = null;
+    play = null; ui.wishPick = null;
     crew.forEach((m, k) => freeCrew(m, p, P, k));
     player.carrier.hidden = false; player.carrier.layout();
     pose(pl); pl.g.visible = true; pl.g.position.y = 0; pl.g.scale.setScalar(1);
@@ -3102,7 +3113,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const p of playPads) {
       const near = !play && playReach(p);
       let L = playLbl.get(p.id);
-      if (!L && near) { L = mkLabel('pile play'); L.set('👆 あそぶ'); playLbl.set(p.id, L); }
+      if (!L && near) { L = mkLabel('pile play'); L.set(p.wish ? '🙏 願い事をする' : '👆 あそぶ'); playLbl.set(p.id, L); }
       if (!L) continue;
       L.show = near;
       if (near) { if (p.playH == null) { const bx = new THREE.Box3(); p.bld.traverse((o) => { if (o.isMesh && !o.material.transparent) bx.expandByObject(o); }); p.playH = bx.max.y; } L.pos.set(p.x, p.playH + 0.3, p.z); } // 札の高さ: 湯気（半透明）は除いた飾りのてっぺん
@@ -4054,7 +4065,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           o.moving = false; faceTo(o, n.x, n.z, dt);
           o.t -= dt;
           if (o.t <= 0) {
-            o.t = 1.1 / (1 + 0.15 * vtLv('pick')); o.p.swing = 0.28;
+            o.t = 1.1 / (1 + 0.15 * vtLv('pick')) / (wishOn('work') ? 1.3 : 1); o.p.swing = 0.28;
             hitNode(n, o.carrier, k);
             if (n.amt <= 0) { n.res = null; o.node = null; }
             if (o.carrier.space() <= 0) { o.task = 'return'; if (o.node) { o.node.res = null; o.node = null; } }
@@ -4577,6 +4588,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return out;
   })();
   // 道しるべ: 雪に埋もれた光の石（地面の光の輪＋浮かぶ玉）。踏むと強く灯って音が鳴る
+  const Oct7Geo = new THREE.OctahedronGeometry(0.12);
+  const starM7 = (c, op) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false }); // 昼の雪の上でも見える（加算合成にしない）
   const stone7Geo = new THREE.RingGeometry(0.35, 0.8, 20).rotateX(-Math.PI / 2), orb7Geo = Sph(0.3, 10, 8);
   const path7 = PATH7.map((q) => {
     const g = new THREE.Group(), ring = new THREE.Mesh(stone7Geo, glowM(0x7affd0, 0)), orb = new THREE.Mesh(orb7Geo, glowM(0xc8fff0, 0));
@@ -4592,6 +4605,57 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; const st = new THREE.Mesh(Ico(0.32), lam(0x8d96a3)); st.position.set(Math.cos(a) * 2.3, 0.15, Math.sin(a) * 2.3); pool7.add(st); }
     const glow = new THREE.Mesh(beamGeo, glowM(0xb8f0ff, 0.3)); glow.scale.set(3, 0.6, 3); pool7.add(glow);
     pool7.position.set(POOL7.x, 0, POOL7.z); pool7.visible = false; scene.add(pool7);
+  }
+  // 泉の上でいつもきらめく小さな星
+  const twinkle7 = Array.from({ length: 18 }, (_, i) => {
+    const m = new THREE.Mesh(Oct7Geo, starM7(i % 3 ? 0xffd23f : 0xfff3b0, 0)), a = R() * TAU, r = Math.sqrt(R()) * 1.8;
+    m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); pool7.add(m);
+    return { m, ph: R(), sp: 0.18 + R() * 0.15 };
+  });
+  // 星の泉で願い事（飾りと同じく、そばで札をタップするとみんなでお祈りする）
+  const wishHold = new THREE.Group(); scene.add(wishHold); wishHold.add(pool7);
+  playPads.push({ id: 'starpool', x: POOL7.x, z: POOL7.z, bld: wishHold, wish: true });
+  // 願い事: 3つから選ぶと、1日（DAY_LEN 秒）のあいだ効き目がある。効いている間は選べない（お祈りだけ）
+  const WISHES = [
+    { id: 'sun', icon: '🌤️', name: '晴れ', desc: '寒波が来ない' },
+    { id: 'work', icon: '⛏️', name: '豊作', desc: '働き手がはかどる' },
+    { id: 'warm', icon: '🔥', name: 'ぬくもり', desc: '寒さがやわらぐ' },
+  ];
+  function wishOn(id) { return !!(S.wish && S.wish.t > 0 && (!id || S.wish.id === id)); }
+  function pickWish(id) {
+    const w = WISHES.find((x) => x.id === id);
+    if (!w || !play?.P.wishing || wishOn()) return;
+    S.wish = { id, t: DAY_LEN }; ui.wishPick = null;
+    play.st.ok = play.t; // ここから星が昇る
+    if (id === 'sun' && (blizz || blizzWarn)) { blizz = 0; blizzWarn = false; S.nextBlizz = S.day + 2; }
+    say(`🌠 ${w.icon} ${w.name}`, 2.5); save();
+  }
+  function wishFx(t, st) {
+    // 祈りはじめて少しすると泉から星が空へ昇り、流れ星が流れる（祈っている間はくり返す）
+    if (st.ok == null) { if (wishOn()) st.ok = 0; else { if (!ui.wishPick) ui.wishPick = WISHES; return; } }
+    const n = st.n || 0;
+    if (t < Math.max(1.4, st.ok + 0.5) + n * 7) return;
+    st.n = n + 1;
+    snd.play('chime', 1, 10); setTimeout(() => snd.play('chime', 1, 14), 180); setTimeout(() => snd.play('chime', 1, 16), 360);
+    burst(POOL7.x, POOL7.z, 0xfff3a8, 14, 0.4);
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(Oct7Geo, starM7(i % 2 ? 0xf5b800 : 0xffd23f, 1)), a = R() * TAU, r = R() * 1.6, d = 0.4 + R() * 0.9, h = 5 + R() * 4;
+      m.scale.setScalar(3); scene.add(m);
+      tween(2.6, (k) => {
+        const u = Math.max(0, Math.min(1, (k * 2.6 - d * 0.5) / 2.2));
+        m.position.set(POOL7.x + Math.cos(a) * r * (1 + u), 0.3 + u * h, POOL7.z + Math.sin(a) * r * (1 + u));
+        m.material.opacity = u <= 0 ? 0 : Math.min(1, u * 5) * (1 - u); m.rotation.y = k * 8;
+      }, () => { scene.remove(m); m.material.dispose(); });
+    }
+    setTimeout(() => {
+      const g = new THREE.Group(), core = new THREE.Mesh(Sph(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      const tail = new THREE.Mesh(Sph(0.3, 8, 6), glowM(0xfff3a8, 0.6)); tail.scale.set(1, 1, 6); tail.position.z = -1;
+      g.add(core, tail);
+      const from = new V3(POOL7.x - 8, 9, POOL7.z - 7), to = new V3(POOL7.x + 8, 6, POOL7.z - 5);
+      fly(g, from, to, 1.1, () => scene.remove(g), 0);
+      flights[flights.length - 1].spin = 0; g.lookAt(to);
+      snd.play('pick');
+    }, 1600);
   }
   // 泉の上に立つ高い光の柱（道の行き先が遠くから見える）
   const pool7Beam = new THREE.Mesh(beamGeo, glowM(0xb8f0ff, 0)); pool7Beam.scale.set(2.6, 3.2, 2.6);
@@ -4624,6 +4688,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       p.orb.position.y = (p.lit ? 1.4 : 0.8) + Math.sin(t * 2 + i * 0.6) * 0.15;
       p.ring.scale.setScalar(p.lit ? 1.25 : 1 + wave * 0.2);
     });
+    if (pool7.visible) for (const w of twinkle7) {
+      const u = (t * w.sp + w.ph) % 1;
+      w.m.position.y = 0.15 + u * 1.6; w.m.rotation.y = t * 2 + w.ph * 9;
+      w.m.material.opacity = Math.sin(u * Math.PI) * (0.55 + 0.45 * Math.max(0, Math.sin(t * 9 + w.ph * 40)));
+    }
     pool7Beam.visible = !S.found.starpool && path7K > 0.02;
     if (pool7Beam.visible) pool7Beam.material.opacity = path7K * (0.3 + Math.sin(t * 2) * 0.08);
     pool7.visible = !!S.found.starpool || path7K > 0.02;
@@ -5451,7 +5520,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     // 寒波
     if (S.q >= 15 && !S.spring) {
       if (!S.nextBlizz) S.nextBlizz = S.day + 1;
-      if (!blizz && S.day >= S.nextBlizz && S.time > 14 && S.time < 30 && !blizzWarn) { blizzWarn = true; say('⚠️ 寒波が来る！かまどに燃料を貯めておこう', 4); snd.play('warn'); }
+      if (!blizz && S.day >= S.nextBlizz && S.time > 14 && S.time < 30 && !blizzWarn && !wishOn('sun')) { blizzWarn = true; say('⚠️ 寒波が来る！かまどに燃料を貯めておこう', 4); snd.play('warn'); }
+      if (wishOn('sun')) blizzWarn = false;
       if (!blizz && blizzWarn && S.time >= 30) { blizz = 50; blizzWarn = false; say('🌨️ 寒波！燃料の減りも寒さも2倍', 4); snd.play('gust'); }
     }
     if (blizz > 0) {
@@ -5519,7 +5589,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       inBath = false;
       const shelter = Math.hypot(player.x, player.z) < 9 && !S.everLit ? 0.45 : 1;
       const ar = areaAt(player.x, player.z), wild = zoneOf(player.x, player.z) === 2 ? (ar ? AREAS[ar].cold : 1.25) : 1;
-      if (!(chSafe > 0)) player.warmth -= 2.1 * (night ? 1.3 : 1) * (blizz ? 2.2 : 1) * (1 - coatK(up('coat'))) * shelter * wild * extraWarmK() * (S.spring ? 0.4 : 1) * dt;
+      if (!(chSafe > 0)) player.warmth -= 2.1 * (night ? 1.3 : 1) * (blizz ? 2.2 : 1) * (1 - coatK(up('coat'))) * shelter * wild * extraWarmK() * (S.spring ? 0.4 : 1) * (wishOn('warm') ? 0.5 : 1) * dt;
     }
     // 名所の発見
     {
@@ -5594,6 +5664,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       } else if (d.t > (d.mine ? 600 : 90)) { scene.remove(d.m); drops.splice(i, 1); }
     }
     if (play) updPlay(dt);
+    if (S.wish?.t > 0) S.wish.t -= dt;
     else {
       pl.g.position.set(player.x, 0, player.z);
       pl.g.rotation.y = player.face;
@@ -6115,6 +6186,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const cs = CH[ui.ch], ce = CH[ui.ch + 1];
     ui.qlabel = !q ? '∞' : ui.ch === 1 ? `${S.q + 1}/${CH2}` : `${ui.ch}章 ${S.q - cs + 1}/${ce - cs}`;
     ui.blizz = blizz > 0 ? 'on' : blizzWarn ? 'warn' : '';
+    ui.wish = wishOn() ? WISHES.find((w) => w.id === S.wish.id)?.icon || '' : '';
     ui.cold = Math.max(0, 1 - player.warmth / 60);
     ui.stock = { ...S.stock };
     ui.workers = people.filter((o) => o.job).length;
@@ -6302,6 +6374,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     tap: tapAt,
     dropAll,
     pickDeco,
+    pickWish,
     toggleSled,
     callAllies,
     dismissAllies,
