@@ -428,7 +428,7 @@
       <div class="top">
         <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>
         <div class="clock">
-          <span>{G.dayProgress(S) > 0.88 ? '🌙' : '☀️'} <b>{S.day}</b>日目 <b class="tm">{G.clockText(S)}</b>{#if G.peakOf(S)}{@const pk = G.peakOf(S)}<span class="pk" title="{pk.name}のピーク: {G.ITEM_NAME[pk.k]}が人気"><Cup k={pk.k} size={18} />人気</span>{/if}</span>
+          <span>{G.dayProgress(S) > 0.88 ? '🌙' : '☀️'} <b>{S.day}</b>日目 <b class="tm">{G.clockText(S)}</b>{#if G.peakOf(S)}{@const pk = G.peakOf(S)}<span class="pk" title="{pk.name}のピーク: {G.ITEM_NAME[pk.k]}が人気"><Cup k={pk.k} size={18} chip />人気</span>{/if}</span>
           <div class="cbar"><i style="transform:scaleX({G.dayProgress(S)})"></i></div>
         </div>
         <span class="coins">🪙 <b>{yen(S.coins)}</b></span>
@@ -455,7 +455,7 @@
               <div class="bub" class:can={can('cust:' + c.id)} class:over={isOver('cust:' + c.id)} style="left:{p.x}px;top:{p.y}px">
                 <div class="ois">
                   {#each orderView(c) as o}
-                    <span class="oi {o.s}" role="button" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} onclick={() => openBook(o.k)}><Cup k={o.k} size={34} />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
+                    <span class="oi {o.s}" role="button" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} onclick={() => openBook(o.k)}><Cup k={o.k} size={34} chip />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
                   {/each}
                 </div>
                 <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>
@@ -601,7 +601,7 @@
             <b class="dt">📖 作り方</b>
             {#each menu as k (k)}
               <button class="tab" class:on={book === k} onclick={() => pickBook(k)} aria-label={G.MENU[k].name}>
-                <Cup {k} size={28} />{#if !S.seen.includes(k)}<i class="nw">NEW</i>{/if}
+                <Cup {k} size={28} chip />{#if !S.seen.includes(k)}<i class="nw">NEW</i>{/if}
               </button>
             {/each}
           </div>

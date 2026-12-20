@@ -1,11 +1,16 @@
 <script>
   // ドリンクの絵（SVG）。k: hot / iced / latte / ilatte / mocha / imocha / cake / shot / shotChoco / 途中の氷のグラス（〜Ice）
   import { ICONS } from './icons.svelte.js';
-  let { k, size = 36 } = $props();
+  import Cup from './Cup.svelte';
+  let { k, size = 36, chip = false } = $props();
+  // メニューの見分け用の丸い下地（chip=true のとき）: エスプレッソ系は黄、モカ系は紫、他は白
+  const CHIP = { shot: 'esp', latte: 'esp', ilatte: 'esp', mocha: 'moc', imocha: 'moc' };
   const MUG = { hot: '#5a3420', latte: '#c9a077', mocha: '#7a472b', shotChoco: '#4a2614' };
 </script>
 
-{#if ICONS[k]}
+{#if chip}
+<span class="chip {CHIP[k] || 'wh'}" style="width:{size + 6}px;height:{size + 6}px"><Cup {k} size={size - 2} /></span>
+{:else if ICONS[k]}
 <img src={ICONS[k]} width={size} height={size} alt="" draggable="false" />
 {:else}
 <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
@@ -69,6 +74,9 @@
 <style>
   svg { display: block; overflow: visible; }
   img { display: block; pointer-events: none; }
+  .chip { display: grid; place-items: center; box-sizing: border-box; border-radius: 50%; border: 2px solid #e6ddd2; background: #fff; flex: none; }
+  .chip.esp { background: #fff0bf; border-color: #ecd27a; }
+  .chip.moc { background: #e9dff7; border-color: #c8b5e6; }
   .steam { animation: steam 2.4s ease-in-out infinite; }
   @keyframes steam { 0%, 100% { opacity: .2; transform: translateY(1px); } 50% { opacity: 1; transform: translateY(-1.5px); } }
 </style>
