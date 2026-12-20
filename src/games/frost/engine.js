@@ -1784,14 +1784,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     scrap: { r: 0.9, max: 4, regen: 60, full: SCRAP, stub: PEBBLE, col: 0.85, give: 'gear' },
     star: { r: 0.7, max: 3, regen: 25, full: STAR_ROCK, stub: PEBBLE, col: 0.6 },
   };
-  function addNode(type, x, z) {
+  function addNode(type, x, z, rng = rnd) {
     const D = NODE[type];
-    const s = type === 'wood' ? 0.85 + rnd() * 0.4 : type === 'fish' ? 1 : 0.9 + rnd() * 0.3;
+    const s = type === 'wood' ? 0.85 + rng() * 0.4 : type === 'fish' ? 1 : 0.9 + rng() * 0.3;
     const n = { type, give: D.give || type, x, z, r: D.r, max: D.max, regen: 0, shake: 0, res: null, s, inner: Math.hypot(x, z) < WORLD_R };
     n.amt = n.max;
     n.full = meshOf(D.full); n.stub = meshOf(D.stub);
     if (type === 'fish') n.full.castShadow = n.stub.castShadow = false;
-    const ry = rnd() * TAU;
+    const ry = rng() * TAU;
     for (const m of [n.full, n.stub]) { m.position.set(x, 0, z); m.rotation.y = ry; m.scale.setScalar(s); scene.add(m); }
     n.stub.visible = false;
     nodes.push(n);
@@ -1827,6 +1827,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     while (nodes.filter((n) => n.type === 'fish').length < 9 && tries++ < 2000) {
       const a = rnd() * TAU, r = 3 + rnd() * (LAKE_R - 6), x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r;
       if (ok(x, z, 4)) addNode('fish', x, z);
+    }
+    // 追加の釣り穴（9→12）。後の配置がずれないよう別の乱数で置く
+    {
+      let s2 = 20261220;
+      const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
+      for (let k = 0; k < 2000 && nodes.filter((n) => n.type === 'fish').length < 12; k++) {
+        const a = r2() * TAU, r = 3 + r2() * (LAKE_R - 6), x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r;
+        if (ok(x, z, 4)) addNode('fish', x, z, r2);
+      }
     }
     tries = 0;
     while (nodes.filter((n) => n.type === 'coal').length < 29 && tries++ < 3000) {
@@ -2149,7 +2158,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (inSouthArea(x, z, 3) && z < SEA_Z - 2 && clear(x, z, 1.5) && ok(x, z, 2.6)) addNode('crystal', x, z);
     }
     tries = 0;
-    while (nodes.filter((n) => n.type === 'fish').length < 15 && tries++ < 2000) {
+    while (nodes.filter((n) => n.type === 'fish').length < 18 && tries++ < 2000) {
       const x = (rnd() - 0.5) * 50, z = SEA_Z + 3 + rnd() * 22;
       if (inSouthArea(x, z, 3) && clear(x, z, 2) && Math.hypot(x - AREAS.cape.x, z - AREAS.cape.z) > 8 && ok(x, z, 4)) addNode('fish', x, z);
     }
