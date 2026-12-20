@@ -1,8 +1,8 @@
 // 地形（島の上面）と、切り立った側面（土の地層→岩の底）。
 import * as THREE from 'three/webgpu';
-import { attribute, positionWorld, vec2, float, mix, smoothstep, color, max, clamp } from 'three/tsl';
+import { attribute, positionWorld, normalWorld, vec2, vec3, float, mix, smoothstep, color, max, clamp } from 'three/tsl';
 import { N2, N3 } from './noisetex.js';
-import { screenBump } from './bump.js';
+import { samp, triplanar, worldToViewNormal } from './pbr.js';
 import { R, rim, height, surface, WATER } from './layout.js';
 import { fbm3, noise3, smoothstep as ss } from './noise.js';
 
@@ -94,42 +94,45 @@ function buildSkirt() {
   return g;
 }
 
-function topMaterial() {
+function topMaterial(lite) {
   const m = new THREE.MeshStandardNodeMaterial();
   const s = attribute('surf', 'vec4');
   const grassW = s.x, pathW = s.y, rockW = s.z, wetW = s.w;
   const p = positionWorld;
-  const T0 = N2(p.xz.mul(0.225)), T1 = N2(p.xz.mul(1.25)), T2 = N2(p.xz.mul(1.6)), T3 = N2(p.xz.mul(0.75));
-  const big = T0.r, mid = T1.g, fine = T2.a;
-  // 土の道: 小石（セル）＋細かい凹凸
-  // 小石は大きさと有無をばらつかせ、水玉模様に見えないように
-  const pebSel = N2(p.xz.mul(3.7).add(0.5)).g;
-  const peb = N2(p.xz.mul(1.5)).b.add(pebSel.sub(0.5).mul(0.35));
-  const pebMask = smoothstep(0.3, 0.1, peb).mul(smoothstep(0.35, 0.65, T3.g)).mul(smoothstep(0.35, 0.6, pebSel));
+  const T0 = N2(p.xz.mul(0.225)), T1 = N2(p.xz.mul(1.25));
+  const big = T0.r, mid = T1.g;
+  // 写真テクスチャ（Poly Haven）。同じ模様の繰り返しが見えないよう、2つの大きさを低周波ノイズで混ぜる
+  const rot = (v, a) => vec2(v.x.mul(Math.cos(a)).sub(v.y.mul(Math.sin(a))), v.x.mul(Math.sin(a)).add(v.y.mul(Math.cos(a))));
+  const anti = smoothstep(0.35, 0.65, T0.g);
+  const G1 = samp('ground', p.xz.mul(1.4)), G2 = samp('ground', rot(p.xz, 1.1).mul(0.93).add(0.37));
+  const P1 = samp('path', p.xz.mul(1.6)), P2 = samp('path', rot(p.xz, 2.3).mul(1.1).add(0.61));
+  const M = samp('mud', p.xz.mul(1.5));
+  const mixS = (A, B, t) => ({ c: mix(A.c, B.c, t), n: mix(A.n, B.n, t), r: mix(A.r, B.r, t) });
+  // スマホでは1回だけ読む（テクスチャ読み出しを減らす）
+  const G = lite ? G1 : mixS(G1, G2, anti), P = lite ? P1 : mixS(P1, P2, anti);
 
-  const cGround = mix(color(0x2f3a17), color(0x4f4a22), big.mul(0.7).add(fine.mul(0.3)));
-  const cDirt = mix(color(0x5d4630), color(0x8a6c4b), mid.mul(0.6).add(fine.mul(0.4)));
-  const cPeb = mix(color(0x7d776c), color(0xa49c8c), fine);
-  const cRock = mix(color(0x5d5a55), color(0x8b877e), mid.mul(0.5).add(fine.mul(0.5)));
-  const cMud = color(0x3a3024);
+  // 色味は島の雰囲気に合わせて少し整える（草地は緑寄り、明るさに大きなムラ）
+  const cGround = G.c.mul(vec3(0.82, 0.95, 0.62)).mul(mix(float(0.75), float(1.1), big));
+  const cDirt = P.c.mul(vec3(1.0, 0.93, 0.82)).mul(mix(float(0.85), float(1.08), mid));
+  const cRock = mix(P.c, vec3(0.42, 0.4, 0.37), 0.55);
+  const cMud = M.c.mul(0.8);
 
-  let c = cGround.mul(grassW);
-  c = c.add(mix(cDirt, cPeb, pebMask).mul(pathW));
-  c = c.add(cRock.mul(rockW));
+  let c = cGround.mul(grassW).add(cDirt.mul(pathW)).add(cRock.mul(rockW));
   const wsum = grassW.add(pathW).add(rockW);
   c = mix(cMud, c.div(max(wsum, 0.001)), clamp(wsum, 0, 1));
   // 濡れると暗く
   c = c.mul(mix(float(1), float(0.55), wetW));
   // 水の下は泥と藻
   const under = smoothstep(WATER + 0.01, WATER - 0.12, p.y);
-  c = mix(c, mix(color(0x2a2a17), color(0x39401c), mid), under);
+  c = mix(c, mix(color(0x2a2a17), color(0x39401c), mid).mul(M.c.mul(2.2)), under);
   m.colorNode = c;
-  m.roughnessNode = mix(mix(float(0.95), float(0.82), rockW), float(0.5), wetW.mul(0.8));
 
-  const h = fine.mul(0.0025).mul(grassW)
-    .add(mid.mul(0.004).add(pebMask.mul(0.006)).mul(pathW))
-    .add(T1.r.mul(0.025).mul(rockW));
-  m.normalNode = screenBump(h, 1.0);
+  const wn = (k) => k.div(max(wsum, 0.001)).mul(clamp(wsum, 0, 1));
+  const rest = float(1).sub(clamp(wsum, 0, 1));
+  const r = G.r.mul(wn(grassW)).add(P.r.mul(wn(pathW.add(rockW)))).add(M.r.mul(rest));
+  m.roughnessNode = mix(r, float(0.35), wetW.mul(0.8));
+  const dn = G.n.mul(wn(grassW)).add(P.n.mul(wn(pathW.add(rockW)))).add(M.n.mul(rest));
+  m.normalNode = worldToViewNormal(normalWorld.add(vec3(dn.x, 0, dn.y).mul(0.9)).normalize());
   return m;
 }
 
@@ -137,37 +140,31 @@ function skirtMaterial() {
   const m = new THREE.MeshStandardNodeMaterial();
   const d = attribute('sdepth', 'float');
   const p = positionWorld;
-  const A = N3(p.mul(0.45)), B = N3(p.mul(1.9)), C = N3(p.mul(0.56));
+  const A = N3(p.mul(0.45));
   const warp = A.r.sub(0.5).mul(0.16);
   const dd = d.add(warp);
-  const n = A.g;
-  const fine = B.a;
-  // 地層: 表土（黒）→ 粘土（茶）→ 砂利まじり → 岩
-  const band = N2(vec2(p.x.add(p.z).mul(0.15), dd.mul(2.2))).r;
-  const top = mix(color(0x1e1710), color(0x33261a), n);
-  const clay = mix(color(0x5a3e26), color(0x7c5a3a), band.mul(0.7).add(fine.mul(0.3)));
-  const grav = mix(color(0x6a5a48), color(0x8d8070), fine);
-  const rock = mix(color(0x4a4640), color(0x7a756c), n.mul(0.6).add(fine.mul(0.4)));
-  let c = mix(top, clay, smoothstep(0.1, 0.22, dd));
-  c = mix(c, grav, smoothstep(0.42, 0.6, dd).mul(0.8));
-  c = mix(c, rock, smoothstep(0.65, 1.1, dd));
+  // 上は土と石まじりの層、下は岩肌（どちらも Poly Haven の写真テクスチャを3方向から投影）
+  const S = triplanar('soil', p, 1.5);
+  const K = triplanar('cliff', p, 0.7);
+  const t = smoothstep(0.4, 0.95, dd);
+  // 地表すぐ下は黒っぽい表土
+  const topsoil = smoothstep(0.14, 0.04, dd);
+  let c = mix(S.c.mul(0.85), K.c.mul(vec3(0.95, 0.9, 0.85)), t);
+  c = mix(c, c.mul(vec3(0.45, 0.38, 0.3)), topsoil);
   // 根っこの筋（表土〜粘土のあたり）
   const root = smoothstep(0.03, 0.0, N2(vec2(p.x.add(p.z), dd.mul(0.4))).g.sub(0.5).abs()).mul(smoothstep(0.55, 0.1, dd));
-  c = mix(c, color(0x2a1d12), root.mul(0.8));
-  // 小石
-  const peb = smoothstep(0.25, 0.08, C.b);
-  c = mix(c, mix(color(0x8a8478), color(0x5c574f), fine), peb.mul(smoothstep(0.15, 0.4, dd)).mul(0.85));
+  c = mix(c, color(0x2a1d12), root.mul(0.7));
   // 下ほど暗く（島の影・湿り気）
   c = c.mul(mix(float(1), float(0.6), smoothstep(0.5, 3.0, d)));
   m.colorNode = c;
-  m.roughnessNode = float(0.92);
-  m.normalNode = screenBump(B.r.mul(0.04).add(peb.mul(0.02)).add(fine.mul(0.006)), 1.0);
+  m.roughnessNode = mix(S.r, K.r, t);
+  m.normalNode = worldToViewNormal(normalWorld.add(mix(S.dn, K.dn, t).mul(1.1)).normalize());
   return m;
 }
 
-export function createTerrain() {
+export function createTerrain({ lite = false } = {}) {
   const group = new THREE.Group();
-  const top = new THREE.Mesh(buildTop(), topMaterial());
+  const top = new THREE.Mesh(buildTop(), topMaterial(lite));
   top.receiveShadow = true; top.castShadow = true;
   top.name = 'ground';
   const skirt = new THREE.Mesh(buildSkirt(), skirtMaterial());

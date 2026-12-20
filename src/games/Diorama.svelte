@@ -21,7 +21,7 @@
         const { createDiorama } = await import('./diorama/world.js');
         const w = await createDiorama(canvas, {
           quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high',
-          onStatus: (s) => { fps = s.fps; backend = s.backend; res = s.res; },
+          onStatus: (s) => { if (s.loading) { if (!world) status = s.loading; return; } fps = s.fps; backend = s.backend; res = s.res; },
         });
         if (dead) { w.dispose(); return; }
         world = w;

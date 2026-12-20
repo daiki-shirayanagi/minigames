@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, vec3, vec4, float,
-  uniform, mix, smoothstep, normalWorldGeometry, positionWorld, max, min, vec2, pow, screenUV, hash, time, length, clamp, sin,
+  uniform, mix, smoothstep, normalWorldGeometry, texture, equirectUV, positionWorld, max, min, vec2, pow, screenUV, hash, time, length, clamp, sin,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -17,6 +17,8 @@ import { createTrees } from './trees.js';
 import { createRocks, createWater } from './props.js';
 import { createLife } from './life.js';
 import { height } from './layout.js';
+import { preload, manager, skyTexture } from './assets.js';
+import { createProps, propSpots } from './models.js';
 
 // high: パソコン向け / low: スマホ向け（鏡面反射・AO・ブルームなし、影は止める、草は少なめ）
 const QUALITY = {
@@ -31,7 +33,10 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   quality = new URLSearchParams(location.search).get('q') || quality;
   const Q = QUALITY[quality] ?? QUALITY.high;
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: /[?&]webgl\b/.test(location.search) });
-  await renderer.init();
+  // 写真テクスチャと空の HDRI を先に読む（モデルは後から順に届く）
+  manager.onProgress = (_, done, total) => onStatus?.({ loading: `読み込み中… ${done}/${total}` });
+  await Promise.all([renderer.init(), preload()]);
+  const skyTex = skyTexture();
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
   const dpr = window.devicePixelRatio || 1;
   // 解像度は fps を見て自動で上げ下げする（まずは控えめから）
@@ -88,6 +93,10 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     const down = smoothstep(0.02, -0.6, d.y);
     let c = mix(uHorizon, uZenith, pow(up, 0.7));
     c = mix(c, uBelow, down);
+    // 本物の空の写真（Poly Haven の曇り空 HDRI）から雲の濃淡だけ借りて、時間帯の色で塗る
+    const L = texture(skyTex, equirectUV(d)).r.mul(2.5);
+    const cloud = smoothstep(0.95, 1.9, L).mul(smoothstep(0.0, 0.18, d.y)).mul(0.8);
+    c = mix(c.mul(mix(float(1), L.div(1.25), 0.35)), uCloudLit.mul(L.mul(0.75)), cloud);
     const sd = max(d.dot(uSunDir), 0);
     return c.add(uSunCol.mul(pow(sd, 8).mul(0.25).add(pow(sd, 300).mul(sunAmt))));
   };
@@ -126,7 +135,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   let envRT = null;
 
   // ---- 地形 ----
-  const terrain = createTerrain();
+  const terrain = createTerrain({ lite: quality === 'low' });
   scene.add(terrain.group);
   const pickables = [terrain.top, terrain.skirt];
   const sunU = { dirU: uSunDir, colU: uSunCol };
@@ -134,9 +143,11 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   const trees = createTrees({ sun: sunU });
   const uWaterLight = uniform(1);
   const water = createWater({ lightU: uWaterLight, sun: sunU, reflScale: Q.refl, skyRefl: mix(uHorizon, uZenith, 0.45) });
-  const grass = createGrass({ density: Q.grass, sun: sunU, avoid: [...rocks.spots, ...trees.spots] });
-  scene.add(rocks.group, trees.group, water.group, grass);
-  pickables.push(rocks.group, trees.bark, ...trees.leaves, water.mesh);
+  const props = createProps({ uNight, lowQuality: !Q.liveShadow, onChange: () => { sun.shadow.needsUpdate = true; } });
+  const grass = createGrass({ density: Q.grass, sun: sunU, avoid: [...rocks.spots, ...trees.spots, ...propSpots] });
+  scene.add(rocks.group, trees.group, water.group, grass, props.group);
+  if (/[?&]nograss\b/.test(location.search)) grass.visible = false;
+  pickables.push(rocks.group, props.group, trees.bark, ...trees.leaves, water.mesh);
   const life = createLife({ uDay, uNight, lowQuality: !Q.liveShadow, autumnTree: { x: -2.25, z: -1.75, top: height(-2.25, -1.75) + 1.0 } });
   scene.add(life.group);
 
@@ -285,6 +296,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     const dist = camera.position.distanceTo(controls.target);
     uFocal.value = Math.max(2.5, 0.55 * dist);
     life.update(now / 1000);
+    props.update(now / 1000);
     for (const e of extras) e.update?.(now / 1000);
     pipeline.render();
     frames++; stats.frames++;
