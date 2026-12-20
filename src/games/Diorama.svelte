@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
 
-  let { game } = $props();
+  let { game, standalone = false } = $props();
   let canvas;
   let world = null;
   let status = $state('準備中…');
@@ -53,7 +53,7 @@
   <canvas bind:this={canvas} onpointerdown={pdown} onpointerup={pup}></canvas>
 
   <div class="top">
-    <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>
+    {#if !standalone}<a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>{/if}
     <span class="title">{game.title}</span>
     {#if backend}<span class="pill meta">{backend} · {fps}fps</span>{/if}
   </div>
