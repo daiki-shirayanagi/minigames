@@ -53,6 +53,8 @@
   // 表に出す資材：解放済みのもの＋（まだでも）手元・置き場にあるもの
   const invRows = $derived(ORDER.filter((t) => ui.ch >= UNLOCK[t] || ui.carry[t] > 0 || ui.stock[t] > 0)
     .map((t) => { const c = ui.carry[t] || 0, s = ui.stock[t] || 0; return { t, c, s, sum: c + s }; }));
+  // メモの表に出す資材（どれかのメモで足りないもの）
+  const memoRows = $derived(ORDER.filter((t) => ui.memo.some((m) => m.left[t] > 0)));
   function bagKey(e) {
     if (!started || e.repeat) return;
     const k = e.key.toLowerCase();
@@ -302,16 +304,6 @@
         </div>
       {/if}
       <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<span class="bagsep">📦</span></button>
-      {#if ui.memo.length}
-        {#if memoOpen}
-          <div class="bagpanel memopanel" id="frost-memo" role="dialog" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()}>
-            {#each ui.memo as m (m.id)}
-              <div class="mrow"><span class="mn">{m.name}</span><span class="mls">{#each m.left as l}<span class="ml">{l.icon}<b>{l.n}</b></span>{/each}</span></div>
-            {/each}
-          </div>
-        {/if}
-        <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝</button>
-      {/if}
       {#if ui.ally}
         {@const a = ui.ally}
         {#if allyOpen}
@@ -347,6 +339,24 @@
       {/if}
       {#if ui.canUnload}
         <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
+      {/if}
+      {#if ui.memo.length}
+        {#if memoOpen}
+          <div class="bagpanel memopanel" id="frost-memo" role="dialog" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()}>
+            <table class="inv">
+              <thead><tr><th class="nm"></th>{#each ui.memo as m (m.id)}<th class="mh"><span class="mi">{m.icon}</span><small>{m.name}</small></th>{/each}</tr></thead>
+              <tbody>
+                {#each memoRows as t (t)}
+                  <tr>
+                    <th class="nm" title={NAME[t]} aria-label={NAME[t]}><span class="bi">{ICON[t]}</span></th>
+                    {#each ui.memo as m (m.id)}<td class:z={!m.left[t]}>{m.left[t] || 0}</td>{/each}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+        <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝</button>
       {/if}
     </div>
     {#if decoShow}
@@ -657,12 +667,10 @@
   @keyframes qpop { 0% { transform: scale(1); background: #7cf0a0; } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
   .qn { background: #ff8a3a; color: #fff; border-radius: 8px; padding: 2px 6px; font-size: 11px; }
   .qp { color: #d0531a; white-space: nowrap; }
-  .memopanel { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; }
-  .mrow { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 5px 8px; border-radius: 10px; background: rgba(15, 13, 43, .06); }
-  .mn { font-size: 13px; }
-  .mls { display: flex; gap: 8px; margin-left: auto; }
-  .ml { white-space: nowrap; font-size: 15px; }
-  .ml b { margin-left: 1px; font-variant-numeric: tabular-nums; color: #b8440f; }
+  .memopanel { max-width: calc(100vw - 24px); }
+  .inv thead th.mh { vertical-align: bottom; text-align: right; max-width: 5.5em; white-space: normal; }
+  .mh .mi { display: block; font-size: 16px; }
+  .mh small { display: block; font-size: 10.5px; line-height: 1.2; color: #6a6580; }
   .alert {
     align-self: center; background: rgba(255, 200, 60, .95); color: #3a2000; font: 900 13px/1 var(--font);
     padding: 7px 14px; border-radius: 99px; animation: blink .6s steps(2) infinite;
@@ -674,7 +682,7 @@
   }
   .bottom {
     position: absolute; left: calc(var(--safe-l) + 8px); bottom: calc(var(--safe-b) + 10px);
-    display: flex; gap: 6px; pointer-events: none; flex-wrap: wrap; align-items: flex-end;
+    display: flex; gap: 6px; pointer-events: none; flex-wrap: wrap; align-items: flex-end; z-index: 2;
   }
   .bottom.withmap { right: calc(var(--safe-r) + 124px); }
   .dropbtn { pointer-events: auto; min-height: 34px; padding: 0 14px; font-size: 13px; background: #fff; color: #2a2440; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }

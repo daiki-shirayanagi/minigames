@@ -2523,7 +2523,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (onPad && padLeft(onPad).length && S.memo[0]?.[0] !== onPad.id) {
       S.memo = [[onPad.id, padLevel(onPad)], ...S.memo.filter(([id]) => id !== onPad.id)].slice(0, MEMO_N);
     }
-    const list = S.memo.map(([id]) => { const p = padById[id]; return { id, name: padTitle(p), left: padLeft(p).map(([t, n]) => ({ icon: ICON[t], n })) }; });
+    const list = S.memo.map(([id]) => {
+      const p = padById[id], tt = padTitle(p), sp = tt.indexOf(' ');
+      return { id, icon: sp > 0 ? tt.slice(0, sp) : '', name: sp > 0 ? tt.slice(sp + 1) : tt, left: Object.fromEntries(padLeft(p)) };
+    });
     const key = JSON.stringify(list);
     if (key !== memoKey) { memoKey = key; ui.memo = list; }
   }
