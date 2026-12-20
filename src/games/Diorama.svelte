@@ -7,6 +7,7 @@
   let status = $state('準備中…');
   let fps = $state(0);
   let backend = $state('');
+  let res = $state(100);
   let hour = $state(16.5);
   let hint = $state(true);
   let failed = $state('');
@@ -20,7 +21,7 @@
         const { createDiorama } = await import('./diorama/world.js');
         const w = await createDiorama(canvas, {
           quality: matchMedia('(pointer: coarse)').matches ? 'low' : 'high',
-          onStatus: (s) => { fps = s.fps; backend = s.backend; },
+          onStatus: (s) => { fps = s.fps; backend = s.backend; res = s.res; },
         });
         if (dead) { w.dispose(); return; }
         world = w;
@@ -55,7 +56,7 @@
   <div class="top">
     {#if !standalone}<a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>{/if}
     <span class="title">{game.title}</span>
-    {#if backend}<span class="pill meta">{backend} · {fps}fps</span>{/if}
+    {#if backend}<span class="pill meta">{backend} · {fps}fps · 解像度{res}%</span>{/if}
   </div>
 
   <div class="bottom">

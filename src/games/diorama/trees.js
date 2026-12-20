@@ -7,17 +7,10 @@ import {
 import { height } from './layout.js';
 import { mulberry32 } from './noise.js';
 import { wind } from './grass.js';
+import { N2, N2v } from './noisetex.js';
 
-// 画面空間の微分で凹凸を付ける（手続きテクスチャ用）
-export function screenBump(h, scale) {
-  const n = normalView;
-  const dpx = positionView.dFdx(), dpy = positionView.dFdy();
-  const dhx = h.dFdx().mul(scale), dhy = h.dFdy().mul(scale);
-  const r1 = dpy.cross(n), r2 = n.cross(dpx);
-  const det = dpx.dot(r1);
-  const grad = det.sign().mul(dhx.mul(r1).add(dhy.mul(r2)));
-  return det.abs().mul(n).sub(grad).normalize();
-}
+import { screenBump } from './bump.js';
+export { screenBump };
 
 // 葉の房テクスチャ（Canvas で描く）
 function leafTexture(seed, palette) {
@@ -173,9 +166,9 @@ function geo(B, extra) {
 function barkMaterial() {
   const m = new THREE.MeshStandardNodeMaterial();
   const u = uv();
-  const ridge = fnoise(vec2(u.x.mul(18), u.y.mul(2.2)), 4).mul(0.5).add(0.5).clamp(0, 1);
-  const fine = fnoise(vec2(u.x.mul(70), u.y.mul(12)), 2).mul(0.5).add(0.5);
-  const lichen = smoothstep(0.62, 0.75, fnoise(vec2(u.x.mul(6), u.y.mul(3)), 3).mul(0.5).add(0.5));
+  const ridge = N2(vec2(u.x.mul(4.5), u.y.mul(0.55))).r;
+  const fine = N2(vec2(u.x.mul(4.4), u.y.mul(0.75))).a;
+  const lichen = smoothstep(0.62, 0.75, N2(vec2(u.x.mul(1.5), u.y.mul(0.75))).g);
   let c = mix(vec3(0.045, 0.035, 0.028), vec3(0.17, 0.14, 0.11), pow(ridge, 1.3).mul(0.8).add(fine.mul(0.2)));
   c = mix(c, vec3(0.32, 0.36, 0.22), lichen.mul(0.6));
   m.colorNode = c;
@@ -194,7 +187,7 @@ function leafMaterial(tex, sun) {
   m.opacityNode = t.a;
   m.roughnessNode = float(0.62);
   // 風でそよぐ（高い所ほど大きく）
-  const sway = mx_noise_float(vec3(positionLocal.x.mul(0.8).sub(time.mul(0.5)), positionLocal.z.mul(0.8), time.mul(0.3)))
+  const sway = N2v(vec2(positionLocal.x.mul(0.06).sub(time.mul(0.03)), positionLocal.z.mul(0.06).add(time.mul(0.01)))).r.sub(0.5).mul(2)
     .add(sin(time.mul(2.3).add(lr.x.mul(30))).mul(0.25));
   const amp = sway.mul(0.018).mul(wind.strength).mul(lr.y.add(0.5).clamp(0, 3));
   m.positionNode = positionLocal.add(vec3(wind.dir.x.mul(amp), amp.mul(0.3), wind.dir.y.mul(amp)));

@@ -2,32 +2,40 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, vec3, vec4, float,
-  uniform, mix, smoothstep, normalWorldGeometry, positionWorld, max, min, vec2, mx_fractal_noise_float as fnoise, pow, screenUV, hash, time, length, clamp,
+  uniform, mix, smoothstep, normalWorldGeometry, positionWorld, max, min, vec2, pow, screenUV, hash, time, length, clamp,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
+import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createTerrain } from './terrain.js';
+import { N2 } from './noisetex.js';
 import { createGrass } from './grass.js';
 import { createTrees } from './trees.js';
 import { createRocks, createWater } from './props.js';
 
+// high: パソコン向け / low: スマホ向け（鏡面反射・AO・ブルームなし、影は止める、草は少なめ）
 const QUALITY = {
-  high: { pr: 2, shadow: 4096, ao: true, grass: 1 },
-  low: { pr: 1.25, shadow: 2048, ao: false, grass: 0.45 },
+  high: { pr: 2, minPr: 0.75, shadow: 4096, ao: true, bloom: true, refl: 0.5, grass: 1, liveShadow: true, fastDof: false },
+  low: { pr: 1.25, minPr: 0.55, shadow: 1024, ao: false, bloom: false, refl: 0, grass: 0.3, liveShadow: false, fastDof: true },
 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export async function createDiorama(canvas, { quality = 'high', onStatus } = {}) {
+  quality = new URLSearchParams(location.search).get('q') || quality;
   const Q = QUALITY[quality] ?? QUALITY.high;
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: /[?&]webgl\b/.test(location.search) });
   await renderer.init();
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr));
+  const dpr = window.devicePixelRatio || 1;
+  // 解像度は fps を見て自動で上げ下げする（まずは控えめから）
+  const maxPr = Math.min(dpr, Q.pr), minPr = Math.min(maxPr, Q.minPr);
+  let pr = Math.min(maxPr, +(new URLSearchParams(location.search).get('pr')) || (quality === 'low' ? 0.85 : 1.5));
+  renderer.setPixelRatio(pr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
@@ -43,7 +51,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   controls.dampingFactor = 0.07;
   controls.enablePan = false;
   controls.minDistance = 5.5;
-  controls.maxDistance = 22;
+  controls.maxDistance = 28;
   controls.minPolarAngle = 0.2;
   controls.maxPolarAngle = 1.95; // 島の裏側も少し覗ける
   controls.rotateSpeed = 0.6;
@@ -60,6 +68,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.015;
   sun.shadow.radius = 2;
+  sun.shadow.autoUpdate = Q.liveShadow; // スマホでは時刻を変えた時だけ影を描き直す
   scene.add(sun, sun.target);
 
   // ---- 空（背景と環境光は同じグラデーションを使う） ----
@@ -80,8 +89,9 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     const P = d.xz.mul(t);
     const drift = vec2(time.mul(0.03), time.mul(0.012));
     const q = P.mul(0.06).add(drift);
-    const n = fnoise(vec3(q, time.mul(0.004)), 5).mul(0.5).add(0.5);
-    const n2 = fnoise(vec3(q.add(uSunDir.xz.mul(0.22)), time.mul(0.004)), 5).mul(0.5).add(0.5);
+    const cl = (x) => N2(x.mul(0.25)).r.mul(0.7).add(N2(x.mul(0.9).add(0.3)).a.mul(0.3));
+    const n = cl(q);
+    const n2 = cl(q.add(uSunDir.xz.mul(0.22)));
     const dens = smoothstep(0.3, 0.72, n);
     const litAmt = clamp(n.sub(n2).mul(4).add(0.55), 0, 1);
     const shade = uBelow.mul(0.55);
@@ -106,7 +116,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   const sunU = { dirU: uSunDir, colU: uSunCol };
   const rocks = createRocks();
   const trees = createTrees({ sun: sunU });
-  const water = createWater({ sun: sunU, quality });
+  const water = createWater({ sun: sunU, reflScale: Q.refl, skyRefl: mix(uHorizon, uZenith, 0.45) });
   const grass = createGrass({ density: Q.grass, sun: sunU, avoid: [...rocks.spots, ...trees.spots] });
   scene.add(rocks.group, trees.group, water.group, grass);
   pickables.push(rocks.group, trees.bark, ...trees.leaves, water.mesh);
@@ -115,16 +125,16 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   const uFocus = uniform(12), uFocal = uniform(3.5), uBokeh = uniform(1.6);
   const pipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
-  scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity }));
+  scenePass.setMRT(Q.ao ? mrt({ output, normal: packNormalToRGB(normalView), velocity }) : mrt({ output, velocity }));
   const sColor = scenePass.getTextureNode('output');
   const sDepth = scenePass.getTextureNode('depth');
-  const sNormalTex = scenePass.getTextureNode('normal');
   const sVel = scenePass.getTextureNode('velocity');
-  scenePass.getTexture('normal').type = THREE.UnsignedByteType;
-  const sNormal = sample((uv) => unpackRGBToNormal(sNormalTex.sample(uv)));
 
   let lit = sColor;
   if (Q.ao) {
+    const sNormalTex = scenePass.getTextureNode('normal');
+    scenePass.getTexture('normal').type = THREE.UnsignedByteType;
+    const sNormal = sample((uv) => unpackRGBToNormal(sNormalTex.sample(uv)));
     const aoPass = ao(sDepth, sNormal, camera);
     aoPass.resolutionScale = 0.5;
     aoPass.radius.value = 0.35;
@@ -133,13 +143,21 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     const aoV = aoPass.getTextureNode().r;
     lit = vec4(sColor.rgb.mul(mix(float(1), aoV, 0.85)), sColor.a);
   }
-  const aa = traa(lit, sDepth, sVel, camera);
-  const focused = dof(aa, scenePass.getViewZNode(), uFocus, uFocal, uBokeh);
-  const glow = bloom(focused, 0.12, 0.5, 0.85);
+  const DQ = new URLSearchParams(location.search);
+  const aa = DQ.has('notraa') ? lit : traa(lit, sDepth, sVel, camera);
+  let focused;
+  if (DQ.has('nodof')) focused = aa;
+  else if (Q.fastDof) {
+    // 軽いピンぼけ: 1/4 解像度でぼかした絵と、ピントからの距離で混ぜる
+    const blurred = gaussianBlur(aa, float(1), 3, { resolutionScale: 0.25 });
+    const coc = scenePass.getViewZNode().negate().sub(uFocus).abs().div(uFocal);
+    focused = mix(aa, blurred, smoothstep(0.15, 1.0, coc));
+  } else focused = dof(aa, scenePass.getViewZNode(), uFocus, uFocal, uBokeh);
+  const glow = Q.bloom ? bloom(focused, 0.12, 0.5, 0.85) : null;
   // ビネット＋ほんの少しの粒子感
   const vig = float(1).sub(pow(length(screenUV.sub(0.5)).mul(1.25), 2.6).mul(0.55));
   const DBG = new URLSearchParams(location.search);
-  pipeline.outputNode = DBG.has('nopost') ? sColor : vec4(focused.rgb.add(glow.rgb).mul(vig), 1);
+  pipeline.outputNode = DBG.has('nopost') ? sColor : vec4((glow ? focused.rgb.add(glow.rgb) : focused.rgb).mul(vig), 1);
 
   // ---- 時間帯 ----
   let hour = 16.5;
@@ -165,6 +183,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     uCloudLit.value.copy(uHorizon.value).lerp(sun.color, 0.45).multiplyScalar(0.55 + 0.75 * day);
     scene.environmentIntensity = lerp(0.2, 0.55, day);
     renderer.toneMappingExposure = lerp(1.6, 1.0, day);
+    sun.shadow.needsUpdate = true;
     envDirty = true;
   }
   function updateEnv(now) {
@@ -202,15 +221,23 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   // ---- 自動回転（しばらく触らないとゆっくり回る） ----
   let lastInput = performance.now();
   const touched = () => { lastInput = performance.now(); controls.autoRotate = false; };
-  controls.addEventListener('start', touched);
+  let userMoved = false;
+  controls.addEventListener('start', () => { userMoved = true; touched(); });
 
   // ---- 大きさ ----
   function resize() {
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = w / h < 0.8 ? 40 : 30;
+    // 縦長画面では画角を広げ、島全体が収まる距離まで引く（まだ触っていない時だけ）
+    camera.fov = w / h < 0.8 ? 48 : 30;
     camera.updateProjectionMatrix();
+    if (!userMoved) {
+      const halfW = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+      const want = Math.max(16, 4.9 / Math.tan(halfW));
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      camera.position.copy(controls.target).addScaledVector(dir, Math.min(want, controls.maxDistance));
+    }
   }
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
@@ -218,7 +245,9 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
 
   // ---- ループ ----
   const extras = [];
-  let fpsT = performance.now(), frames = 0;
+  const stats = { frames: 0 };
+  let fpsT = performance.now(), frames = 0, goodSecs = 0;
+  const fixedPr = new URLSearchParams(location.search).has('fixedpr');
   renderer.setAnimationLoop(() => {
     const now = performance.now();
     if (now - lastInput > 7000) controls.autoRotate = true;
@@ -232,13 +261,24 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     uFocal.value = 0.32 * dist;
     for (const e of extras) e.update?.(now / 1000);
     pipeline.render();
-    frames++;
-    if (now - fpsT > 1000) { onStatus?.({ fps: Math.round(frames * 1000 / (now - fpsT)), backend }); frames = 0; fpsT = now; }
+    frames++; stats.frames++;
+    if (now - fpsT > 1000) {
+      const fps = frames * 1000 / (now - fpsT);
+      // 自動解像度: 重ければ下げ、余裕があれば少しずつ上げる
+      if (!fixedPr && document.visibilityState === 'visible') {
+        let next = pr;
+        if (fps < 45) next = Math.max(minPr, pr * (fps < 30 ? 0.8 : 0.9));
+        else if (fps > 57 && ++goodSecs >= 3) { next = Math.min(maxPr, pr * 1.08); goodSecs = 0; }
+        if (fps <= 57) goodSecs = 0;
+        if (Math.abs(next - pr) > 0.01) { pr = next; renderer.setPixelRatio(pr); resize(); }
+      }
+      onStatus?.({ fps: Math.round(fps), backend, res: Math.round(pr / dpr * 100) }); frames = 0; fpsT = now;
+    }
   });
 
   return {
     backend,
-    scene, camera, renderer, controls, pickables, extras,
+    scene, camera, renderer, controls, pickables, extras, stats,
     get hour() { return hour; },
     setHour(h) { hour = h; applyTime(); touched(); },
     focusAt, touched,

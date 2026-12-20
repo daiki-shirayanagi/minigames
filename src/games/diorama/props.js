@@ -7,7 +7,8 @@ import {
 } from 'three/tsl';
 import { height, POND, WATER } from './layout.js';
 import { fbm3, mulberry32 } from './noise.js';
-import { screenBump } from './trees.js';
+import { screenBump } from './bump.js';
+import { N2, N3 } from './noisetex.js';
 
 function rockGeometry(seed, sx, sy, sz) {
   const g = new THREE.IcosahedronGeometry(1, 5);
@@ -30,17 +31,17 @@ function rockGeometry(seed, sx, sy, sz) {
 function rockMaterial() {
   const m = new THREE.MeshStandardNodeMaterial();
   const p = positionWorld;
-  const n1 = fnoise(p.mul(3.0), 4).mul(0.5).add(0.5);
-  const n2 = fnoise(p.mul(18.0), 3).mul(0.5).add(0.5);
-  const cr = smoothstep(0.06, 0.0, worley(p.mul(5)).sub(0.12).abs());
+  const A = N3(p.mul(0.75)), B = N3(p.mul(1.15));
+  const n1 = A.r, n2 = B.a;
+  const cr = smoothstep(0.06, 0.0, A.b.sub(0.12).abs());
   let c = mix(vec3(0.16, 0.155, 0.145), vec3(0.42, 0.4, 0.37), n1.mul(0.6).add(n2.mul(0.4)));
   c = c.mul(mix(float(1), float(0.55), cr));
   // 苔（上向きの面）と地衣類の斑点
-  const mossN = fnoise(p.mul(4.0), 3).mul(0.35);
+  const mossN = A.g.sub(0.5).mul(0.7);
   const moss = smoothstep(0.35, 0.75, normalWorld.y.add(mossN));
   const mossC = mix(vec3(0.07, 0.11, 0.03), vec3(0.2, 0.26, 0.07), n2);
   c = mix(c, mossC, moss);
-  const lich = smoothstep(0.7, 0.78, fnoise(p.mul(9), 2).mul(0.5).add(0.5)).mul(float(1).sub(moss));
+  const lich = smoothstep(0.7, 0.78, B.g).mul(float(1).sub(moss));
   c = mix(c, vec3(0.55, 0.55, 0.42), lich.mul(0.6));
   m.colorNode = c;
   m.roughnessNode = mix(float(0.78), float(0.95), moss);
@@ -81,31 +82,34 @@ export function createRocks() {
   return { group, spots };
 }
 
-export function createWater({ sun, quality = 'high' } = {}) {
+export function createWater({ sun, reflScale = 0.5, skyRefl = null } = {}) {
   const group = new THREE.Group();
-  const reflection = reflector({ resolutionScale: quality === 'high' ? 0.5 : 0.3 });
-  reflection.target.rotateX(-Math.PI / 2);
-  reflection.target.position.set(0, WATER, 0);
-  group.add(reflection.target);
+  // 鏡面反射は重いので、軽量モードでは空の色だけを映す
+  const reflection = reflScale > 0 ? reflector({ resolutionScale: reflScale }) : null;
+  if (reflection) {
+    reflection.target.rotateX(-Math.PI / 2);
+    reflection.target.position.set(0, WATER, 0);
+    group.add(reflection.target);
+  }
 
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true });
   const p = positionWorld;
   // さざ波の法線
-  const wave = (q) => fnoise(vec3(q.x.mul(4.5).add(time.mul(0.12)), q.y.mul(4.5).sub(time.mul(0.08)), time.mul(0.25)), 3).mul(0.6)
-    .add(mx_noise_float(vec3(q.x.mul(14).sub(time.mul(0.3)), q.y.mul(14), time.mul(0.6))).mul(0.25));
-  const e = 0.01;
+  const wave = (q) => N2(q.mul(1.1).add(vec2(time.mul(0.012), time.mul(-0.008)))).r.mul(0.6)
+    .add(N2(q.mul(0.9).add(vec2(time.mul(-0.02), time.mul(0.015)))).a.mul(0.25));
+  const e = 0.02;
   const h0 = wave(p.xz);
   const dx = wave(p.xz.add(vec2(e, 0))).sub(h0).div(e);
   const dz = wave(p.xz.add(vec2(0, e))).sub(h0).div(e);
   const N = normalize(vec3(dx.mul(-0.007), 1, dz.mul(-0.007)));
-  reflection.uvNode = reflection.uvNode.add(N.xz.mul(0.035));
+  if (reflection) reflection.uvNode = reflection.uvNode.add(N.xz.mul(0.035));
   const V = normalize(cameraPosition.sub(p));
   const fres = float(0.02).add(float(0.98).mul(pow(float(1).sub(max(V.dot(N), 0)), 5)));
   // 水深（奥の地面との距離）で色と透明度を変える
   const depthDiff = viewportLinearDepth.sub(linearDepth()).mul(200).max(0); // camera.far 基準 → ワールド単位
   const deepC = vec3(0.012, 0.025, 0.02), shallowC = vec3(0.07, 0.09, 0.05);
   const body = mix(shallowC, deepC, smoothstep(0.0, 0.35, depthDiff));
-  const refl = reflection.rgb;
+  const refl = reflection ? reflection.rgb : skyRefl.mul(0.8);
   let c = mix(body, refl, clamp(fres.mul(1.1), 0, 1));
   if (sun) {
     const Rv = reflect(V.negate(), N);

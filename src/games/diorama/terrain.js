@@ -1,9 +1,8 @@
 // 地形（島の上面）と、切り立った側面（土の地層→岩の底）。
 import * as THREE from 'three/webgpu';
-import {
-  attribute, positionWorld, normalWorld, vec3, vec4, float, mix, smoothstep, color, cameraViewMatrix,
-  mx_fractal_noise_float as fnoise, mx_worley_noise_float as worley, max, clamp,
-} from 'three/tsl';
+import { attribute, positionWorld, vec2, float, mix, smoothstep, color, max, clamp } from 'three/tsl';
+import { N2, N3 } from './noisetex.js';
+import { screenBump } from './bump.js';
 import { R, rim, height, surface, WATER } from './layout.js';
 import { fbm3, noise3, smoothstep as ss } from './noise.js';
 
@@ -95,31 +94,16 @@ function buildSkirt() {
   return g;
 }
 
-// ワールド空間の高さ関数 H から法線を求め、ビュー空間で返す
-function bumped(H, n, scale, e = 0.004) {
-  const p = positionWorld;
-  const h0 = H(p);
-  const hx = H(p.add(vec3(e, 0, 0))).sub(h0).div(e);
-  const hy = H(p.add(vec3(0, e, 0))).sub(h0).div(e);
-  const hz = H(p.add(vec3(0, 0, e))).sub(h0).div(e);
-  const g = vec3(hx, hy, hz).mul(scale);
-  const gt = g.sub(n.mul(g.dot(n))); // 面に沿った成分だけ
-  const nw = n.sub(gt).normalize();
-  return cameraViewMatrix.mul(vec4(nw, 0)).xyz.normalize();
-}
-
 function topMaterial() {
   const m = new THREE.MeshStandardNodeMaterial();
   const s = attribute('surf', 'vec4');
   const grassW = s.x, pathW = s.y, rockW = s.z, wetW = s.w;
   const p = positionWorld;
-  const big = fnoise(p.xz.mul(0.9), 3).mul(0.5).add(0.5);
-  const mid = fnoise(p.xz.mul(5.0), 3).mul(0.5).add(0.5);
-  const fine = fnoise(p.xz.mul(26.0), 2).mul(0.5).add(0.5);
-
-  // 土の道: 小石（ボロノイ）＋細かい凹凸
-  const peb = worley(p.xz.mul(24.0));
-  const pebMask = smoothstep(0.32, 0.12, peb).mul(smoothstep(0.35, 0.65, fnoise(p.xz.mul(3.0), 2).mul(0.5).add(0.5)));
+  const T0 = N2(p.xz.mul(0.225)), T1 = N2(p.xz.mul(1.25)), T2 = N2(p.xz.mul(1.6)), T3 = N2(p.xz.mul(0.75));
+  const big = T0.r, mid = T1.g, fine = T2.a;
+  // 土の道: 小石（セル）＋細かい凹凸
+  const peb = N2(p.xz.mul(1.5)).b;
+  const pebMask = smoothstep(0.32, 0.12, peb).mul(smoothstep(0.35, 0.65, T3.g));
 
   const cGround = mix(color(0x2f3a17), color(0x4f4a22), big.mul(0.7).add(fine.mul(0.3)));
   const cDirt = mix(color(0x5d4630), color(0x8a6c4b), mid.mul(0.6).add(fine.mul(0.4)));
@@ -140,13 +124,10 @@ function topMaterial() {
   m.colorNode = c;
   m.roughnessNode = mix(mix(float(0.95), float(0.82), rockW), float(0.5), wetW.mul(0.8));
 
-  const H = (q) => {
-    const gh = fnoise(q.xz.mul(30), 2).mul(0.0025);
-    const dh = fnoise(q.xz.mul(14), 3).mul(0.004).add(smoothstep(0.34, 0.0, worley(q.xz.mul(24))).mul(0.006));
-    const rh = fnoise(q.mul(5.0), 4).mul(0.025);
-    return gh.mul(grassW).add(dh.mul(pathW)).add(rh.mul(rockW));
-  };
-  m.normalNode = bumped(H, normalWorld, 1.0);
+  const h = fine.mul(0.0025).mul(grassW)
+    .add(mid.mul(0.004).add(smoothstep(0.34, 0.0, peb).mul(0.006)).mul(pathW))
+    .add(T1.r.mul(0.025).mul(rockW));
+  m.normalNode = screenBump(h, 1.0);
   return m;
 }
 
@@ -154,12 +135,13 @@ function skirtMaterial() {
   const m = new THREE.MeshStandardNodeMaterial();
   const d = attribute('sdepth', 'float');
   const p = positionWorld;
-  const warp = fnoise(p.mul(1.7), 3).mul(0.08);
+  const A = N3(p.mul(0.45)), B = N3(p.mul(1.9)), C = N3(p.mul(0.56));
+  const warp = A.r.sub(0.5).mul(0.16);
   const dd = d.add(warp);
-  const n = fnoise(p.mul(6), 4).mul(0.5).add(0.5);
-  const fine = fnoise(p.mul(30), 2).mul(0.5).add(0.5);
+  const n = A.g;
+  const fine = B.a;
   // 地層: 表土（黒）→ 粘土（茶）→ 砂利まじり → 岩
-  const band = fnoise(vec3(p.x.mul(0.6), dd.mul(9), p.z.mul(0.6)), 2).mul(0.5).add(0.5);
+  const band = N2(vec2(p.x.add(p.z).mul(0.15), dd.mul(2.2))).r;
   const top = mix(color(0x1e1710), color(0x33261a), n);
   const clay = mix(color(0x5a3e26), color(0x7c5a3a), band.mul(0.7).add(fine.mul(0.3)));
   const grav = mix(color(0x6a5a48), color(0x8d8070), fine);
@@ -168,17 +150,16 @@ function skirtMaterial() {
   c = mix(c, grav, smoothstep(0.42, 0.6, dd).mul(0.8));
   c = mix(c, rock, smoothstep(0.65, 1.1, dd));
   // 根っこの筋（表土〜粘土のあたり）
-  const root = smoothstep(0.03, 0.0, fnoise(vec3(p.x.mul(4), dd.mul(1.5), p.z.mul(4)), 2).abs()).mul(smoothstep(0.55, 0.1, dd));
+  const root = smoothstep(0.03, 0.0, N2(vec2(p.x.add(p.z), dd.mul(0.4))).g.sub(0.5).abs()).mul(smoothstep(0.55, 0.1, dd));
   c = mix(c, color(0x2a1d12), root.mul(0.8));
   // 小石
-  const peb = smoothstep(0.25, 0.08, worley(p.mul(9)));
+  const peb = smoothstep(0.25, 0.08, C.b);
   c = mix(c, mix(color(0x8a8478), color(0x5c574f), fine), peb.mul(smoothstep(0.15, 0.4, dd)).mul(0.85));
   // 下ほど暗く（島の影・湿り気）
   c = c.mul(mix(float(1), float(0.6), smoothstep(0.5, 3.0, d)));
   m.colorNode = c;
   m.roughnessNode = float(0.92);
-  const H = (q) => fnoise(q.mul(5), 4).mul(0.04).add(smoothstep(0.25, 0.08, worley(q.mul(9))).mul(0.02)).add(fnoise(q.mul(22), 2).mul(0.006));
-  m.normalNode = bumped(H, normalWorld, 1.0, 0.006);
+  m.normalNode = screenBump(B.r.mul(0.04).add(peb.mul(0.02)).add(fine.mul(0.006)), 1.0);
   return m;
 }
 

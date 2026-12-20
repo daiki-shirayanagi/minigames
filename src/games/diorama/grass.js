@@ -2,11 +2,12 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, positionLocal, positionWorld, cameraPosition, vec3, float, mix, smoothstep, time, sin, max, pow,
-  mx_noise_float, uniform, normalize,
+  uniform, normalize, vec2,
 } from 'three/tsl';
 import { R, rim, height, surface, pondD, pathDist, WATER } from './layout.js';
 import { groundNormal } from './terrain.js';
 import { mulberry32, fbm2, smoothstep as ss } from './noise.js';
+import { N2v } from './noisetex.js';
 
 export const wind = { dir: uniform(new THREE.Vector2(0.8, 0.6).normalize()), strength: uniform(1) };
 
@@ -98,7 +99,7 @@ export function createGrass({ density = 1, sun, avoid = [] } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
   const gdA = attribute('gdata', 'vec4');
   const k = gdA.x, rand = gdA.y, root = gdA.zw;
-  const gust = mx_noise_float(vec3(root.x.mul(0.55).sub(time.mul(0.55)), root.y.mul(0.55), time.mul(0.15))).mul(0.5).add(0.5);
+  const gust = N2v(vec2(root.x.mul(0.04).sub(time.mul(0.035)), root.y.mul(0.04).add(time.mul(0.008)))).r;
   const flutter = sin(time.mul(3.1).add(rand.mul(40)).add(root.x.mul(3))).mul(0.25);
   const amt = k.mul(k).mul(gust.mul(0.9).add(0.15).add(flutter.mul(0.3))).mul(wind.strength).mul(0.045);
   m.positionNode = positionLocal.add(vec3(wind.dir.x.mul(amt), amt.mul(amt).mul(-6), wind.dir.y.mul(amt)));
