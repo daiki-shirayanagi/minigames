@@ -1,0 +1,256 @@
+// 箱庭ワールド本体: レンダラー、カメラ、光、空、画面効果、時間帯、ピント合わせ。
+import * as THREE from 'three/webgpu';
+import {
+  pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, vec3, vec4, float,
+  uniform, mix, smoothstep, normalWorldGeometry, positionWorld, max, min, vec2, mx_fractal_noise_float as fnoise, pow, screenUV, hash, time, length, clamp,
+} from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createTerrain } from './terrain.js';
+import { createGrass } from './grass.js';
+import { createTrees } from './trees.js';
+import { createRocks, createWater } from './props.js';
+
+const QUALITY = {
+  high: { pr: 2, shadow: 4096, ao: true, grass: 1 },
+  low: { pr: 1.25, shadow: 2048, ao: false, grass: 0.45 },
+};
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export async function createDiorama(canvas, { quality = 'high', onStatus } = {}) {
+  const Q = QUALITY[quality] ?? QUALITY.high;
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: /[?&]webgl\b/.test(location.search) });
+  await renderer.init();
+  const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+  camera.position.set(9.5, 6.2, 11.5);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, -0.2, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.07;
+  controls.enablePan = false;
+  controls.minDistance = 5.5;
+  controls.maxDistance = 22;
+  controls.minPolarAngle = 0.2;
+  controls.maxPolarAngle = 1.95; // 島の裏側も少し覗ける
+  controls.rotateSpeed = 0.6;
+  controls.zoomSpeed = 0.8;
+  controls.autoRotateSpeed = 0.35;
+  controls.update();
+
+  // ---- 光 ----
+  const sun = new THREE.DirectionalLight(0xffffff, 3);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+  const sc = sun.shadow.camera;
+  sc.left = -5.6; sc.right = 5.6; sc.top = 5.6; sc.bottom = -5.6; sc.near = 0.5; sc.far = 30;
+  sun.shadow.bias = -0.0003;
+  sun.shadow.normalBias = 0.015;
+  sun.shadow.radius = 2;
+  scene.add(sun, sun.target);
+
+  // ---- 空（背景と環境光は同じグラデーションを使う） ----
+  const uZenith = uniform(new THREE.Color()), uHorizon = uniform(new THREE.Color()), uBelow = uniform(new THREE.Color());
+  const uSunDir = uniform(new THREE.Vector3(0, 1, 0)), uSunCol = uniform(new THREE.Color());
+  const skyColor = (d, sunAmt) => {
+    const up = smoothstep(-0.02, 0.5, d.y);
+    const down = smoothstep(0.02, -0.6, d.y);
+    let c = mix(uHorizon, uZenith, pow(up, 0.7));
+    c = mix(c, uBelow, down);
+    const sd = max(d.dot(uSunDir), 0);
+    return c.add(uSunCol.mul(pow(sd, 8).mul(0.25).add(pow(sd, 300).mul(sunAmt))));
+  };
+  // 下は雲海（背景だけで描く）
+  const uCloudLit = uniform(new THREE.Color());
+  const cloudSea = (d) => {
+    const t = float(-9).div(min(d.y, -0.002));
+    const P = d.xz.mul(t);
+    const drift = vec2(time.mul(0.03), time.mul(0.012));
+    const q = P.mul(0.06).add(drift);
+    const n = fnoise(vec3(q, time.mul(0.004)), 5).mul(0.5).add(0.5);
+    const n2 = fnoise(vec3(q.add(uSunDir.xz.mul(0.22)), time.mul(0.004)), 5).mul(0.5).add(0.5);
+    const dens = smoothstep(0.3, 0.72, n);
+    const litAmt = clamp(n.sub(n2).mul(4).add(0.55), 0, 1);
+    const shade = uBelow.mul(0.55);
+    let c = mix(shade, mix(uBelow, uCloudLit, litAmt), dens);
+    const fade = smoothstep(0.0, -0.25, d.y);
+    return mix(uHorizon.mul(0.92), c, fade);
+  };
+  const bgDir = normalWorldGeometry.normalize();
+  const bgSky = skyColor(bgDir, 4);
+  scene.backgroundNode = mix(bgSky, cloudSea(bgDir).add(bgSky.sub(skyColor(bgDir, 0))), smoothstep(0.0, -0.02, bgDir.y));
+  const envScene = new THREE.Scene();
+  const envMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+  envMat.colorNode = skyColor(positionWorld.normalize(), 0);
+  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), envMat));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let envRT = null;
+
+  // ---- 地形 ----
+  const terrain = createTerrain();
+  scene.add(terrain.group);
+  const pickables = [terrain.top, terrain.skirt];
+  const sunU = { dirU: uSunDir, colU: uSunCol };
+  const rocks = createRocks();
+  const trees = createTrees({ sun: sunU });
+  const water = createWater({ sun: sunU, quality });
+  const grass = createGrass({ density: Q.grass, sun: sunU, avoid: [...rocks.spots, ...trees.spots] });
+  scene.add(rocks.group, trees.group, water.group, grass);
+  pickables.push(rocks.group, trees.bark, ...trees.leaves, water.mesh);
+
+  // ---- 画面効果 ----
+  const uFocus = uniform(12), uFocal = uniform(3.5), uBokeh = uniform(1.6);
+  const pipeline = new THREE.RenderPipeline(renderer);
+  const scenePass = pass(scene, camera);
+  scenePass.setMRT(mrt({ output, normal: packNormalToRGB(normalView), velocity }));
+  const sColor = scenePass.getTextureNode('output');
+  const sDepth = scenePass.getTextureNode('depth');
+  const sNormalTex = scenePass.getTextureNode('normal');
+  const sVel = scenePass.getTextureNode('velocity');
+  scenePass.getTexture('normal').type = THREE.UnsignedByteType;
+  const sNormal = sample((uv) => unpackRGBToNormal(sNormalTex.sample(uv)));
+
+  let lit = sColor;
+  if (Q.ao) {
+    const aoPass = ao(sDepth, sNormal, camera);
+    aoPass.resolutionScale = 0.5;
+    aoPass.radius.value = 0.35;
+    aoPass.distanceExponent.value = 1.5;
+    aoPass.thickness.value = 1.0;
+    const aoV = aoPass.getTextureNode().r;
+    lit = vec4(sColor.rgb.mul(mix(float(1), aoV, 0.85)), sColor.a);
+  }
+  const aa = traa(lit, sDepth, sVel, camera);
+  const focused = dof(aa, scenePass.getViewZNode(), uFocus, uFocal, uBokeh);
+  const glow = bloom(focused, 0.12, 0.5, 0.85);
+  // ビネット＋ほんの少しの粒子感
+  const vig = float(1).sub(pow(length(screenUV.sub(0.5)).mul(1.25), 2.6).mul(0.55));
+  const DBG = new URLSearchParams(location.search);
+  pipeline.outputNode = DBG.has('nopost') ? sColor : vec4(focused.rgb.add(glow.rgb).mul(vig), 1);
+
+  // ---- 時間帯 ----
+  let hour = 16.5;
+  let envDirty = true, lastEnv = 0;
+  const tmp = new THREE.Vector3();
+  function applyTime() {
+    const a = Math.PI * (hour - 6) / 12;
+    const elDeg = Math.sin(Math.PI * (hour - 5.6) / 12.8) * 62;
+    const el = THREE.MathUtils.degToRad(elDeg);
+    const dir = tmp.set(Math.cos(a) * Math.cos(el), Math.sin(el), -Math.sin(a) * Math.cos(el) * 0.8 - 0.25).normalize();
+    const day = sstep(-4, 8, elDeg);
+    const warm = 1 - sstep(4, 35, elDeg);
+    sun.position.copy(dir).multiplyScalar(14);
+    sun.target.position.set(0, 0, 0);
+    sun.color.setRGB(1.0, lerp(0.93, 0.58, warm), lerp(0.85, 0.34, warm));
+    sun.intensity = 3.4 * day;
+    uSunDir.value.copy(dir);
+    uSunCol.value.copy(sun.color).multiplyScalar(day);
+    const night = 1 - sstep(-6, 3, elDeg);
+    uZenith.value.setRGB(lerp(0.12, 0.26, warm), lerp(0.28, 0.3, warm), lerp(0.66, 0.5, warm)).lerp(new THREE.Color(0.01, 0.015, 0.04), night);
+    uHorizon.value.setRGB(lerp(0.58, 0.95, warm), lerp(0.68, 0.62, warm), lerp(0.82, 0.45, warm)).lerp(new THREE.Color(0.03, 0.04, 0.08), night);
+    uBelow.value.setRGB(lerp(0.5, 0.62, warm), lerp(0.56, 0.5, warm), lerp(0.66, 0.5, warm)).multiplyScalar(0.75).lerp(new THREE.Color(0.01, 0.012, 0.025), night);
+    uCloudLit.value.copy(uHorizon.value).lerp(sun.color, 0.45).multiplyScalar(0.55 + 0.75 * day);
+    scene.environmentIntensity = lerp(0.2, 0.55, day);
+    renderer.toneMappingExposure = lerp(1.6, 1.0, day);
+    envDirty = true;
+  }
+  function updateEnv(now) {
+    if (!envDirty || now - lastEnv < 250) return;
+    envDirty = false; lastEnv = now;
+    const rt = pmrem.fromScene(envScene, 0, 0.1, 200, { size: 128 });
+    if (envRT && envRT !== rt) envRT.dispose();
+    envRT = rt;
+    scene.environment = rt.texture;
+  }
+  // デバッグ用: ?cam=x,y,z&hour=h
+  {
+    const q = new URLSearchParams(location.search);
+    if (q.get('cam')) { camera.position.fromArray(q.get('cam').split(',').map(Number)); controls.update(); }
+    if (q.get('hour')) hour = +q.get('hour');
+  }
+  applyTime();
+
+  // ---- ピント合わせ（タップした所に合わせる） ----
+  const ray = new THREE.Raycaster();
+  let focusTarget = camera.position.distanceTo(controls.target);
+  let focusLocked = false;
+  function viewDepth(point) {
+    return -point.clone().applyMatrix4(camera.matrixWorldInverse).z;
+  }
+  function focusAt(nx, ny) {
+    ray.setFromCamera(new THREE.Vector2(nx, ny), camera);
+    const hit = ray.intersectObjects(pickables, true)[0];
+    if (!hit) { focusLocked = false; return false; }
+    focusTarget = viewDepth(hit.point);
+    focusLocked = hit.point.clone();
+    return true;
+  }
+
+  // ---- 自動回転（しばらく触らないとゆっくり回る） ----
+  let lastInput = performance.now();
+  const touched = () => { lastInput = performance.now(); controls.autoRotate = false; };
+  controls.addEventListener('start', touched);
+
+  // ---- 大きさ ----
+  function resize() {
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = w / h < 0.8 ? 40 : 30;
+    camera.updateProjectionMatrix();
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  resize();
+
+  // ---- ループ ----
+  const extras = [];
+  let fpsT = performance.now(), frames = 0;
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    if (now - lastInput > 7000) controls.autoRotate = true;
+    controls.update();
+    updateEnv(now);
+    if (focusLocked) focusTarget = viewDepth(focusLocked);
+    else focusTarget = camera.position.distanceTo(controls.target);
+    uFocus.value += (focusTarget - uFocus.value) * 0.12;
+    // 寄るほどボケを強く（ミニチュア感）
+    const dist = camera.position.distanceTo(controls.target);
+    uFocal.value = 0.32 * dist;
+    for (const e of extras) e.update?.(now / 1000);
+    pipeline.render();
+    frames++;
+    if (now - fpsT > 1000) { onStatus?.({ fps: Math.round(frames * 1000 / (now - fpsT)), backend }); frames = 0; fpsT = now; }
+  });
+
+  return {
+    backend,
+    scene, camera, renderer, controls, pickables, extras,
+    get hour() { return hour; },
+    setHour(h) { hour = h; applyTime(); touched(); },
+    focusAt, touched,
+    clearFocus() { focusLocked = false; },
+    dispose() {
+      renderer.setAnimationLoop(null);
+      ro.disconnect();
+      controls.dispose();
+      scene.traverse((o) => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach((m) => m.dispose()); });
+      envRT?.dispose(); pmrem.dispose();
+      pipeline.dispose?.();
+      renderer.dispose();
+    },
+  };
+}
