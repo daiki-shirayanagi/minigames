@@ -24,7 +24,7 @@ export async function createHandTracker(video, onStatus) {
     const opts = (delegate) => ({
       baseOptions: { modelAssetPath: MODEL, delegate },
       runningMode: 'VIDEO',
-      numHands: 1,
+      numHands: 2, // 左手で竿・右手でリール
       minHandDetectionConfidence: 0.5,
       minHandPresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
@@ -35,14 +35,14 @@ export async function createHandTracker(video, onStatus) {
 
     let lastVideoTime = -1, lastTs = 0;
     return {
-      // 新しいフレームが無ければ null。あれば { landmarks: 21点 | null }
+      // 新しいフレームが無ければ null。あれば { hands: [21点, ...] }（0〜2本）
       detect(now) {
         if (video.readyState < 2 || video.currentTime === lastVideoTime) return null;
         lastVideoTime = video.currentTime;
         const ts = Math.max(now, lastTs + 1); // タイムスタンプは単調増加が必要
         lastTs = ts;
         const r = lm.detectForVideo(video, ts);
-        return { landmarks: r.landmarks?.[0] || null };
+        return { hands: r.landmarks || [] };
       },
       stop() {
         stream.getTracks().forEach((t) => t.stop());

@@ -10,6 +10,7 @@
   //   キャスト … 手を画面の上（奥）の方へサッと振る
   //   アワセ   … ウキが沈んだら手を手前へサッと引く（または手を上へ持ち上げる）
   //   リール   … 手をくるくる回す。糸のゲージが赤なら止めて、魚と反対側へ手（竿）を倒す
+  // 両手をかざすと「左手で竿・右手でリール」になる（画面の左にある手が竿。左利き設定で逆）
   // カメラが無い・使いたくないときは指で同じ操作ができる（フリック / タップ / 指でくるくる）
 
   const DEX_KEY = 'fishing-dex', SET_KEY = 'fishing-settings';
@@ -26,7 +27,7 @@
   ];
 
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k)) }; } catch { return d; } };
-  let settings = $state(load(SET_KEY, { flipX: false, flipY: false, gain: 1.6, preview: true }));
+  let settings = $state(load(SET_KEY, { flipX: false, flipY: false, gain: 1.6, preview: true, lefty: false }));
   let dex = $state(load(DEX_KEY, { total: 0, count: 0, fish: {} }));
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境でも遊べる */ } };
   const saveSettings = () => store(SET_KEY, settings);
@@ -47,10 +48,13 @@
   const SHORE = 0.15;
 
   // ---------- 入力（手 or 指） ----------
-  const inp = { x: 0.5, y: 0.9, size: 0.15, present: false, src: '' };
+  const inp = { x: 0.5, y: 0.9, size: 0.15, present: false, src: '' }; // 竿を持つ手（キャスト・アワセ・竿先）
+  const rin = { x: 0.5, y: 0.9, present: false }; // リールを回す手（両手のとき）。片手なら竿の手で回す
   let hist = [];
-  let lastLms = null;
+  let lastHands = []; // プレビュー用 [{ l: 21点, role: 'rod' | 'reel' }]
+  let twoT = -9;      // 最後に両手が見えた時刻
   let ptr = null; // { id, t0, x0, y0, moved }
+  let ptr2 = null; // 2本目の指 = リール（指で遊ぶときも左右の指で竿とリールを分けられる）
   let tapped = false;
 
   function pushSample(t) {
@@ -68,18 +72,47 @@
     return { vx: (b.x - a.x) / dt, vy: (b.y - a.y) / dt, vs: (Math.log(b.s) - Math.log(a.s)) / dt };
   }
 
-  function setHand(lms, t) {
+  function mapHand(lms) {
     const p = palm(lms, video.videoWidth || 640, video.videoHeight || 480);
     let nx = settings.flipX ? p.x : 1 - p.x; // 前面カメラは鏡写しが自然
     let ny = settings.flipY ? 1 - p.y : p.y;
     const g = settings.gain;
     nx = clamp((nx - 0.5) * g + 0.5, 0, 1);
     ny = clamp((ny - 0.5) * g + 0.5, 0, 1);
-    const tx = nx, ty = ny * AH;
-    if (!inp.present || inp.src !== 'hand') { inp.x = tx; inp.y = ty; inp.size = p.size; hist = []; resetReel(); }
-    else { inp.x += (tx - inp.x) * 0.6; inp.y += (ty - inp.y) * 0.6; inp.size += (p.size - inp.size) * 0.6; }
+    return { l: lms, x: nx, y: ny * AH, size: p.size };
+  }
+  function feedRod(h, t) {
+    if (!inp.present || inp.src !== 'hand') { inp.x = h.x; inp.y = h.y; inp.size = h.size; hist = []; resetReel(); }
+    else { inp.x += (h.x - inp.x) * 0.6; inp.y += (h.y - inp.y) * 0.6; inp.size += (h.size - inp.size) * 0.6; }
     inp.present = true; inp.src = 'hand';
     pushSample(t);
+  }
+  function feedReel(h) {
+    if (!rin.present) { rin.x = h.x; rin.y = h.y; resetReel(); }
+    else { rin.x += (h.x - rin.x) * 0.6; rin.y += (h.y - rin.y) * 0.6; }
+    rin.present = true;
+  }
+  // 見えている手（0〜2本）を竿とリールに振り分ける
+  function onHands(list, t) {
+    const hs = list.map(mapHand);
+    if (hs.length >= 2) {
+      hs.sort((a, b) => a.x - b.x); // 画面の左にある手が竿（左利きなら右）
+      const [rod, rl] = settings.lefty ? [hs[1], hs[0]] : [hs[0], hs[1]];
+      feedRod(rod, t); feedReel(rl);
+      twoT = t;
+      lastHands = [{ l: rod.l, role: 'rod' }, { l: rl.l, role: 'reel' }];
+    } else {
+      const h = hs[0];
+      // 直前まで両手が見えていたら、近い方の手が一時的に見えなくなっただけとみなす
+      if (t - twoT < 1 && rin.present && Math.hypot(h.x - rin.x, h.y - rin.y) < Math.hypot(h.x - inp.x, h.y - inp.y)) {
+        feedReel(h); inp.present = false;
+        lastHands = [{ l: h.l, role: 'reel' }];
+      } else {
+        feedRod(h, t);
+        if (t - twoT > 0.4) rin.present = false;
+        lastHands = [{ l: h.l, role: 'rod' }];
+      }
+    }
   }
 
   function ptrPos(e) {
@@ -90,6 +123,13 @@
     if (screen !== 'play' || panel) return;
     initSound();
     const p = ptrPos(e);
+    if (ptr && e.pointerId !== ptr.id) {
+      if (ptr2) return;
+      ptr2 = { id: e.pointerId };
+      canvas.setPointerCapture?.(e.pointerId);
+      rin.present = false; feedReel(p);
+      return;
+    }
     ptr = { id: e.pointerId, t0: performance.now(), x0: p.x, y0: p.y, moved: 0 };
     canvas.setPointerCapture?.(e.pointerId);
     inp.x = p.x; inp.y = p.y; inp.present = true; inp.src = 'touch'; inp.size = 0.15;
@@ -97,6 +137,7 @@
     pushSample(performance.now() / 1000);
   }
   function onpointermove(e) {
+    if (ptr2 && e.pointerId === ptr2.id) { const p = ptrPos(e); rin.x = p.x; rin.y = p.y; return; }
     if (!ptr || e.pointerId !== ptr.id) return;
     const p = ptrPos(e);
     ptr.moved = Math.max(ptr.moved, Math.hypot(p.x - ptr.x0, p.y - ptr.y0));
@@ -104,6 +145,7 @@
     pushSample(performance.now() / 1000);
   }
   function onpointerup(e) {
+    if (ptr2 && e.pointerId === ptr2.id) { ptr2 = null; rin.present = false; return; }
     if (!ptr || e.pointerId !== ptr.id) return;
     if (performance.now() - ptr.t0 < 280 && ptr.moved < 0.03) tapped = true;
     ptr = null;
@@ -112,16 +154,18 @@
   }
 
   // くるくる回す動きの検出（中心を追いかけ、角速度を積分。往復運動は打ち消し合う）
-  const reel = { cx: 0, cy: 0, a: null, rate: 0, init: false, sign: 0 };
+  const reel = { cx: 0, cy: 0, a: null, rate: 0, init: false, sign: 0, src: null };
   function resetReel() { reel.init = false; reel.a = null; }
   function updReel(dt) {
-    if (!inp.present) { reel.init = false; reel.rate *= Math.exp(-dt * 8); return; }
-    if (!reel.init) { reel.cx = inp.x; reel.cy = inp.y; reel.a = null; reel.init = true; }
+    const R = rin.present ? rin : inp; // 両手ならリールの手、片手なら竿の手で回す
+    if (R !== reel.src) { reel.src = R; resetReel(); }
+    if (!R.present) { reel.init = false; reel.rate *= Math.exp(-dt * 8); reel.sign *= Math.exp(-dt * 8); return; }
+    if (!reel.init) { reel.cx = R.x; reel.cy = R.y; reel.a = null; reel.init = true; }
     const k = 1 - Math.exp(-dt / 0.4);
-    reel.cx += (inp.x - reel.cx) * k; reel.cy += (inp.y - reel.cy) * k;
-    const dx = inp.x - reel.cx, dy = inp.y - reel.cy, r = Math.hypot(dx, dy);
+    reel.cx += (R.x - reel.cx) * k; reel.cy += (R.y - reel.cy) * k;
+    const dx = R.x - reel.cx, dy = R.y - reel.cy, r = Math.hypot(dx, dy);
     let inst = 0;
-    if (r > 0.02) {
+    if (r > 0.012) { // 小さな円でも回せる
       const a = Math.atan2(dy, dx);
       if (reel.a !== null) {
         let da = a - reel.a;
@@ -315,8 +359,8 @@
         if (!biter || biter.st === 'approach') pullLure(speed * 0.012 * dt * 10);
       }
       // くるくる回すと巻き戻し
-      if (reel.rate > 2.5 && (!biter || biter.st === 'approach')) {
-        pullLure(reel.rate * 0.012 * dt);
+      if (reel.rate > 1.5 && (!biter || biter.st === 'approach')) {
+        pullLure(Math.min(reel.rate, 7) * 0.02 * dt);
         reelSound(dt);
         if (lure.y > waterBottom() - 0.01 || Math.hypot(lure.x - tip.x, lure.y - tip.y) < 0.05) { toReady(); say('仕掛けを回収'); }
       }
@@ -353,7 +397,7 @@
       const sz = (hooked.size - hooked.sp.min) / (hooked.sp.max - hooked.sp.min);
       Object.assign(hooked, {
         st: 'hooked', d, phi: Math.atan2(hooked.x - B.x, B.y - hooked.y), phiT: 0,
-        str: Math.min(1, hooked.sp.str * (0.8 + 0.4 * sz)), stam: 1, run: true, runT: rand(1, 2), T: 0.3, over: 0, slack: 0,
+        str: Math.min(1, hooked.sp.str * (0.8 + 0.4 * sz)), stam: 1, run: true, runT: rand(1, 2), T: 0.3, over: 0, slack: 0, baseX: tip.x,
       });
       hooked.phiT = hooked.phi + rand(-0.5, 0.5);
       setPhase('fight'); sfx.hook(); buzz(80);
@@ -381,19 +425,20 @@
       f.runT = f.run ? rand(0.9, 2.2) * (0.6 + f.str * 0.6) * (0.5 + 0.5 * f.stam) : rand(1.2, 2.6);
       if (f.run) { f.phiT = clamp(f.phi + rand(-0.9, 0.9), -1.1, 1.1); splash(f.x, f.y, 6); sfx.splash(); buzz(60); }
     }
-    const reelN = Math.min(reel.rate / 8, 1.4);
+    const reelN = Math.min(reel.rate / 4.5, 1.4); // ゆっくり回しても巻ける
     const pull = f.run ? f.str * (0.45 + 0.45 * f.stam) : f.str * 0.12;
     // 竿さばき: 魚が走る向きと反対へ手（竿先）を倒すと糸の負担が減る
     const side = Math.sign(f.phi) || 1;
-    const lean = tip.x - 0.5;
+    // 両手のときは竿の手が左に寄っているので、アワセた位置からの倒し具合で見る
+    const lean = rin.present ? (tip.x - f.baseX) * 1.5 : tip.x - 0.5;
     const rodF = lean * side < 0 ? 1 - Math.min(0.45, Math.abs(lean) * 1.3) : 1 + Math.min(0.25, Math.abs(lean) * 0.7);
     const Tt = pull * rodF + reelN * (f.run ? 0.5 : 0.17);
     f.T += (Tt - f.T) * Math.min(1, dt * 6);
     const give = f.run ? f.str * 0.15 * (0.5 + 0.5 * f.stam) * (1 - 0.4 * Math.min(1, reelN)) : 0;
-    const gain = reelN * (f.run ? 0.035 : 0.15);
+    const gain = reelN * (f.run ? 0.04 : 0.19);
     f.d = clamp(f.d + (give - gain) * dt, 0, 1.7);
     f.phi += (f.phiT - f.phi) * dt * (f.run ? 1.2 : 0.3);
-    f.stam = Math.max(0, f.stam - dt * (0.015 + 0.1 * f.T) / (0.5 + f.str));
+    f.stam = Math.max(0, f.stam - dt * (0.025 + 0.12 * f.T) / (0.5 + f.str));
     f.x = clamp(B.x + Math.sin(f.phi) * f.d, 0.03, 0.97);
     f.y = Math.min(B.y - Math.cos(f.phi) * f.d, waterBottom() + 0.02);
     f.ang = Math.atan2(f.y - B.y, f.x - B.x) + (f.run ? 0 : Math.PI) + Math.sin(phaseT * 9) * 0.25;
@@ -516,6 +561,7 @@
     }
 
     drawTackle(time);
+    drawReelHand();
     if (hooked) drawTension();
     if (settings.preview && mode === 'hand' && video?.videoWidth) drawPreview();
     if (mode === 'hand' && screen === 'play' && !handSeen && inp.src !== 'touch') {
@@ -616,6 +662,19 @@
   }
   let reelAngle = 0;
 
+  // リールを回す手の位置（両手のとき）
+  function drawReelHand() {
+    if (!rin.present) return;
+    const c = ctx;
+    c.save(); c.translate(rin.x, rin.y);
+    c.strokeStyle = 'rgba(94,200,230,0.9)'; c.lineWidth = 0.004;
+    c.beginPath(); c.arc(0, 0, 0.035, 0, Math.PI * 2); c.stroke();
+    c.rotate(-reelAngle);
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(0.035, 0); c.stroke();
+    c.fillStyle = 'rgba(94,200,230,0.9)'; c.beginPath(); c.arc(0.035, 0, 0.008, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+
   function drawTension() {
     const c = ctx, f = hooked;
     const x = 0.93, y0 = 0.16, h = Math.min(0.5, AH * 0.4);
@@ -654,10 +713,10 @@
     if (!settings.flipX) { c.translate(pw, 0); c.scale(-1, 1); }
     if (settings.flipY) { c.translate(0, ph); c.scale(1, -1); }
     c.drawImage(video, 0, 0, pw, ph);
-    if (lastLms) {
-      c.strokeStyle = '#ffd23f'; c.lineWidth = 0.003;
+    for (const { l, role } of lastHands) {
+      c.strokeStyle = role === 'rod' ? '#ffd23f' : '#5ec8e6'; c.lineWidth = 0.003;
       c.beginPath();
-      for (const [a, b] of HAND_LINKS) { c.moveTo(lastLms[a].x * pw, lastLms[a].y * ph); c.lineTo(lastLms[b].x * pw, lastLms[b].y * ph); }
+      for (const [a, b] of HAND_LINKS) { c.moveTo(l[a].x * pw, l[a].y * ph); c.lineTo(l[b].x * pw, l[b].y * ph); }
       c.stroke();
     }
     c.restore();
@@ -674,8 +733,8 @@
       try {
         const r = tracker.detect(now);
         if (r) {
-          if (r.landmarks) { lastLms = r.landmarks; setHand(r.landmarks, now / 1000); lostT = 0; handSeen = true; }
-          else { lostT += 1; if (lostT > 4 && inp.src === 'hand') { inp.present = false; lastLms = null; handSeen = false; } }
+          if (r.hands.length) { onHands(r.hands, now / 1000); lostT = 0; handSeen = true; }
+          else { lostT += 1; if (lostT > 4) { if (inp.src === 'hand') inp.present = false; rin.present = false; lastHands = []; handSeen = false; } }
         }
       } catch (e) { console.warn(e); }
     }
@@ -720,7 +779,7 @@
     say('上へフリックしてキャスト！', 3);
   }
   function toMenu() {
-    tracker?.stop(); tracker = null; handSeen = false; lastLms = null; inp.present = false;
+    tracker?.stop(); tracker = null; handSeen = false; lastHands = []; inp.present = false; rin.present = false;
     screen = 'menu'; result = null; panel = '';
   }
 
@@ -728,21 +787,21 @@
     hand: {
       ready: '手を画面の奥へサッと振ってキャスト',
       fly: '',
-      wait: 'ウキが沈んだら手前へサッと引く ／ 手を小さく動かすと誘い・くるくるで回収',
-      fight: '手をくるくる回して巻く。ゲージが赤なら止めて、魚と反対へ手を倒す',
+      wait: 'ウキが沈んだら竿の手を手前へサッと引く ／ 小さく動かすと誘い・くるくるで回収',
+      fight: 'リールの手（右手）をくるくる回して巻く。ゲージが赤なら止めて、竿の手を魚と反対へ倒す',
       result: '手を奥へ振るか、タップで次へ',
     },
     touch: {
       ready: '上へフリックしてキャスト',
       fly: '',
       wait: 'ウキが沈んだらタップ！ ／ 指でくるくるで回収',
-      fight: '指でくるくる円を描いて巻く。ゲージが赤なら止めて、魚と反対へ指を寄せる',
+      fight: '指でくるくる円を描いて巻く（2本目の指で回してもOK）。ゲージが赤なら止めて、魚と反対へ指を寄せる',
       result: 'タップで次へ',
     },
   };
 
   // 自動テスト用（URL に ?debug を付けたときだけ）
-  if (location.search.includes('debug')) window.__fishing = { get biter() { return biter; }, get hooked() { return hooked; }, get phase() { return phase; }, get reel() { return reel; } };
+  if (location.search.includes('debug')) window.__fishing = { get biter() { return biter; }, get hooked() { return hooked; }, get phase() { return phase; }, get reel() { return reel; }, onHands, rin, inp };
 
   onMount(() => {
     ctx = canvas.getContext('2d');
@@ -786,6 +845,7 @@
             <li><b>アワセ</b>：ウキがグッと沈んだら手前へサッと引く</li>
             <li><b>リール</b>：手をくるくる回す。糸が赤いときは止めて、魚と反対へ手を倒す</li>
           </ol>
+          <p class="lead">両手をかざせば<b>左手で竿・右手でリール</b>。片手だけなら同じ手で回して巻けます。</p>
           <button class="btn big" onclick={startHand}>✋ 手で遊ぶ（カメラ）</button>
           <button class="btn ghost" onclick={startTouch}>👆 指で遊ぶ</button>
           <p class="note">カメラ映像は端末の中だけで処理し、保存も送信もしません。初回は手の認識データ（約20MB）をダウンロードします。</p>
@@ -843,6 +903,7 @@
           <label class="row"><input type="checkbox" bind:checked={settings.preview} onchange={saveSettings} /> カメラ映像を表示</label>
           <label class="row"><input type="checkbox" bind:checked={settings.flipX} onchange={saveSettings} /> 左右を反転（手と竿先が逆に動くとき）</label>
           <label class="row"><input type="checkbox" bind:checked={settings.flipY} onchange={saveSettings} /> 上下を反転（スマホを逆向きに置いたとき）</label>
+          <label class="row"><input type="checkbox" bind:checked={settings.lefty} onchange={saveSettings} /> 左利き（右手で竿・左手でリール）</label>
           <label class="row col">感度（手の小さな動きで大きく動く） {settings.gain.toFixed(1)}
             <input type="range" min="1" max="2.5" step="0.1" bind:value={settings.gain} onchange={saveSettings} />
           </label>
