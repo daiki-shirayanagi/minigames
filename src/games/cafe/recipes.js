@@ -1,17 +1,17 @@
 // メニューごとの作り方（いまのお店の設備に合わせた手順）
 // 各手順の a は、画面の上で指が見せる操作: [どこから, どこへ, 持ったまま?]。1つだけなら、そこを指すだけ
 import * as G from './engine.js';
-const { has, WO, srvIds } = G;
+const { has, srvIds } = G;
 
 // 戻り値: [{ i: 絵文字, t: 説明, a: [from, to?, hold?] | null }]
 export function recipe(S, k) {
   const hall = has(S, 'hall');
-  const D = hall ? '手前の作業台' : '受け渡し台';
-  const v0 = 'slot:' + (hall ? WO : 0), v1 = 'slot:' + (hall ? WO + 1 : 1); // 器を置く場所（1つ目・2つ目）
+  const D = '受け渡し台';
+  const v0 = 'slot:0', v1 = 'slot:1'; // 器を置く場所（1つ目・2つ目）
   const sv = has(S, 'machine') ? srvIds(S)[0] : 'server';
   const grind = has(S, 'grinder') ? null : { i: '🫘', t: '豆をグラインダーへ入れると、粉ができる', a: ['beans', 'grinder'] };
   const serve = (from) => hall
-    ? { i: '🙋', t: 'できあがったらタップで受け渡し台へ。ホール係がお客さんへ運ぶ', a: [from, 'slot:0'] }
+    ? { i: '🙋', t: 'できあがったら、ホール係がお客さんへ運んでくれる', a: null }
     : { i: '🙋', t: 'できあがったら、お客さんへドラッグして渡す', a: [from, 'seat'] };
   // サーバーにコーヒーを用意するまで
   const coffee = () => {

@@ -77,8 +77,8 @@ export const SHOP = [
   { id: 'steamer', icon: '♨️', cat: '自動化', name: 'オートスチーマー', cost: 15000, after: ['espresso'],
     desc: 'ミルクの泡をいつも用意しておく。泡ミルクが冷めなくなる' },
   { id: 'hall', icon: '', cat: 'スタッフ', name: 'ホール係', cost: 20000, after: [],
-    desc: '受け渡し台にできた物を、お客さんへ運ぶ。手前に作業台が並ぶ',
-    how: ['カップやグラス、エスプレッソは手前の作業台に置かれる', '作業台で仕上げてからタップで受け渡し台へ載せると、お客さんへ運んでくれる', 'コーヒーを注いだり、ケーキを台に出すのは自分で'] },
+    desc: '受け渡し台にできた物を、お客さんへ運ぶ',
+    how: ['受け渡し台で注文の品ができあがると、お客さんへ運んでくれる', 'コーヒーを注いだり、ケーキを台に出すのは自分で'] },
   { id: 'cake', icon: '🍰', cat: 'メニュー', name: 'ケーキ', cost: 18000, after: [],
     desc: 'オーブンで焼いてショーケースに並べる',
     how: ['生地をオーブンへドラッグすると4つ焼ける', 'ショーケースからお客さんへドラッグ'] },
@@ -138,10 +138,9 @@ export function menuOf(S) {
   return m;
 }
 export const slotCap = (S) => (has(S, 'tray3') ? 6 : has(S, 'tray2') ? 5 : 4);
-// ホール係を雇うと、受け渡し台の手前に同じ数の作業台が並ぶ。作業台は slots の WO 番から
-// （ホール係は受け渡し台の物だけを運ぶので、作業台で仕上げてから受け渡し台へ載せる）
+// 作業台（slots の WO 番から）はなくなった。前の版のセーブにある物は fixState で受け渡し台へ移す
 export const WO = 8;
-export const hasWork = (S) => has(S, 'hall');
+export const hasWork = () => false;
 export const isWorkI = (i) => i >= WO;
 // 使える場所の番号（受け渡し台 → 作業台）
 export const slotIdxs = (S) => { const n = slotCap(S), a = []; for (let i = 0; i < n; i++) a.push(i); if (hasWork(S)) for (let i = 0; i < n; i++) a.push(WO + i); return a; };
@@ -291,6 +290,12 @@ export function fixState(s) {
   if (s.own?.barista) { delete s.own.barista; s.coins += 60000; } // バリスタはなくなった（払った分は返す）
   delete s.staff.barista;
   if (!Array.isArray(s.fresh)) s.fresh = s.slots.map((k) => (k && T.fresh[k] ? T.fresh[k] : null));
+  for (let i = WO; i < s.slots.length; i++) { // 前の版の作業台の物は、空いている受け渡し台へ（空きがなければ捨てる）
+    if (!s.slots[i]) continue;
+    for (let j = 0; j < slotCap(s); j++) if (!s.slots[j]) { s.slots[j] = s.slots[i]; s.fresh[j] = s.fresh[i] ?? null; break; }
+  }
+  if (s.slots.length > WO) s.slots.length = WO;
+  if (s.fresh.length > WO) s.fresh.length = WO;
   s.slots.forEach((k, i) => { if (k && T.fresh[k] && s.fresh[i] == null) s.fresh[i] = T.fresh[k]; });
   const e = s.st.espresso; if (!Array.isArray(e.fr)) e.fr = [];
   while (e.fr.length < e.out) e.fr.push(T.fresh.shot); e.fr.length = e.out;
