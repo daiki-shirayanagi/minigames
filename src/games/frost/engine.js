@@ -566,6 +566,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ally: { lv: 0, p: 0 },
     // バランス調整用のデバッグ記録（画面には出さない）: 手に入れた資材（入手元ごと）、使った資材（使い道ごと）、日ごとの在庫の記録
     dbg: { gain: {}, spend: {}, log: [] },
+    // 残り資材メモ: 立ったマスの [id, そのときの Lv]（新しい順、最大 MEMO_N 件。古いものから上書き）
+    memo: [],
   });
   let upRefund = null; // 打ち止めより上の Lv だった古いセーブに返した装備と材料
   const load = () => {
@@ -2504,6 +2506,29 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       return `<span class="${left === 0 ? 'ok' : ''}">${ICON[t]}${left === 0 ? '✓' : left}</span>`;
     }).join('');
     return `<b>${padTitle(p)}</b><div class="cost">${rows}</div>`;
+  }
+  // 残り資材メモ: マスに立つと、そのマスの残りの資材を自動でメモする（最大 MEMO_N 件、古いものから上書き）
+  // 建ち終わった（Lv が変わった）マスのメモは消える。数は払った分だけ減っていく
+  const MEMO_N = 3;
+  const padLeft = (p) => {
+    const c = padCost(p);
+    if (!c || (p.kind === 'deco' && !S.decoPick[p.id])) return [];
+    const paid = paidOf(p);
+    return TYPES.filter((t) => c[t] > (paid[t] || 0)).map((t) => [t, c[t] - (paid[t] || 0)]);
+  };
+  let memoKey = '';
+  function syncMemo(onPad) {
+    if (!Array.isArray(S.memo)) S.memo = [];
+    S.memo = S.memo.filter(([id, lv]) => padById[id] && padLevel(padById[id]) === lv && padLeft(padById[id]).length);
+    if (onPad && padLeft(onPad).length && S.memo[0]?.[0] !== onPad.id) {
+      S.memo = [[onPad.id, padLevel(onPad)], ...S.memo.filter(([id]) => id !== onPad.id)].slice(0, MEMO_N);
+    }
+    const list = S.memo.map(([id]) => {
+      const p = padById[id], tt = padTitle(p), sp = tt.indexOf(' ');
+      return { id, icon: sp > 0 ? tt.slice(0, sp) : '', name: sp > 0 ? tt.slice(sp + 1) : tt, left: Object.fromEntries(padLeft(p)) };
+    });
+    const key = JSON.stringify(list);
+    if (key !== memoKey) { memoKey = key; ui.memo = list; }
   }
   function completePad(p) {
     const lv = padLevel(p) + 1;
@@ -6071,6 +6096,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const key = JSON.stringify(a);
       if (key !== allyKey) { allyKey = key; ui.ally = a; }
     }
+    syncMemo(padAt(player.x, player.z));
     // 飾りのマス（まだ建っていない）に立っているときは、3つの中から選ぶ画面を出す
     {
       const p = padAt(player.x, player.z), dp = p && p.kind === 'deco' && !padLevel(p) ? p : null;
