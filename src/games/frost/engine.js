@@ -1429,8 +1429,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         ])));
         return piv;
       });
-      g.userData.seat0 = seats[0]; // 主人公が乗っている間は、遊ぶ処理がこの座面をこぐ
-      g.userData.tick = (t) => { if (!g.userData.ride) seats[0].rotation.x = Math.sin(t * 1.6) * 0.35; seats[1].rotation.x = Math.sin(t * 1.6 + 2.2) * 0.22; };
+      g.userData.seat0 = seats[0]; g.userData.seat1 = seats[1]; // 主人公（と仲間）が乗っている間は、遊ぶ処理がこの座面をこぐ
+      g.userData.tick = (t) => { if (!g.userData.ride) seats[0].rotation.x = Math.sin(t * 1.6) * 0.35; if (!g.userData.ride1) seats[1].rotation.x = Math.sin(t * 1.6 + 2.2) * 0.22; };
     } else if (id === 'sauna') {
       // 奥にサウナ小屋（煙突から湯気）、手前に外気浴のいすと水風呂の樽
       add([
@@ -2821,12 +2821,29 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   };
   const walkPose = (P, t, sp = 11) => { const s = Math.sin(t * sp) * 0.7; pose(P, { legL: s, legR: -s, armL: -s * 0.7, armR: s * 0.7, bob: Math.abs(Math.sin(t * sp)) * 0.06 }); };
   const SIT = -1.5; // 足を前に出して座る
-  // 遊び方: door = やめたときに出る場所、at(t) = 遊んでいる t 秒目の位置 [x, y, z]・向き・dy（ワールドでの上下のずれ）。ポーズもここでつける
+  // 連れている仲間もいっしょに遊ぶ。c = { i: 何人目か（0 = 主人公）, n: みんなの人数 }
+  const C0 = { i: 0, n: 1 };
+  // 順番待ちの列: q = 自分の番まであと何人分か。番が進む少し前に一つ前の場所へ詰める（slot(0) = 自分の番が来たら遊びはじめる場所）
+  function queueAt(P, t, q, slot) {
+    const s = Math.max(1, Math.ceil(q - 1e-6)), u = Math.min(1, Math.max(0, (s - q - 0.6) / 0.4));
+    const a = slot(s), b = slot(s - 1), x = lerp(a[0], b[0], u), z = lerp(a[1], b[1], u);
+    if (u > 0 && u < 1) walkPose(P, t); else pose(P, { bob: Math.sin(t * 2 + s) * 0.02 });
+    return { x, z, y: 0, face: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+  }
+  // まわりで見ている・待っている人（手をたたく）
+  const watchPose = (P, t, ph) => { const k = Math.max(0, Math.sin(t * 7 + ph)); pose(P, { armL: -1.1, armR: -1.1, armZ: -0.35 + k * 0.3, bob: Math.abs(Math.sin(t * 2.2 + ph)) * 0.04 }); };
+  const ONSEN_AT = [[0.6, 0.95], [-1.25, -0.35], [1.25, 0.1], [-0.35, -1.2], [-0.05, 1.35]];
+  const KAMA_AT = [[-1.05, 2.05], [1.0, 2.2], [-1.95, 1.55], [1.95, 2.45], [-2.6, 0.75]];
+  const SWING_AT = [[2.3, 0.9], [-2.3, 0.9], [2.0, 1.9], [-2.0, 1.9]];
+  // 遊び方: door = やめたときに出る場所、at(t, P, st, g, c) = 遊んでいる t 秒目の位置 [x, y, z]・向き・dy（ワールドでの上下のずれ）。ポーズもここでつける
   const PLAYS = {
     slide: {
       door: [1.7, 2.8],
-      at(t, P, st) {
-        const T = 5.6, k = t % T;
+      at(t, P, st, g, c = C0) {
+        // みんなで順番にすべる（階段の下に並んで待つ）。人数が多いほど間をつめる
+        const T = 5.6, gp = T / c.n, tau = t - c.i * gp;
+        if (tau < 0) return queueAt(P, t, -tau / gp, (j) => (j ? [-0.95, -3.75 - 0.7 * (j - 1)] : [0, -3.6]));
+        const k = tau % T;
         if (k < 1.5) { // 雪の階段をのぼる
           const u = k / 1.5, z = lerp(-3.6, -1.3, u), y = Math.min(1.7, Math.max(0, (z + 3.3) / 1.65 * 1.7));
           walkPose(P, t, 9); return { x: 0, y, z, face: 0 };
@@ -2846,14 +2863,21 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     },
     onsen: {
       door: [0, 3.0], heal: true,
-      at(t, P) {
-        pose(P, { legL: SIT, legR: SIT, armL: -0.3, armR: -0.3, armZ: 0.5, bob: Math.sin(t * 0.9) * 0.03 });
-        return { x: -0.7, y: 0, z: 0.55, dy: -0.62, face: 0.35 + Math.sin(t * 0.3) * 0.15 };
+      at(t, P, st, g, c = C0) {
+        // みんなでつかる（湯ぶねのまわりに並ぶ）
+        const [x, z] = c.i ? ONSEN_AT[(c.i - 1) % ONSEN_AT.length] : [-0.7, 0.55];
+        pose(P, { legL: SIT, legR: SIT, armL: -0.3, armR: -0.3, armZ: 0.5, bob: Math.sin(t * 0.9 + c.i) * 0.03 });
+        return { x, y: 0, z, dy: -0.62, face: (c.i ? -x * 0.25 : 0.35) + Math.sin(t * 0.3 + c.i * 1.7) * 0.15 };
       },
     },
     kamakura: {
       door: [0, 2.7],
-      at(t, P) {
+      at(t, P, st, g, c = C0) {
+        if (c.i) { // 仲間はかまくらのまわりに座って、いっしょに手をあたためる
+          const [x, z] = KAMA_AT[(c.i - 1) % KAMA_AT.length];
+          pose(P, { legL: SIT, legR: SIT, armL: -1.1 + Math.sin(t * 2 + c.i) * 0.08, armR: -1.1 - Math.sin(t * 2 + c.i) * 0.08, lean: Math.sin(t * 0.7 + c.i) * 0.05 });
+          return { x, y: 0, z, dy: -0.5, face: Math.atan2(x, 1.2) * 0.5 };
+        }
         // 入口にちょこんと座って、ろうそくの明かりで手をあたためる（小さめにして、入口におさまるように）
         pose(P, { legL: SIT, legR: SIT, armL: -1.1 + Math.sin(t * 2) * 0.08, armR: -1.1 - Math.sin(t * 2) * 0.08, lean: Math.sin(t * 0.7) * 0.05 });
         return { x: 0, y: 0.25, z: 1.72, dy: -0.42, face: 0, s: 0.8 };
@@ -2861,8 +2885,25 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     },
     swing: {
       door: [-0.75, 1.9],
-      at(t, P, st, g) {
-        const amp = Math.min(0.75, 0.15 + t * 0.12), a = Math.sin(t * 1.7) * amp, L = 1.84;
+      at(t, P, st, g, c = C0) {
+        const L = 1.84;
+        if (c.i) { // 仲間は8秒ずつ交代でもう一つの座面に乗る。ほかの人はまわりで手をたたいて見ている
+          const m = c.n - 1, TURN = 8, turn = m > 1 ? Math.floor(t / TURN) : 0, tt = t - turn * TURN;
+          const slot = (tn) => (((c.i - 1 - tn) % m) + m) % m; // 0 = 乗る番
+          const spot = (s) => (s ? SWING_AT[(s - 1) % SWING_AT.length] : [0.75, 0.85]);
+          const s = slot(turn), ps = turn ? slot(turn - 1) : s, seat = g.userData.seat1;
+          if (tt < 0.9 && ps !== s) { // 交代: 次の場所へ歩く
+            const a = spot(ps), b = spot(s), u = tt / 0.9;
+            if (s === 0 && seat) seat.rotation.x *= 0.9;
+            walkPose(P, t); return { x: lerp(a[0], b[0], u), y: 0, z: lerp(a[1], b[1], u), face: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+          }
+          if (s) { const [x, z] = spot(s); watchPose(P, t, c.i); return { x, y: 0, z, face: Math.atan2(-x, -z) }; }
+          const rt = m > 1 ? tt - 0.9 : t, amp = Math.min(0.6, 0.12 + rt * 0.12), a = Math.sin(rt * 1.7) * amp;
+          if (seat) seat.rotation.x = a;
+          pose(P, { legL: SIT + Math.cos(rt * 1.7) * 0.45, legR: SIT + Math.cos(rt * 1.7) * 0.45, armL: -2.75, armR: -2.75, lean: a });
+          return { x: 0.75, y: 2.55 - L * Math.cos(a), z: L * Math.sin(a), dy: -0.5, face: 0 };
+        }
+        const amp = Math.min(0.75, 0.15 + t * 0.12), a = Math.sin(t * 1.7) * amp;
         if (g.userData.seat0) g.userData.seat0.rotation.x = a;
         pose(P, { legL: SIT + Math.cos(t * 1.7) * 0.45, legR: SIT + Math.cos(t * 1.7) * 0.45, armL: -2.75, armR: -2.75, lean: a });
         return { x: -0.75, y: 2.55 - L * Math.cos(a), z: L * Math.sin(a), dy: -0.5, face: 0 };
@@ -2871,31 +2912,35 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     },
     sauna: {
       door: [-0.45, 0.9],
-      at(t, P, st) {
-        const T = 13, k = t % T;
+      at(t, P, st, g, c = C0) {
+        // みんなで順番に小屋に入る（戸の前に並ぶ）。外気浴のいすは2つを交互に使う
+        const T = 13, gp = T / c.n, tau = t - c.i * gp;
+        if (tau < 0) return queueAt(P, t, -tau / gp, (j) => (j ? [-0.85 - 0.75 * j, 0.6] : [-0.45, 0.9]));
+        const cyc = Math.floor(tau / T), k = tau - cyc * T, chair = (q) => (c.n > 1 && q % 2 ? 0.0 : -1.1), cx = chair(cyc * c.n + c.i);
         if (k < 0.8) { // いすから小屋の戸へ
-          const a = along([[st.k0 ? -1.1 : -0.45, st.k0 ? 1.4 : 0.9], [-0.45, 0.6], [-0.45, 0.1]], k / 0.8);
-          walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: Math.PI };
+          const a = along([[cyc ? chair((cyc - 1) * c.n + c.i) : -0.45, cyc ? 1.4 : 0.9], [-0.45, 0.6], [-0.45, 0.1]], k / 0.8);
+          P.g.visible = true; walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: Math.PI };
         }
-        if (k < 5) { P.g.visible = false; st.k0 = 1; pose(P); return { x: -0.45, y: 0, z: -0.3, face: Math.PI }; }
+        if (k < 5) { P.g.visible = false; pose(P); return { x: -0.45, y: 0, z: -0.3, face: Math.PI }; }
         P.g.visible = true;
         if (k < 6.0) { const a = along([[-0.45, 0.1], [0.6, 0.9], [1.35, 2.25]], (k - 5) / 1.0); walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: a.face }; }
         if (k < 8.2) { // 水風呂の樽につかる（ぶるぶる）
           pose(P, { legL: SIT, legR: SIT, armL: -0.4, armR: -0.4, armZ: 0.2, bob: Math.sin(t * 40) * 0.012 });
           return { x: 1.35, y: 0, z: 1.5, dy: -0.95, face: 0.3 };
         }
-        if (k < 9.0) { const a = along([[1.35, 2.25], [0, 2.6], [-1.1, 2.0]], (k - 8.2) / 0.8); walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: a.face }; }
+        if (k < 9.0) { const a = along([[1.35, 2.25], [cx + 0.6, 2.6], [cx, 2.0]], (k - 8.2) / 0.8); walkPose(P, t); return { x: a.x, y: 0, z: a.z, face: a.face }; }
         // 外気浴のいすでととのう
-        if (!st.said) { st.said = 1; say('🧖 ととのった…', 2.2); }
+        if (!st.said && !c.i) { st.said = 1; say('🧖 ととのった…', 2.2); }
         pose(P, { legL: SIT + 0.25, legR: SIT + 0.25, armL: -0.3, armR: -0.3, armZ: 0.45, lean: -0.75, bob: Math.sin(t * 0.8) * 0.015 });
-        return { x: -1.1, y: 0.42, z: 1.55, dy: -0.47, face: Math.PI };
+        return { x: cx, y: 0.42, z: 1.55, dy: -0.47, face: Math.PI };
       },
     },
     rink: {
       door: [0, 3.0],
-      at(t, P) {
-        const a = Math.PI / 2 + t * 0.85, rx = 2.85, rz = 1.85;
-        const s = Math.sin(t * 3.4) * 0.45;
+      at(t, P, st, g, c = C0) {
+        // みんなで輪になってすべる（同じ間をあけて）
+        const a = Math.PI / 2 + t * 0.85 - (c.i * TAU) / c.n, rx = 2.85, rz = 1.85;
+        const s = Math.sin(t * 3.4 + c.i) * 0.45;
         pose(P, { legL: s, legR: -s, armL: -0.25, armR: -0.25, armZ: 1.15, bob: 0.02 });
         return { x: Math.cos(a) * rx, y: 0.1, z: Math.sin(a) * rz, face: Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz) };
       },
@@ -2914,9 +2959,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (!P || play) return;
     const g = p.bld.children[0];
     if (P.ride) g.userData.ride = true;
-    const st = {}, a = P.at(0, pl, st, g), w = playWorld(p, a.x, a.y, a.z);
-    const n = Math.min(1.1, Math.max(0.25, Math.hypot(w.x - player.x, w.z - player.z) / 5));
-    play = { p, P, t: 0, st, from: { x: player.x, z: player.z }, n };
+    // 連れている仲間（そばにいて戦っていない人）もいっしょに遊ぶ
+    const team = allies().filter((o) => o.state === 'ally' && Math.hypot(o.x - player.x, o.z - player.z) < 30);
+    const N = team.length + 1;
+    const walkN = (x, z, a) => { const w = playWorld(p, a.x, a.y, a.z); return Math.min(1.1, Math.max(0.25, Math.hypot(w.x - x, w.z - z) / 5)); };
+    const st = {}, n = walkN(player.x, player.z, P.at(0, pl, st, g, { i: 0, n: N }));
+    const crew = team.map((o, k) => {
+      const c = { i: k + 1, n: N }, mst = {};
+      o.pl = true; o.moving = false; o.cheer = 0; o.carrier.hidden = true; o.carrier.layout();
+      return { o, c, st: mst, from: { x: o.x, z: o.z }, n: walkN(o.x, o.z, P.at(0, o.p, mst, g, c)) };
+    });
+    if (P.ride && crew.length) g.userData.ride1 = true;
+    play = { p, P, t: 0, st, from: { x: player.x, z: player.z }, n, N, crew };
     player.vx = player.vz = 0; player.dump = null;
     player.carrier.hidden = true; player.carrier.layout(); // 遊ぶ間は背中の荷物を見た目だけ降ろす
     snd.play('put');
@@ -2924,18 +2978,52 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function stopPlay() {
     if (!play) return;
     const { p, P } = play, g = p.bld.children[0];
-    if (P.ride) { g.userData.ride = false; }
+    if (P.ride) { g.userData.ride = false; g.userData.ride1 = false; }
+    const crew = play.crew;
     play = null;
+    crew.forEach((m, k) => freeCrew(m, p, P, k));
     player.carrier.hidden = false; player.carrier.layout();
     pose(pl); pl.g.visible = true; pl.g.position.y = 0; pl.g.scale.setScalar(1);
     const d = playWorld(p, P.door[0], 0, P.door[1]);
     player.x = d.x; player.z = d.z; player.vx = player.vz = 0;
     pushOut(player, 0.35);
   }
+  // 仲間を遊びから外して、飾りの出口のまわりに戻す（このあとはまたついてくる）
+  function freeCrew(m, p, P, k) {
+    const o = m.o;
+    if (!o.pl) return;
+    o.pl = false; o.carrier.hidden = false; o.carrier.layout();
+    pose(o.p); o.p.g.visible = true; o.p.g.scale.setScalar(1);
+    if (o.state !== 'ally') return; // 倒れた・村へ帰る人はその場から
+    const d = playWorld(p, P.door[0], 0, P.door[1]), a = k * 1.3 + 0.6;
+    o.x = d.x + Math.cos(a) * (1 + (k % 2) * 0.6); o.z = d.z + Math.sin(a) * (1 + (k % 2) * 0.6);
+    pushOut(o, 0.35);
+  }
+  // 遊んでいる人ひとり分の位置とポーズ（主人公も仲間も同じ時計で動くので、順番がずれない）
+  function crewAt(p, P, g, P3, st, c, from, n, tc) {
+    const a = P.at(tc, P3, st, g, c), w = playWorld(p, a.x, a.y, a.z);
+    if (play.t < n) { // 飾りの遊ぶ位置まで歩いていく
+      const k = play.t / n;
+      P3.g.visible = true; walkPose(P3, play.t);
+      return { x: lerp(from.x, w.x, k), y: 0, z: lerp(from.z, w.z, k), face: Math.atan2(w.x - from.x, w.z - from.z), s: 1 };
+    }
+    return { x: w.x, y: w.y + (a.dy || 0), z: w.z, face: p.bld.rotation.y + a.face, s: a.s || 1 };
+  }
   function updPlay(dt) {
     const { p, P, st } = play, g = p.bld.children[0];
+    const tc = Math.max(0, play.t - play.n);
+    // 魔物が近づいたら、仲間は遊ぶのをやめて戦いに行く
+    const foe = play.crew.length && wolves.some((w) => Math.hypot(w.x - player.x, w.z - player.z) < 14);
+    play.crew.forEach((m, k) => {
+      const o = m.o;
+      if (!o.pl) return;
+      if (foe || o.state !== 'ally') { freeCrew(m, p, P, k); return; }
+      const r = crewAt(p, P, g, o.p, m.st, m.c, m.from, m.n, tc);
+      o.x = r.x; o.z = r.z; o.face = r.face; o.moving = false;
+      o.p.g.position.set(r.x, r.y, r.z); o.p.g.rotation.y = r.face; o.p.g.scale.setScalar(r.s);
+    });
     let x, y, z, face;
-    const a = P.at(Math.max(0, play.t - play.n), pl, st, g), w = playWorld(p, a.x, a.y, a.z);
+    const a = P.at(tc, pl, st, g, { i: 0, n: play.N }), w = playWorld(p, a.x, a.y, a.z);
     const rot = p.bld.rotation.y;
     if (play.t < play.n) { // 飾りの遊ぶ位置まで歩いていく
       const k = play.t / play.n;
@@ -3823,6 +3911,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
 
   function updPerson(o, dt) {
     const p = o.p;
+    if (o.pl && play) return; // 主人公といっしょに飾りで遊んでいる（位置とポーズは updPlay がつける）
     if (o.door) {
       updDoor(o, dt);
       p.g.position.set(o.x, 0, o.z); p.g.rotation.y = o.face;
