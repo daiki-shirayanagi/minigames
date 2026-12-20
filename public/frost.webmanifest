@@ -1,0 +1,18 @@
+{
+  "id": "./frost.html",
+  "name": "極寒キャンプ",
+  "short_name": "極寒キャンプ",
+  "description": "吹雪の荒野で、かまどの火を守りぬく3Dサバイバル村づくり（オフライン対応）",
+  "lang": "ja",
+  "start_url": "./frost.html",
+  "scope": "./frost.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0f1430",
+  "theme_color": "#0f1430",
+  "icons": [
+    { "src": "icons/frost-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/frost-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/frost-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
