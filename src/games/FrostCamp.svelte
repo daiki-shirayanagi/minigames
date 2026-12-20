@@ -18,7 +18,7 @@
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
     scene: null, cine: false, credits: null, // 節目の章の物語アニメ { k, n } / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
-    lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs } → 「背中の荷物を失った」表示
+    lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs, pets[icon], wisps } → 「背中の荷物を失った」表示
     ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
     decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts }
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
@@ -201,7 +201,9 @@
           {:else}
             <div class="losttitle empty">🎒 荷物は空だったので、なにも失わなかった</div>
           {/if}
-          {#if lostFx.dogs}<div class="lostdog">🐕 ついてきていた犬は、元いた場所へ帰ってしまった</div>{/if}
+          {#if lostFx.dogs}<div class="lostdog">🐕 犬は元の場所へ帰った</div>{/if}
+          {#if lostFx.pets?.length}<div class="lostdog">{lostFx.pets.join('')} 動物は元の場所へ帰った</div>{/if}
+          {#if lostFx.wisps}<div class="lostdog">✨×{lostFx.wisps} 灯のかけらは塔へ戻った</div>{/if}
         </div>
       </div>
     {/key}
