@@ -429,8 +429,9 @@ const LANDMARKS = {
     add(lmId, 'landmark', W(rg, lm.at[0], lm.at[1]), [
       { wood: 300 + 50 * j, coal: 150 + 20 * j, iron: 80 + 10 * j, crystal: 20 + 5 * j, ...res(c, 20) },
       { coal: 300 + 40 * j, iron: 100 + 10 * j, crystal: 40, ...res(c, 40), flv: chFurn(c)[1] },
-    // 第6章の暖房機関・第10章の永遠の灯の台座は、部品・灯のかけらを集めると資材なしで1段目ができる（1段目のマスは出さない）
-    ], (s) => s.q >= q0 + 7 && (!LM_BY_ITEMS.includes(lmId) || (s.built[lmId] || 0) >= 1), { lm: lmId });
+    // 第6章の暖房機関・第10章の永遠の灯の台座は、部品・灯のかけらを集めると資材なしで1段目ができる（1段目のマスは出さない）。
+    // 永遠の灯の2段目（灯をともす）も資材は要らず、冬の王の炎を塔の中へ運ぶとできる（マスは出さない）
+    ], (s) => s.q >= q0 + 7 && lmId !== 'flame' && (!LM_BY_ITEMS.includes(lmId) || (s.built[lmId] || 0) >= 1), { lm: lmId });
   }
   add('yhut', 'lodge', W(REG.yeti, -10, 12), [{ wood: 400, coal: 160, iron: 80, star: 10 }], (s) => s.q >= CH[8] + 4, { title: '山小屋' });
   add('beacon3', 'beacon', W(REG.tower, -14, 12), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
@@ -4607,6 +4608,89 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   const nextWisp = () => nearestOf(wisps10.filter((w, i) => w.st === 'free' && i >= (S.embers10 || 0) && w.g.visible));
 
+  // ---- 第10章の最後: 冬の王をたおすと「王の炎」が手に入る。頭の上に掲げて塔の中へ運び、てっぺんに灯をともす ----
+  // （塔の中は歩けるマップではなく、窓が下から順に明るくなる演出で見せる）
+  const QF = CH[11] - 1; // 最後のクエスト
+  const TOWER_C = W(REG.tower, 6, 0);
+  const TDOOR = (() => {
+    const o = { x: FLAME10.x - TOWER_C.x, z: FLAME10.z - TOWER_C.z }, L = Math.hypot(o.x, o.z) || 1;
+    return { ox: o.x / L, oz: o.z / L, x: TOWER_C.x + (o.x / L) * 5.45, z: TOWER_C.z + (o.z / L) * 5.45 };
+  })();
+  const tdoorStand = { x: TDOOR.x + TDOOR.ox * 1.6, z: TDOOR.z + TDOOR.oz * 1.6 };
+  const doorGlowM = new THREE.MeshBasicMaterial({ color: 0x1d3448 });
+  const _doorWarm = new THREE.Color(0xffb04a);
+  const tdoor = new THREE.Group();
+  {
+    const frame = lam(0xdff2fa);
+    const dark = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.4).translate(0, 1.7, 0), doorGlowM); tdoor.add(dark);
+    for (const sx of [-1.25, 1.25]) { const m = new THREE.Mesh(Box(0.4, 3.9, 0.5), frame); m.position.set(sx, 1.95, 0); tdoor.add(m); }
+    const top = new THREE.Mesh(Box(2.9, 0.45, 0.55), frame); top.position.set(0, 3.9, 0); tdoor.add(top);
+    tdoor.position.set(TDOOR.x, 0, TDOOR.z); tdoor.rotation.y = Math.atan2(TDOOR.ox, TDOOR.oz); scene.add(tdoor);
+  }
+  // 塔の窓（段ごとに1つ、入り口の側）。中を炎がのぼるにつれて下から明るくなる
+  const winM = [], wins = [];
+  for (let i = 0; i < 7; i++) {
+    const m = new THREE.MeshBasicMaterial({ color: 0x5d7f94 }); winM.push(m);
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.2), m), r = 5.2 - i * 0.65 + 0.06, a = Math.atan2(TDOOR.ox, TDOOR.oz) + i * 0.4;
+    // 段ごとに少しずつ回して、らせん階段をのぼる感じに
+    w.position.set(TOWER_C.x + Math.sin(a) * r, 5.4 + i * 7, TOWER_C.z + Math.cos(a) * r); w.rotation.y = a;
+    scene.add(w); wins.push(w);
+  }
+  const kflame = new THREE.Group();
+  {
+    const core = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: 0xffa23a })); kflame.add(core);
+    const inner = new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: 0xfff2b0 })); inner.scale.setScalar(0.55); inner.position.y = 0.02; kflame.add(inner);
+    const halo = new THREE.Mesh(Sph(0.5, 12, 8), glowM(0xffb04a, 0.22)); halo.position.y = 0.4; kflame.add(halo);
+    kflame.visible = false; scene.add(kflame);
+  }
+  const kingFlameOn = () => S.q === QF && (S.built.flame || 0) < 2 && !S.spring;
+  let enter = null; // 塔へ入る場面: { t }
+  function updKingFlame(dt, t) {
+    const on = kingFlameOn();
+    if (on && !S.kflTold && !enter) {
+      S.kflTold = 1;
+      wait(2.2, () => { burst(player.x, player.z, 0xffe7a0, 24, 2.2); snd.play('found'); say('👑 冬の王の炎を手に入れた！塔の中へ運ぼう', 4); });
+    }
+    // 頭の上で揺れる炎
+    const show = on && S.kflTold && (!enter || enter.t < 1.5);
+    kflame.visible = show;
+    if (show) { kflame.position.set(player.x, 2.55 + Math.sin(t * 3) * 0.08, player.z); flick(kflame.children[0], t, 1.15); flick(kflame.children[1], t, 0.6, 2); kflame.children[2].scale.setScalar(1 + Math.sin(t * 6) * 0.12); }
+    // 炎を持つと入り口がぼんやり光って呼ぶ
+    doorGlowM.color.setHex(0x1d3448); if (on) doorGlowM.color.lerp(_doorWarm, 0.45 + 0.3 * Math.sin(t * 2.4));
+    if (on && !enter && S.kflTold && !player.down && Math.hypot(player.x - tdoorStand.x, player.z - tdoorStand.z) < 2.4) {
+      enter = { t: 0, x0: player.x, z0: player.z, lit: 0 };
+      chSafe = Math.max(chSafe, 9);
+    }
+    if (!enter) return;
+    const e = enter;
+    e.t += dt;
+    chSafe = Math.max(chSafe, 1);
+    // 0〜1.4秒: 入り口へ歩いて中へ消える
+    if (e.t < 1.5) {
+      const k = smooth(0, 1.4, e.t);
+      player.x = e.x0 + (TDOOR.x - TDOOR.ox * 0.8 - e.x0) * k; player.z = e.z0 + (TDOOR.z - TDOOR.oz * 0.8 - e.z0) * k;
+      player.face = Math.atan2(-TDOOR.ox, -TDOOR.oz); player.vx = player.vz = 0;
+    } else player.p.g.visible = false;
+    // 1.8秒から窓が下から順に灯る
+    while (e.lit < 7 && e.t > 1.8 + e.lit * 0.42) {
+      const w = wins[e.lit]; w.visible = true; winM[e.lit].color.setHex(0xffd27a);
+      snd.play('lit'); e.lit++;
+    }
+    // てっぺんに灯がともる → 永遠の灯の完成（資材なし。古いセーブで置いた資材は返す）→ そのまま春の場面へ
+    if (e.t > 5.1 && !e.done) {
+      e.done = true;
+      const top = new V3(TOWER_C.x, 55, TOWER_C.z);
+      burst(TOWER_C.x, TOWER_C.z, 0xffe7a0, 40, 50); camShake = 0.8;
+      fly(kflame.clone(), top.clone().setY(40), top, 0.4, null, 2);
+      const p = padById.flame, pd = S.paid.flame;
+      if (pd) for (const tt of TYPES) if (pd[tt]) S.stock[tt] = (S.stock[tt] || 0) + pd[tt];
+      while ((S.built.flame || 0) < 2) completePad(p);
+    }
+    if (e.t > 5.6) { player.p.g.visible = true; player.x = tdoorStand.x; player.z = tdoorStand.z; enter = null; }
+  }
+  const towerWinsLit = () => wins.forEach((w, i) => { w.visible = true; winM[i].color.setHex(0xffd27a); });
+  if (S.spring || (S.built.flame || 0) >= 2) towerWinsLit();
+
   // ---- 寄り道: 凍えた小さな動物（第6章〜。朝にときどき村のそとに現れ、連れ帰ると村に住みつく） ----
   const PETS = [
     { id: 'fox', name: '子ギツネ', icon: '🦊', make: () => makeWolf(false, { color: 0xe0873a, scale: 0.45, tail: true }) },
@@ -4696,11 +4780,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const w of wisps10) if (w.st === 'carry') { w.st = 'free'; w.x = w.home.x; w.z = w.home.z; }
     torchT = 0;
   }
-  // 寒さの減り: たいまつ・灯のかけらを持っていると少し暖かい
-  const extraWarmK = () => (torchT > 0 ? 0.6 : 1) * (1 - 0.08 * wispCarried());
+  // 寒さの減り: たいまつ・灯のかけらを持っていると少し暖かい。王の炎なら凍えない
+  const extraWarmK = () => (kingFlameOn() && S.kflTold ? 0 : 1) * (torchT > 0 ? 0.6 : 1) * (1 - 0.08 * wispCarried()); // 王の炎を持つ間は凍えない
   function updExtras(dt, night, spd) {
     const t = performance.now() / 1000;
-    updParts6(t); updPath7(dt, t); updCairns8(t); updDoors9(dt, t); updWisps10(dt, t);
+    updParts6(t); updPath7(dt, t); updCairns8(t); updDoors9(dt, t); updWisps10(dt, t); updKingFlame(dt, t);
     updPets(dt, spd); updAurora(dt, night);
   }
 
@@ -4859,6 +4943,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (c > 0 && (c >= left || !nextWisp())) return { x: FLAME10.x, z: FLAME10.z };
         return regAt(player.x, player.z) === REG.tower ? nextWisp() || { x: FLAME10.x, z: FLAME10.z } : findT('tower');
       } });
+    at(QF, { t: '王の炎を持って、氷の塔の中へ入ろう', done: () => (S.built.flame || 0) >= 2,
+      target: () => (regAt(player.x, player.z) === REG.tower ? tdoorStand : findT('tower')) });
     return list;
   }
   // 助けを待つ人たち（寝床が足りなければ、建てられる寝床へ）
@@ -4988,10 +5074,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
 
   function finale() {
     S.spring = true; save();
-    const p = padById.flame, c = p ? padPos(p) : { x: player.x, z: player.z };
-    // カメラは塔の反対側から灯を見る（塔が手前にこないように）
-    const T = W(REG.tower, 6, 0);
-    cine = { t: 0, x: c.x, z: c.z, ang: Math.atan2(c.x - T.x, c.z - T.z) };
+    // 灯は塔のてっぺんにともる。カメラは塔の入り口の側から見上げる
+    const c = TOWER_C;
+    cine = { t: 0, x: c.x, z: c.z, ang: Math.atan2(TDOOR.ox, TDOOR.oz), tower: true };
+    towerWinsLit();
     melt = { x: c.x, z: c.z, r: 0, col: melt?.col };
     // プレイの記録（まとめ画面）。クリア済みのセーブで場面を見なおすときは上書きしない
     S.chDay = { ...(S.chDay || {}) }; if (S.chDay[10] == null) S.chDay[10] = S.day; if (!S.clearAt) S.clearAt = Date.now();
@@ -5006,9 +5092,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     c.t += dt;
     player.hp = hpMax(); player.warmth = Math.max(player.warmth, 60);
     if (!c.pillar && c.t > 1.3) {
-      c.pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 70, 20, 1, true).translate(0, 35, 0), pillarMat);
-      c.pillar.position.set(c.x, 0, c.z); scene.add(c.pillar);
-      burst(c.x, c.z, 0xffd27a, 40, 1.2); camShake = 0.9;
+      c.pillar = new THREE.Mesh(c.tower ? new THREE.CylinderGeometry(1.8, 2.8, 110, 20, 1, true).translate(0, 55, 0) : new THREE.CylinderGeometry(1.1, 1.8, 70, 20, 1, true).translate(0, 35, 0), pillarMat);
+      c.pillar.position.set(c.x, c.tower ? 46 : 0, c.z); scene.add(c.pillar); // 塔のときはてっぺんから立ちのぼる
+      burst(c.x, c.z, 0xffd27a, 40, c.tower ? 50 : 1.2); camShake = 0.9;
     }
     if (c.pillar) {
       const k = Math.min(1, (c.t - 1.3) / 1.4), fade = c.t > 13 ? Math.max(0.25, 1 - (c.t - 13) / 4) : 1;
@@ -5230,7 +5316,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (keys.has('d') || keys.has('arrowright')) jx += 1;
     if (keys.has('w') || keys.has('arrowup')) jz -= 1;
     if (keys.has('s') || keys.has('arrowdown')) jz += 1;
-    if (cine || fairy) jx = jz = 0; // 点火の場面・エンドロール・妖精が贈り物を届ける間は動かない
+    if (cine || fairy || enter) jx = jz = 0; // 塔へ入る場面・点火の場面・エンドロール・妖精が贈り物を届ける間は動かない
     if (play && (cine || Math.hypot(jx, jz) > 0.1)) stopPlay(); // 飾りで遊んでいる間に動かしたらやめる
     if (play) { jx = jz = 0; player.vx = player.vz = 0; }
     const jl = Math.hypot(jx, jz);
@@ -5619,15 +5705,23 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const vil = cine.t > 9, up = smooth(3, 9, cine.t);
       if (!cine.look) { cine.look = camLook.clone(); cine.pos = _a.clone(); }
       if (!vil) {
-        const a = cine.ang + Math.sin(cine.t * 0.06) * 0.5, r = 18 + 34 * up;
-        _b.set(cine.x, 3 + 4 * up, cine.z); cine.look.lerp(_b, Math.min(1, dt * 2));
-        _b.set(cine.x + Math.sin(a) * r, 10 + 36 * up, cine.z + Math.cos(a) * r); cine.pos.lerp(_b, Math.min(1, dt * 1.6));
+        // 塔のてっぺんの光の柱を見上げてから、高く上がって雪原を見わたす
+        const a = cine.ang + Math.sin(cine.t * 0.06) * 0.5, r = 66 + 10 * up;
+        _b.set(cine.x, 40 - 32 * up, cine.z); cine.look.lerp(_b, Math.min(1, dt * 2));
+        _b.set(cine.x + Math.sin(a) * r, 26 + 24 * up, cine.z + Math.cos(a) * r); cine.pos.lerp(_b, Math.min(1, dt * 1.6));
       } else {
         const a = 0.35 + Math.sin((cine.t - 9) * 0.07) * 0.6, near = smooth(12, 16, cine.t), r = 40 - 16 * near;
         _b.set(0, 1.2, 0); cine.look.lerp(_b, Math.min(1, dt * 0.9));
         _b.set(Math.sin(a) * r, 30 - 16 * near, Math.cos(a) * r); cine.pos.lerp(_b, Math.min(1, dt * 0.9));
       }
       camLook.copy(cine.look); _a.copy(cine.pos);
+    } else if (enter) {
+      // 塔へ入る: 入り口に寄ってから、灯っていく窓を追って見上げる
+      if (!enter.look) { enter.look = camLook.clone(); enter.pos = _a.clone(); }
+      const up = smooth(1.2, 4.2, enter.t);
+      _b.set(TOWER_C.x, 2 + 26 * up, TOWER_C.z); enter.look.lerp(_b, Math.min(1, dt * 2.2));
+      _b.set(TDOOR.x + TDOOR.ox * (16 + 50 * up), 6 + 20 * up, TDOOR.z + TDOOR.oz * (16 + 50 * up)); enter.pos.lerp(_b, Math.min(1, dt * 1.8));
+      camLook.copy(enter.look); _a.copy(enter.pos);
     }
     // 妖精が贈り物を届ける間は資材置き場を映す（寄って、妖精が帰りはじめたらプレイヤーへ戻る）
     fairyCamK += ((fairy && fairy.t < 5.4 ? 1 : 0) - fairyCamK) * Math.min(1, dt * 2.2);
@@ -6069,7 +6163,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { extras: { parts6, path7: PATH7, pool7: POOL7, cairns8, braz9: BRAZ9, doors9, wisps10, pets, PETS, trySpawnPet, aurora: (v = true) => { auroraNight = v; starFallN = 0; starFallT = 0; }, torch: () => torchT, storm8, Q: { Q6, Q7, Q8, Q9, Q10 } }, S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
+    debug: { extras: { kingFlame: () => ({ on: kingFlameOn(), told: !!S.kflTold, enter, door: tdoorStand }), parts6, path7: PATH7, pool7: POOL7, cairns8, braz9: BRAZ9, doors9, wisps10, pets, PETS, trySpawnPet, aurora: (v = true) => { auroraNight = v; starFallN = 0; starFallT = 0; }, torch: () => torchT, storm8, Q: { Q6, Q7, Q8, Q9, Q10 } }, S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
       // 自動プレイ（tools/frost-playthrough.mjs）用
       play: () => play && { id: S.decoPick[play.p.id], t: play.t }, playKey, startPlay: (id) => startPlay(padById[id]), stopPlay,
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS, shop: () => shop.st } },
