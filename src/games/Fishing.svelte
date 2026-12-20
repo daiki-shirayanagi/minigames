@@ -28,8 +28,9 @@
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k)) }; } catch { return d; } };
   let settings = $state(load(SET_KEY, { flipX: false, flipY: false, gain: 1.6, preview: true }));
   let dex = $state(load(DEX_KEY, { total: 0, count: 0, fish: {} }));
-  const saveSettings = () => localStorage.setItem(SET_KEY, JSON.stringify(settings));
-  const saveDex = () => localStorage.setItem(DEX_KEY, JSON.stringify(dex));
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できない環境でも遊べる */ } };
+  const saveSettings = () => store(SET_KEY, settings);
+  const saveDex = () => store(DEX_KEY, dex);
 
   let screen = $state('menu'); // menu | loading | play
   let mode = $state('touch');  // hand | touch
