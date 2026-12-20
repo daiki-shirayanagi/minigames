@@ -45,7 +45,14 @@ export default defineConfig(({ mode }) => {
       !portal && VitePWA({
         registerType: 'prompt', // 新しい版は「アップデートしますか？」で承諾されたときだけ切り替える
         // 教習所ドライブの物理エンジン(Rapier, wasm 同梱)が大きいので上限を上げる
-        workbox: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'], globIgnores: ['og/**'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 },
+        workbox: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'], globIgnores: ['og/**'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+          // てのひら釣り堀の手の認識（MediaPipe の wasm とモデル、計20MB超）は同梱せず、初回に CDN から取って保存する
+          runtimeCaching: [{
+            urlPattern: /^https:\/\/(cdn\.jsdelivr\.net\/npm\/@mediapipe\/|storage\.googleapis\.com\/mediapipe-models\/)/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'mediapipe', expiration: { maxEntries: 12 }, cacheableResponse: { statuses: [0, 200] } },
+          }],
+        },
         manifest: {
           name: 'Mini Games',
           short_name: 'MiniGames',
