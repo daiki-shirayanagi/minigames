@@ -308,6 +308,7 @@
   onMount(() => {
     window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + G.freeSpot(S) } : a && a.to === 'counter' ? { ...a, to: 'slot:' + G.freeSpot(S, true) } : a; }; // 自動テスト用
     window.__cafeSlots = () => [...S.slots];
+    window.__cafeInfo = () => scene?.info();
     window.__cafeDrag = () => { const drag = drags[0]; return drag && { ...drag, cupT: G.isSrv(drag.src) ? G.srvOf(S, drag.src).cupT : 0, slots: [...S.slots] }; };
     window.__cafeS = () => $state.snapshot(S);
     window.__cafeTarget = (x, y) => { const drag = drags[0]; return drag ? { t: targetAt(drag, x, y), src: drag.src, cap, l: local(x, y), p0: scene.project('drop:slot:0'), ok0: G.check(S, drag.src, 'slot:0'), doneAt: drag.doneAt, over: drag.over } : null; };
@@ -318,6 +319,10 @@
     } catch {}
     let raf, last = performance.now();
     const loop = (t) => {
+      raf = requestAnimationFrame(loop);
+      // 120Hz の画面でも 60fps まで。止まっている間（一時停止・ショップ・日の終わり）は 15fps に落として電池を減らさない
+      const gap = running || book || drags.length ? 1000 / 75 : 1000 / 15; // 60Hz は毎回、120Hz は1回おき
+      if (t - last < gap) return;
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t; now = t / 1000;
       if (book && started) placeDemo(dt);
@@ -362,7 +367,6 @@
         scene.render();
         frame++;
       }
-      raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     const iv = setInterval(() => { if (running) save(); }, 3000);

@@ -17,15 +17,18 @@ function toon(color, o = {}) {
 }
 const glassMat = () => new THREE.MeshToonMaterial({ color: 0xdff1ff, gradientMap: grad, transparent: true, opacity: 0.32, depthWrite: false });
 const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; };
-const rbox = (w, h, d, r, c) => mesh(new RoundedBoxGeometry(w, h, d, 3, r), typeof c === 'number' ? toon(c) : c);
-const cyl = (rt, rb, h, c, seg = 28, open = false) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg, 1, open), typeof c === 'number' ? toon(c) : c);
-const sph = (r, c, ...a) => mesh(new THREE.SphereGeometry(r, 24, 16, ...a), typeof c === 'number' ? toon(c) : c);
-const tor = (r, t, c, arc = Math.PI * 2) => mesh(new THREE.TorusGeometry(r, t, 10, 28, arc), typeof c === 'number' ? toon(c) : c);
+// 形は同じ寸法なら使い回す（カップやお客さんを作り直すたびに増えて、スマホのメモリを食わないように）
+const geos = new Map();
+const geo = (C, ...a) => { const k = C.name + a.join(','); let g = geos.get(k); if (!g) geos.set(k, (g = new C(...a))); return g; };
+const rbox = (w, h, d, r, c) => mesh(geo(RoundedBoxGeometry, w, h, d, 2, r), typeof c === 'number' ? toon(c) : c);
+const cyl = (rt, rb, h, c, seg = 28, open = false) => mesh(geo(THREE.CylinderGeometry, rt, rb, h, seg, 1, open), typeof c === 'number' ? toon(c) : c);
+const sph = (r, c, ...a) => mesh(geo(THREE.SphereGeometry, r, 18, 12, ...a), typeof c === 'number' ? toon(c) : c);
+const tor = (r, t, c, arc = Math.PI * 2) => mesh(geo(THREE.TorusGeometry, r, t, 8, 22, arc), typeof c === 'number' ? toon(c) : c);
 const grp = (...ch) => { const g = new THREE.Group(); for (const c of ch) if (c) g.add(c); return g; };
 const hex = (s) => parseInt(s.slice(1), 16);
 // 小さい物をつかみやすくする、見えない当たり判定の箱（描画はされるが透明）
-const padMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-const pad = (w, h, d, y = h / 2) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), padMat); m.position.y = y; return m; };
+const padMat = new THREE.MeshBasicMaterial({ visible: false }); // 描かない（当たり判定だけ）
+const pad = (w, h, d, y = h / 2) => { const m = new THREE.Mesh(geo(THREE.BoxGeometry, w, h, d), padMat); m.position.y = y; return m; };
 
 // ---------- カップ（受け渡し台・持ち運び） ----------
 const LIQ = { hot: 0x5a3420, latte: 0xc9a077, mocha: 0x7a472b, shotChoco: 0x4a2614, shot: 0x6b3b1e };
@@ -33,8 +36,8 @@ export function mkCup(k) {
   const g = new THREE.Group();
   if (k === 'cake') {
     const plate = cyl(0.17, 0.15, 0.02, 0xffffff); plate.position.y = 0.01; g.add(plate);
-    const w = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 16, 1, false, 0, Math.PI / 3), toon(0xf6d9a6), 0, 0.08, 0); w.rotation.y = -Math.PI / 6 + Math.PI / 2; w.position.x = -0.08;
-    const cr = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 16, 1, false, 0, Math.PI / 3), toon(0xffffff), 0, 0.155, 0); cr.rotation.y = w.rotation.y; cr.position.x = w.position.x;
+    const w = mesh(geo(THREE.CylinderGeometry, 0.17, 0.17, 0.12, 16, 1, false, 0, Math.PI / 3), toon(0xf6d9a6), 0, 0.08, 0); w.rotation.y = -Math.PI / 6 + Math.PI / 2; w.position.x = -0.08;
+    const cr = mesh(geo(THREE.CylinderGeometry, 0.17, 0.17, 0.03, 16, 1, false, 0, Math.PI / 3), toon(0xffffff), 0, 0.155, 0); cr.rotation.y = w.rotation.y; cr.position.x = w.position.x;
     g.add(w, cr, sph(0.035, 0xff4d5e)); g.children[3].position.set(0, 0.2, 0);
     return g;
   }
@@ -168,9 +171,9 @@ function mkScoop(full) {
 function mkPerson(L) {
   const g = new THREE.Group();
   const skin = toon(hex(L.skin)), hair = toon(hex(L.hair)), top = toon(hex(L.top === 'apron' || L.top === 'chef' ? '#fbfbf8' : L.color));
-  const body = mesh(new THREE.CapsuleGeometry(0.27, 0.3, 6, 16), top, 0, -0.18, 0); body.scale.set(1.1, 1, 0.85); g.add(body);
+  const body = mesh(geo(THREE.CapsuleGeometry, 0.27, 0.3, 6, 16), top, 0, -0.18, 0); body.scale.set(1.1, 1, 0.85); g.add(body);
   if (L.top === 'apron') { const a = rbox(0.4, 0.4, 0.05, 0.02, hex(L.color)); a.position.set(0, -0.15, 0.24); g.add(a); }
-  if (L.top === 'suit' || L.top === 'shirt') { const c = mesh(new THREE.ConeGeometry(0.08, 0.14, 3), toon(0xffffff), 0, 0.08, 0.2); c.rotation.x = Math.PI; g.add(c); }
+  if (L.top === 'suit' || L.top === 'shirt') { const c = mesh(geo(THREE.ConeGeometry, 0.08, 0.14, 3), toon(0xffffff), 0, 0.08, 0.2); c.rotation.x = Math.PI; g.add(c); }
   if (L.top === 'suit') { const t = rbox(0.04, 0.14, 0.02, 0.01, 0xc0392b); t.position.set(0, 0.01, 0.24); g.add(t); }
   if (L.top === 'hoodie') { const h = tor(0.17, 0.05, hex(L.color)); h.rotation.x = Math.PI / 2.4; h.position.set(0, 0.14, -0.05); g.add(h); }
   const head = new THREE.Group(); head.position.y = 0.45; g.add(head);
@@ -185,7 +188,7 @@ function mkPerson(L) {
     head.add(cap);
   } else {
     head.add(cap);
-    if (L.style === 'spiky') for (let i = 0; i < 5; i++) { const c = mesh(new THREE.ConeGeometry(0.08, 0.22, 8), hair); c.position.set(-0.24 + i * 0.12, 0.36, -0.06); c.rotation.z = (2 - i) * 0.3; head.add(c); }
+    if (L.style === 'spiky') for (let i = 0; i < 5; i++) { const c = mesh(geo(THREE.ConeGeometry, 0.08, 0.22, 8), hair); c.position.set(-0.24 + i * 0.12, 0.36, -0.06); c.rotation.z = (2 - i) * 0.3; head.add(c); }
     if (L.style === 'bun') head.add(sph(0.13, hair).translateY(0.42).translateZ(-0.08));
     if (L.style === 'pony') { const p = sph(0.13, hair); p.scale.set(0.9, 1.6, 0.9); p.position.set(0, -0.05, -0.38); head.add(p); }
     if (L.style === 'bob' || L.style === 'long') { const b = sph(0.39, hair, Math.PI, Math.PI, Math.PI * 0.4, Math.PI * 0.6); b.position.set(0, L.style === 'long' ? -0.12 : -0.02, -0.05); b.scale.set(1.02, L.style === 'long' ? 1.5 : 1.05, 0.95); b.material = toon(hex(L.hair), { side: THREE.DoubleSide }); head.add(b);
@@ -199,7 +202,7 @@ function mkPerson(L) {
     const hl = sph(0.014, 0xffffff); hl.position.set(0.13 * s + 0.015, 0.025, 0.348); head.add(hl); e.userData.hl = hl;
   }
   const blush = [];
-  for (const s of [-1, 1]) { const b = mesh(new THREE.CircleGeometry(0.055, 16), toon(0xff7b7b, { transparent: true, opacity: 0.4 })); b.position.set(0.21 * s, -0.08, 0.3); b.rotation.y = 0.55 * s; head.add(b); blush.push(b); }
+  for (const s of [-1, 1]) { const b = mesh(geo(THREE.CircleGeometry, 0.055, 16), toon(0xff7b7b, { transparent: true, opacity: 0.4 })); b.position.set(0.21 * s, -0.08, 0.3); b.rotation.y = 0.55 * s; head.add(b); blush.push(b); }
   const mouth = tor(0.045, 0.012, 0x7a3a2c, Math.PI); mouth.position.set(0, -0.1, 0.33); mouth.rotation.z = Math.PI; head.add(mouth);
   const brows = [];
   for (const s of [-1, 1]) { const b = rbox(0.09, 0.02, 0.02, 0.008, 0x2b1d16); b.position.set(0.13 * s, 0.11, 0.32); head.add(b); brows.push(b); }
@@ -210,7 +213,7 @@ function mkPerson(L) {
   if (A === 'beret') { const b = sph(0.34, hex(L.beretColor || '#3d405b')); b.scale.set(1.08, 0.3, 1.08); b.position.set(-0.04, 0.4, -0.04); b.rotation.z = 0.2; head.add(b); }
   if (A === 'cap') { const cc = hex(L.capColor || L.color); const c = sph(0.39, cc, 0, Math.PI * 2, 0, Math.PI / 2); c.position.y = 0.06; c.scale.y = 0.85; head.add(c); const br = cyl(0.2, 0.2, 0.025, cc); br.scale.z = 0.7; br.position.set(0, 0.1, 0.32); head.add(br); }
   if (A === 'phones') { const p = tor(0.38, 0.03, 0x33363d, Math.PI); p.position.y = 0.02; head.add(p); for (const s of [-1, 1]) head.add(cyl(0.09, 0.09, 0.07, 0xe0892f).rotateZ(Math.PI / 2).translateY(-0.38 * s)); }
-  if (A === 'ribbon') { for (const s of [-1, 1]) { const r = mesh(new THREE.ConeGeometry(0.07, 0.12, 4), toon(0xff6f91)); r.rotation.z = (Math.PI / 2) * s; r.position.set(0.18 + 0.07 * s, 0.32, 0.08); head.add(r); } }
+  if (A === 'ribbon') { for (const s of [-1, 1]) { const r = mesh(geo(THREE.ConeGeometry, 0.07, 0.12, 4), toon(0xff6f91)); r.rotation.z = (Math.PI / 2) * s; r.position.set(0.18 + 0.07 * s, 0.32, 0.08); head.add(r); } }
   if (A === 'toque') { const t = cyl(0.25, 0.22, 0.28, 0xffffff); t.position.y = 0.42; head.add(t); for (const x of [-0.13, 0, 0.13]) head.add(sph(0.14, 0xffffff).translateX(x).translateY(0.58)); }
   return { g, head, eyes, mouth, brows, sweat, blush };
 }
@@ -422,10 +425,12 @@ export function makeIcons(kinds, px = 128) {
 
 // ---------- シーン ----------
 export function createScene(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  // 高精細の画面（スマホ）はそれだけでなめらかなので、アンチエイリアスは使わない（GPU の負担が大きい）
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 1.5, alpha: false, powerPreference: 'low-power' });
+  renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xf3e1c6);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
@@ -584,7 +589,7 @@ export function createScene(canvas) {
     const wk = G.hasWork(S);
     KZ = rows.length === 2 ? 2.8 : 1.55;
     setCamDown(wk ? Math.max(0, KZ + 0.3 - 2.1) * Math.sin(TILT) : 0);
-    const zs = rows.length === 2 ? [0.15, 1.6] : [0.5];
+    const zs = rows.length === 2 ? [1.6, 0.15] : [0.5]; // 2段のときは、エスプレッソ・オーブンの段が奥、コーヒーの段が手前
     const shelfZ = rows.length === 2 ? -1.15 : -1.05;
     const P = {};
     // 段の中の幅（コーヒーマシンのころは、粉を置くグラインダーを広めに、サーバー置きはサーバーの数で）
@@ -632,7 +637,9 @@ export function createScene(canvas) {
       if (o.g.visible) o.g.position.copy(P[id]);
       o.g.userData.base = L.shelf.includes(id) ? 1.15 : 1.22;
     }
-    for (const id of [...L.row1, ...L.row2]) { const p = P[id]; setZone(id, p.x, p.y, p.z, 0.92, 1.1, 0.95); anchors['lab:' + id] = p.clone().add(new THREE.Vector3(0, 0, 0.45)); }
+    // ラベルは道具の手前。2段のときの奥の段は、手前の段に重ならないよう道具の上に
+    const back = new Set(L.row2.length ? L.row2 : []);
+    for (const id of [...L.row1, ...L.row2]) { const p = P[id]; setZone(id, p.x, p.y, p.z, 0.92, 1.1, 0.95); anchors['lab:' + id] = p.clone().add(back.has(id) ? new THREE.Vector3(0, 0.95, 0.15) : new THREE.Vector3(0, 0, 0.45)); }
     for (const id of L.shelf) anchors['lab:' + id] = P[id].clone().add(new THREE.Vector3(0, 0, 0.3));
     // ゴミ箱は受け渡し台の右端
     B.trash.g.position.set(2.1, 0, PZ); setZone('trash', 2.1, 0, PZ, 0.6, 0.7, 0.7);
@@ -990,6 +997,7 @@ export function createScene(canvas) {
   return {
     sync, pick, zoneAt, project, resize,
     render: () => renderer.render(scene, cam),
+    info: () => { let n = 0, tri = 0; scene.traverseVisible((o) => { if (o.isMesh) { n++; tri += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } }); return { ...renderer.info.render, meshes: n, tris: Math.round(tri), geos: renderer.info.memory.geometries, px: renderer.getPixelRatio() }; }, // 自動テスト用
     destroy: () => { renderer.dispose(); },
   };
 }
