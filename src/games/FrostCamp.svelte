@@ -23,6 +23,7 @@
     lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs, pets[icon], wisps } → 「背中の荷物を失った」表示
     ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
     decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts }
+    memo: [], // 残り資材メモ（新しい順、最大3件）[{ id, name, left[{icon,n}] }]
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
@@ -277,6 +278,13 @@
         <span class="qt">{ui.quest}</span>
         {#if ui.qprog}<b class="qp">{ui.qprog}</b>{/if}
       </div>
+      {#if ui.memo.length}
+        <div class="memo" aria-label="残り資材メモ">
+          {#each ui.memo as m (m.id)}
+            <div class="mrow"><span class="mn">{m.name}</span>{#each m.left as l}<span class="ml">{l.icon}<b>{l.n}</b></span>{/each}</div>
+          {/each}
+        </div>
+      {/if}
       {#if ui.blizz}<div class="alert" class:on={ui.blizz === 'on'}>{ui.blizz === 'on' ? '🌨️ 寒波 — 燃料と体温に注意' : '⚠️ 寒波接近'}</div>{/if}
       {#if ui.toast && !chFx}<div class="toast">{ui.toast}</div>{/if}
     </div>
@@ -643,6 +651,15 @@
   @keyframes qpop { 0% { transform: scale(1); background: #7cf0a0; } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
   .qn { background: #ff8a3a; color: #fff; border-radius: 8px; padding: 2px 6px; font-size: 11px; }
   .qp { color: #d0531a; white-space: nowrap; }
+  .memo { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; }
+  .mrow {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; background: rgba(15, 13, 43, .6); color: #fff;
+    border-radius: 10px; padding: 3px 9px; font: 800 11px/1.3 var(--font); animation: bagin .15s ease-out;
+  }
+  .mrow:first-child { background: rgba(15, 13, 43, .72); }
+  .mn { opacity: .85; }
+  .ml { white-space: nowrap; font-size: 12px; }
+  .ml b { margin-left: 1px; font-variant-numeric: tabular-nums; }
   .alert {
     align-self: center; background: rgba(255, 200, 60, .95); color: #3a2000; font: 900 13px/1 var(--font);
     padding: 7px 14px; border-radius: 99px; animation: blink .6s steps(2) infinite;
