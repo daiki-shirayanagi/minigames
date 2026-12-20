@@ -303,7 +303,7 @@
           </table>
         </div>
       {/if}
-      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<span class="bagsep">📦</span></button>
+      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒</button>
       {#if ui.ally}
         {@const a = ui.ally}
         {#if allyOpen}
@@ -330,16 +330,6 @@
         {/if}
         <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
       {/if}
-      {#if ui.riding}
-        <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
-      {/if}
-      {#if ui.deco?.cur && !decoShow}
-        {@const o = ui.deco.opts.find((x) => x.id === ui.deco.cur)}
-        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); decoRe = ui.deco.pad; }}>🔄 {o?.icon} 選びなおす</button>
-      {/if}
-      {#if ui.canUnload}
-        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
-      {/if}
       {#if ui.memo.length}
         {#if memoOpen}
           <div class="bagpanel memopanel" id="frost-memo" role="dialog" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()}>
@@ -357,6 +347,13 @@
           </div>
         {/if}
         <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝</button>
+      {/if}
+      {#if ui.deco?.cur && !decoShow}
+        {@const o = ui.deco.opts.find((x) => x.id === ui.deco.cur)}
+        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); decoRe = ui.deco.pad; }}>🔄 {o?.icon} 選びなおす</button>
+      {/if}
+      {#if ui.canUnload}
+        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
       {/if}
     </div>
     {#if decoShow}
@@ -377,6 +374,10 @@
     {/if}
     {#if ui.sled}
       <!-- 動く場所に置くと誤タップしやすいので、ミニマップの真上・右端に固定 -->
+      <!-- 乗っている間の犬と肉は、左下の列を2行にしないよう犬ぞりボタンの左に出す -->
+      {#if ui.riding}
+        <span class="pill sledpill" class:nomap={ui.ch < 2} class:low={ui.meat <= 5}>🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
+      {/if}
       <button class="btn sledbtn" class:off={ui.sledOff} class:nomap={ui.ch < 2} onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.toggleSled(); }}>🛷 {ui.sledOff ? 'オフ' : 'オン'}</button>
     {/if}
     {#if ui.ch >= 2}
@@ -697,6 +698,11 @@
     position: absolute; right: calc(var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 10px + 108px + 12px + 34px + 8px); z-index: 3;
     pointer-events: auto; min-height: 34px; width: 108px; padding: 0 10px; font-size: 13px; background: #ffd9e6; color: #2a2440; box-shadow: 0 3px 0 rgba(15, 13, 43, .35);
   }
+  .sledpill {
+    position: absolute; right: calc(var(--safe-r) + 8px + 108px + 6px); bottom: calc(var(--safe-b) + 10px + 108px + 12px); z-index: 3;
+    min-height: 34px; box-sizing: border-box;
+  }
+  .sledpill.nomap { bottom: calc(var(--safe-b) + 10px); }
   .sledpill.low b:last-child { color: #ff6a5a; animation: flash .6s ease-in-out infinite alternate; }
   .bagbtn { pointer-events: auto; border: 0; cursor: pointer; font-family: var(--font); font-weight: 800; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
   .bagbtn.open { background: #ff8a3a; }
@@ -732,7 +738,6 @@
     animation: bagin .15s ease-out;
   }
   @keyframes bagin { from { transform: translateY(8px); opacity: 0; } }
-  .bagsep { font-size: 13px; margin-left: 2px; }
   .allybtn .amax { font-size: 12px; opacity: .8; }
   .allybtn.hint, .allypanel .dropbtn.hint { animation: allyhint 1s ease-in-out infinite alternate; }
   @keyframes allyhint { from { box-shadow: 0 0 0 0 #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1); } to { box-shadow: 0 0 0 5px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1.08); } }
