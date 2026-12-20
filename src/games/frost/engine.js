@@ -4435,7 +4435,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (Math.hypot(player.x - p.x, player.z - p.z) < 1.9) {
         S.parts6.push(i); burst(p.x, p.z, 0xffd27a, 16, 0.8); snd.play('found');
         if (S.parts6.length >= PARTS6.length) lmDone('engine');
-        else say(`⚙️ 暖房機関の部品を見つけた！（${S.parts6.length}/${PARTS6.length}）`, 3);
+        else say(`⚙️ 部品 ${S.parts6.length}/${PARTS6.length}`, 2.5);
         save();
       }
     });
@@ -4463,7 +4463,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     pool7.position.set(POOL7.x, 0, POOL7.z); pool7.visible = false; scene.add(pool7);
   }
   // 光の道が見える強さ（夜と、明けてからしばらく）
-  const pathK = () => (S.time > NIGHT_START - 4 && S.time < NIGHT_END + 20 ? 1 : 0);
+  // 1日は DAY_LEN で0に戻るので、明けて20秒は次の日の頭にまたがる
+  const pathK = () => (S.time > NIGHT_START - 4 || S.time < NIGHT_END + 20 - DAY_LEN ? 1 : 0);
   let path7K = 0;
   function path7Next() {
     // 道の上で、いちばん先まで来た点の次を指す
@@ -4481,10 +4482,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (on && pathK() && Math.hypot(player.x - POOL7.x, player.z - POOL7.z) < 3.6) {
       S.found.starpool = 1; snd.play('found'); burst(POOL7.x, POOL7.z, 0xb8f0ff, 30, 1.2);
       for (let i = 0; i < 12; i++) dropItem('star', POOL7.x, POOL7.z, new V3(POOL7.x, 1.2, POOL7.z));
-      say('✨ 星の泉を見つけた！星のかけらがあふれてくる', 3.5); save();
+      say('✨ 星の泉を見つけた！', 3); save();
     }
-    if (on && !pathK() && regAt(player.x, player.z) === REG.aurora && !hint7) { hint7 = true; say('🌙 夜になるとオーロラが出て、光の道が現れる', 3); }
-    if (on && pathK() && regAt(player.x, player.z) === REG.aurora) { if (!path7Told) { path7Told = true; say('🌌 オーロラの光が、星の泉への道を照らしている', 3.5); } } else if (!pathK()) path7Told = false;
+    if (on && !pathK() && regAt(player.x, player.z) === REG.aurora && !hint7) { hint7 = true; say('🌙 夜になると光の道が現れる', 3); }
+    if (on && pathK() && regAt(player.x, player.z) === REG.aurora) { if (!path7Told) { path7Told = true; say('🌌 光の道が現れた！', 3); } } else if (!pathK()) path7Told = false;
   }
   let hint7 = false, path7Told = false;
 
@@ -4517,7 +4518,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (lit_) { flick(c.f, t, 1.1, i); c.halo.material.opacity = 0.22 + Math.sin(t * 4 + i) * 0.06; return; }
       if (show && S.q >= CH[8] + 1 && S.q <= Q8 && Math.hypot(player.x - c.x, player.z - c.z) < 2.2) {
         S.cairns8.push(i); burst(c.x, c.z, 0xffb04a, 18, 1.3); snd.play('lit');
-        say(S.cairns8.length >= CAIRN8.length ? '🔥 3つ目ののろしが燃えあがった！吹雪がやんでいく' : `🔥 のろしを灯した（${S.cairns8.length}/${CAIRN8.length}）`, 3);
+        say(`🔥 のろし ${S.cairns8.length}/${CAIRN8.length}`, 2.5); // 3つ目のあとは登山隊の表示が続く
         save();
       }
     });
@@ -4543,10 +4544,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     braz9.visible = regOpen(REG.city);
     if (braz9.visible) flick(braz9.children[1], t, 1.2);
     if (on && Math.hypot(player.x - BRAZ9.x, player.z - BRAZ9.z) < 2.4 && S.doors9.length < DOORS9.length) {
-      if (torchT <= 0) { say('🔥 たいまつに火をつけた！凍った扉にかざそう', 3); snd.play('lit'); }
+      if (torchT <= 0) { say('🔥 たいまつで扉をとかそう', 3); snd.play('lit'); }
       torchT = 120;
     }
-    if (torchT > 0) { torchT -= dt; if (torchT <= 0 || !on) { torchT = 0; if (on) say('🔥 たいまつが消えた。かがり火でまたつけよう', 2.5); } }
+    if (torchT > 0) { torchT -= dt; if (torchT <= 0 || !on) { torchT = 0; if (on) say('🔥 たいまつが消えた', 2.5); } }
     torchG.visible = torchT > 0;
     if (torchT > 0) flick(torch, t, 0.45);
     doors9.forEach((d, i) => {
@@ -4585,7 +4586,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         w.ph += dt * 0.35;
         const tx = w.home.x + Math.cos(w.ph) * 4.5, tz = w.home.z + Math.sin(w.ph * 1.3) * 4.5;
         w.x += (tx - w.x) * Math.min(1, dt * 0.8); w.z += (tz - w.z) * Math.min(1, dt * 0.8);
-        if (Math.hypot(player.x - w.x, player.z - w.z) < 1.8) { w.st = 'carry'; snd.play('pick'); burst(w.x, w.z, 0xffd27a, 10, 1.2); say(`✨ 灯のかけらをつかまえた！台座へ運ぼう`, 2.5); }
+        if (Math.hypot(player.x - w.x, player.z - w.z) < 1.8) { w.st = 'carry'; snd.play('pick'); burst(w.x, w.z, 0xffd27a, 10, 1.2); if (wispCarried() === 1) say('✨ 台座へ運ぼう', 2.5); }
       } else if (w.st === 'carry') {
         const a = t * 1.6 + (ci++ / Math.max(1, wispCarried())) * TAU;
         const tx = player.x + Math.cos(a) * 1.1, tz = player.z + Math.sin(a) * 1.1;
@@ -4595,7 +4596,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           fly(w.g.clone(), new V3(w.x, 1.2, w.z), new V3(FLAME10.x, 1.2, FLAME10.z), 0.6, null, 1.5);
           S.embers10 = (S.embers10 || 0) + 1; snd.play('lit'); burst(FLAME10.x, FLAME10.z, 0xffa23a, 14, 1.2);
           if (S.embers10 >= WISP10.length) lmDone('flame');
-          else say(`🔥 灯のかけらを台座に届けた（${S.embers10}/${WISP10.length}）`, 3);
+          else say(`🔥 灯のかけら ${S.embers10}/${WISP10.length}`, 2.5);
           save();
         }
       }
@@ -4646,7 +4647,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (!o.beam) { o.beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xff6fae, transparent: true, opacity: 0.4, depthWrite: false })); o.w.g.add(o.beam); }
         o.beam.material.opacity = 0.32 + Math.sin(performance.now() / 300) * 0.12; // 雪の上でも見える桃色の光の柱
         o.moving = false;
-        if (dd < 2.3) { o.state = 'follow'; o.label.kill(); o.label = null; if (o.beam) { o.w.g.remove(o.beam); o.beam = null; } burst(o.x, o.z, 0xffffff, 8); say(`${o.def.icon} 凍えた${o.def.name}がついてきた！村へ連れて帰ろう`, 3); snd.play('found'); }
+        if (dd < 2.3) { o.state = 'follow'; o.label.kill(); o.label = null; if (o.beam) { o.w.g.remove(o.beam); o.beam = null; } burst(o.x, o.z, 0xffffff, 8); say(`${o.def.icon} ${o.def.name}がついてきた！`, 3); snd.play('found'); }
       } else if (o.state === 'follow') {
         const dd = Math.hypot(player.x - o.x, player.z - o.z);
         if (dd > 1.5) go(o, player.x, player.z, Math.max(7, spd * 1.1), dt, 1.3); else o.moving = false;
@@ -4671,7 +4672,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function updAurora(dt, night) {
     if (prevNight !== null && night && !prevNight && S.q >= CH[6] && !blizz && R() < 0.3) {
       auroraNight = true; starFallT = 3; starFallN = 0;
-      say('🌌 オーロラの夜！光の帯から星が降ってくる', 3.5); snd.play('found');
+      say('🌌 オーロラの夜！星が降ってくる', 3.5); snd.play('found');
     }
     if (!night) auroraNight = false;
     prevNight = night;
@@ -4691,10 +4692,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   // 倒れたら: ついてきていた動物は元の場所へ、運んでいた灯のかけらは塔へ戻る、たいまつは消える
+  // 戻ったもの（倒れた表示に出す）: 動物のアイコンと、かけらの数
   function extrasLost() {
-    for (const o of pets) if (o.state === 'follow') { o.state = 'wild'; }
-    for (const w of wisps10) if (w.st === 'carry') { w.st = 'free'; w.x = w.home.x; w.z = w.home.z; }
+    const pet = [];
+    let wisp = 0;
+    for (const o of pets) if (o.state === 'follow') { o.state = 'wild'; pet.push(o.def.icon); }
+    for (const w of wisps10) if (w.st === 'carry') { w.st = 'free'; w.x = w.home.x; w.z = w.home.z; wisp++; }
     torchT = 0;
+    return { pet, wisp };
   }
   // 寒さの減り: たいまつ・灯のかけらを持っていると少し暖かい
   const extraWarmK = () => (torchT > 0 ? 0.6 : 1) * (1 - 0.08 * wispCarried());
@@ -4841,17 +4846,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ];
     // 第6〜10章は、同じ並びの中の1つを章ごとの遊びに差しかえる（クエストの数と番号は同じ）
     const at = (q, o) => { list[q - CH[4]] = o; };
-    at(Q6, { t: '砦に散らばった部品を5つ集めて、暖房機関を修理しよう', prog: () => [Math.min(5, S.parts6.length), 5],
+    at(Q6, { t: '砦の部品を5つ集めて、暖房機関を直そう', prog: () => [Math.min(5, S.parts6.length), 5],
       done: () => S.parts6.length >= 5 && (lmDone('engine'), true),
       target: () => nearestOf(parts6.filter((_, i) => !S.parts6.includes(i))) });
-    at(Q7, { t: '夜にだけ現れる光の道をたどって、星の泉を見つけよう', done: () => !!S.found.starpool,
+    at(Q7, { t: '夜の光の道をたどって、星の泉へ行こう', done: () => !!S.found.starpool,
       target: () => (regAt(player.x, player.z) !== REG.aurora ? findT('aurora') : pathK() ? path7Next() : PATH7[0]) });
-    at(Q8, { grp: 'climbers', t: '吹雪の山道にのろしを3つ灯して、登山隊を助けよう', prog: () => [Math.min(3, S.cairns8.length) + GROUPS.climbers.n - S.climbers, 3 + GROUPS.climbers.n],
+    at(Q8, { grp: 'climbers', t: 'のろしを3つ灯して、登山隊を助けよう',
+      prog: () => (S.cairns8.length < 3 ? [S.cairns8.length, 3, 'のろし '] : [GROUPS.climbers.n - S.climbers, GROUPS.climbers.n, '登山隊 ']),
       done: () => S.climbers <= 0, target: () => (S.cairns8.length < 3 ? (regAt(player.x, player.z) === REG.yeti ? nextCairn() : findT('yeti')) : groupT()) });
-    at(Q9, { grp: 'citizens', t: 'たいまつの火で凍った扉をとかして、都の人たちを助けよう', prog: () => [GROUPS.citizens.n - S.citizens, GROUPS.citizens.n],
+    at(Q9, { grp: 'citizens', t: 'たいまつで扉をとかして、都の人を助けよう', prog: () => [GROUPS.citizens.n - S.citizens, GROUPS.citizens.n],
       done: () => S.citizens <= 0,
       target: () => (people.some((o) => o.state === 'follow' || (o.state === 'wild' && o.caravan === 'citizens')) || S.doors9.length >= DOORS9.length ? groupT() : regAt(player.x, player.z) !== REG.city ? findT('city') : torchT > 0 ? nextDoor() : BRAZ9) });
-    at(Q10, { t: '塔のまわりをただよう灯のかけらを5つ集めて、永遠の灯の台座を築こう', prog: () => [Math.min(5, S.embers10 || 0), 5],
+    at(Q10, { t: '灯のかけらを5つ集めて、永遠の灯の台座を築こう', prog: () => [Math.min(5, S.embers10 || 0), 5],
       done: () => (S.embers10 || 0) >= 5 && (lmDone('flame'), true),
       target: () => {
         const left = 5 - (S.embers10 || 0), c = wispCarried();
@@ -5108,7 +5114,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const it of player.carrier.items) { lost[it.type] = (lost[it.type] || 0) + 1; dbgAdd('spend', 'lost_faint', it.type); }
     const dogs = DOGS.filter((d) => d.state === 'follow').length;
     player.carrier.clear(); player.dump = null;
-    dogsLost(); extrasLost();
+    dogsLost(); const ex = extrasLost();
     // 雪原で倒れたら、前哨キャンプがあればそこで目覚める
     const op = zoneOf(player.x, player.z) === 2 ? nearestOf(pads.filter((p) => p.kind === 'outpost' && S.built[p.id])) : null, atOp = !!op;
     if (atOp) { player.x = op.x; player.z = op.z + 2.2; } else { player.x = 0; player.z = 3.2; }
@@ -5117,7 +5123,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.faint++; S.faints = (S.faints || 0) + 1;
     snd.play('faint');
     const msg = atOp ? why.replace('かまどのそば', op.title || '前哨キャンプ') : why;
-    ui.lost = { k: (ui.lost?.k || 0) + 1, why: msg, items: TYPES.filter((t) => lost[t]).map((t) => ({ icon: ICON[t], n: lost[t] })), dogs };
+    ui.lost = { k: (ui.lost?.k || 0) + 1, why: msg, items: TYPES.filter((t) => lost[t]).map((t) => ({ icon: ICON[t], n: lost[t] })), dogs, pets: ex.pet, wisps: ex.wisp };
   }
   // 今いる場所（名所 / 村 / 峠 / 雪原）
   function areaAt(x, z) {
@@ -5853,7 +5859,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.pop = S.pop; ui.beds = beds();
     ui.quest = q ? q.t : `${S.day}日目を生きのびよう（最高 ${S.best}日）`;
     const pr = q?.prog?.();
-    ui.qprog = pr ? `${pr[0]}/${pr[1]}` : '';
+    ui.qprog = pr ? `${pr[2] || ''}${pr[0]}/${pr[1]}` : '';
     ui.qn = Math.min(S.q + 1, QUESTS.length); ui.qmax = QUESTS.length;
     const ar = areaAt(player.x, player.z), zn = zoneOf(player.x, player.z);
     const spring = ar === 'spring' && Math.hypot(player.x - AREAS.spring.x, player.z - AREAS.spring.z) < SPRING_R + 1;
