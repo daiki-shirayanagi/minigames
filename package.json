@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:portal": "node tools/build-portal.mjs",
     "preview": "vite preview",
     "check:frost": "vite build && node tools/frost-workers-check.mjs",
     "balance:frost": "vite build && node tools/frost-balance.mjs",

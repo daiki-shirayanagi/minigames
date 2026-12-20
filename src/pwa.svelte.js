@@ -7,12 +7,13 @@ import { registerSW } from 'virtual:pwa-register';
 // オフライン用の保存・新しい版のダウンロードは裏で黙って行い、終わったら確認を出す。
 // waiting: 新しい版がダウンロード済み（「あとで」を選んでも true のまま。一覧の「更新を確認」ボタンで再び聞ける）
 // updating: 「アップデート」を押して切り替え中（リロードするまでダイアログに「更新中…」を出し続ける）
-export const pwa = $state({ needRefresh: false, atGameTitle: false, waiting: false, updating: false });
+// frostOnly: 極寒キャンプ単体版（frost.html）。ゲーム一覧がないので、確認はタイトル画面でだけ出す
+export const pwa = $state({ needRefresh: false, atGameTitle: false, waiting: false, updating: false, frostOnly: false });
 let swReg = null;
 
 const HOUR = 60 * 60 * 1000;
 // ゲーム中に更新→リロードで進行が途切れないよう、一覧画面かゲームのタイトル画面にいるときだけ確認する
-export const canPrompt = (hash = location.hash) => !/^#\/./.test(hash) || pwa.atGameTitle;
+export const canPrompt = (hash = location.hash) => pwa.atGameTitle || (!pwa.frostOnly && !/^#\/./.test(hash));
 
 registerSW({
   // オフラインでは確認しない（そもそも更新の取得もできない）
