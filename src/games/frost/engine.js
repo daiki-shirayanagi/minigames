@@ -385,6 +385,8 @@ const CH_RES = { 4: 'obsidian', 5: 'obsidian', 6: 'gear', 7: 'star', 8: 'star', 
 const chFurn = (c) => [2 * c + 5, 2 * c + 6];
 // 名所の建物（2段階）。warm=完成後に暖かい範囲
 const LM_BY_ITEMS = ['engine', 'flame'];
+// 集め終わったときに資材なしで何段目までできるか（暖房機関は部品5つで「動かす」まで完成。永遠の灯は台座だけ）
+const LM_FREE_LV = { engine: 2, flame: 1 };
 const LANDMARKS = {
   forge: { qs: ['古い鍛冶場に、大鍛冶炉の炉を組もう', '大鍛冶炉に火を入れよう'], ch: 4, rg: 'volcano', at: [-8, 12], name: '⚒️ 大鍛冶炉', msgs: ['⚒️ 大鍛冶炉が組みあがった！', '⚒️ 大鍛冶炉に火が入った！谷じゅうに槌の音がひびく'], warm: 9 },
   shrine: { qs: ['森の祠を建て直そう', '森の祠に灯をともそう'], ch: 5, rg: 'forest', at: [-10, -12], name: '⛩️ 森の祠', msgs: ['⛩️ 森の祠が建ち直った！', '⛩️ 祠に灯がともった！森の木々がやさしく光る'], warm: 7 },
@@ -4400,10 +4402,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 集め終わったら名所の1段目を資材なしで完成させる（途中まで置いた資材は資材置き場へ返す）
   function lmDone(id) {
     const p = padById[id];
-    if (!p || (S.built[id] || 0) >= 1) return;
-    const pd = S.paid[id];
-    if (pd) for (const t of TYPES) if (pd[t]) S.stock[t] = (S.stock[t] || 0) + pd[t];
-    completePad(p);
+    if (!p) return;
+    while ((S.built[id] || 0) < LM_FREE_LV[id]) {
+      const pd = S.paid[id];
+      if (pd) for (const t of TYPES) if (pd[t]) S.stock[t] = (S.stock[t] || 0) + pd[t];
+      completePad(p);
+    }
   }
 
   // ---- 第6章: 砦に散らばった暖房機関の部品（近づくと拾う。光の柱で遠くから見える） ----
@@ -4448,7 +4452,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     }
     return out;
   })();
-  const dotGeo = Sph(0.22, 8, 6), dotM = glowM(0xb8f0ff, 0);
+  const dotGeo = Sph(0.22, 8, 6), dotM = glowM(0x7affd0, 0);
   const path7 = PATH7.map((q) => { const m = new THREE.Mesh(dotGeo, dotM); m.position.set(q.x, 0.35, q.z); m.visible = false; scene.add(m); return m; });
   const pool7 = new THREE.Group();
   {
@@ -4479,9 +4483,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       for (let i = 0; i < 12; i++) dropItem('star', POOL7.x, POOL7.z, new V3(POOL7.x, 1.2, POOL7.z));
       say('✨ 星の泉を見つけた！星のかけらがあふれてくる', 3.5); save();
     }
-    if (on && !pathK() && regAt(player.x, player.z) === REG.aurora && !hint7) { hint7 = true; say('🌙 光の道は夜になると現れる', 3); }
+    if (on && !pathK() && regAt(player.x, player.z) === REG.aurora && !hint7) { hint7 = true; say('🌙 夜になるとオーロラが出て、光の道が現れる', 3); }
+    if (on && pathK() && regAt(player.x, player.z) === REG.aurora) { if (!path7Told) { path7Told = true; say('🌌 オーロラの光が、星の泉への道を照らしている', 3.5); } } else if (!pathK()) path7Told = false;
   }
-  let hint7 = false;
+  let hint7 = false, path7Told = false;
 
   // ---- 第8章: 吹雪の山道。のろしを3つ灯すと吹雪がやみ、登山隊が見える ----
   const CAIRN8 = [[-10, -18], [-1, -26], [13, -22]].map(([f, s2]) => clearSpot(W(REG.yeti, f, s2), 1.4));
@@ -4623,10 +4628,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const def = PETS.find((p) => !S.pets.includes(p.id));
     if (!def || (S.pets.length && R() > 0.5)) return;
     for (let k = 0; k < 30; k++) {
-      const a = R() * TAU, r = heatR() + 8 + R() * 12, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const a = R() * TAU, r = heatR() + 6 + R() * 8, x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (Math.hypot(x - AREAS.lake.x, z - AREAS.lake.z) < LAKE_R + 2 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 1) || pads.some((p) => Math.hypot(p.x - x, p.z - z) < 3)) continue;
       addPet(def, 'wild', x, z);
-      say('🐾 村のそとで、小さな鳴き声がする…', 3);
+      say(`🐾 村の${dirName(x, z)}で、小さな鳴き声がする…`, 3.5);
       return;
     }
   }
@@ -4637,9 +4642,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (o.state === 'wild') {
         const dd = Math.hypot(player.x - o.x, player.z - o.z);
         if (!o.label) o.label = mkLabel();
-        o.label.set('🥶 ぷるぷる…'); o.label.pos.set(o.x, 0.9, o.z); o.label.show = dd < 35;
+        o.label.set(`${o.def.icon} ぷるぷる…`); o.label.pos.set(o.x, 1.1, o.z); o.label.show = dd < 70;
+        if (!o.beam) { o.beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xff6fae, transparent: true, opacity: 0.4, depthWrite: false })); o.w.g.add(o.beam); }
+        o.beam.material.opacity = 0.32 + Math.sin(performance.now() / 300) * 0.12; // 雪の上でも見える桃色の光の柱
         o.moving = false;
-        if (dd < 2.3) { o.state = 'follow'; o.label.kill(); o.label = null; burst(o.x, o.z, 0xffffff, 8); say(`${o.def.icon} 凍えた${o.def.name}がついてきた！村へ連れて帰ろう`, 3); snd.play('found'); }
+        if (dd < 2.3) { o.state = 'follow'; o.label.kill(); o.label = null; if (o.beam) { o.w.g.remove(o.beam); o.beam = null; } burst(o.x, o.z, 0xffffff, 8); say(`${o.def.icon} 凍えた${o.def.name}がついてきた！村へ連れて帰ろう`, 3); snd.play('found'); }
       } else if (o.state === 'follow') {
         const dd = Math.hypot(player.x - o.x, player.z - o.z);
         if (dd > 1.5) go(o, player.x, player.z, Math.max(7, spd * 1.1), dt, 1.3); else o.moving = false;
@@ -4660,11 +4667,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   // ---- 寄り道: オーロラの夜（第6章〜、ときどき）。空にオーロラがかかり、村のまわりに星が降ってくる ----
-  let auroraNight = false, starFallT = 0, starFallN = 0, prevNight = null;
+  let auroraNight = false, aurK = 0, starFallT = 0, starFallN = 0, prevNight = null;
   function updAurora(dt, night) {
     if (prevNight !== null && night && !prevNight && S.q >= CH[6] && !blizz && R() < 0.3) {
       auroraNight = true; starFallT = 3; starFallN = 0;
-      say('🌌 オーロラの夜！空から星が降ってくる', 3.5); snd.play('found');
+      say('🌌 オーロラの夜！光の帯から星が降ってくる', 3.5); snd.play('found');
     }
     if (!night) auroraNight = false;
     prevNight = night;
@@ -4674,8 +4681,13 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     starFallT = 3 + R() * 3; starFallN++;
     const a = R() * TAU, r = 6 + R() * Math.max(4, heatR() - 4), x = Math.cos(a) * r, z = Math.sin(a) * r;
     const type = chOf(S.q) >= 7 ? 'star' : 'gear';
-    dropItem(type, x, z, new V3(x - 6, 22, z - 10));
-    wait(0.45, () => burst(x, z, 0xd8f3ff, 12, 0.4));
+    // 流れ星: 画面の上（北の空）から光の尾を引いて落ち、地面で光って拾える星になる
+    const g = new THREE.Group(), core = new THREE.Mesh(Sph(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const tail = new THREE.Mesh(Sph(0.3, 8, 6), glowM(0x7affd0, 0.6)); tail.scale.set(1, 1, 5); tail.position.z = -0.9;
+    g.add(core, tail);
+    const from = new V3(x + 3, 14, z - 9), to = new V3(x, 0.3, z);
+    fly(g, from, to, 1.3, () => { scene.remove(g); burst(x, z, 0x7affd0, 16, 0.5); sAt('pick', x, z, 0.6); dropItem(type, x, z, new V3(x, 0.6, z)); }, 0);
+    flights[flights.length - 1].spin = 0; g.lookAt(to);
   }
 
   // 倒れたら: ついてきていた動物は元の場所へ、運んでいた灯のかけらは塔へ戻る、たいまつは消える
@@ -5472,6 +5484,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     scene.fog.near = 30 - 22 * blizK - 6 * nightK - 8 * seaK + far * 0.6; scene.fog.far = 90 - 55 * blizK - 20 * nightK - 22 * seaK + far;
     hemi.intensity = 1.7 - 1.25 * nightK - 0.3 * blizK;
     hemi.color.setHex(0xeef4ff).lerp(tmpC.setHex(0x6070a8), nightK);
+    // オーロラ（高原の近くの夜と、ときどき来るオーロラの夜）: 空の光の帯は画面の上の端に重ねて（Svelte の .aurora）、地面もほんのり緑に照らす
+    {
+      const dA = Math.hypot(player.x - REG.aurora.cx, player.z - REG.aurora.cz);
+      const op = nightK * (1 - blizK) * Math.max(0, Math.min(1, (90 - dA) / 40)) * (S.q >= CH[7] ? 1 : 0);
+      aurK = Math.max(op, auroraNight ? nightK * (1 - blizK) : 0);
+      if (aurK > 0.01) hemi.color.lerp(tmpC.setHex(0x5affb8), aurK * 0.45);
+      const a = Math.round(aurK * 20) / 20;
+      if (ui.aurora !== a) ui.aurora = a;
+    }
     sun.intensity = 1.9 - 1.6 * nightK - 0.9 * blizK;
     sun.color.setHex(0xfff6ea).lerp(tmpC.setHex(0x8fa8ff), nightK).lerp(DUSK_SUN, tw * 0.7);
     // 太陽（夜は月）が東から西へ動き、影の向きと長さが変わる
@@ -5479,21 +5500,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     sun.position.set(player.x - Math.sin(th) * 20, 30 - 11 * (1 - Math.cos(th)) / 2, player.z + 12);
     sun.target.position.set(player.x, 0, player.z);
 
-    // オーロラ（高原の近くで、夜に揺れる）と溶岩のゆらめき
-    if (ribbons.length) {
-      const dA = Math.hypot(player.x - REG.aurora.cx, player.z - REG.aurora.cz);
-      const op = nightK * (1 - blizK) * Math.max(0, Math.min(1, (90 - dA) / 40)) * (S.q >= CH[7] ? 0.85 : 0);
-      const op2 = Math.max(op, auroraNight ? nightK * (1 - blizK) * 0.85 : 0); // オーロラの夜はどこでも
-      ribbons.forEach((m, k) => {
-        m.material.opacity = op2; m.visible = op2 > 0.01;
-        if (!m.visible) return;
-        // 見下ろしのカメラでも見えるよう、画面の上のほう（北の空）にかける
-        m.position.set(player.x + (k - 1) * 8, 6.5 + k * 0.8, player.z - 8 - k * 1.5); m.rotation.set(-0.5, 0, (k - 1) * 0.12); m.scale.set(1, 0.3, 1);
-        const p = m.geometry.attributes.position, b = m.userData.base;
-        for (let i = 0; i < p.count; i++) p.array[i * 3 + 2] = b[i * 3 + 2] + Math.sin(b[i * 3] * 0.12 + t * (0.6 + k * 0.2) + k) * 4;
-        p.needsUpdate = true;
-      });
-    }
+    // 3D のオーロラの帯は使わない（見下ろしのカメラでは画面の上がにごるだけだった）。溶岩のゆらめき
+    for (const m of ribbons) m.visible = false;
     for (const L of lavaPools) { const k = 1 + Math.sin(t * 2 + L.x) * 0.08; L.m.scale.set(k, 1, k); }
     // 炎
     const on = lit();
@@ -5692,6 +5700,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     g.fillStyle = '#5fd0ff';
     for (const o of people) if (o.state === 'wild') { g.beginPath(); g.arc(X(o.x), Z(o.z), u * 0.018, 0, TAU); g.fill(); }
     for (const d of DOGS) if (d.state === 'wild' && S.q >= CH[d.ch] + 1 && S.found[d.id]) g.fillText('🐕', X(d.x), Z(d.z));
+    for (const o of pets) if (o.state === 'wild') g.fillText(o.def.icon, X(o.x), Z(o.z)); // 凍えた小さな動物
     g.fillStyle = '#ff3b5c';
     for (const bw of wolves) if (bw.boss) { g.beginPath(); g.arc(X(bw.x), Z(bw.z), u * 0.03, 0, TAU); g.fill(); }
     const q = QUESTS[S.q], tg = q && q.target();
@@ -5926,6 +5935,13 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   addEventListener('pagehide', save);
 
   function setup() {
+    // 部品を集めて1段目だけできていたセーブ: 暖房機関を「動かす」まで完成させる（途中まで置いた資材は返す）
+    if ((S.parts6 || []).length >= PARTS6.length && (S.built.engine || 0) === 1) {
+      const pd = S.paid.engine;
+      if (pd) for (const t of TYPES) if (pd[t]) S.stock[t] = (S.stock[t] || 0) + pd[t];
+      delete S.paid.engine;
+      S.built.engine = 2;
+    }
     placeTowers(false);
     for (const p of pads) if (S.built[p.id] && p.kind !== 'up' && p.kind !== 'vtool' && p.kind !== 'furnace') placeBuilding(p, false);
     setFurnScale();
