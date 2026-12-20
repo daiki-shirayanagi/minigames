@@ -78,6 +78,7 @@ export function mkCup(k) {
   g.add(cyl(0.11, 0.11, 0.02, 0xf1ebe2).translateY(0.01));
   const rim = tor(0.13, 0.008, 0xffffff); rim.rotation.x = Math.PI / 2; rim.position.y = 0.2; g.add(rim);
   const h = tor(0.05, 0.015, 0xffffff); h.position.set(0.13, 0.1, 0); g.add(h);
+  if (k === 'capBase') { g.add(cyl(0.116, 0.11, 0.08, 0x3a1d0e).translateY(0.06)); g.add(cyl(0.117, 0.117, 0.005, 0xb97838).translateY(0.101)); return g; } // カプチーノの途中: エスプレッソ
   if (k === 'cupChoco' || k === 'mochaBase') { // モカの途中: 底にチョコ / その上にエスプレッソ
     g.add(cyl(0.111, 0.11, 0.04, 0x2e140a).translateY(0.04));
     if (k === 'mochaBase') { g.add(cyl(0.118, 0.111, 0.07, 0x3a1d0e).translateY(0.095)); g.add(cyl(0.119, 0.119, 0.005, 0xb97838).translateY(0.131)); }
