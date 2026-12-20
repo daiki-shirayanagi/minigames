@@ -4713,8 +4713,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const def = PETS.find((p) => !S.pets.includes(p.id));
     if (!def || (S.pets.length && R() > 0.5)) return;
     for (let k = 0; k < 30; k++) {
-      const a = R() * TAU, r = heatR() + 6 + R() * 8, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (Math.hypot(x - AREAS.lake.x, z - AREAS.lake.z) < LAKE_R + 2 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 1) || pads.some((p) => Math.hypot(p.x - x, p.z - z) < 3)) continue;
+      // 盆地の中（尾根の森より内側）に出す。かまどの範囲が広がっても尾根の向こうには出さない
+      const r0 = Math.min(heatR() + 6, WORLD_R - 10), a = R() * TAU, r = r0 + R() * (WORLD_R - 4 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (Math.hypot(x - AREAS.lake.x, z - AREAS.lake.z) < LAKE_R + 2 || colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 1.5) || pads.some((p) => Math.hypot(p.x - x, p.z - z) < 3)) continue;
       addPet(def, 'wild', x, z);
       say(`🐾 村の${dirName(x, z)}で、小さな鳴き声がする…`, 3.5);
       return;
