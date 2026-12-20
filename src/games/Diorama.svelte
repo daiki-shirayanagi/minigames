@@ -62,7 +62,7 @@
   <div class="bottom">
     <label class="time">
       <span class="clock">{clock(hour)}</span>
-      <input type="range" min="5.5" max="19.6" step="0.05" value={hour} oninput={onhour} aria-label="時刻" />
+      <input type="range" min="4.5" max="21.5" step="0.05" value={hour} oninput={onhour} aria-label="時刻" />
     </label>
   </div>
 

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import {
   positionWorld, normalWorld, cameraPosition, vec2, vec3, vec4, float, mix, smoothstep, pow, max, normalize, time, reflect,
   mx_fractal_noise_float as fnoise, mx_noise_float, mx_worley_noise_float as worley, reflector, viewportLinearDepth, linearDepth,
-  color, clamp, positionLocal,
+  color, clamp, positionLocal, hash, sin,
 } from 'three/tsl';
 import { height, POND, WATER } from './layout.js';
 import { fbm3, mulberry32 } from './noise.js';
@@ -82,7 +82,7 @@ export function createRocks() {
   return { group, spots };
 }
 
-export function createWater({ sun, reflScale = 0.5, skyRefl = null } = {}) {
+export function createWater({ sun, reflScale = 0.5, skyRefl = null, lightU = null } = {}) {
   const group = new THREE.Group();
   // 鏡面反射は重いので、軽量モードでは空の色だけを映す
   const reflection = reflScale > 0 ? reflector({ resolutionScale: reflScale }) : null;
@@ -95,8 +95,24 @@ export function createWater({ sun, reflScale = 0.5, skyRefl = null } = {}) {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true });
   const p = positionWorld;
   // さざ波の法線
+  // 波紋: 魚やカエルが時々つくる輪（3 か所が時間をずらして現れては消える）
+  const ripple = (q) => {
+    let h = float(0);
+    for (let k = 0; k < 3; k++) {
+      const tt = time.add(k * 1.9).div(5.5);
+      const cell = tt.floor();
+      const tau = tt.fract().mul(5.5);
+      const c = vec2(hash(cell.add(k * 13.1)), hash(cell.add(k * 7.7 + 3.3))).sub(0.5).mul(POND.r * 1.1).add(vec2(POND.x, POND.z));
+      const d = q.sub(c).length();
+      const front = tau.mul(0.22);
+      const env = smoothstep(0.12, 0.0, d.sub(front).abs()).mul(float(1).sub(tau.div(5.5))).mul(smoothstep(0.0, 0.3, tau));
+      h = h.add(sin(d.mul(70).sub(tau.mul(14))).mul(env).mul(0.5));
+    }
+    return h;
+  };
   const wave = (q) => N2(q.mul(1.1).add(vec2(time.mul(0.012), time.mul(-0.008)))).r.mul(0.6)
-    .add(N2(q.mul(0.9).add(vec2(time.mul(-0.02), time.mul(0.015)))).a.mul(0.25));
+    .add(N2(q.mul(0.9).add(vec2(time.mul(-0.02), time.mul(0.015)))).a.mul(0.25))
+    .add(ripple(q));
   const e = 0.02;
   const h0 = wave(p.xz);
   const dx = wave(p.xz.add(vec2(e, 0))).sub(h0).div(e);
@@ -108,7 +124,8 @@ export function createWater({ sun, reflScale = 0.5, skyRefl = null } = {}) {
   // 水深（奥の地面との距離）で色と透明度を変える
   const depthDiff = viewportLinearDepth.sub(linearDepth()).mul(200).max(0); // camera.far 基準 → ワールド単位
   const deepC = vec3(0.012, 0.025, 0.02), shallowC = vec3(0.07, 0.09, 0.05);
-  const body = mix(shallowC, deepC, smoothstep(0.0, 0.35, depthDiff));
+  // 水そのものの色は周りの明るさに合わせる（夜に光って見えないように）
+  const body = mix(shallowC, deepC, smoothstep(0.0, 0.35, depthDiff)).mul(lightU ?? float(1));
   const refl = reflection ? reflection.rgb : skyRefl.mul(0.8);
   let c = mix(body, refl, clamp(fres.mul(1.1), 0, 1));
   if (sun) {
@@ -117,7 +134,7 @@ export function createWater({ sun, reflScale = 0.5, skyRefl = null } = {}) {
     c = c.add(sun.colU.mul(glint));
   }
   const dbg = new URLSearchParams(location.search).get('water');
-  m.colorNode = dbg === 'refl' ? refl : dbg === 'depth' ? vec3(depthDiff.mul(3)) : c;
+  m.colorNode = dbg === 'body' ? body : dbg === 'fres' ? vec3(fres) : dbg === 'refl' ? refl : dbg === 'depth' ? vec3(depthDiff.mul(3)) : c;
   m.opacityNode = dbg ? float(1) : clamp(smoothstep(0.0, 0.12, depthDiff).mul(0.85).add(fres), 0, 1);
   const geo = new THREE.CircleGeometry(POND.r * 1.4, 96).rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, m);

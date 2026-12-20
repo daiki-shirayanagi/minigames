@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, vec3, vec4, float,
-  uniform, mix, smoothstep, normalWorldGeometry, positionWorld, max, min, vec2, pow, screenUV, hash, time, length, clamp,
+  uniform, mix, smoothstep, normalWorldGeometry, positionWorld, max, min, vec2, pow, screenUV, hash, time, length, clamp, sin,
 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -15,6 +15,8 @@ import { N2 } from './noisetex.js';
 import { createGrass } from './grass.js';
 import { createTrees } from './trees.js';
 import { createRocks, createWater } from './props.js';
+import { createLife } from './life.js';
+import { height } from './layout.js';
 
 // high: パソコン向け / low: スマホ向け（鏡面反射・AO・ブルームなし、影は止める、草は少なめ）
 const QUALITY = {
@@ -78,6 +80,9 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   // ---- 空（背景と環境光は同じグラデーションを使う） ----
   const uZenith = uniform(new THREE.Color()), uHorizon = uniform(new THREE.Color()), uBelow = uniform(new THREE.Color());
   const uSunDir = uniform(new THREE.Vector3(0, 1, 0)), uSunCol = uniform(new THREE.Color());
+  const uDay = uniform(1), uNight = uniform(0);
+  const MOON = new THREE.Vector3(-0.45, 0.62, 0.64).normalize();
+  const uMoonDir = uniform(MOON);
   const skyColor = (d, sunAmt) => {
     const up = smoothstep(-0.02, 0.5, d.y);
     const down = smoothstep(0.02, -0.6, d.y);
@@ -104,7 +109,14 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     return mix(uHorizon.mul(0.92), c, fade);
   };
   const bgDir = normalWorldGeometry.normalize();
-  const bgSky = skyColor(bgDir, 4);
+  // 夜空: 星と月
+  const starCell = bgDir.mul(260).floor();
+  const sh = hash(starCell.x.add(starCell.y.mul(157.1)).add(starCell.z.mul(311.7)));
+  const twinkle = sin(time.mul(2.0).add(sh.mul(80))).mul(0.35).add(0.65);
+  const stars = smoothstep(0.9965, 1.0, sh).mul(twinkle).mul(smoothstep(0.0, 0.25, bgDir.y)).mul(2.5);
+  const md = max(bgDir.dot(uMoonDir), 0);
+  const moon = smoothstep(0.99955, 0.99975, md).mul(3).add(pow(md, 60).mul(0.08));
+  const bgSky = skyColor(bgDir, 4).add(vec3(0.85, 0.9, 1.0).mul(stars.add(moon)).mul(uNight));
   scene.backgroundNode = mix(bgSky, cloudSea(bgDir).add(bgSky.sub(skyColor(bgDir, 0))), smoothstep(0.0, -0.02, bgDir.y));
   const envScene = new THREE.Scene();
   const envMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
@@ -120,10 +132,13 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   const sunU = { dirU: uSunDir, colU: uSunCol };
   const rocks = createRocks();
   const trees = createTrees({ sun: sunU });
-  const water = createWater({ sun: sunU, reflScale: Q.refl, skyRefl: mix(uHorizon, uZenith, 0.45) });
+  const uWaterLight = uniform(1);
+  const water = createWater({ lightU: uWaterLight, sun: sunU, reflScale: Q.refl, skyRefl: mix(uHorizon, uZenith, 0.45) });
   const grass = createGrass({ density: Q.grass, sun: sunU, avoid: [...rocks.spots, ...trees.spots] });
   scene.add(rocks.group, trees.group, water.group, grass);
   pickables.push(rocks.group, trees.bark, ...trees.leaves, water.mesh);
+  const life = createLife({ uDay, uNight, lowQuality: !Q.liveShadow, autumnTree: { x: -2.25, z: -1.75, top: height(-2.25, -1.75) + 1.0 } });
+  scene.add(life.group);
 
   // ---- 画面効果 ----
   const uFocus = uniform(12), uFocal = uniform(3.5), uBokeh = uniform(1.0);
@@ -174,13 +189,19 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     const dir = tmp.set(Math.cos(a) * Math.cos(el), Math.sin(el), -Math.sin(a) * Math.cos(el) * 0.8 - 0.25).normalize();
     const day = sstep(-4, 8, elDeg);
     const warm = 1 - sstep(4, 35, elDeg);
-    sun.position.copy(dir).multiplyScalar(14);
-    sun.target.position.set(0, 0, 0);
-    sun.color.setRGB(1.0, lerp(0.93, 0.58, warm), lerp(0.85, 0.34, warm));
-    sun.intensity = 3.4 * day;
-    uSunDir.value.copy(dir);
-    uSunCol.value.copy(sun.color).multiplyScalar(day);
     const night = 1 - sstep(-6, 3, elDeg);
+    uDay.value = day; uNight.value = night;
+    uWaterLight.value = lerp(0.04, 1, day) * lerp(1, 0.7, warm);
+    // 夜は月明かりに切り替える（同じ平行光源を使う）
+    const moonUp = day < 0.03;
+    const ldir = moonUp ? MOON : dir;
+    sun.position.copy(ldir).multiplyScalar(14);
+    sun.target.position.set(0, 0, 0);
+    if (moonUp) sun.color.setRGB(0.6, 0.7, 1.0);
+    else sun.color.setRGB(1.0, lerp(0.93, 0.58, warm), lerp(0.85, 0.34, warm));
+    sun.intensity = moonUp ? 0.55 * night : 3.4 * day;
+    uSunDir.value.copy(ldir);
+    uSunCol.value.copy(sun.color).multiplyScalar(moonUp ? 0.25 * night : day);
     uZenith.value.setRGB(lerp(0.12, 0.26, warm), lerp(0.28, 0.3, warm), lerp(0.66, 0.5, warm)).lerp(new THREE.Color(0.01, 0.015, 0.04), night);
     uHorizon.value.setRGB(lerp(0.58, 0.95, warm), lerp(0.68, 0.62, warm), lerp(0.82, 0.45, warm)).lerp(new THREE.Color(0.03, 0.04, 0.08), night);
     uBelow.value.setRGB(lerp(0.5, 0.62, warm), lerp(0.56, 0.5, warm), lerp(0.66, 0.5, warm)).multiplyScalar(0.75).lerp(new THREE.Color(0.01, 0.012, 0.025), night);
@@ -263,6 +284,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     // 寄るほどボケを強く（ミニチュア感）
     const dist = camera.position.distanceTo(controls.target);
     uFocal.value = Math.max(2.5, 0.55 * dist);
+    life.update(now / 1000);
     for (const e of extras) e.update?.(now / 1000);
     pipeline.render();
     frames++; stats.frames++;
