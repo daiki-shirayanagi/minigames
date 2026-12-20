@@ -32,6 +32,7 @@
   let joyUI = $state(null); // { ox, oy, kx, ky }
   let bagOpen = $state(false); // リュックの中身パネル
   let allyOpen = $state(false); // 仲間と修行のパネル
+  let memoOpen = $state(false); // 残り資材メモのパネル
   let mapBig = $state(false); // ミニマップの拡大表示
   // バランス調整用のデバッグ画面（隠し: タイトルの 🔥 か、遊んでいるときの「◯日目」を 1.5 秒長押し）
   let dbgOpen = $state(false);
@@ -46,6 +47,7 @@
   }
   let decoRe = $state(''); // 「選びなおす」で選ぶ画面をひらいた飾りのマス（閉じれば今の飾りのまま）
   $effect(() => { if (decoRe && ui.deco?.pad !== decoRe) decoRe = ''; }); // マスから離れたら閉じる
+  $effect(() => { if (!ui.memo.length) memoOpen = false; }); // メモが空になったら閉じる
   const decoShow = $derived(!!ui.deco && (!ui.deco.cur || decoRe === ui.deco.pad));
   function pickDeco(id) { if (id !== ui.deco.cur) engine.pickDeco(ui.deco.pad, id); decoRe = ''; }
   // 表に出す資材：解放済みのもの＋（まだでも）手元・置き場にあるもの
@@ -57,8 +59,9 @@
     if (ui.decoForce && ['1', '2', '3'].includes(k)) { const o = ui.decoForce.opts[+k - 1]; if (o) engine.pickDeco(ui.decoForce.pad, o.id); e.preventDefault(); return; }
     if (decoShow && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) pickDeco(o.id); e.preventDefault(); return; }
     if (decoShow && ui.deco.cur && k === 'escape') { decoRe = ''; e.preventDefault(); return; }
-    if (k === 'e' || k === 'i') { bagOpen = !bagOpen; allyOpen = false; e.preventDefault(); }
-    else if (k === 't' && ui.ally) { allyOpen = !allyOpen; bagOpen = false; e.preventDefault(); }
+    if (k === 'e' || k === 'i') { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; e.preventDefault(); }
+    else if (k === 't' && ui.ally) { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; e.preventDefault(); }
+    else if (k === 'escape' && memoOpen) { memoOpen = false; e.preventDefault(); }
     else if (k === 'escape' && allyOpen) { allyOpen = false; e.preventDefault(); }
     else if (k === 'm' && ui.ch >= 2) { mapBig = !mapBig; e.preventDefault(); }
     else if (k === 'escape' && mapBig) { mapBig = false; e.preventDefault(); }
@@ -278,13 +281,6 @@
         <span class="qt">{ui.quest}</span>
         {#if ui.qprog}<b class="qp">{ui.qprog}</b>{/if}
       </div>
-      {#if ui.memo.length}
-        <div class="memo" aria-label="残り資材メモ">
-          {#each ui.memo as m (m.id)}
-            <div class="mrow"><span class="mn">{m.name}</span>{#each m.left as l}<span class="ml">{l.icon}<b>{l.n}</b></span>{/each}</div>
-          {/each}
-        </div>
-      {/if}
       {#if ui.blizz}<div class="alert" class:on={ui.blizz === 'on'}>{ui.blizz === 'on' ? '🌨️ 寒波 — 燃料と体温に注意' : '⚠️ 寒波接近'}</div>{/if}
       {#if ui.toast && !chFx}<div class="toast">{ui.toast}</div>{/if}
     </div>
@@ -305,7 +301,17 @@
           </table>
         </div>
       {/if}
-      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<span class="bagsep">📦</span></button>
+      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<span class="bagsep">📦</span></button>
+      {#if ui.memo.length}
+        {#if memoOpen}
+          <div class="bagpanel memopanel" id="frost-memo" role="dialog" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()}>
+            {#each ui.memo as m (m.id)}
+              <div class="mrow"><span class="mn">{m.name}</span><span class="mls">{#each m.left as l}<span class="ml">{l.icon}<b>{l.n}</b></span>{/each}</span></div>
+            {/each}
+          </div>
+        {/if}
+        <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝</button>
+      {/if}
       {#if ui.ally}
         {@const a = ui.ally}
         {#if allyOpen}
@@ -330,7 +336,7 @@
             </div>
           </div>
         {/if}
-        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
+        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
       {/if}
       {#if ui.riding}
         <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
@@ -651,15 +657,12 @@
   @keyframes qpop { 0% { transform: scale(1); background: #7cf0a0; } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
   .qn { background: #ff8a3a; color: #fff; border-radius: 8px; padding: 2px 6px; font-size: 11px; }
   .qp { color: #d0531a; white-space: nowrap; }
-  .memo { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; }
-  .mrow {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 2px 7px; background: rgba(15, 13, 43, .6); color: #fff;
-    border-radius: 10px; padding: 3px 9px; font: 800 11px/1.3 var(--font); animation: bagin .15s ease-out;
-  }
-  .mrow:first-child { background: rgba(15, 13, 43, .72); }
-  .mn { opacity: .85; }
-  .ml { white-space: nowrap; font-size: 12px; }
-  .ml b { margin-left: 1px; font-variant-numeric: tabular-nums; }
+  .memopanel { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; }
+  .mrow { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 5px 8px; border-radius: 10px; background: rgba(15, 13, 43, .06); }
+  .mn { font-size: 13px; }
+  .mls { display: flex; gap: 8px; margin-left: auto; }
+  .ml { white-space: nowrap; font-size: 15px; }
+  .ml b { margin-left: 1px; font-variant-numeric: tabular-nums; color: #b8440f; }
   .alert {
     align-self: center; background: rgba(255, 200, 60, .95); color: #3a2000; font: 900 13px/1 var(--font);
     padding: 7px 14px; border-radius: 99px; animation: blink .6s steps(2) infinite;
