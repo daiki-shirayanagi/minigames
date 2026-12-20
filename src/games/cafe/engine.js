@@ -320,7 +320,9 @@ function rushFactor(S) {
 const LEVEL_IDS = SHOP.filter((x) => !x.max).map((x) => x.id);
 export function storeLevel(S) { return LEVEL_IDS.filter((id) => has(S, id)).length; }
 function arrivalGap(S) {
-  const base = 24 / (1 + 0.15 * storeLevel(S) + 0.07 * lv(S, 'deco'));
+  // 店が育つほど混む。後半（レベル8より上）はさらに混み、評判（出した数）が広まるほどお客さんが増える
+  const L = storeLevel(S), fame = Math.min(2, S.served / 700);
+  const base = 24 / (1 + 0.15 * L + 0.07 * lv(S, 'deco') + 0.3 * Math.max(0, L - 8) + fame);
   return base / rushFactor(S) * (0.7 + Math.random() * 0.6);
 }
 // 混む時間帯（ピーク）。ピークごとに「よく出るメニュー」をランダムに1つ決める
@@ -439,7 +441,7 @@ export function tick(S, dt, emit = () => {}) {
     if (S.clock >= OPEN_MIN) S.nextIn -= dt;
     if (S.nextIn <= 0) {
       if (S.cust.length < Math.min(seats(S), tutLimit)) { if (S.served < 3) { addCustomer(S); emit('arrive'); } else arrive(S, emit); S.nextIn = S.served < 3 ? 10 : arrivalGap(S); }
-      else S.nextIn = 1.5;
+      else S.nextIn = 0.8; // 席が空いたらすぐ次のお客さん
     }
   } else if (S.cust.length === 0) {
     S.phase = 'closed'; S.clock = CLOSE_MIN;
