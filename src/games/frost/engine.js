@@ -90,7 +90,7 @@ const AREAS = {
 const LAKE_R = 21, SPRING_R = 7.5, OUTPOST_R = 6;
 const FALLS_R = 3.2; // 滝つぼ（ここに立つと滝に打たれる）
 // 仲間との共闘: 第3章から、村の暇な住人を何人か連れて歩ける。いっしょにボスやオオカミと戦う。
-// 資材のいらない「修行」を1つ終えるごとに仲間の力が Lv+1（最大10）: 攻撃が強くなり、連れていける人数が増え、倒れても早く起きる。
+// 資材のいらない「修行」を1つ終えるごとに仲間の力が Lv+1（最大10）: 攻撃が強くなり、倒れても早く起きる。連れていける仲間は最初から最大5人。
 // ch = その修行ができるようになる章（ボスは章ごとに強くなるので、その章の修行を終えるとちょうど倒しやすくなる）
 const TRAIN = [
   { k: 'bath', n: 8, ch: 3 }, { k: 'run', n: 300, ch: 3 }, { k: 'fall', n: 8, ch: 4 }, { k: 'wolf', n: 3, ch: 4 },
@@ -104,7 +104,7 @@ const TRAIN_T = { // [アイコン, 短い名前（仲間パネルに出す）, 
   fire: ['🔥', '夜にかまどを囲む', '秒'],
   wolf: ['🐺', 'オオカミをたおす', '匹'],
 };
-const ALLY_N = [2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 5]; // 仲間の力 Lv ごとの、連れていける人数
+const ALLY_MAX = 5; // 連れていける仲間の人数（修行に関係なく最初から）
 const allyDmg = (lv) => 2 + 1.6 * lv; // 仲間の1撃（0.9秒ごと）
 // 第3章: 雪原の南の果ての「氷河の裂け目」と、その先の凍った海
 const CH3 = 37;
@@ -4137,14 +4137,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // =====================================================================
   const allyOpen = () => S.q >= CH3;
   const allyLv = () => Math.min(TRAIN.length, S.ally.lv || 0);
-  const allyMax = () => ALLY_N[allyLv()];
+  const allyMax = () => ALLY_MAX;
   const allies = () => people.filter((o) => o.state === 'ally' || (o.state === 'stun' && o.prev === 'ally'));
   // 村の暇な住人を、連れていける人数まで呼ぶ（村の中でだけ呼べる）
   function callAllies() {
     if (!allyOpen()) return 0;
     if (zoneOf(player.x, player.z) !== 0) { say('🤝 仲間は村の中で呼べる'); return 0; }
     const want = allyMax() - allies().length;
-    if (want <= 0) { say(`🤝 いまは ${allyMax()}人まで連れていける（修行で増える）`); return 0; }
+    if (want <= 0) { say(`🤝 仲間は ${allyMax()}人まで連れていける`); return 0; }
     const free = people.filter((o) => o.state === 'idle' && !o.job && o.p)
       .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z)).slice(0, want);
     if (!free.length) { say('🤝 手のあいている住人がいない…'); return 0; }
@@ -4222,8 +4222,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     S.ally.p = (S.ally.p || 0) + v;
     if (S.ally.p < T.n) return;
     S.ally.lv = allyLv() + 1; S.ally.p = 0;
-    const lv = allyLv(), more = ALLY_N[lv] > ALLY_N[lv - 1];
-    say(`💪 修行をやりとげた！仲間の力が Lv${lv} に（攻撃 ${allyDmg(lv).toFixed(0)}${more ? `・連れていける仲間 ${ALLY_N[lv]}人` : ''}）`, 4.5);
+    const lv = allyLv();
+    say(`💪 修行をやりとげた！仲間の力が Lv${lv} に（攻撃 ${allyDmg(lv).toFixed(0)}）`, 4.5);
     snd.play('level');
     for (const o of allies()) { burst(o.x, o.z, 0xffe27a, 10); if (o.state === 'ally') { o.cheer = 2.5; o.cheerPh = R() * TAU; } }
     player.cheer = 2.5;
