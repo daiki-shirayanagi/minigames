@@ -4576,8 +4576,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     }
     return out;
   })();
-  const dotGeo = Sph(0.22, 8, 6), dotM = glowM(0x7affd0, 0);
-  const path7 = PATH7.map((q) => { const m = new THREE.Mesh(dotGeo, dotM); m.position.set(q.x, 0.35, q.z); m.visible = false; scene.add(m); return m; });
+  // 道しるべ: 雪に埋もれた光の石（地面の光の輪＋浮かぶ玉）。踏むと強く灯って音が鳴る
+  const stone7Geo = new THREE.RingGeometry(0.35, 0.8, 20).rotateX(-Math.PI / 2), orb7Geo = Sph(0.3, 10, 8);
+  const path7 = PATH7.map((q) => {
+    const g = new THREE.Group(), ring = new THREE.Mesh(stone7Geo, glowM(0x7affd0, 0)), orb = new THREE.Mesh(orb7Geo, glowM(0xc8fff0, 0));
+    const col = new THREE.Mesh(beamGeo, glowM(0x7affd0, 0)); col.scale.set(0.9, 0.3, 0.9);
+    ring.position.y = 0.05; g.add(ring, orb, col);
+    g.position.set(q.x, 0, q.z); g.visible = false; scene.add(g);
+    return { g, ring, orb, col, lit: 0 };
+  });
   const pool7 = new THREE.Group();
   {
     const water = new THREE.Mesh(new THREE.CircleGeometry(2, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.8 }));
@@ -4586,6 +4593,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const glow = new THREE.Mesh(beamGeo, glowM(0xb8f0ff, 0.3)); glow.scale.set(3, 0.6, 3); pool7.add(glow);
     pool7.position.set(POOL7.x, 0, POOL7.z); pool7.visible = false; scene.add(pool7);
   }
+  // 泉の上に立つ高い光の柱（道の行き先が遠くから見える）
+  const pool7Beam = new THREE.Mesh(beamGeo, glowM(0xb8f0ff, 0)); pool7Beam.scale.set(2.6, 3.2, 2.6);
+  pool7Beam.position.set(POOL7.x, 0, POOL7.z); pool7Beam.visible = false; scene.add(pool7Beam);
   // 光の道が見える強さ（夜と、明けてからしばらく）
   // 1日は DAY_LEN で0に戻るので、明けて20秒は次の日の頭にまたがる
   const pathK = () => (S.time > NIGHT_START - 4 || S.time < NIGHT_END + 20 - DAY_LEN ? 1 : 0);
@@ -4599,13 +4609,29 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function updPath7(dt, t) {
     const on = qOn(Q7) && regOpen(REG.aurora);
     path7K += ((on ? pathK() : 0) - path7K) * Math.min(1, dt * 1.5);
-    dotM.opacity = path7K * (0.6 + Math.sin(t * 2.5) * 0.25);
-    path7.forEach((m, i) => { m.visible = path7K > 0.02; m.position.y = 0.35 + Math.sin(t * 2 + i * 0.6) * 0.12; });
+    // 光が泉へ向かって流れる（どちらへ進めばいいか分かる）。踏んだ石は明るく灯ったまま
+    path7.forEach((p, i) => {
+      p.g.visible = path7K > 0.02;
+      if (!p.g.visible) return;
+      if (!pathK()) p.lit = 0;
+      else if (on && !p.lit && Math.hypot(player.x - PATH7[i].x, player.z - PATH7[i].z) < 2.4) {
+        p.lit = 1; burst(PATH7[i].x, PATH7[i].z, 0x9fffe0, 10, 0.7); snd.play('chime', 1, i);
+      }
+      const wave = Math.max(0, Math.cos(t * 3 - i * 0.7)) ** 4, k = p.lit ? 1 : 0.45 + wave * 0.55;
+      p.ring.material.opacity = path7K * k * 0.9;
+      p.orb.material.opacity = path7K * k;
+      p.col.material.opacity = path7K * (p.lit ? 0.35 : wave * 0.3);
+      p.orb.position.y = (p.lit ? 1.4 : 0.8) + Math.sin(t * 2 + i * 0.6) * 0.15;
+      p.ring.scale.setScalar(p.lit ? 1.25 : 1 + wave * 0.2);
+    });
+    pool7Beam.visible = !S.found.starpool && path7K > 0.02;
+    if (pool7Beam.visible) pool7Beam.material.opacity = path7K * (0.3 + Math.sin(t * 2) * 0.08);
     pool7.visible = !!S.found.starpool || path7K > 0.02;
     if (pool7.visible) pool7.children[pool7.children.length - 1].material.opacity = 0.2 + Math.sin(t * 2) * 0.08;
     if (on && pathK() && Math.hypot(player.x - POOL7.x, player.z - POOL7.z) < 3.6) {
       S.found.starpool = 1; snd.play('found'); burst(POOL7.x, POOL7.z, 0xb8f0ff, 30, 1.2);
-      for (let i = 0; i < 12; i++) dropItem('star', POOL7.x, POOL7.z, new V3(POOL7.x, 1.2, POOL7.z));
+      burst(POOL7.x, POOL7.z, 0xfff3a8, 24, 2.4);
+      for (let i = 0; i < 12; i++) dropItem('star', POOL7.x, POOL7.z, new V3(POOL7.x, 3.5, POOL7.z));
       say('✨ 星の泉を見つけた！', 3); save();
     }
     if (on && !pathK() && regAt(player.x, player.z) === REG.aurora && !hint7) { hint7 = true; say('🌙 夜になると光の道が現れる', 3); }
