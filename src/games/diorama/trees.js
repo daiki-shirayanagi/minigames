@@ -185,7 +185,7 @@ function leafMaterial(tex, sun) {
   const tint = mix(vec3(0.85, 0.95, 0.8), vec3(1.15, 1.05, 0.75), lr.x);
   m.colorNode = t.rgb.mul(tint);
   m.opacityNode = t.a;
-  m.roughnessNode = float(0.62);
+  m.roughnessNode = float(0.88); // 逆光で葉が白く光りすぎないように
   // 風でそよぐ（高い所ほど大きく）
   const sway = N2v(vec2(positionLocal.x.mul(0.06).sub(time.mul(0.03)), positionLocal.z.mul(0.06).add(time.mul(0.01)))).r.sub(0.5).mul(2)
     .add(sin(time.mul(2.3).add(lr.x.mul(30))).mul(0.25));

@@ -19,7 +19,7 @@ import { createRocks, createWater } from './props.js';
 // high: パソコン向け / low: スマホ向け（鏡面反射・AO・ブルームなし、影は止める、草は少なめ）
 const QUALITY = {
   high: { pr: 2, minPr: 0.75, shadow: 4096, ao: true, bloom: true, refl: 0.5, grass: 1, liveShadow: true, fastDof: false },
-  low: { pr: 1.25, minPr: 0.55, shadow: 1024, ao: false, bloom: false, refl: 0, grass: 0.3, liveShadow: false, fastDof: true },
+  low: { pr: 2, minPr: 0.55, shadow: 1024, ao: false, bloom: false, refl: 0, grass: 0.3, liveShadow: false, fastDof: true },
 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -122,7 +122,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   pickables.push(rocks.group, trees.bark, ...trees.leaves, water.mesh);
 
   // ---- 画面効果 ----
-  const uFocus = uniform(12), uFocal = uniform(3.5), uBokeh = uniform(1.6);
+  const uFocus = uniform(12), uFocal = uniform(3.5), uBokeh = uniform(1.0);
   const pipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   scenePass.setMRT(Q.ao ? mrt({ output, normal: packNormalToRGB(normalView), velocity }) : mrt({ output, velocity }));
@@ -149,9 +149,9 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   if (DQ.has('nodof')) focused = aa;
   else if (Q.fastDof) {
     // 軽いピンぼけ: 1/4 解像度でぼかした絵と、ピントからの距離で混ぜる
-    const blurred = gaussianBlur(aa, float(1), 3, { resolutionScale: 0.25 });
+    const blurred = gaussianBlur(aa, float(1), 2, { resolutionScale: 0.5 });
     const coc = scenePass.getViewZNode().negate().sub(uFocus).abs().div(uFocal);
-    focused = mix(aa, blurred, smoothstep(0.15, 1.0, coc));
+    focused = mix(aa, blurred, smoothstep(0.3, 1.6, coc).mul(0.8));
   } else focused = dof(aa, scenePass.getViewZNode(), uFocus, uFocal, uBokeh);
   const glow = Q.bloom ? bloom(focused, 0.12, 0.5, 0.85) : null;
   // ビネット＋ほんの少しの粒子感
@@ -232,7 +232,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     // 縦長画面では画角を広げ、島全体が収まる距離まで引く（まだ触っていない時だけ）
     camera.fov = w / h < 0.8 ? 48 : 30;
     camera.updateProjectionMatrix();
-    if (!userMoved) {
+    if (!userMoved && !new URLSearchParams(location.search).get('cam')) {
       const halfW = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
       const want = Math.max(16, 4.9 / Math.tan(halfW));
       const dir = camera.position.clone().sub(controls.target).normalize();
@@ -258,7 +258,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     uFocus.value += (focusTarget - uFocus.value) * 0.12;
     // 寄るほどボケを強く（ミニチュア感）
     const dist = camera.position.distanceTo(controls.target);
-    uFocal.value = 0.32 * dist;
+    uFocal.value = Math.max(2.5, 0.55 * dist);
     for (const e of extras) e.update?.(now / 1000);
     pipeline.render();
     frames++; stats.frames++;

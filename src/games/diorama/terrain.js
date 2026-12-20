@@ -102,8 +102,10 @@ function topMaterial() {
   const T0 = N2(p.xz.mul(0.225)), T1 = N2(p.xz.mul(1.25)), T2 = N2(p.xz.mul(1.6)), T3 = N2(p.xz.mul(0.75));
   const big = T0.r, mid = T1.g, fine = T2.a;
   // 土の道: 小石（セル）＋細かい凹凸
-  const peb = N2(p.xz.mul(1.5)).b;
-  const pebMask = smoothstep(0.32, 0.12, peb).mul(smoothstep(0.35, 0.65, T3.g));
+  // 小石は大きさと有無をばらつかせ、水玉模様に見えないように
+  const pebSel = N2(p.xz.mul(3.7).add(0.5)).g;
+  const peb = N2(p.xz.mul(1.5)).b.add(pebSel.sub(0.5).mul(0.35));
+  const pebMask = smoothstep(0.3, 0.1, peb).mul(smoothstep(0.35, 0.65, T3.g)).mul(smoothstep(0.35, 0.6, pebSel));
 
   const cGround = mix(color(0x2f3a17), color(0x4f4a22), big.mul(0.7).add(fine.mul(0.3)));
   const cDirt = mix(color(0x5d4630), color(0x8a6c4b), mid.mul(0.6).add(fine.mul(0.4)));
@@ -125,7 +127,7 @@ function topMaterial() {
   m.roughnessNode = mix(mix(float(0.95), float(0.82), rockW), float(0.5), wetW.mul(0.8));
 
   const h = fine.mul(0.0025).mul(grassW)
-    .add(mid.mul(0.004).add(smoothstep(0.34, 0.0, peb).mul(0.006)).mul(pathW))
+    .add(mid.mul(0.004).add(pebMask.mul(0.006)).mul(pathW))
     .add(T1.r.mul(0.025).mul(rockW));
   m.normalNode = screenBump(h, 1.0);
   return m;
