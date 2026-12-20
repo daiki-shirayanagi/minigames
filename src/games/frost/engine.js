@@ -4822,8 +4822,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function petHomeSpot() { const a = R() * TAU, r = 4 + R() * Math.max(2, heatR() - 6); return { x: Math.cos(a) * r, z: Math.sin(a) * r }; }
   for (const id of S.pets || []) { const def = PETS.find((p) => p.id === id); if (def) { const q = petHomeSpot(); addPet(def, 'home', q.x, q.z); } }
   let lastDay = S.day;
+  const PET_GAP = 10; // 1匹が村に住みついてから、次の1匹が出るまで最低これだけの日数をあける
+  if (S.pets?.length && S.petDay == null) S.petDay = S.day; // 前のセーブ: 今日から数える
   function trySpawnPet() {
     if (S.q < CH[6] || pets.some((o) => o.state !== 'home')) return;
+    if (S.petDay != null && S.day < S.petDay + PET_GAP) return;
     const def = PETS.find((p) => !S.pets.includes(p.id));
     if (!def || (S.pets.length && R() > 0.5)) return;
     for (let k = 0; k < 30; k++) {
@@ -4851,7 +4854,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         const dd = Math.hypot(player.x - o.x, player.z - o.z);
         if (dd > 1.5) go(o, player.x, player.z, Math.max(7, spd * 1.1), dt, 1.3); else o.moving = false;
         if (Math.hypot(o.x, o.z) < Math.max(9, heatR()) && lit()) {
-          o.state = 'home'; if (!S.pets.includes(o.def.id)) S.pets.push(o.def.id);
+          o.state = 'home'; if (!S.pets.includes(o.def.id)) S.pets.push(o.def.id); S.petDay = S.day;
           say(`${o.def.icon} ${o.def.name}が村に住みついた！`, 3); snd.play('rescue'); burst(o.x, o.z, 0xffe27a, 12); save();
         }
       } else {
