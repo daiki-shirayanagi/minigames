@@ -1,6 +1,7 @@
 <script>
   import { checkForUpdate } from './pwa.svelte.js';
   import { games, genres } from './games/index.js';
+  import { COPYRIGHT, HOME_URL, unofficial } from './copyright.js';
 
   const originals = games.filter((g) => g.original);
   const classics = games.filter((g) => !g.original);
@@ -70,6 +71,7 @@
   <footer>
     <a href="#/design">デザインシステム</a>
     <button class="upd" onclick={onCheck} disabled={upd === 'busy'} aria-live="polite">{updLabel}</button>
+    <small class="copy">{#if unofficial}<a href={HOME_URL}>公式版はこちら</a>　{/if}{COPYRIGHT}</small>
   </footer>
 </main>
 
@@ -97,4 +99,5 @@
   .upd { min-height: 40px; padding: 0; border: 0; background: none; color: var(--text-dim); font: inherit; cursor: pointer; }
   .upd:disabled { cursor: default; opacity: .7; }
   footer a { color: var(--text-dim); }
+  .copy { flex-basis: 100%; color: var(--text-dim); font-size: var(--fs-xs); }
 </style>

@@ -6,6 +6,7 @@
   import StoryScene from './frost/StoryScene.svelte';
   import DebugPanel from './frost/DebugPanel.svelte';
   import { install, portal, isIOS, promptInstall, FROST_URL } from '../frost-app/install.svelte.js';
+  import { COPYRIGHT, unofficial } from '../copyright.js';
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
 
@@ -236,6 +237,7 @@
               </section>
             {/each}
             <div class="rthanks">遊んでくれて、ありがとう</div>
+            <div class="rcopy">{COPYRIGHT}</div>
           </div>
           <button class="btn skip" onclick={() => (rollDone = true)}>スキップ ▶▶</button>
         {:else}
@@ -413,7 +415,10 @@
         <li>🕹️ ドラッグ（キーボードは WASD）で移動</li>
         <li>🪓 木や岩のそばに行くと自動で集める</li>
       </ul>
-      {#if instMode === 'link'}
+      <small class="copy">{COPYRIGHT}</small>
+      {#if unofficial}
+        <a class="inst" href={FROST_URL} target="_blank" rel="noopener">公式版はこちら</a>
+      {:else if instMode === 'link'}
         <a class="inst" href={FROST_URL} target="_blank" rel="noopener">📲 アプリ版をホーム画面に追加</a>
       {:else if instMode}
         <button class="inst" onclick={onInstall}>📲 ホーム画面に追加</button>
@@ -529,6 +534,7 @@
   .roll h3 { font: 900 13px/1 var(--font); letter-spacing: .3em; color: #ffd27a; margin: 0 0 14px; }
   .roll p { margin: 0 0 9px; font: 700 15px/1.5 var(--font); }
   .rthanks { font: 900 18px/1.5 var(--font); margin-top: 60px; color: #ffd3e2; }
+  .rcopy { margin-top: 40px; font-size: 12px; color: #cfe0ff; opacity: .8; }
   .skip { position: absolute; right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 12px); min-height: 34px; padding: 0 14px; font-size: 13px; background: rgba(255, 255, 255, .2); color: #fff; }
   .fin { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; animation: credin 1.6s ease-out; }
   .finw { font: 900 40px/1 var(--font); letter-spacing: .25em; text-shadow: 0 0 24px rgba(255, 190, 210, .9); }
@@ -780,5 +786,6 @@
   .instbox { background: rgba(15, 13, 43, .95); color: #fff; border-radius: 18px; padding: 18px 22px; display: grid; gap: 12px; text-align: center; width: min(300px, 86vw); }
   .instbox p { margin: 0; font-size: 14px; line-height: 1.7; }
   .key { display: inline-block; background: rgba(255, 255, 255, .15); border-radius: 6px; padding: 0 6px; }
+  .copy { position: absolute; right: calc(var(--safe-r, 0px) + 10px); bottom: calc(var(--safe-b, 0px) + 6px); font-size: 10px; color: #cfe0ff; opacity: .6; pointer-events: none; }
   .how { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #dfe8ff; display: grid; gap: 4px; text-align: left; }
 </style>
