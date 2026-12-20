@@ -385,6 +385,8 @@ const CH_RES = { 4: 'obsidian', 5: 'obsidian', 6: 'gear', 7: 'star', 8: 'star', 
 const chFurn = (c) => [2 * c + 5, 2 * c + 6];
 // 名所の建物（2段階）。warm=完成後に暖かい範囲
 const LM_BY_ITEMS = ['engine', 'flame'];
+// 集め終わったときに資材なしで何段目までできるか（暖房機関は部品5つで「動かす」まで完成。永遠の灯は台座だけ）
+const LM_FREE_LV = { engine: 2, flame: 1 };
 const LANDMARKS = {
   forge: { qs: ['古い鍛冶場に、大鍛冶炉の炉を組もう', '大鍛冶炉に火を入れよう'], ch: 4, rg: 'volcano', at: [-8, 12], name: '⚒️ 大鍛冶炉', msgs: ['⚒️ 大鍛冶炉が組みあがった！', '⚒️ 大鍛冶炉に火が入った！谷じゅうに槌の音がひびく'], warm: 9 },
   shrine: { qs: ['森の祠を建て直そう', '森の祠に灯をともそう'], ch: 5, rg: 'forest', at: [-10, -12], name: '⛩️ 森の祠', msgs: ['⛩️ 森の祠が建ち直った！', '⛩️ 祠に灯がともった！森の木々がやさしく光る'], warm: 7 },
@@ -4400,10 +4402,12 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 集め終わったら名所の1段目を資材なしで完成させる（途中まで置いた資材は資材置き場へ返す）
   function lmDone(id) {
     const p = padById[id];
-    if (!p || (S.built[id] || 0) >= 1) return;
-    const pd = S.paid[id];
-    if (pd) for (const t of TYPES) if (pd[t]) S.stock[t] = (S.stock[t] || 0) + pd[t];
-    completePad(p);
+    if (!p) return;
+    while ((S.built[id] || 0) < LM_FREE_LV[id]) {
+      const pd = S.paid[id];
+      if (pd) for (const t of TYPES) if (pd[t]) S.stock[t] = (S.stock[t] || 0) + pd[t];
+      completePad(p);
+    }
   }
 
   // ---- 第6章: 砦に散らばった暖房機関の部品（近づくと拾う。光の柱で遠くから見える） ----
@@ -5931,6 +5935,13 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   addEventListener('pagehide', save);
 
   function setup() {
+    // 部品を集めて1段目だけできていたセーブ: 暖房機関を「動かす」まで完成させる（途中まで置いた資材は返す）
+    if ((S.parts6 || []).length >= PARTS6.length && (S.built.engine || 0) === 1) {
+      const pd = S.paid.engine;
+      if (pd) for (const t of TYPES) if (pd[t]) S.stock[t] = (S.stock[t] || 0) + pd[t];
+      delete S.paid.engine;
+      S.built.engine = 2;
+    }
     placeTowers(false);
     for (const p of pads) if (S.built[p.id] && p.kind !== 'up' && p.kind !== 'vtool' && p.kind !== 'furnace') placeBuilding(p, false);
     setFurnScale();
