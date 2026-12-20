@@ -18,8 +18,8 @@ import { createRocks, createWater } from './props.js';
 
 // high: パソコン向け / low: スマホ向け（鏡面反射・AO・ブルームなし、影は止める、草は少なめ）
 const QUALITY = {
-  high: { pr: 2, minPr: 0.75, shadow: 4096, ao: true, bloom: true, refl: 0.5, grass: 1, liveShadow: true, fastDof: false },
-  low: { pr: 2, minPr: 0.55, shadow: 1024, ao: false, bloom: false, refl: 0, grass: 0.3, liveShadow: false, fastDof: true },
+  high: { pr: 3, minPr: 0.75, shadow: 4096, ao: true, bloom: true, refl: 0.5, grass: 1, liveShadow: true, fastDof: false },
+  low: { pr: 3, minPr: 0.55, shadow: 1024, ao: false, bloom: false, refl: 0, grass: 0.3, liveShadow: false, fastDof: true },
 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -34,7 +34,11 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   const dpr = window.devicePixelRatio || 1;
   // 解像度は fps を見て自動で上げ下げする（まずは控えめから）
   const maxPr = Math.min(dpr, Q.pr), minPr = Math.min(maxPr, Q.minPr);
-  let pr = Math.min(maxPr, +(new URLSearchParams(location.search).get('pr')) || (quality === 'low' ? 0.85 : 1.5));
+  // 前回うまく回った解像度から始める（なければ控えめに）
+  const prKey = 'diorama-pr-' + quality;
+  let saved = 0;
+  try { saved = +localStorage.getItem(prKey) || 0; } catch {}
+  let pr = Math.max(minPr, Math.min(maxPr, +(new URLSearchParams(location.search).get('pr')) || saved || (quality === 'low' ? 1.0 : 1.5)));
   renderer.setPixelRatio(pr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -246,7 +250,7 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
   // ---- ループ ----
   const extras = [];
   const stats = { frames: 0 };
-  let fpsT = performance.now(), frames = 0, goodSecs = 0;
+  let fpsT = performance.now(), frames = 0, goodSecs = 0, holdUp = 0, settle = 2;
   const fixedPr = new URLSearchParams(location.search).has('fixedpr');
   renderer.setAnimationLoop(() => {
     const now = performance.now();
@@ -264,13 +268,22 @@ export async function createDiorama(canvas, { quality = 'high', onStatus } = {})
     frames++; stats.frames++;
     if (now - fpsT > 1000) {
       const fps = frames * 1000 / (now - fpsT);
-      // 自動解像度: 重ければ下げ、余裕があれば少しずつ上げる
-      if (!fixedPr && document.visibilityState === 'visible') {
+      // 自動解像度（目標 60fps）: 描く画素数 ∝ 解像度² なので、fps の比の平方根で寄せる
+      if (settle > 0) settle--;
+      else if (!fixedPr && document.visibilityState === 'visible') {
         let next = pr;
-        if (fps < 45) next = Math.max(minPr, pr * (fps < 30 ? 0.8 : 0.9));
-        else if (fps > 57 && ++goodSecs >= 3) { next = Math.min(maxPr, pr * 1.08); goodSecs = 0; }
-        if (fps <= 57) goodSecs = 0;
-        if (Math.abs(next - pr) > 0.01) { pr = next; renderer.setPixelRatio(pr); resize(); }
+        if (fps < 50) {
+          next = pr * Math.max(0.75, Math.sqrt(fps / 60));
+          holdUp = 10; // 下げた直後はしばらく上げない（行ったり来たりしないように）
+        } else if (holdUp > 0) holdUp--;
+        else if (fps > 70) next = pr * Math.min(1.25, Math.sqrt(fps / 62)); // 120Hz 画面で余裕がある
+        else if (fps >= 58 && ++goodSecs >= 4) { next = pr * 1.05; goodSecs = 0; } // 60Hz 画面は様子を見ながら
+        if (fps < 58) goodSecs = 0;
+        next = Math.max(minPr, Math.min(maxPr, next));
+        if (Math.abs(next - pr) > 0.01) {
+          pr = next; renderer.setPixelRatio(pr); resize(); settle = 1;
+          try { localStorage.setItem(prKey, pr.toFixed(3)); } catch {}
+        }
       }
       onStatus?.({ fps: Math.round(fps), backend, res: Math.round(pr / dpr * 100) }); frames = 0; fpsT = now;
     }
