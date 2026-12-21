@@ -3129,14 +3129,31 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     scene.add(p.g);
     const o = { p, g: p.g, x, z, face: R() * TAU, state, job: null, carrier: new Carrier(p.g, 4), t: R() * 2, task: '', tx: x, tz: z, node: null, moving: false, pers: pick(PERS_K), act: null, mate: null };
     if (state === 'wild' || state === 'sleep') setLying(p, true);
-    if (state === 'wild') {
-      o.label = mkLabel('bubble');
-      o.mound = meshOf(merged([part(Ico(0.7), SNOW, [0, 0, 0], [0, 0, 0], [1.5, 0.5, 1.2])]));
-      o.mound.position.set(x, 0, z + 0.3); scene.add(o.mound);
-    }
+    if (state === 'wild') { o.at = { x, z }; wildBits(o); }
     people.push(o);
     return o;
   }
+  // 雪に埋もれて助けを待つ姿（吹き出しと雪の山）
+  function wildBits(o) {
+    o.label = mkLabel('bubble');
+    o.mound = meshOf(merged([part(Ico(0.7), SNOW, [0, 0, 0], [0, 0, 0], [1.5, 0.5, 1.2])]));
+    o.mound.position.set(o.x, 0, o.z + 0.3); scene.add(o.mound);
+  }
+  // 倒れたら、連れていた人は見つけた場所へ戻って、また助けを待つ
+  function folkLost() {
+    let n = 0;
+    for (const o of people) {
+      if (!(o.state === 'follow' || (o.state === 'stun' && o.prev === 'follow')) || !o.at) continue;
+      o.state = 'wild'; o.prev = null; o.moving = false; o.warned = false;
+      o.x = o.at.x; o.z = o.at.z; o.g.position.set(o.x, 0, o.z);
+      setLying(o.p, true); wildBits(o); n++;
+    }
+    return n;
+  }
+  // 団体のうち、いま連れて歩いている人数
+  const following = (k) => people.filter((o) => o.caravan === k && (o.state === 'follow' || (o.state === 'stun' && o.prev === 'follow'))).length;
+  // 団体の課題の n/m: 村へ連れ帰った人数 + 連れて歩いている人数
+  const grpProg = (k, n) => [n - Math.max(0, S[k]) + following(k), n];
   function initPeople() {
     // 火が入っている村では、みんな家（テント・長屋・館）で寝ていた想定で、順に出てくる
     const hs = S.everLit ? homes() : [];
@@ -3980,7 +3997,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           burst(q.x, q.z, 0xffffff, 10);
         }
         const gn = o.caravan && (GROUPS[o.caravan].name || { caravan: 'キャラバンの人', wreck: '難破船の人', travel: '旅の人' }[o.caravan]);
-        say(o.caravan ? `🙌 ${gn}${GROUPS[o.caravan].spread ? 'を見つけた！' : 'たちを見つけた！'}村まで連れて帰ろう` : '🙌 生存者を見つけた！かまどまで連れて帰ろう'); snd.play('found');
+        const more = o.caravan && S[o.caravan] - following(o.caravan) > 0;
+        say(!o.caravan ? '🙌 生存者を見つけた！かまどまで連れて帰ろう' : more ? `🙌 ${gn}を見つけた！ほかの人も探そう` : `🙌 ${gn}${GROUPS[o.caravan].spread ? '' : 'たち'}がみんなそろった！かまどまで連れて帰ろう`); snd.play('found');
       } else if (d < 2.3 && !o.warned) { o.warned = true; say(full ? `🏘️ 村はもう${POP_MAX}人で満員。助けを待つ人たちのぶんもとってある` : freeBeds() > 0 ? '🛏️ 空いた寝床は、助けを待つ人たちのためにとってある' : '🛏️ 寝床が足りない…テントを建てよう'); }
       else if (d > 4) o.warned = false;
     } else if (o.state === 'follow') {
@@ -5019,13 +5037,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // クエスト
   // =====================================================================
   const padT = (id) => () => { const p = padById[id]; return padActive(p) ? padPos(p) : null; };
+  // 団体の課題では、まだ連れていない人がいればその人へ、全員連れたらかまどへ
   const wildT_ = () => {
-    const f = people.find((o) => o.state === 'follow');
-    if (f) return { x: 0, z: 3 };
+    const f = people.some((o) => o.state === 'follow');
     const car = QUESTS[S.q]?.grp;
+    if (f && !car) return { x: 0, z: 3 };
     let best = null, bd = 1e9;
     for (const o of people) if (o.state === 'wild' && (!car || o.caravan === car)) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < bd) { bd = d; best = o; } }
-    return best;
+    return best || (f ? { x: 0, z: 3 } : null);
   };
   // 地方のボス: その地方の見張り小屋を建てて、ボスをたおす（どちらが先でもよい）
   function qWatchBoss(t, id, bossT) {
@@ -5065,7 +5084,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: 'かまどを Lv7 に強化しよう', done: () => flv() >= 7, target: padT('furnace') },
     { t: '西の雪原にある凍った湖を見つけよう', done: () => !!S.found.lake, target: () => AREAS.lake },
     { t: '西の峠をひらいて近道をつくろう', done: () => S.built.pass_w > 0, target: padT('pass_w') },
-    { grp: 'caravan', t: '湖の向こうの遭難キャラバンを助けよう', prog: () => [4 - S.caravan, 4], done: () => S.caravan <= 0, target: () => (freeBeds() > 0 || people.some((o) => o.state === 'follow') ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
+    { grp: 'caravan', t: '湖の向こうの遭難キャラバンを助けよう', prog: () => grpProg('caravan', 4), done: () => S.caravan <= 0, target: () => groupT() },
     { t: '南東の雪原にあるという温泉を見つけよう', done: () => !!S.found.spring, target: () => AREAS.spring },
     { get t() { return upQuestT(7); }, prog: () => [Math.min(7, Math.max(...Object.keys(UPS).map(up))), 7], done: () => Object.keys(UPS).some((k) => up(k) >= 7), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
     { t: 'かまどを Lv8 に強化しよう', done: () => flv() >= 8, target: padT('furnace') },
@@ -5083,7 +5102,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: 'のろし台を2つ建てて、海への道を照らそう', prog: () => [(S.built.beacon1 ? 1 : 0) + (S.built.beacon2 ? 1 : 0), 2], done: () => S.built.beacon1 > 0 && S.built.beacon2 > 0, target: () => nearestOf(['beacon1', 'beacon2'].map((id) => padT(id)()).filter(Boolean)) },
     { t: '氷晶採掘場を建てて、氷晶掘りを任せよう', done: () => S.built.quarry > 0, target: padT('quarry') },
     { t: 'かまどを Lv11 に強化しよう', done: () => flv() >= 11, target: padT('furnace') },
-    { grp: 'wreck', t: '氷に閉ざされた難破船の人たちを助けよう', prog: () => [6 - S.wreck, 6], done: () => S.wreck <= 0, target: () => groupT() },
+    { grp: 'wreck', t: '氷に閉ざされた難破船の人たちを助けよう', prog: () => grpProg('wreck', 6), done: () => S.wreck <= 0, target: () => groupT() },
     { t: '岬に灯台の土台を築こう', done: () => (S.built.lighthouse || 0) >= 1, target: padT('lighthouse') },
     { get t() { return upQuestT(11); }, prog: () => [Math.min(11, Math.max(...Object.keys(UPS).map(up))), 11], done: () => Object.keys(UPS).some((k) => up(k) >= 11), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
     qWatchBoss('白熊をたおそう', 'bear', () => wolves.find((o) => o.bid === 'bear') || BEAR_HOME),
@@ -5091,7 +5110,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: '村を60人にしよう', prog: () => [Math.min(60, S.pop), 60], done: () => S.pop >= 60, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
     { t: 'かまどを Lv12 に強化しよう', done: () => flv() >= 12, target: padT('furnace') },
     { t: '灯台に火をともそう', done: () => (S.built.lighthouse || 0) >= 3, target: padT('lighthouse') },
-    { grp: 'travel', t: '灯台の光をたよりに来た旅人たちを迎えよう', prog: () => [5 - S.travel, 5], done: () => S.travel <= 0, target: () => groupT() },
+    { grp: 'travel', t: '灯台の光をたよりに来た旅人たちを迎えよう', prog: () => grpProg('travel', 5), done: () => S.travel <= 0, target: () => groupT() },
     ...chapterQuests(),
   ];
   if (QUESTS.length !== CH[11]) console.error('quest count', QUESTS.length, CH[11]);
@@ -5116,7 +5135,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       t, prog: () => [Math.min(n, S[IN_KEY[res]]), n], done: () => S[IN_KEY[res]] >= n,
       target: () => (player.carrier.count(res) ? { x: PILE[res].x, z: PILE[res].z + 0.8 } : (regAt(player.x, player.z) === regAt(AREAS[area].x, AREAS[area].z) && nearestNode(node, player, true)) || findT(area)),
     });
-    const qG = (t, key) => ({ grp: key, t, prog: () => [GROUPS[key].n - S[key], GROUPS[key].n], done: () => S[key] <= 0, target: () => groupT() });
+    const qG = (t, key) => ({ grp: key, t, prog: () => grpProg(key, GROUPS[key].n), done: () => S[key] <= 0, target: () => groupT() });
     const qBoss = (t, id) => ({ ...qWatchBoss(t, id, () => wolves.find((o) => o.bid === id) || (regAt(player.x, player.z) === REG[BOSSES[id].rg] ? BOSSES[id].home : rOut(REG[BOSSES[id].rg]))) });
     const qPop = (n) => ({ t: `村を${n}人にしよう`, prog: () => [Math.min(n, S.pop), n], done: () => S.pop >= n, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) });
     const std = (c, gapT, findTxt, a3, a4, grp, lmId, bossT, pop) => {
@@ -5158,11 +5177,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     at(Q7, { t: '夜の光の道をたどって、星の泉へ行こう', done: () => !!S.found.starpool,
       target: () => (regAt(player.x, player.z) !== REG.aurora ? findT('aurora') : pathK() ? path7Next() : PATH7[0]) });
     at(Q8, { grp: 'climbers', t: 'のろしを3つ灯して、登山隊を助けよう',
-      prog: () => (S.cairns8.length < 3 ? [S.cairns8.length, 3, 'のろし '] : [GROUPS.climbers.n - S.climbers, GROUPS.climbers.n, '登山隊 ']),
+      prog: () => (S.cairns8.length < 3 ? [S.cairns8.length, 3, 'のろし '] : [...grpProg('climbers', GROUPS.climbers.n), '登山隊 ']),
       done: () => S.climbers <= 0, target: () => (S.cairns8.length < 3 ? (regAt(player.x, player.z) === REG.yeti ? nextCairn() : findT('yeti')) : groupT()) });
-    at(Q9, { grp: 'citizens', t: 'たいまつで扉をとかして、都の人を助けよう', prog: () => [GROUPS.citizens.n - S.citizens, GROUPS.citizens.n],
+    at(Q9, { grp: 'citizens', t: 'たいまつで扉をとかして、都の人を助けよう', prog: () => grpProg('citizens', GROUPS.citizens.n),
       done: () => S.citizens <= 0,
-      target: () => (people.some((o) => o.state === 'follow' || (o.state === 'wild' && o.caravan === 'citizens')) || S.doors9.length >= DOORS9.length ? groupT() : regAt(player.x, player.z) !== REG.city ? findT('city') : torchT > 0 ? nextDoor() : BRAZ9) });
+      target: () => (people.some((o) => o.state === 'wild' && o.caravan === 'citizens') || S.doors9.length >= DOORS9.length ? groupT() : regAt(player.x, player.z) !== REG.city ? findT('city') : torchT > 0 ? nextDoor() : BRAZ9) });
     at(Q10, { t: '灯のかけらを5つ集めて、永遠の灯の台座を築こう', prog: () => [Math.min(5, S.embers10 || 0), 5],
       done: () => (S.embers10 || 0) >= 5 && (lmDone('flame'), true),
       target: () => {
@@ -5175,9 +5194,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       target: () => (regAt(player.x, player.z) === REG.tower ? tdoorStand : findT('tower')) });
     return list;
   }
-  // 助けを待つ人たち（寝床が足りなければ、建てられる寝床へ）
+  // 助けを待つ人たち（団体は寝床が足りなくても詰め合って受け入れるので、いれば必ずその人へ。いなければ建てられる寝床へ）
   function groupT() {
-    if (freeBeds() > 0 || people.some((o) => o.state === 'follow')) return wildT_();
+    const t = wildT_();
+    if (t) return t;
     return nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos));
   }
   function nearestOf(list) {
@@ -5423,6 +5443,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const dogs = DOGS.filter((d) => d.state === 'follow').length;
     player.carrier.clear(); player.dump = null;
     dogsLost(); const ex = extrasLost();
+    const folk = folkLost();
     // 雪原で倒れたら、前哨キャンプがあればそこで目覚める
     const op = zoneOf(player.x, player.z) === 2 ? nearestOf(pads.filter((p) => p.kind === 'outpost' && S.built[p.id])) : null, atOp = !!op;
     if (atOp) { player.x = op.x; player.z = op.z + 2.2; } else { player.x = 0; player.z = 3.2; }
@@ -5431,7 +5452,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.faint++; S.faints = (S.faints || 0) + 1;
     snd.play('faint');
     const msg = atOp ? why.replace('かまどのそば', op.title || '前哨キャンプ') : why;
-    ui.lost = { k: (ui.lost?.k || 0) + 1, why: msg, items: TYPES.filter((t) => lost[t]).map((t) => ({ icon: ICON[t], n: lost[t] })), dogs, pets: ex.pet, wisps: ex.wisp };
+    ui.lost = { k: (ui.lost?.k || 0) + 1, why: msg, items: TYPES.filter((t) => lost[t]).map((t) => ({ icon: ICON[t], n: lost[t] })), dogs, pets: ex.pet, wisps: ex.wisp, folk };
   }
   // 今いる場所（名所 / 村 / 峠 / 雪原）
   function areaAt(x, z) {
