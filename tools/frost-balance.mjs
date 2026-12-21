@@ -51,14 +51,14 @@ const ironUp = (n) => { if (n <= 5) return {}; const c = { iron: 4 * (n - 5) }; 
 const UPS = { coat: (n) => ({ wood: 10 * n, meat: 8 * n, ...ironUp(n) }), axe: (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) }), boots: (n) => ({ coal: 6 * n, meat: 6 * n, ...ironUp(n) }) };
 const ARMOR = [{ wood: 120, meat: 60, iron: 30 }, { wood: 200, meat: 90, iron: 50, crystal: 15 }, { wood: 300, meat: 120, iron: 70, crystal: 25, obsidian: 15 }, { wood: 400, meat: 150, iron: 90, crystal: 35, obsidian: 25, gear: 15 }, { wood: 500, meat: 180, iron: 110, crystal: 45, obsidian: 35, gear: 25, star: 12 }];
 const armorCh = [3, 3, 4, 6, 7];
-const AXE_STEPS = [[12], [13, 15], [16, 18, 19], [21, 22], [24, 25]]; // 斧 Lv11〜15 = 前の段をまとめたもの
+const AXE_STEPS = [[12], [13, 15], [16, 18, 19], [21, 22], [24, 25]]; // 斧 Lv11〜15 = 前の段をまとめたもの（材料は一番上の段の分）
 const axeK = (lv) => (lv <= 10 ? lv : AXE_STEPS[lv - 11].at(-1)); // 上げられるかまど Lv の目安（材料の一番上の段）
 const axeTop = (c) => { let n = 0; while (n < 15 && axeK(n + 1) <= FMAX(c)) n++; return n; };
 let prevEq = { coat: 0, axe: 0, boots: 0 };
 for (let c = 1; c <= 10; c++) {
   const eq = {}; const add = (o) => { for (const r in o) eq[r] = (eq[r] || 0) + o[r]; };
   const tgt = { coat: Math.min(10, FMAX(c)), boots: Math.min(10, FMAX(c)), axe: axeTop(c) }; // 斧は Lv15 まで（その章のかまど Lv で上げられる段まで）
-  for (const k in tgt) { for (let n = prevEq[k] + 1; n <= tgt[k]; n++) { if (k === 'axe' && n > 10) AXE_STEPS[n - 11].forEach((j) => add(UPS.axe(j))); else add(UPS[k](n)); } prevEq[k] = tgt[k]; }
+  for (const k in tgt) { for (let n = prevEq[k] + 1; n <= tgt[k]; n++) add(UPS[k](k === 'axe' ? axeK(n) : n)); prevEq[k] = tgt[k]; }
   armorCh.forEach((ac, i) => { if (ac === c) add(ARMOR[i]); });
   costs[c].eq = eq;
 }

@@ -181,18 +181,13 @@ const ARMOR_COST = [
 const MAX_UP = 20;
 // 斧が Lv25 まであった頃の 1 段ぶんの材料（いまの各段は、この何段ぶんかをまとめたもの）
 const axeOldCost = (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) });
-// 斧 Lv11〜15 の各段 = Lv20 まであった頃の段（Lv25 まであった頃の数で）をまとめたもの。材料の合計は Lv20 まであった頃と同じ。
-// 上げられるのは まとめた中で一番上の段のかまど Lv から（Lv11 第3章、Lv12 第5章、Lv13 第7章、Lv14 第9章、Lv15 第10章）
+// 斧 Lv11〜15 の各段 = Lv20 まであった頃の段（Lv25 まであった頃の数で）をまとめたもの（古いセーブの読みかえに使う）。
+// 材料は まとめた中で一番上の段の 1 段ぶんだけ（段が減ったぶん、合計もへらした）。上げられるのは その段のかまど Lv から（Lv11 第3章、Lv12 第5章、Lv13 第7章、Lv14 第9章、Lv15 第10章）
 const AXE_STEPS = [[12], [13, 15], [16, 18, 19], [21, 22], [24, 25]];
 // 斧の効き目の Lv（Lv10 までは同じ）。どの章でも Lv20 まであった頃に上げられた強さ以上になるように（Lv15 は前の最大よりすこし強い）
 const AXE_POW = [13, 18, 22, 25, 27];
 const axeK = (lv) => (lv <= 10 ? lv : AXE_POW[Math.min(lv, 15) - 11]);
-const axeCost = (n) => {
-  if (n <= 10) return axeOldCost(n);
-  const c = {};
-  for (const k of AXE_STEPS[n - 11]) for (const [t, v] of Object.entries(axeOldCost(k))) c[t] = t === 'flv' ? Math.max(c[t] || 0, v) : (c[t] || 0) + v;
-  return c;
-};
+const axeCost = (n) => axeOldCost(n <= 10 ? n : AXE_STEPS[n - 11].at(-1));
 // Lv20 まであった頃の斧の段 → その強さ（前の Lv25 での段）
 const axeK20 = (lv) => (lv <= 10 ? lv : Math.round(10 + 1.5 * (lv - 10)));
 // 装備クエストで求める斧の Lv（章 → Lv。その章のかまど Lv で上げられる段）。斧のクエストは1章おき、間の章は仲間の修行
@@ -4305,7 +4300,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     else if (T.k === 'fall') { if (inR(player, AREAS.falls, FALLS_R) && near.some((o) => inR(o, AREAS.falls, FALLS_R + 2))) add = dt; }
     else if (T.k === 'fire') { if (night && lit() && Math.hypot(player.x, player.z) < 7) add = dt; }
     else if (T.k === 'run') {
-      if (!riding && zoneOf(player.x, player.z) === 2 && trainPos) add = Math.min(2, Math.hypot(player.x - trainPos.x, player.z - trainPos.z));
+      if (zoneOf(player.x, player.z) === 2 && trainPos) add = Math.min(riding ? 4 : 2, Math.hypot(player.x - trainPos.x, player.z - trainPos.z));
       trainPos = { x: player.x, z: player.z };
     }
     if (add > 0) { trainOn = true; trainAdd(add); }
