@@ -170,11 +170,22 @@ window.__frostBot = (e) => {
     // 仲間（第3章〜）: 村にいるときに呼ぶ。ボスのクエストでは、仲間を連れて、いまできる修行（温泉・滝・夜のかまど）を先にすませる
     st.allyT = (st.allyT || 0) - dt;
     if (S.q >= 37 && st.allyT <= 0 && Math.hypot(P.x, P.z) < 30 && d.allies().length < d.allyMax()) { st.allyT = 5; e.callAllies(); }
-    if (/たおそう/.test(d.quests[S.q]?.t || '') && S.q >= 37) {
+    if (/たおそう|修行/.test(d.quests[S.q]?.t || '') && S.q >= 37) {
       const T = d.curTrain();
       if (!d.allies().length) { st.act = 'call allies'; steer(0, 3, 2, dt); return; }
       if (T && (T.k === 'bath' || T.k === 'fall')) { const A = B.AREAS[T.k === 'bath' ? 'spring' : 'falls']; st.act = 'train ' + T.k; steer(A.x, A.z - (T.k === 'fall' ? 1.5 : 0), 1, dt); return; }
       if (T && T.k === 'fire' && isNight()) { st.act = 'train fire'; steer(0, 3, 1.5, dt); return; }
+      // 修行のクエスト（第4・6・8章）: オオカミは近くのを狩り、いなければ暖かい輪の外で待つ。歩く修行は雪原を回る（犬ぞりでも進む）
+      if (T && /修行/.test(d.quests[S.q]?.t || '') && P.hp > B.hpMax() * 0.6) {
+        if (T.k === 'wolf') {
+          let best = null, bd = 60;
+          for (const o of d.wolves) if (!o.boss && o.kind !== 'boss') { const dd = dist(o, P); if (dd < bd) { bd = dd; best = o; } }
+          st.act = 'train wolf'; const r = B.heatR() + 6;
+          if (best) steer(best.x, best.z, 1.2, dt); else steer(0, r, 1.5, dt);
+          return;
+        }
+        if (T.k === 'run') { st.act = 'train run'; st.runA = (st.runA || 0) + dt * 0.05; const r = B.heatR() + 8; steer(Math.cos(st.runA) * r, Math.sin(st.runA) * r, 2, dt); return; }
+      }
     }
     // かまどの火（火夫小屋ができるまで。できてからも、火夫の補給が追いつかず残りわずかなら自分でくべる）
     if (S.everLit && S.fuel < B.maxFuel() * (S.built.stoker ? 0.12 : 0.35)) {
