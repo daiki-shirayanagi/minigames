@@ -201,6 +201,7 @@
           {:else}
             <div class="losttitle empty">🎒 荷物は空だったので、なにも失わなかった</div>
           {/if}
+          {#if lostFx.folk}<div class="lostdog">🙍 連れていた人たちは、見つけた場所へ戻ってしまった</div>{/if}
           {#if lostFx.dogs}<div class="lostdog">🐕 ついてきていた犬は、元いた場所へ帰ってしまった</div>{/if}
         </div>
       </div>
