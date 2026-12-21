@@ -510,7 +510,7 @@ function build(scene) {
 let carton = null; // 持っているときのミルク
 // どの道具を、どのモデルに、どう差しかえるか
 const SKINS = {
-  beans: { file: 'beans', h: 0.55 }, paper: { file: 'paper', h: 0.4 }, cups: { file: 'cups', w: 0.52 }, choco: { file: 'choco', h: 0.5 }, dough: { file: 'dough', w: 0.5 },
+  beans: { file: 'beans', h: 0.55 }, cups: { file: 'cups', w: 0.52 }, choco: { file: 'choco', h: 0.5 }, dough: { file: 'dough', w: 0.5 },
   stand: { file: 'stand', h: 0.42 }, trash: { file: 'trash', h: 0.5 },
   ice: { file: 'icepail', h: 0.5 }, milk: { file: 'milk', h: 0.44 },
   grinder: { file: 'grinder', h: 0.95, hide: (o) => allBut(o, o.dose, o.dose2), after: (o) => { o.beansIn = new THREE.Group(); } },
