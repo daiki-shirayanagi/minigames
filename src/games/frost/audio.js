@@ -228,6 +228,11 @@ export function createAudio() {
     step(v) { // 雪を踏む
       noise({ dur: 0.07, vol: 0.09 * v, type: 'bandpass', f: 1800 + Math.random() * 900, q: 0.7 });
     },
+    chime(v, i = 0) { // 光の道の石を踏む（泉に近づくほど音が上がる）
+      const m = 72 + [0, 2, 4, 7, 9, 12, 14, 16, 19][Math.min(8, Math.floor(i / 2))];
+      tone({ f: mtof(m), dur: 0.5, vol: 0.12 * v, type: 'sine' });
+      tone({ f: mtof(m + 12), dur: 0.3, vol: 0.04 * v, type: 'triangle' });
+    },
     tap() { tone({ f: 880, dur: 0.06, vol: 0.12, type: 'triangle' }); },
   };
   const MIN_GAP = { chop: 0.06, mine: 0.06, put: 0.035, step: 0.05, arrow: 0.08, pick: 0.04, howl: 3, hit: 0.05, feed: 0.12, pop: 0.08 };
@@ -238,12 +243,12 @@ export function createAudio() {
   }
   const later = (s, fn) => setTimeout(() => ctx && fn(), s * 1000);
 
-  function play(name, v = 1) {
+  function play(name, v = 1, a) {
     if (!ctx || v <= 0.02) return;
     const now = ctx.currentTime;
     if (last[name] && now - last[name] < (MIN_GAP[name] || 0.03)) return;
     last[name] = now;
-    try { FX[name]?.(v); } catch {}
+    try { FX[name]?.(v, a); } catch {}
   }
 
   // ---------- 村人の弾き語り（BGM の和音に合わせてかき鳴らす） ----------
