@@ -202,7 +202,74 @@ function mkScoop(full) {
 }
 
 // ---------- 人（ちびキャラ） ----------
-function mkPerson(L) {
+// 髪・服・小物は Meshy のパーツ（灰色で作って、人ごとの色をかける）。読み込むまでは手作りの形
+// 置き方: w|h で大きさ、x/y/z と ay（'min' | 'max' | 'c'）・az（'max' | 'c'）で位置、rx/rz で傾き、sy で縦だけ縮める
+const HAIR_PART = {
+  short: { w: 0.86, y: 0.44, sy: 0.92, ay: 'max', z: -0.02 },
+  bob: { w: 0.88, y: 0.47, sy: 0.86, ay: 'max', z: -0.02 },
+  long: { w: 0.98, y: 0.47, sy: 0.9, ay: 'max', z: -0.03 },
+  bun: { w: 0.84, y: 0.61, ay: 'max', z: -0.03 },
+  curly: { w: 1.02, y: 0.5, ay: 'max', z: -0.04 },
+  pony: { w: 0.92, y: 0.46, sy: 0.92, ay: 'max', z: -0.05, ry: 0.7 },
+};
+const BODY_PART = {
+  tee: { h: 0.56 }, shirt: { h: 0.58 }, hoodie: { h: 0.6 }, suit: { h: 0.6, mask: true }, knit: { h: 0.58 },
+  apron: { h: 0.62, fixed: true }, chef: { h: 0.6, fixed: true },
+};
+const ACC_PART = {
+  glasses: { w: 0.5, y: 0.0, ay: 'c', z: 0.42, az: 'max', fixed: true },
+  beret: { w: 0.8, y: 0.24, ay: 'min', x: -0.04, z: -0.04, rz: 0.2 },
+  cap: { w: 0.72, y: 0.14, ay: 'min', z: 0.1, rx: -0.12 },
+  phones: { w: 0.9, y: 0.44, ay: 'max', sy: 0.78, fixed: true },
+  ribbon: { w: 0.3, y: 0.3, ay: 'c', x: 0.2, z: 0.06, rz: -0.35, fixed: true },
+  toque: { w: 0.44, y: 0.2, ay: 'min', fixed: true },
+};
+const partCache = new Map();
+const getPart = (name) => {
+  let e = partCache.get(name);
+  if (!e) { e = { src: null }; e.p = loadModel(name).then((s) => (e.src = s), () => null); partCache.set(name, e); }
+  return e;
+};
+// 灰色の所にだけ色をのせる（mask: 白に近い所＝シャツなども残す）
+const tintCache = new Map();
+function tintMat(map, color, mask) {
+  const k = `${map?.uuid}|${color}|${mask ? 1 : 0}`;
+  let m = tintCache.get(k);
+  if (!m) {
+    m = new THREE.MeshToonMaterial({ map, gradientMap: grad });
+    const tint = new THREE.Color(color);
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uTint = { value: tint };
+      sh.fragmentShader = 'uniform vec3 uTint;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { vec3 t = diffuseColor.rgb; float mx = max(t.r, max(t.g, t.b)), mn = min(t.r, min(t.g, t.b));
+          float w = smoothstep(0.16, 0.05, mx - mn)${mask ? ' * smoothstep(0.82, 0.66, mx)' : ''};
+          diffuseColor.rgb = mix(t, min(t / max(0.42, mx) * 0.95, vec3(1.2)) * uTint, w); }`);
+    };
+    m.customProgramCacheKey = () => 'tint' + (mask ? 1 : 0);
+    tintCache.set(k, m);
+  }
+  return m;
+}
+function wear(parent, old, name, o, tint) {
+  const e = getPart(name);
+  const go = () => {
+    if (!e.src) return;
+    const m = e.src.clone(true);
+    m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0); m.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3());
+    const k = o.w ? o.w / s.x : o.h / s.y;
+    m.scale.set(k, k * (o.sy || 1), k); m.updateMatrixWorld(true); b.setFromObject(m);
+    const c = b.getCenter(new THREE.Vector3());
+    const y = o.ay === 'max' ? b.max.y : o.ay === 'c' ? c.y : o.ay === 'min' ? b.min.y : b.max.y;
+    const z = o.az === 'max' ? b.max.z : c.z;
+    m.position.set((o.x || 0) - c.x, (o.y ?? 0) - y, (o.z || 0) - z);
+    m.traverse((c) => { if (!c.isMesh) return; c.castShadow = c.receiveShadow = false; if (!o.fixed) c.material = tintMat(c.material.map, tint, o.mask); });
+    for (const p of old) p.removeFromParent();
+    parent.add(m);
+  };
+  if (e.src) go(); else e.p.then(go);
+}
+export function mkPerson(L) {
   const g = new THREE.Group();
   const skin = toon(hex(L.skin)), hair = toon(hex(L.hair)), top = toon(hex(L.top === 'apron' || L.top === 'chef' ? '#fbfbf8' : L.color));
   const body = mesh(geo(THREE.CapsuleGeometry, 0.27, 0.3, 6, 16), top, 0, -0.18, 0); body.scale.set(1.1, 1, 0.85); g.add(body);
@@ -210,10 +277,12 @@ function mkPerson(L) {
   if (L.top === 'suit' || L.top === 'shirt') { const c = mesh(geo(THREE.ConeGeometry, 0.08, 0.14, 3), toon(0xffffff), 0, 0.08, 0.2); c.rotation.x = Math.PI; g.add(c); }
   if (L.top === 'suit') { const t = rbox(0.04, 0.14, 0.02, 0.01, 0xc0392b); t.position.set(0, 0.01, 0.24); g.add(t); }
   if (L.top === 'hoodie') { const h = tor(0.17, 0.05, hex(L.color)); h.rotation.x = Math.PI / 2.4; h.position.set(0, 0.14, -0.05); g.add(h); }
+  const bodyOld = [...g.children];
   const head = new THREE.Group(); head.position.y = 0.45; g.add(head);
   const face = sph(0.36, skin); face.scale.set(1, 0.94, 0.95); head.add(face);
   for (const s of [-1, 1]) head.add(sph(0.07, skin).translateX(0.35 * s).translateY(-0.02));
   // 髪
+  const h0 = head.children.length;
   const cap = sph(0.385, hair, 0, Math.PI * 2, 0, Math.PI * 0.52); cap.rotation.x = -0.42; cap.position.set(0, 0.02, -0.02); cap.scale.set(1, 0.95, 1);
   if (L.style === 'bald') {
     for (const s of [-1, 1]) { const t = sph(0.11, hair); t.position.set(0.31 * s, 0.05, -0.08); head.add(t); }
@@ -228,6 +297,7 @@ function mkPerson(L) {
     if (L.style === 'bob' || L.style === 'long') { const b = sph(0.39, hair, Math.PI, Math.PI, Math.PI * 0.4, Math.PI * 0.6); b.position.set(0, L.style === 'long' ? -0.12 : -0.02, -0.05); b.scale.set(1.02, L.style === 'long' ? 1.5 : 1.05, 0.95); b.material = toon(hex(L.hair), { side: THREE.DoubleSide }); head.add(b);
       for (const sx of [-1, 1]) { const f = sph(0.12, hair); f.scale.set(0.6, L.style === 'long' ? 2.2 : 1.4, 0.9); f.position.set(0.33 * sx, L.style === 'long' ? -0.15 : -0.05, 0.02); head.add(f); } }
   }
+  const hairOld = head.children.slice(h0);
   if (L.beard) { const b = sph(0.3, hair, 0, Math.PI, Math.PI * 0.66, Math.PI * 0.34); b.position.set(0, -0.02, 0.07); head.add(b); }
   // 顔
   const eyes = [];
@@ -242,6 +312,7 @@ function mkPerson(L) {
   for (const s of [-1, 1]) { const b = rbox(0.09, 0.02, 0.02, 0.008, 0x2b1d16); b.position.set(0.13 * s, 0.11, 0.32); head.add(b); brows.push(b); }
   const sweat = sph(0.04, 0x7cc4ff); sweat.scale.set(0.8, 1.2, 0.8); sweat.position.set(0.33, 0.2, 0.15); head.add(sweat);
   // 小物
+  const a0 = head.children.length;
   const A = L.acc;
   if (A === 'glasses') { for (const s of [-1, 1]) head.add(tor(0.075, 0.011, 0x3a3330).translateX(0.13 * s).translateZ(0.34)); }
   if (A === 'beret') { const b = sph(0.34, hex(L.beretColor || '#3d405b')); b.scale.set(1.08, 0.3, 1.08); b.position.set(-0.04, 0.4, -0.04); b.rotation.z = 0.2; head.add(b); }
@@ -249,9 +320,15 @@ function mkPerson(L) {
   if (A === 'phones') { const p = tor(0.38, 0.03, 0x33363d, Math.PI); p.position.y = 0.02; head.add(p); for (const s of [-1, 1]) head.add(cyl(0.09, 0.09, 0.07, 0xe0892f).rotateZ(Math.PI / 2).translateY(-0.38 * s)); }
   if (A === 'ribbon') { for (const s of [-1, 1]) { const r = mesh(geo(THREE.ConeGeometry, 0.07, 0.12, 4), toon(0xff6f91)); r.rotation.z = (Math.PI / 2) * s; r.position.set(0.18 + 0.07 * s, 0.32, 0.08); head.add(r); } }
   if (A === 'toque') { const t = cyl(0.25, 0.22, 0.28, 0xffffff); t.position.y = 0.42; head.add(t); for (const x of [-0.13, 0, 0.13]) head.add(sph(0.14, 0xffffff).translateX(x).translateY(0.58)); }
+  const accOld = head.children.slice(a0);
+  // Meshy のパーツに着せかえ（読み込めたら）
+  if (HAIR_PART[L.style]) wear(head, hairOld, 'hair_' + L.style, HAIR_PART[L.style], L.hair);
+  else if (L.style === 'spiky') wear(head, [cap], 'hair_short', { ...HAIR_PART.short, y: 0.42 }, L.hair); // とげとげは短髪＋角
+  if (BODY_PART[L.top]) wear(g, bodyOld, 'body_' + L.top, { y: 0.2, ay: 'max', ...BODY_PART[L.top] }, L.color);
+  if (ACC_PART[A]) wear(head, accOld, 'acc_' + A, ACC_PART[A], A === 'beret' ? L.beretColor || '#3d405b' : L.capColor || L.color);
   return { g, head, eyes, mouth, brows, sweat, blush };
 }
-function setMood(P, mood, t, seed) {
+export function setMood(P, mood, t, seed) {
   const blink = (t * 0.9 + seed) % 4.2 < 0.12;
   const happy = mood === 'happy';
   for (const e of P.eyes) { e.scale.y = happy ? 0.35 : blink ? 0.15 : 1.3; e.userData.hl.visible = !happy && !blink; }
