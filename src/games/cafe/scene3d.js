@@ -467,7 +467,14 @@ function build(scene) {
   B.machine = mkMachine(); B.machine2 = mkMachine();
   B.espresso = (() => { const body = rbox(0.7, 0.36, 0.5, 0.08, 0xc9cdd2); body.position.y = 0.5; const top = rbox(0.72, 0.06, 0.52, 0.02, 0xaab0b7); top.position.y = 0.7;
     const head = cyl(0.08, 0.08, 0.06, 0x8d939a); head.position.set(0, 0.29, 0.14); const pf = rbox(0.24, 0.04, 0.06, 0.015, 0x2a2a2a); pf.position.set(0.12, 0.25, 0.16);
-    const dosed = cyl(0.07, 0.07, 0.03, 0x6b3b1e); dosed.position.set(0, 0.25, 0.14);
+    // 粉をセットしたときだけ出るポルタフィルター（2つのグループに黒い持ち手）
+    const dosed = new THREE.Group();
+    for (const sx of [-1, 1]) {
+      const pfg = new THREE.Group(); pfg.position.set(0.155 * sx, 0.255, 0.07);
+      const bk = cyl(0.062, 0.05, 0.05, 0xb9c1c9); const puck = cyl(0.052, 0.052, 0.012, 0x6b3b1e); puck.position.y = 0.026;
+      const arm = rbox(0.045, 0.045, 0.27, 0.018, 0x1f1f22); arm.position.set(0.07 * sx, -0.01, 0.15); arm.rotation.y = 0.45 * sx;
+      pfg.add(bk, puck, arm); dosed.add(pfg);
+    }
     const tray = rbox(0.6, 0.04, 0.36, 0.015, 0x8d939a); tray.position.set(0, 0.02, 0.08);
     const legs = rbox(0.7, 0.3, 0.2, 0.04, 0xb4b9bf); legs.position.set(0, 0.17, -0.15);
     const light = sph(0.035, 0x555555); light.position.set(0.25, 0.58, 0.26);
