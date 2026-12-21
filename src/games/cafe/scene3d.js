@@ -362,8 +362,8 @@ function build(scene) {
   B.glasses = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.07, 0]]) { const c = mkCup('glass'); c.position.set(x, y, z); g.add(c); } return { g }; })();
   B.cups = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.06, 0.2]]) { const c = mkCup('cup'); c.position.set(x, y, z); g.add(c); } return { g }; })();
   // 製氷機・冷蔵庫（いちばん手前の段。読み込むまではただの箱）
-  B.ice = (() => { const b = rbox(1.75, 0.78, 0.62, 0.06, 0xc9cdd2); b.position.y = 0.39; return { g: grp(b) }; })();
-  B.milk = (() => { const b = rbox(2.3, 0.78, 0.62, 0.06, 0xd5d9de); b.position.y = 0.39; return { g: grp(b) }; })();
+  B.ice = (() => { const b = rbox(0.8, 0.7, 0.66, 0.06, 0xc9cdd2); b.position.y = 0.35; return { g: grp(b) }; })();
+  B.milk = (() => { const b = rbox(0.9, 0.9, 0.6, 0.06, 0xd5d9de); b.position.y = 0.45; return { g: grp(b) }; })();
   // 持っているときのミルク（パック）
   carton = (() => { const b = rbox(0.24, 0.36, 0.24, 0.02, 0xffffff); b.position.y = 0.18; const band = rbox(0.25, 0.1, 0.25, 0.01, 0x5b8bd9); band.position.y = 0.2;
     const roof = mesh(geo(THREE.CylinderGeometry, 0.01, 0.17, 0.12, 4), toon(0xe8eef3), 0, 0.42, 0); roof.rotation.y = Math.PI / 4; return { g: grp(b, band, roof) }; })();
@@ -504,7 +504,7 @@ let carton = null; // 持っているときのミルク
 const SKINS = {
   beans: { file: 'beans', h: 0.55 }, paper: { file: 'paper', h: 0.4 }, cups: { file: 'cups', w: 0.52 }, choco: { file: 'choco', h: 0.5 }, dough: { file: 'dough', w: 0.5 },
   stand: { file: 'stand', h: 0.42 }, trash: { file: 'trash', h: 0.5 },
-  ice: { file: 'uc_ice', w: 1.5, h: 1.15, d: 0.66 }, milk: { file: 'uc_fridge', w: 2.3, h: 0.78, d: 0.62 }, // 業務用の台下製氷機・台下冷蔵庫
+  ice: { file: 'uc_ice', h: 1.1 }, milk: { file: 'uc_fridge', h: 0.9 }, // 業務用の台下製氷機・台下冷蔵庫
   grinder: { file: 'grinder', h: 0.95, hide: (o) => allBut(o, o.dose, o.dose2), after: (o) => { o.beansIn = new THREE.Group(); } },
   stove: { file: 'stove', w: 0.6, hide: (o) => allBut(o, o.flame), after: (o) => { o.flame.position.y = o.top - 0.04; } },
   kettle: { file: 'kettle', w: 0.62, rotY: Math.PI, at: [0.06, 0, 0], hide: (o) => [...o.body.children], parent: (o) => o.body, after: (o, m) => { // 注ぎ口の先（いちばん右の点）からお湯を出す
@@ -730,7 +730,7 @@ export function createScene(canvas) {
     });
     L.shelf.forEach((id, i) => { P[id] = new THREE.Vector3(-1.95 + (i + 0.5) * (3.9 / L.shelf.length), 0, shelfZ); });
     // いちばん手前の段（製氷機・冷蔵庫）は左から
-    for (const id of L.front) P[id] = new THREE.Vector3(id === 'ice' ? -1.3 : 0.95, 0, FZ); // 台下機は横いっぱいに並べる
+    for (const id of L.front) P[id] = new THREE.Vector3(id === 'ice' ? -1.3 : -0.2, 0, FZ);
     // コーヒーマシンのころは、グラインダーを枠の左に寄せて、右の粉がマシンと重ならないように
     if (L.srv.length && P.grinder) P.grinder.x -= 0.2;
     // コーヒーマシンのころのサーバー: マシンの上か、サーバー置きのそれぞれの場所
