@@ -8,6 +8,7 @@ import {
 import { height, PATH, POND, R, pondD } from './layout.js';
 import { mulberry32 } from './noise.js';
 import { wind } from './grass.js';
+import { gltf } from './assets.js';
 
 const iattr = (arr, size) => instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(arr), size));
 
@@ -182,7 +183,7 @@ function birds() {
 
 // ---- 散歩する人（麦わら帽子）。夜はランタンを提げる ----
 function walker(lowQuality) {
-  const H = 0.2; // 身長
+  const H = 0.34; // 身長（島全体を見た時にも人だと分かる大きさ。実寸よりやや大きめ）
   const root = new THREE.Group();
   const mat = (c, r = 0.8) => { const m = new THREE.MeshStandardNodeMaterial({ color: c }); m.roughness = r; return m; };
   const skin = mat(0xd9a77f, 0.6), shirt = mat(0xe9e3d3), pants = mat(0x34405a), shoe = mat(0x3a2a20), straw = mat(0xd8b46a, 0.9), band = mat(0x7a2a22);
@@ -230,7 +231,7 @@ function walker(lowQuality) {
   const lm = new THREE.MeshStandardNodeMaterial({ color: 0x222018 });
   const glass = new THREE.MeshBasicNodeMaterial();
   const uGlow = uniform(0);
-  glass.colorNode = vec3(1.0, 0.62, 0.22).mul(uGlow.mul(6).add(0.15));
+  glass.colorNode = vec3(1.0, 0.62, 0.22).mul(uGlow.mul(2.6).add(0.15));
   const box = new THREE.Mesh(new THREE.BoxGeometry(0.03 * H / 0.2, 0.04 * H / 0.2, 0.03 * H / 0.2), glass);
   const lid = new THREE.Mesh(new THREE.ConeGeometry(0.024 * H / 0.2, 0.015 * H / 0.2, 4), lm);
   lid.position.y = 0.027 * H / 0.2;
@@ -238,12 +239,51 @@ function walker(lowQuality) {
   lantern.add(box, lid);
   lantern.position.set(0, -0.43 * H, 0.01);
   arms[1].add(lantern);
-  const light = new THREE.PointLight(0xffa850, 0, 1.6, 2);
+  const light = new THREE.PointLight(0xffa850, 0, 2.2, 2);
   light.position.copy(lantern.position);
   arms[1].add(light);
 
   root.traverse((o) => { if (o.isMesh) { o.castShadow = !lowQuality; o.receiveShadow = true; } });
   box.castShadow = false;
+
+  // Meshy で作った人（骨と歩きのアニメ付き）が届いたら、カプセルの人形と差し替える
+  let mixer = null, walkAct = null, hand = null;
+  const tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), yawQ = new THREE.Quaternion(), tmpP = new THREE.Vector3();
+  gltf('walker').then((g) => {
+    const m = g.scene;
+    m.updateMatrixWorld(true);
+    const box3 = new THREE.Box3().setFromObject(m);
+    const size = box3.getSize(new THREE.Vector3());
+    const k = (H * 1.05) / size.y; // 帽子込みで少し背が高い
+    const holder = new THREE.Group();
+    holder.scale.setScalar(k);
+    holder.position.y = -box3.min.y * k;
+    holder.add(m);
+    m.traverse((o) => {
+      if (o.isMesh) { o.castShadow = !lowQuality; o.receiveShadow = true; o.frustumCulled = false; }
+      if (o.isBone && /RightHand$/.test(o.name)) hand = o;
+    });
+    // 歩きは「その場歩き」にする（腰の前後移動を消す。進むのはこちらで動かす）
+    const clip = g.animations[0];
+    for (const tr of clip.tracks) {
+      if (/Hips\.position$/.test(tr.name)) {
+        const v = tr.values, x0 = v[0], z0 = v[2];
+        for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
+      }
+    }
+    mixer = new THREE.AnimationMixer(m);
+    walkAct = mixer.clipAction(clip);
+    walkAct.play();
+    // 足の運びと進む速さを合わせる（1周期 ≒ 2歩 ≒ 身長の 0.8 倍）
+    walkAct.timeScale = (speed * clip.duration) / (0.8 * H);
+    body.visible = false;
+    root.add(holder);
+    if (hand) {
+      hand.add(lantern, light);
+      lantern.position.set(0, 0, 0);
+      light.position.set(0, 0, 0);
+    }
+  }).catch((e) => console.warn('walker model', e));
 
   // 小道に沿って往復（島の内側だけ）
   const pts = PATH.map(([x, z]) => new THREE.Vector2(x, z));
@@ -260,7 +300,7 @@ function walker(lowQuality) {
   while (s0 < L && at(s0).length() > R * 0.9) s0 += 0.02;
   const s1 = L - 0.05;
   let s = s0 + 0.6, dir = 1, pause = 0, phase = 0, yaw = 0;
-  const speed = 0.075;
+  const speed = 0.075 * H / 0.2;
 
   root.userData.update = (t, dt, night) => {
     if (pause > 0) {
@@ -288,7 +328,20 @@ function walker(lowQuality) {
     arms[1].rotation.x = sw * 0.4 * (1 - night * 0.8) - night * 0.25;
     body.position.y = Math.abs(Math.cos(phase)) * 0.006 * walking;
     lantern.visible = night > 0.05;
-    lantern.rotation.x = -arms[1].rotation.x; // ぶら下がって鉛直を保つ
+    if (mixer && hand) {
+      walkAct.paused = walking === 0;
+      mixer.update(dt);
+      // 手の骨に付けたランタンは、拡大率を打ち消して鉛直にぶら下げる
+      root.updateMatrixWorld(true);
+      hand.getWorldQuaternion(tmpQ); hand.getWorldScale(tmpS);
+      yawQ.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
+      lantern.quaternion.copy(tmpQ.invert().multiply(yawQ));
+      lantern.scale.setScalar(0.6 / tmpS.x);
+      hand.getWorldPosition(tmpP); tmpP.y -= 0.08 * H;
+      lantern.position.copy(hand.worldToLocal(tmpP));
+      light.position.copy(lantern.position);
+    } else if (mixer) mixer.update(dt);
+    else lantern.rotation.x = -arms[1].rotation.x; // ぶら下がって鉛直を保つ
     uGlow.value = night;
     light.intensity = night * 0.5 * (0.92 + 0.08 * Math.sin(t * 9) * Math.sin(t * 5.3));
   };

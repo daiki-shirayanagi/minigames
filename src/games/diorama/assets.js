@@ -21,6 +21,7 @@ const URLS = {
   dead_tree_trunk: new URL('./assets/dead_tree_trunk.gltf.json', import.meta.url).href,
   tree_stump_01: new URL('./assets/tree_stump_01.gltf.json', import.meta.url).href,
   fern_02: new URL('./assets/fern_02.gltf.json', import.meta.url).href,
+  walker: new URL('./assets/walker.gltf.json', import.meta.url).href,
   stone_fire_pit: new URL('./assets/stone_fire_pit.gltf.json', import.meta.url).href,
 };
 
@@ -50,6 +51,11 @@ export async function preload() {
       sky = t;
     }),
   ]);
+}
+
+// アニメーション付きで欲しい時
+export function gltf(name) {
+  return gltfLoader.loadAsync(URLS[name]);
 }
 
 export function model(name) {
