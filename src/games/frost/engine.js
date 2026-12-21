@@ -164,8 +164,8 @@ const ironUp = (n) => {
 };
 const UPS = {
   coat: { name: '毛皮のコート', icon: '🧥', max: 10, cost: (n) => ({ wood: 10 * n, meat: 8 * n, ...ironUp(n) }) }, // Lv10 で打ち止め（その先はよろい）
-  // Lv20 で打ち止め。Lv11 から先は 1 段で前の 1.5 段ぶん強くなり、材料もその段の分（Lv20 = 前の Lv25）
-  axe: { name: '鋼の斧', icon: '🪓', max: 20, cost: (n) => axeOldCost(Math.round(axeK(n))) },
+  // Lv15 で打ち止め。Lv11 から先は 1 段で前の数段ぶん強くなり、材料もその段の分をまとめて（Lv15 = 前の Lv25）
+  axe: { name: '鋼の斧', icon: '🪓', max: 15, cost: (n) => axeCost(n) },
   boots: { name: 'スノーブーツ', icon: '🥾', max: 10, cost: (n) => ({ coal: 6 * n, meat: 6 * n, ...ironUp(n) }) }, // Lv10 で打ち止め（その先は犬ぞり）
   // コート Lv10 のあとに出てくる。Lv ごとにハート +1。材料が解放される章ごとに上げられる（Lv3 第4章、Lv4 第6章、Lv5 第7章）
   armor: { name: '鉄のよろい', icon: '🛡️', max: 5, cost: (n) => ARMOR_COST[n - 1] },
@@ -179,12 +179,24 @@ const ARMOR_COST = [
   { wood: 500, meat: 180, iron: 110, crystal: 45, obsidian: 35, gear: 25, star: 12 },
 ];
 const MAX_UP = 20;
-// 斧の効き目の Lv（Lv10 までは同じ、その先は 1 段で 1.5。Lv20 が前の Lv25 と同じ速さ・強さ）
-const axeK = (lv) => (lv <= 10 ? lv : 10 + 1.5 * (lv - 10));
-// 斧が Lv25 まであった頃の材料（各段の材料と、古いセーブに返す分）
+// 斧が Lv25 まであった頃の 1 段ぶんの材料（いまの各段は、この何段ぶんかをまとめたもの）
 const axeOldCost = (n) => ({ wood: 10 * n, coal: 8 * n, ...ironUp(n) });
-// 第4章〜第10章の装備クエストで求める斧の Lv（その章のかまど Lv で上げられる段）
-const AXE_Q = { 4: 12, 5: 13, 6: 14, 7: 16, 8: 17, 9: 18, 10: 20 };
+// 斧 Lv11〜15 の各段 = Lv20 まであった頃の段（Lv25 まであった頃の数で）をまとめたもの。材料の合計は Lv20 まであった頃と同じ。
+// 上げられるのは まとめた中で一番上の段のかまど Lv から（Lv11 第3章、Lv12 第5章、Lv13 第7章、Lv14 第9章、Lv15 第10章）
+const AXE_STEPS = [[12], [13, 15], [16, 18, 19], [21, 22], [24, 25]];
+// 斧の効き目の Lv（Lv10 までは同じ）。どの章でも Lv20 まであった頃に上げられた強さ以上になるように（Lv15 は前の最大よりすこし強い）
+const AXE_POW = [13, 18, 22, 25, 27];
+const axeK = (lv) => (lv <= 10 ? lv : AXE_POW[Math.min(lv, 15) - 11]);
+const axeCost = (n) => {
+  if (n <= 10) return axeOldCost(n);
+  const c = {};
+  for (const k of AXE_STEPS[n - 11]) for (const [t, v] of Object.entries(axeOldCost(k))) c[t] = t === 'flv' ? Math.max(c[t] || 0, v) : (c[t] || 0) + v;
+  return c;
+};
+// Lv20 まであった頃の斧の段 → その強さ（前の Lv25 での段）
+const axeK20 = (lv) => (lv <= 10 ? lv : Math.round(10 + 1.5 * (lv - 10)));
+// 装備クエストで求める斧の Lv（章 → Lv。その章のかまど Lv で上げられる段）。斧のクエストは1章おき、間の章は仲間の修行
+const AXE_Q = { 5: 12, 7: 13, 9: 14, 10: 15 };
 const upMax = (k) => UPS[k].max || MAX_UP;
 // 犬ぞり（第3章〜）: 犬小屋の Lv = つなげる犬の数。犬は各地方で見つけて連れ帰る
 const SLED_MAX = 4; // Lv4（犬4匹）で打ち止め
@@ -541,7 +553,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // セーブデータ
   // =====================================================================
   const fresh = () => ({
-    v: 1, q1v: 2, q: 0, day: 1, time: 6, fuel: 0, everLit: false, built: {}, paid: {}, decoPick: {}, // decoPick = 飾りのマスごとに選んだ物
+    v: 1, q1v: 2, axeV: 2, q: 0, day: 1, time: 6, fuel: 0, everLit: false, built: {}, paid: {}, decoPick: {}, // decoPick = 飾りのマスごとに選んだ物
     stock: Object.fromEntries(TYPES.map((t) => [t, 0])), pop: 2, rescued: 0, kills: 0, coalFed: 0,
     blizzDone: 0, nextBlizz: 0, best: 1,
     // 第2章（古いセーブにはないので、読み込み時にこの初期値で補われる）
@@ -592,7 +604,22 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         // 第1章の後半（オオカミ〜かまど Lv6）の順を入れかえ、寒波のクエストをかまど Lv5 にした: そのあたりにいた古いセーブはオオカミのクエストからやり直す（済んだものは自動で進む）
         if (s.q1v == null && o.q >= 11 && o.q < CH[2]) o.q = 11;
         o.q1v = 2;
-        // ブーツとコートは Lv10、斧は Lv20、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
+        // 斧は Lv20 → Lv15 になった（Lv11 から先は前の数段ぶんをまとめた）: 同じ強さ以下で一番上の段にして、まとめた段の途中まで上げていた分の材料を返す
+        if ((s.axeV || 0) < 2) {
+          const bl = o.built.up_axe || 0;
+          if (bl > 10) {
+            o.built = { ...o.built }; o.stock = { ...o.stock };
+            const k = bl > 20 ? bl : axeK20(bl); // Lv20 を超えていたら Lv25 まであった頃のセーブ
+            let n = 10; while (n < 15 && AXE_STEPS[n - 10].at(-1) <= k) n++;
+            const back = {};
+            if (n < 15) for (const j of AXE_STEPS[n - 10]) if (j <= k) for (const [t, v] of Object.entries(axeOldCost(j))) if (t !== 'flv') back[t] = (back[t] || 0) + v;
+            o.built.up_axe = n;
+            for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
+            if (Object.keys(back).length) (upRefund ||= []).push(['axe', back]);
+          }
+        }
+        o.axeV = 2;
+        // ブーツとコートは Lv10、斧は Lv15、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
         for (const k of ['boots', 'coat', 'axe', 'sled', 'basket', 'pick', 'shoes']) {
           const sled = k === 'sled', vt = !!VT_OLD[k];
@@ -601,7 +628,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           if (bl < bmax) continue;
           const back = {};
           const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
-          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : k === 'axe' ? axeOldCost(n) : UPS[k].cost(n));
+          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : UPS[k].cost(n));
           if (o.paid[id]) { addC(o.paid[id]); delete o.paid[id]; }
           o.built[id] = bmax;
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
@@ -5130,6 +5157,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const qB = (t, id, lv = 1) => ({ t, done: () => (S.built[id] || 0) >= lv, target: padT(id) });
     const qF = (lv) => ({ t: lv >= FURN_MAX ? `かまどを最大 Lv${lv} にしよう` : `かまどを Lv${lv} に強化しよう`, done: () => flv() >= lv, target: padT('furnace') });
     const qU = (lv) => ({ get t() { return upQuestT(lv); }, prog: () => [Math.min(lv, Math.max(...Object.keys(UPS).map(up))), lv], done: () => Object.keys(UPS).some((k) => up(k) >= lv), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) });
+    // 斧のクエストがない章（第4・6・8章）: ボスの前に、その章までにできる修行を仲間とすませる（資材はいらない）
+    const qTrain = (c) => {
+      const lv = TRAIN.filter((T) => T.ch <= c).length;
+      return { train: true, t: `仲間と修行して 💪 Lv${lv} にしよう`, prog: () => [Math.min(lv, allyLv()), lv], done: () => allyLv() >= lv, target: () => trainT() };
+    };
     const qFind = (t, key) => ({ t, done: () => !!S.found[key], target: () => findT(key) });
     const qIn = (t, res, node, n, area) => ({
       t, prog: () => [Math.min(n, S[IN_KEY[res]]), n], done: () => S[IN_KEY[res]] >= n,
@@ -5141,7 +5173,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const std = (c, gapT, findTxt, a3, a4, grp, lmId, bossT, pop) => {
       const rg = REGIONS.find((r) => r.ch === c), [f1, f2] = chFurn(c);
       const head = [qB(gapT, rg.gap), qFind(findTxt, rg.id), qB(`${AREAS[rg.id].name}にキャンプを建てよう`, 'camp_' + rg.id), a3, a4, qF(f1), grp,
-        qB(LANDMARKS[lmId].qs[0], lmId), qU(AXE_Q[c])];
+        qB(LANDMARKS[lmId].qs[0], lmId), AXE_Q[c] ? qU(AXE_Q[c]) : qTrain(c)];
       // 最終章は「人数・かまど」を先にして、冬の王をたおしたらすぐ永遠の灯をともす（クライマックスを続けて）
       return c === 10 ? [...head, qPop(pop), qF(f2), bossT, qB(LANDMARKS[lmId].qs[1], lmId, 2)]
         : [...head, bossT, qPop(pop), qF(f2), qB(LANDMARKS[lmId].qs[1], lmId, 2)];
@@ -5193,6 +5225,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     at(QF, { t: '王の炎を持って、氷の塔の中へ入ろう', done: () => (S.built.flame || 0) >= 2,
       target: () => (regAt(player.x, player.z) === REG.tower ? tdoorStand : findT('tower')) });
     return list;
+  }
+  // 修行のクエストの矢印: 仲間がいなければ村（🤝 で呼ぶ）、いれば いまの修行の場所（歩く・オオカミは場所なし）
+  function trainT() {
+    if (!allies().length) return zoneOf(player.x, player.z) !== 0 ? { x: 0, z: 3 } : null;
+    const T = curTrain();
+    if (!T) return null;
+    if (T.k === 'bath') return AREAS.spring;
+    if (T.k === 'fall') return AREAS.falls;
+    if (T.k === 'fire') return { x: 0, z: 3 };
+    return null;
   }
   // 助けを待つ人たち（団体は寝床が足りなくても詰め合って受け入れるので、いれば必ずその人へ。いなければ建てられる寝床へ）
   function groupT() {
@@ -6220,6 +6262,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     {
       const T = TRAIN[allyLv()], tt = T && TRAIN_T[T.k];
       if (allyHint && allies().length) allyHint = false;
+      if (!allyHint && !allies().length && QUESTS[S.q]?.train) allyHint = true; // 修行のクエストなのに仲間がいない → 🤝 ボタンを光らせる
       const a = allyOpen() ? {
         hint: allyHint, n: allies().length, max: allyMax(), lv: allyLv(), lvMax: TRAIN.length, dmg: Math.round(allyDmg(allyLv())), inVillage: zoneOf(player.x, player.z) === 0,
         train: T ? { icon: tt[0], t: tt[1], cur: Math.floor(S.ally.p || 0), need: T.n, unit: tt[2], lock: chOf(S.q) < T.ch ? T.ch : 0, on: trainOn } : null,
