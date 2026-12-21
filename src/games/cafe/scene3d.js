@@ -361,9 +361,10 @@ function build(scene) {
   B.paper = (() => { const g = new THREE.Group(); for (let i = 0; i < 4; i++) { const c = cyl(0.2, 0.09, 0.2, 0xfffdf8, 24, true); c.material = toon(0xfffdf8, { side: THREE.DoubleSide }); c.position.y = 0.1 + i * 0.05; g.add(c); } return { g }; })();
   B.glasses = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.07, 0]]) { const c = mkCup('glass'); c.position.set(x, y, z); g.add(c); } return { g }; })();
   B.cups = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.06, 0.2]]) { const c = mkCup('cup'); c.position.set(x, y, z); g.add(c); } return { g }; })();
-  // 製氷機・冷蔵庫（いちばん手前の段。読み込むまではただの箱）
-  B.ice = (() => { const b = rbox(0.8, 0.7, 0.66, 0.06, 0xc9cdd2); b.position.y = 0.35; return { g: grp(b) }; })();
-  B.milk = (() => { const b = rbox(0.9, 0.9, 0.6, 0.06, 0xd5d9de); b.position.y = 0.45; return { g: grp(b) }; })();
+  B.ice = (() => { // アイスペール（読み込むまではただのバケツ）
+    const b = cyl(0.27, 0.2, 0.32, 0xc9cdd2); b.position.y = 0.16; const ice = cyl(0.25, 0.25, 0.04, 0xb8e6ff); ice.position.y = 0.32; return { g: grp(b, ice) }; })();
+  B.milk = (() => { const b = rbox(0.24, 0.36, 0.24, 0.02, 0xffffff); b.position.y = 0.18; const band = rbox(0.25, 0.1, 0.25, 0.01, 0x5b8bd9); band.position.y = 0.2;
+    const roof = mesh(geo(THREE.CylinderGeometry, 0.01, 0.17, 0.12, 4), toon(0xe8eef3), 0, 0.42, 0); roof.rotation.y = Math.PI / 4; return { g: grp(b, band, roof) }; })();
   // 持っているときのミルク（パック）
   carton = (() => { const b = rbox(0.24, 0.36, 0.24, 0.02, 0xffffff); b.position.y = 0.18; const band = rbox(0.25, 0.1, 0.25, 0.01, 0x5b8bd9); band.position.y = 0.2;
     const roof = mesh(geo(THREE.CylinderGeometry, 0.01, 0.17, 0.12, 4), toon(0xe8eef3), 0, 0.42, 0); roof.rotation.y = Math.PI / 4; return { g: grp(b, band, roof) }; })();
@@ -504,7 +505,7 @@ let carton = null; // 持っているときのミルク
 const SKINS = {
   beans: { file: 'beans', h: 0.55 }, paper: { file: 'paper', h: 0.4 }, cups: { file: 'cups', w: 0.52 }, choco: { file: 'choco', h: 0.5 }, dough: { file: 'dough', w: 0.5 },
   stand: { file: 'stand', h: 0.42 }, trash: { file: 'trash', h: 0.5 },
-  ice: { file: 'uc_ice', h: 1.1 }, milk: { file: 'uc_fridge', h: 0.9 }, // 業務用の台下製氷機・台下冷蔵庫
+  ice: { file: 'icepail', h: 0.5 }, milk: { file: 'milk', h: 0.44 },
   grinder: { file: 'grinder', h: 0.95, hide: (o) => allBut(o, o.dose, o.dose2), after: (o) => { o.beansIn = new THREE.Group(); } },
   stove: { file: 'stove', w: 0.6, hide: (o) => allBut(o, o.flame), after: (o) => { o.flame.position.y = o.top - 0.04; } },
   kettle: { file: 'kettle', w: 0.62, rotY: Math.PI, at: [0.06, 0, 0], hide: (o) => [...o.body.children], parent: (o) => o.body, after: (o, m) => { // 注ぎ口の先（いちばん右の点）からお湯を出す
