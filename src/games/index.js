@@ -16,6 +16,7 @@ export const games = [
   { id: 'medal-pusher', original: true, genre: 'luck', title: 'Medal Pusher', desc: '3Dメダルプッシャー。バーの振れを読んで投入、ボールでジャックポット', emoji: '🪙', color: '#ffd23f', load: () => import('./MedalPusher.svelte') },
   { id: 'janken-jackpot', original: true, genre: 'luck', title: 'ジャンケンマン JP', desc: '昭和のメダルゲーム復刻。勝てばルーレット、JPを狙え', emoji: '🎰', color: '#ff5a4a', load: () => import('./JankenJackpot.svelte') },
   { id: 'diorama', original: true, genre: 'luck', title: '箱庭', desc: 'フォトリアル3Dの小さな森と池。回して寄って、時間を変えて眺める', emoji: '🌿', color: '#9cc97a', load: () => import('./Diorama.svelte') },
+  { id: 'touge', original: true, genre: 'action', title: '峠', desc: 'フォトリアル3Dの峠道タイムアタック。ヘアピンを抜けて山頂のゴールへ、ゴーストと競う', emoji: '🏁', color: '#ffb347', load: () => import('./Touge.svelte') },
   { id: 'driving', original: true, genre: 'action', title: '教習所ドライブ', desc: 'ローポリ3Dで教習所内を自由に走る。乗用車・バイク・トラック、運転席/後方/真上視点', emoji: '🚗', color: '#7cc4ff', load: () => import('./Driving.svelte') },
   { id: 'fishing', original: true, genre: 'action', title: 'てのひら釣り堀', desc: 'スマホを机に置いて、かざした手をカメラで認識。手を振ってキャスト、くるくる回してリール', emoji: '🎣', color: '#5ec8e6', load: () => import('./Fishing.svelte') },
   { id: 'snake', genre: 'action', title: 'Snake', desc: '定番のヘビゲーム。スワイプで操作', emoji: '🐍', color: '#5ef0b0', load: () => import('./Snake.svelte') },
