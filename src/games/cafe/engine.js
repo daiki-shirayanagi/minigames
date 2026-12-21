@@ -522,8 +522,6 @@ export function layout(S) {
   if (!m) shelf.push('paper');
   shelf.push('cups');
   if (has(S, 'iced')) shelf.push('glasses');
-  if (has(S, 'iced')) shelf.push('ice');
-  if (esp) shelf.push('milk');
   if (has(S, 'mocha') || has(S, 'imocha')) shelf.push('choco');
   if (has(S, 'cake') && !has(S, 'patissier')) shelf.push('dough');
   const row1 = m ? ['grinder', ...machIds(S), 'rack'] : ['grinder', 'stand', 'server', 'stove'];
@@ -531,7 +529,11 @@ export function layout(S) {
   if (esp) row2.push('espresso', 'wand');
   if (has(S, 'wand2')) row2.push('wand2');
   if (has(S, 'cake')) row2.push('oven', 'case');
-  return { shelf, row1, row2, srv: m ? srvIds(S) : [] };
+  // いちばん手前の段: 製氷機（氷）と冷蔵庫（ミルク）
+  const front = [];
+  if (has(S, 'iced')) front.push('ice');
+  if (esp) front.push('milk');
+  return { shelf, row1, row2, front, srv: m ? srvIds(S) : [] };
 }
 
 export const LABEL = {

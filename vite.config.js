@@ -45,7 +45,7 @@ export default defineConfig(({ mode }) => {
       !portal && VitePWA({
         registerType: 'prompt', // 新しい版は「アップデートしますか？」で承諾されたときだけ切り替える
         // 教習所ドライブの物理エンジン(Rapier, wasm 同梱)が大きいので上限を上げる
-        workbox: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'], globIgnores: ['og/**'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 },
+        workbox: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest,glb}'], globIgnores: ['og/**'], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 },
         manifest: {
           name: 'Mini Games',
           short_name: 'MiniGames',

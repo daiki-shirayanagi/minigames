@@ -1,7 +1,9 @@
-// ひだまりカフェの 3D 表示（three.js）。モデルは全部コードで作る（外部ファイルなし）
+// ひだまりカフェの 3D 表示（three.js）。形はコードで作り、道具の見た目は Meshy で作ったモデル（models/*.glb）に差しかえる
 // ゲームの中身は engine.js。ここは S を見て形・中身・動きを合わせ、ドラッグの「つかむ物」「置く場所」を当たり判定するだけ。
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as G from './engine.js';
 
 // ---------- 材質（トゥーン調） ----------
@@ -15,6 +17,38 @@ function toon(color, o = {}) {
   if (!mats.has(key)) mats.set(key, new THREE.MeshToonMaterial({ color, gradientMap: grad, ...o }));
   return mats.get(key);
 }
+// ---------- Meshy のモデル ----------
+// 読み込めたら、コードの形（hide で選んだ部品）と同じ大きさ・位置に合わせて差しかえる。
+// 粉・炎・液体・カップなど、ゲームで動く部品はコードの形のまま残す。材質はトゥーン調にそろえる
+const gltfLoader = new GLTFLoader(); gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+const gltfCache = new Map();
+const loadModel = (name) => {
+  if (!gltfCache.has(name)) gltfCache.set(name, gltfLoader.loadAsync(new URL(`./models/${name}.glb`, import.meta.url).href).then((g) => {
+    g.scene.traverse((m) => {
+      if (!m.isMesh) return;
+      const map = m.material.map; if (map) map.colorSpace = THREE.SRGBColorSpace;
+      m.material = new THREE.MeshToonMaterial({ map, gradientMap: grad });
+      m.castShadow = m.receiveShadow = true;
+    });
+    return g.scene;
+  }));
+  return gltfCache.get(name);
+};
+// o: B の1つ / opt: { hide(o) 外すコードの部品, parent 付ける先, w|h|d 合わせる寸法（どれか1つ）, at [x, y, z] 底の中心, rotY, after(o, model) }
+function applySkin(o, src, opt) {
+  const m = src.clone(true); m.rotation.y = opt.rotY || 0; m.updateMatrixWorld(true);
+  const mb = new THREE.Box3().setFromObject(m), ms = mb.getSize(new THREE.Vector3());
+  const k = opt.w ? opt.w / ms.x : opt.d ? opt.d / ms.z : (opt.h || 0.5) / ms.y;
+  m.scale.setScalar(k); m.updateMatrixWorld(true); mb.setFromObject(m);
+  const [x, y, z] = opt.at || [0, 0, 0], mc = mb.getCenter(new THREE.Vector3());
+  m.position.set(x - mc.x, y - mb.min.y, z - mc.z);
+  for (const p of opt.hide(o)) p.removeFromParent();
+  (opt.parent ? opt.parent(o) : o.g).add(m);
+  m.updateMatrixWorld(true);
+  o.skin = m; o.top = new THREE.Box3().setFromObject(m).max.y - o.g.position.y; // 上面の高さ（g の中で）
+  opt.after?.(o, m);
+}
+const allBut = (o, ...keep) => o.g.children.filter((c) => !keep.includes(c));
 const glassMat = () => new THREE.MeshToonMaterial({ color: 0xdff1ff, gradientMap: grad, transparent: true, opacity: 0.32, depthWrite: false });
 const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; };
 // 形は同じ寸法なら使い回す（カップやお客さんを作り直すたびに増えて、スマホのメモリを食わないように）
@@ -249,20 +283,12 @@ function build(scene) {
   B.paper = (() => { const g = new THREE.Group(); for (let i = 0; i < 4; i++) { const c = cyl(0.2, 0.09, 0.2, 0xfffdf8, 24, true); c.material = toon(0xfffdf8, { side: THREE.DoubleSide }); c.position.y = 0.1 + i * 0.05; g.add(c); } return { g }; })();
   B.glasses = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.07, 0]]) { const c = mkCup('glass'); c.position.set(x, y, z); g.add(c); } return { g }; })();
   B.cups = (() => { const g = new THREE.Group(); for (const [x, z, y] of [[-0.12, 0.05, 0], [0.12, 0.05, 0], [0, -0.06, 0.2]]) { const c = mkCup('cup'); c.position.set(x, y, z); g.add(c); } return { g }; })();
-  B.ice = (() => { // アイスペール（Meshy で作った案に合わせた形）
-    const pts = []; for (let i = 0; i <= 12; i++) { const a = i / 12; pts.push(new THREE.Vector2(0.12 + Math.sin(a * Math.PI * 0.5) * 0.15, a * 0.3)); }
-    const pail = mesh(new THREE.LatheGeometry(pts, 32), toon(0xd3eeee, { side: THREE.DoubleSide }));
-    const bottom = cyl(0.12, 0.12, 0.01, 0xd3eeee); bottom.position.y = 0.005;
-    const rim = tor(0.27, 0.03, 0xffffff); rim.rotation.x = Math.PI / 2; rim.position.y = 0.3;
-    const g = grp(pail, bottom, rim);
-    for (const sx of [-1, 1]) { const h = rbox(0.05, 0.08, 0.06, 0.015, 0xf2f6f8); h.position.set(0.3 * sx, 0.27, 0); g.add(h); }
-    const im = toon(0xb8e6ff, { transparent: true, opacity: 0.92 });
-    const cubes = [[0, 0.33, 0], [-0.13, 0.32, 0.06], [0.13, 0.32, -0.05], [-0.08, 0.32, -0.13], [0.1, 0.32, 0.12], [0.02, 0.42, 0.05], [-0.07, 0.42, -0.04], [0.08, 0.41, -0.07], [0, 0.5, 0]];
-    for (const [i, [x, y, z]] of cubes.entries()) { const c = rbox(0.11, 0.11, 0.11, 0.025, im); c.position.set(x, y, z); c.rotation.set(i * 0.7, i * 1.3, i * 0.4); g.add(c); }
-    g.add(mkIceScoop(false).translateX(-0.04).translateY(0.4).rotateZ(0.5).rotateY(-0.6));
-    return { g }; })();
-  B.milk = (() => { const b = rbox(0.24, 0.36, 0.24, 0.02, 0xffffff); b.position.y = 0.18; const band = rbox(0.25, 0.1, 0.25, 0.01, 0x5b8bd9); band.position.y = 0.2;
-    const roof = mesh(new THREE.CylinderGeometry(0.01, 0.17, 0.12, 4), toon(0xe8eef3), 0, 0.42, 0); roof.rotation.y = Math.PI / 4; return { g: grp(b, band, roof) }; })();
+  // 製氷機・冷蔵庫（いちばん手前の段。読み込むまではただの箱）
+  B.ice = (() => { const b = rbox(0.85, 0.6, 0.6, 0.06, 0xc9cdd2); b.position.y = 0.3; return { g: grp(b) }; })();
+  B.milk = (() => { const b = rbox(0.85, 0.6, 0.6, 0.06, 0xf3ede2); b.position.y = 0.3; return { g: grp(b) }; })();
+  // 持っているときのミルク（パック）
+  carton = (() => { const b = rbox(0.24, 0.36, 0.24, 0.02, 0xffffff); b.position.y = 0.18; const band = rbox(0.25, 0.1, 0.25, 0.01, 0x5b8bd9); band.position.y = 0.2;
+    const roof = mesh(geo(THREE.CylinderGeometry, 0.01, 0.17, 0.12, 4), toon(0xe8eef3), 0, 0.42, 0); roof.rotation.y = Math.PI / 4; return { g: grp(b, band, roof) }; })();
   B.choco = (() => { const b = cyl(0.1, 0.11, 0.34, 0x5a2e15); b.position.y = 0.17; const n = cyl(0.04, 0.08, 0.1, 0x5a2e15); n.position.y = 0.39; const c = cyl(0.045, 0.045, 0.05, 0xdd3333); c.position.y = 0.46;
     const l = cyl(0.111, 0.111, 0.12, 0xf2d7b0); l.position.y = 0.18; return { g: grp(b, l, n, c) }; })();
   B.dough = (() => { const b = sph(0.24, 0xe9eef2, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); b.position.y = 0.24; const d = sph(0.18, 0xf6d9a6); d.scale.y = 0.6; d.position.y = 0.25; return { g: grp(b, d) }; })();
@@ -393,6 +419,30 @@ function build(scene) {
   B.trash = (() => { const b = cyl(0.2, 0.16, 0.42, 0x6e7680); b.position.y = 0.21; const l = cyl(0.22, 0.22, 0.05, 0x8a929c); l.position.y = 0.44; const k = rbox(0.1, 0.04, 0.04, 0.015, 0x8a929c); k.position.y = 0.48; return { g: grp(b, l, k) }; })();
   for (const id of ['beans', 'paper', 'cups', 'glasses', 'ice', 'milk', 'choco', 'dough']) B[id].g.userData.src = id;
   for (const k of Object.keys(B)) scene.add(B[k].g);
+  skinAll(B);
+}
+let carton = null; // 持っているときのミルク
+// どの道具を、どのモデルに、どう差しかえるか
+const SKINS = {
+  beans: { file: 'beans', h: 0.55 }, paper: { file: 'paper', h: 0.4 }, cups: { file: 'cups', w: 0.52 }, choco: { file: 'choco', h: 0.5 }, dough: { file: 'dough', w: 0.5 },
+  stand: { file: 'stand', h: 0.42 }, trash: { file: 'trash', h: 0.5 },
+  ice: { file: 'icemaker', h: 0.72 }, milk: { file: 'fridge', h: 0.72 },
+  grinder: { file: 'grinder', h: 0.95, hide: (o) => allBut(o, o.dose, o.dose2), after: (o) => { o.beansIn = new THREE.Group(); } },
+  stove: { file: 'stove', w: 0.6, hide: (o) => allBut(o, o.flame), after: (o) => { o.flame.position.y = o.top - 0.04; } },
+  kettle: { file: 'kettle', w: 0.62, rotY: Math.PI, at: [0.06, 0, 0], hide: (o) => [...o.body.children], parent: (o) => o.body, after: (o, m) => { // 注ぎ口の先（いちばん右の点）からお湯を出す
+    let best = null; const v = new THREE.Vector3();
+    m.traverse((x) => { if (!x.isMesh) return; const a = x.geometry.attributes.position; for (let i = 0; i < a.count; i += 3) { v.fromBufferAttribute(a, i).applyMatrix4(x.matrix).applyMatrix4(m.matrix); if (!best || v.x > best.x) best = v.clone(); } });
+    if (best) o.tip.copy(best); } },
+  machine: { file: 'machine', h: 0.8, at: [0, 0, 0.02], hide: (o) => allBut(o, ...o.drops) },
+  machine2: { file: 'machine', h: 0.8, at: [0, 0, 0.02], hide: (o) => allBut(o, ...o.drops) },
+  espresso: { file: 'espresso', w: 0.74, at: [0, 0, -0.05], hide: (o) => allBut(o, o.dosed, ...o.cups, ...o.outs, ...o.drops) },
+  oven: { file: 'oven', w: 0.66, rotY: -Math.PI / 2, hide: (o) => allBut(o, o.win) },
+};
+function skinAll(B) {
+  for (const [id, sp] of Object.entries(SKINS)) {
+    loadModel(sp.file).then((src) => applySkin(B[id], src, { hide: (o) => [...o.g.children], ...sp }), () => {}); // 読めなければコードの形のまま
+  }
+  loadModel('milk').then((src) => applySkin(carton, src, { h: 0.42, hide: (o) => [...o.g.children] }), () => {});
 }
 
 const PZ = -2.0, CZ = -3.15; // 受け渡し台・お客さんの奥行き
@@ -588,7 +638,8 @@ export function createScene(canvas) {
     // 作業台（ホール係がいるとき）は道具の段のさらに手前。そのぶん画面を下へ広げる
     const wk = G.hasWork(S);
     KZ = rows.length === 2 ? 2.8 : 1.55;
-    setCamDown(wk ? Math.max(0, KZ + 0.3 - 2.1) * Math.sin(TILT) : 0);
+    const FZ = rows.length === 2 ? 3.15 : 1.95; // いちばん手前の段の奥行き
+    setCamDown(wk ? Math.max(0, KZ + 0.3 - 2.1) * Math.sin(TILT) : L.front.length ? Math.max(0, FZ + 0.35 - 2.1) * Math.sin(TILT) : 0);
     const zs = rows.length === 2 ? [1.6, 0.15] : [0.5]; // 2段のときは、エスプレッソ・オーブンの段が奥、コーヒーの段が手前
     const shelfZ = rows.length === 2 ? -1.15 : -1.05;
     const P = {};
@@ -600,6 +651,8 @@ export function createScene(canvas) {
       for (const id of r) { const w = (wOf(id) / tot) * 3.7; P[id] = new THREE.Vector3(x + w / 2, 0, zs[ri]); x += w; }
     });
     L.shelf.forEach((id, i) => { P[id] = new THREE.Vector3(-1.95 + (i + 0.5) * (3.9 / L.shelf.length), 0, shelfZ); });
+    // いちばん手前の段（製氷機・冷蔵庫）は左から
+    L.front.forEach((id, i) => { P[id] = new THREE.Vector3(-1.45 + i * 1.0, 0, FZ); });
     // コーヒーマシンのころは、グラインダーを枠の左に寄せて、右の粉がマシンと重ならないように
     if (L.srv.length && P.grinder) P.grinder.x -= 0.2;
     // コーヒーマシンのころのサーバー: マシンの上か、サーバー置きのそれぞれの場所
@@ -626,7 +679,7 @@ export function createScene(canvas) {
     if (dl >= 6) bulbs.forEach((b, i) => (b.material.emissiveIntensity = 0.45 + 0.3 * Math.sin(t * 2 + i)));
     const { L, P, pads } = layoutOf(S); pos = P;
     for (const z of zones.values()) z.used = false;
-    const shown = new Set([...L.shelf, ...L.row1, ...L.row2, ...L.srv]);
+    const shown = new Set([...L.shelf, ...L.row1, ...L.row2, ...L.front, ...L.srv]);
     const DR = V.drags || []; // 持っている物（指ごと）
     const held = new Set(DR.map((d) => d.src));
     // 置き場所
@@ -635,7 +688,7 @@ export function createScene(canvas) {
       if (['dripper', 'kettle', 'trash'].includes(id)) continue;
       o.g.visible = shown.has(id);
       if (o.g.visible) o.g.position.copy(P[id]);
-      o.g.userData.base = L.shelf.includes(id) ? 1.15 : 1.22;
+      o.g.userData.base = L.shelf.includes(id) ? 1.15 : L.front.includes(id) ? 1 : 1.22;
     }
     // ラベルは道具の手前。2段のときの奥の段は、手前の段に重ならないよう道具の上に
     const back = new Set(L.row2.length ? L.row2 : []);
@@ -705,7 +758,7 @@ export function createScene(canvas) {
     // ケトル
     const K = B.kettle, ks = st.kettle;
     K.g.visible = !G.has(S, 'machine') && !held.has('kettle');
-    if (P.stove) { K.g.position.copy(P.stove).add(new THREE.Vector3(-0.05, 0.12, 0)); K.g.userData.base = 1.22; K.g.rotation.set(0, -0.5, 0); K.body.rotation.z = 0; K.stream.visible = false; anchors['src:kettle'] = K.g.position.clone().add(new THREE.Vector3(0, 0.2, 0)); }
+    if (P.stove) { K.g.position.copy(P.stove).add(new THREE.Vector3(-0.05, (B.stove.top || 0.1) * 1.22 + 0.01, 0)); K.g.userData.base = 1.22; K.g.rotation.set(0, -0.5, 0); K.body.rotation.z = 0; K.stream.visible = false; anchors['src:kettle'] = K.g.position.clone().add(new THREE.Vector3(0, 0.2, 0)); }
     K.steam.visible = ks.w >= 50 || ks.heat > 0; K.steam.userData.tick(t);
     B.stove.flame.visible = ks.heat > 0;
     B.stove.flame.children.forEach((f, i) => (f.scale.y = 0.8 + Math.sin(t * 20 + i) * 0.3));
@@ -751,6 +804,7 @@ export function createScene(canvas) {
       if (P[w]) anchors['src:' + pid] = P[w].clone().add(new THREE.Vector3(-0.07, 0.3, 0.07));
     }
     // オーブン・ショーケース
+    B.oven.win.visible = !B.oven.skin || st.oven.busy > 0; // モデルの窓の上に、焼いている間だけ光る窓
     B.oven.win.material = st.oven.busy ? toon(0xff9a3c, { emissive: 0xff6a00, emissiveIntensity: 0.6 + Math.sin(t * 6) * 0.2 }) : toon(0x1e1a18);
     B.case.cakes.forEach((c, i) => (c.visible = i < st.case.n - (held.has('case')&& i === st.case.n - 1 ? 1 : 0)));
     // ぴょこん（仕上がり）
@@ -759,6 +813,7 @@ export function createScene(canvas) {
       const k = V.pop[id]; if (o.g.userData.popK !== k) { o.g.userData.popK = k; o.g.userData.popT = 0.35; }
     }
     for (const o of Object.values(B)) { const u = o.g.userData; if (u.popT > 0) { u.popT -= dt; const s = 1 + Math.sin((1 - u.popT / 0.35) * Math.PI) * 0.12; const b = u.base || 1; o.g.scale.set(s * b, s * b, s * b); } else o.g.scale.setScalar(u.base || 1); }
+    for (const id of L.front) { anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.45, 0)); anchors['lab:' + id] = P[id].clone().add(new THREE.Vector3(0, 0, 0.4)); }
     for (const id of [...L.shelf, ...L.row1, ...L.row2]) if (!anchors['src:' + id] || ['grinder', 'stand', 'stove', 'machine', 'espresso', 'wand', 'wand2', 'oven'].includes(id) || L.shelf.includes(id) || id === 'server' || id === 'case' || id === 'rack' || id === 'machine2') anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.25, 0));
     if (P.grinder) anchors['src:dose'] = P.grinder.clone().add(new THREE.Vector3(0.51, 0.12, 0.22));
 
@@ -876,6 +931,7 @@ export function createScene(canvas) {
     const map = { beans: 'beans', paper: 'paper', cups: 'cups', glasses: 'glasses', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
     if (src === 'beans') { const c = mkScoop(true); c.scale.setScalar(1.5); return c; }
     if (src === 'ice') { const c = mkIceScoop(true); c.scale.setScalar(1.5); return c; }
+    if (src === 'milk') { const c = carton.g.clone(); c.scale.setScalar(1.1); return c; }
     if (map[src]) { const c = B[src].g.clone(); c.scale.setScalar(0.85); return c; }
     if (src === 'dose') return B.grinder.dose.clone();
     if (src === 'pitcher') return B.wand.pitcher.clone();
