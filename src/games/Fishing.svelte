@@ -182,7 +182,10 @@
   // ---------- 池と魚 ----------
   let fish = [], ripples = [], splashes = [], pads = [];
   let lure = { x: 0.5, y: 0.5, dip: 0, z: 0 };
+  // 竿は根元（画面の下の真ん中）が固定で、手の左右の位置で向き（角度）だけが変わる
   let tip = { x: 0.5, y: 0.8 };
+  let rodAng = 0, rodKick = 0;
+  const ROD_L = 0.45;
   let fly = null, biter = null, hooked = null;
   let gestCool = 0, twitch = 0, phaseT = 0, reelTick = 0, waitCalm = 0;
 
@@ -330,7 +333,15 @@
     const g = gestures(dt);
     const tap = tapped; tapped = false;
     const speed = Math.hypot(g.v.vx, g.v.vy);
-    if (inp.present) { tip.x += (inp.x - tip.x) * Math.min(1, dt * 20); tip.y += (inp.y - tip.y) * Math.min(1, dt * 20); }
+    // 手の左右で竿の向きを決める。両手のときは竿の手が左（左利きは右）に寄るので、その辺りを真っすぐとする
+    if (inp.present) {
+      const neutral = rin.present ? (settings.lefty ? 0.72 : 0.28) : 0.5;
+      const want = clamp((inp.x - neutral) * 2.2, -0.85, 0.85);
+      rodAng += (want - rodAng) * Math.min(1, dt * 12);
+    }
+    rodKick = Math.max(0, rodKick - dt * 3);
+    const B = rodBase(), L = ROD_L * (1 - 0.22 * rodKick);
+    tip.x = B.x + Math.sin(rodAng) * L; tip.y = B.y - Math.cos(rodAng) * L;
     twitch = Math.max(0, twitch - dt * 0.6);
     lure.dip = Math.max(0, lure.dip - dt * (phase === 'wait' && biter?.st === 'bite' ? 0 : 2.5));
 
@@ -382,8 +393,9 @@
   function cast(v) {
     const x0 = tip.x, y0 = tip.y;
     const power = clamp(-v.vy / 3, 0.5, 1.4);
-    const x1 = clamp(x0 + v.vx * 0.12, 0.08, 0.92);
-    const y1 = clamp(y0 - 0.25 - power * 0.45, 0.08, waterBottom() - 0.12);
+    const reach = 0.25 + power * 0.45; // 竿の向きの延長線上へ飛ぶ
+    const x1 = clamp(x0 + Math.sin(rodAng) * reach + v.vx * 0.05, 0.08, 0.92);
+    const y1 = clamp(y0 - Math.cos(rodAng) * reach, 0.08, waterBottom() - 0.12);
     fly = { x0, y0, x1, y1, t: 0, dur: 0.45 + power * 0.2 };
     biter = null;
     setPhase('fly'); sfx.whoosh();
@@ -397,17 +409,17 @@
       const sz = (hooked.size - hooked.sp.min) / (hooked.sp.max - hooked.sp.min);
       Object.assign(hooked, {
         st: 'hooked', d, phi: Math.atan2(hooked.x - B.x, B.y - hooked.y), phiT: 0,
-        str: Math.min(1, hooked.sp.str * (0.8 + 0.4 * sz)), stam: 1, run: true, runT: rand(1, 2), T: 0.3, over: 0, slack: 0, baseX: tip.x,
+        str: Math.min(1, hooked.sp.str * (0.8 + 0.4 * sz)), stam: 1, run: true, runT: rand(1, 2), T: 0.3, over: 0, slack: 0,
       });
       hooked.phiT = hooked.phi + rand(-0.5, 0.5);
-      setPhase('fight'); sfx.hook(); buzz(80);
+      setPhase('fight'); sfx.hook(); buzz(80); rodKick = 1;
       say('ヒット！ くるくる回して巻け！', 1.5);
       splash(hooked.x, hooked.y, 12);
     } else if (biter && biter.st === 'nibble') {
       scareAround(lure.x, lure.y, 0.3, '早すぎた！ まだつついていただけ');
       sfx.miss();
     } else {
-      pullLure(0.06);
+      pullLure(0.06); rodKick = 0.6;
       ripple(lure.x, lure.y, 0.05, 0.8);
       scareAround(lure.x, lure.y, 0.12);
       say('空振り…', 1);
@@ -429,8 +441,7 @@
     const pull = f.run ? f.str * (0.45 + 0.45 * f.stam) : f.str * 0.12;
     // 竿さばき: 魚が走る向きと反対へ手（竿先）を倒すと糸の負担が減る
     const side = Math.sign(f.phi) || 1;
-    // 両手のときは竿の手が左に寄っているので、アワセた位置からの倒し具合で見る
-    const lean = rin.present ? (tip.x - f.baseX) * 1.5 : tip.x - 0.5;
+    const lean = rodAng * 0.45;
     const rodF = lean * side < 0 ? 1 - Math.min(0.45, Math.abs(lean) * 1.3) : 1 + Math.min(0.25, Math.abs(lean) * 0.7);
     const Tt = pull * rodF + reelN * (f.run ? 0.5 : 0.17);
     f.T += (Tt - f.T) * Math.min(1, dt * 6);
@@ -616,29 +627,39 @@
 
   function drawTackle(time) {
     const c = ctx;
-    const B = { x: 0.5 + (tip.x - 0.5) * 0.25, y: AH + 0.02 };
-    // 竿
+    const B = rodBase();
+    // 竿（魚が掛かると糸の張りに応じて魚の方へしなる）
+    const T0 = hooked ? clamp(hooked.T, 0, 1.2) : 0;
+    const lx = lure.x - tip.x, ly = lure.y - tip.y, ll = Math.hypot(lx, ly) || 1;
+    const bend = T0 * 0.07;
+    const cx = (B.x + tip.x) / 2 + (lx / ll) * bend, cy = (B.y + tip.y) / 2 + (ly / ll) * bend;
+    const tx = tip.x + (lx / ll) * bend * 1.2, ty = tip.y + (ly / ll) * bend * 1.2;
     c.lineCap = 'round';
     c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 0.016;
-    c.beginPath(); c.moveTo(B.x + 0.012, B.y + 0.015); c.lineTo(tip.x + 0.012, tip.y + 0.015); c.stroke();
-    const rg = c.createLinearGradient(B.x, B.y, tip.x, tip.y);
+    c.beginPath(); c.moveTo(B.x + 0.012, B.y + 0.015); c.quadraticCurveTo(cx + 0.012, cy + 0.015, tx + 0.012, ty + 0.015); c.stroke();
+    const rg = c.createLinearGradient(B.x, B.y, tx, ty);
     rg.addColorStop(0, '#5a3a1e'); rg.addColorStop(1, '#c9945a');
-    c.strokeStyle = rg; c.lineWidth = 0.013;
-    c.beginPath(); c.moveTo(B.x, B.y); c.lineTo(tip.x, tip.y); c.stroke();
+    c.strokeStyle = rg; c.lineWidth = 0.014;
+    c.beginPath(); c.moveTo(B.x, B.y); c.quadraticCurveTo(cx, cy, tx, ty); c.stroke();
+    c.lineWidth = 0.007;
+    c.beginPath(); c.moveTo(B.x + (cx - B.x) * 1.6, B.y + (cy - B.y) * 1.6); c.lineTo(tx, ty); c.stroke();
+    // リール（回した分だけハンドルが回る）
+    const rx = B.x + (tip.x - B.x) * 0.26, ry = B.y + (tip.y - B.y) * 0.26;
     c.strokeStyle = '#2a2a2a'; c.lineWidth = 0.004;
-    const rx = B.x + (tip.x - B.x) * 0.12, ry = B.y + (tip.y - B.y) * 0.12;
-    c.fillStyle = '#ccc'; c.beginPath(); c.arc(rx, ry, 0.016, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#d8d8e0'; c.beginPath(); c.arc(rx, ry, 0.028, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#9a9aa8'; c.beginPath(); c.arc(rx, ry, 0.014, 0, Math.PI * 2); c.fill();
     c.save(); c.translate(rx, ry); c.rotate(-(reelAngle += reel.sign * 0.016));
-    c.beginPath(); c.moveTo(0, 0); c.lineTo(0.022, 0); c.stroke();
+    c.lineWidth = 0.006; c.beginPath(); c.moveTo(0, 0); c.lineTo(0.04, 0); c.stroke();
+    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(0.04, 0, 0.01, 0, Math.PI * 2); c.fill(); c.stroke();
     c.restore();
 
     // 糸
     const T = hooked ? hooked.T : 0;
     c.strokeStyle = hooked ? `rgba(255,${Math.round(255 - clamp(T, 0, 1) * 200)},${Math.round(255 - clamp(T, 0, 1) * 220)},0.9)` : 'rgba(255,255,255,0.75)';
     c.lineWidth = hooked ? 0.002 + clamp(T, 0, 1.2) * 0.002 : 0.0018;
-    const mx = (tip.x + lure.x) / 2, my = (tip.y + lure.y) / 2;
+    const mx = (tx + lure.x) / 2, my = (ty + lure.y) / 2;
     const sag = hooked ? Math.max(0, 0.04 - T * 0.06) : phase === 'wait' ? 0.03 : 0.01;
-    c.beginPath(); c.moveTo(tip.x, tip.y); c.quadraticCurveTo(mx + sag, my + sag, lure.x, lure.y - lure.z); c.stroke();
+    c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo(mx + sag, my + sag, lure.x, lure.y - lure.z); c.stroke();
 
     // ウキ
     if (phase !== 'fight' && phase !== 'result') {
@@ -653,11 +674,10 @@
       c.fillStyle = '#222'; c.beginPath(); c.arc(x, y, r * 0.25, 0, Math.PI * 2); c.fill();
       c.globalAlpha = 1;
     }
-    // 手の位置（竿先）
-    if (inp.present || mode === 'hand') {
-      c.strokeStyle = inp.present ? 'rgba(255,210,63,0.9)' : 'rgba(255,255,255,0.3)';
-      c.lineWidth = 0.004;
-      c.beginPath(); c.arc(tip.x, tip.y, 0.03, 0, Math.PI * 2); c.stroke();
+    // 竿の手の位置（認識できているかの目安。小さな点だけ）
+    if (inp.present && inp.src === 'hand') {
+      c.fillStyle = 'rgba(255,210,63,0.45)';
+      c.beginPath(); c.arc(inp.x, inp.y, 0.012, 0, Math.PI * 2); c.fill();
     }
   }
   let reelAngle = 0;
@@ -666,13 +686,8 @@
   function drawReelHand() {
     if (!rin.present) return;
     const c = ctx;
-    c.save(); c.translate(rin.x, rin.y);
-    c.strokeStyle = 'rgba(94,200,230,0.9)'; c.lineWidth = 0.004;
-    c.beginPath(); c.arc(0, 0, 0.035, 0, Math.PI * 2); c.stroke();
-    c.rotate(-reelAngle);
-    c.beginPath(); c.moveTo(0, 0); c.lineTo(0.035, 0); c.stroke();
-    c.fillStyle = 'rgba(94,200,230,0.9)'; c.beginPath(); c.arc(0.035, 0, 0.008, 0, Math.PI * 2); c.fill();
-    c.restore();
+    c.fillStyle = 'rgba(94,200,230,0.45)';
+    c.beginPath(); c.arc(rin.x, rin.y, 0.012, 0, Math.PI * 2); c.fill();
   }
 
   function drawTension() {
@@ -785,17 +800,17 @@
 
   const hints = {
     hand: {
-      ready: '手を画面の奥へサッと振ってキャスト',
+      ready: '手を左右に動かして竿の向きを決め、奥へサッと振ってキャスト',
       fly: '',
       wait: 'ウキが沈んだら竿の手を手前へサッと引く ／ 小さく動かすと誘い・くるくるで回収',
-      fight: 'リールの手（右手）をくるくる回して巻く。ゲージが赤なら止めて、竿の手を魚と反対へ倒す',
+      fight: 'リールの手（右手）をくるくる回して巻く。ゲージが赤なら止めて、竿を魚と反対へ向ける',
       result: '手を奥へ振るか、タップで次へ',
     },
     touch: {
-      ready: '上へフリックしてキャスト',
+      ready: '指を左右に動かして竿の向きを決め、上へフリックでキャスト',
       fly: '',
       wait: 'ウキが沈んだらタップ！ ／ 指でくるくるで回収',
-      fight: '指でくるくる円を描いて巻く（2本目の指で回してもOK）。ゲージが赤なら止めて、魚と反対へ指を寄せる',
+      fight: '指でくるくる円を描いて巻く（2本目の指で回してもOK）。ゲージが赤なら止めて、竿を魚と反対へ向ける',
       result: 'タップで次へ',
     },
   };
