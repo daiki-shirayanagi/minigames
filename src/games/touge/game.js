@@ -7,7 +7,7 @@ import {
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
-import { preload, manager, tex } from './assets.js';
+import { preload, manager, tex, loadCar } from './assets.js';
 import { buildCourse } from './course.js';
 import { buildTerrain, buildFarTerrain, terrainMaterial, buildRoad, roadMaterial, railSides, buildRails, buildSigns, buildForest } from './world3d.js';
 import { createCar, createCarModel, poseCar } from './car.js';
@@ -27,7 +27,7 @@ export async function createTouge(canvas, { quality = 'high', onStatus, onEvent,
   const lite = quality === 'low';
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: /[?&]webgl\b/.test(location.search) });
   manager.onProgress = (_, done, total) => onStatus?.({ loading: `読み込み中… ${done}/${total}` });
-  await Promise.all([renderer.init(), preload(lite ? 4 : 8)]);
+  const [, , carScene] = await Promise.all([renderer.init(), preload(lite ? 4 : 8), loadCar().catch((e) => { console.warn(e); return null; })]);
   onStatus?.({ loading: 'コースを作っています…' });
   await new Promise((r) => setTimeout(r, 0));
   const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
@@ -106,6 +106,7 @@ export async function createTouge(canvas, { quality = 'high', onStatus, onEvent,
 
   // ---- 車とゴースト ----
   const model = createCarModel();
+  if (carScene && !P.has('boxcar')) model.useMeshy(carScene, { front: P.get('front') === '1' ? 1 : -1 });
   scene.add(model.root);
   const car = createCar(C, rail);
   const ghostModel = createCarModel({ ghost: true });

@@ -63,6 +63,7 @@ export function createCarModel({ paint = 0xc41e1e, ghost = false } = {}) {
   const uBrake = uniform(0);
   const tailMat = new THREE.MeshStandardNodeMaterial({ color: 0x400000, roughness: 0.2 });
   tailMat.emissiveNode = color(0xff1a10).mul(uBrake.mul(5).add(0.6));
+  const tailLamps = [];
   for (const z of [-0.62, 0.62]) {
     const h = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.38), headMat);
     h.position.set(2.2, 0.66, z);
@@ -70,6 +71,7 @@ export function createCarModel({ paint = 0xc41e1e, ghost = false } = {}) {
     const t = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.42), tailMat);
     t.position.set(-2.27, 0.72, z);
     body.add(h, t);
+    tailLamps.push(t);
   }
   // ナンバー
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.17, 0.34), new THREE.MeshStandardNodeMaterial({ color: 0xe8e8e0, roughness: 0.6 }));
@@ -104,8 +106,48 @@ export function createCarModel({ paint = 0xc41e1e, ghost = false } = {}) {
     wheels.push({ pivot, spin, front: x > 0 });
   }
   root.traverse((o) => { if (o.isMesh) { o.castShadow = !ghost; o.receiveShadow = !ghost; } });
+  // Meshy の車に差し替える（読み込めなければ手続きの車のまま）
+  function useMeshy(scene, { front = 1 } = {}) {
+    const keep = new Set();
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene);
+    const size = box.getSize(new THREE.Vector3());
+    const s = 4.1 / Math.max(size.x, size.z);
+    const holder = new THREE.Group();
+    holder.add(scene);
+    // 長い方の軸を +x（前）へ
+    if (size.z > size.x) holder.rotation.y = front > 0 ? Math.PI / 2 : -Math.PI / 2;
+    holder.scale.setScalar(s);
+    holder.position.y = -box.min.y * s;
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const m0 = o.material;
+      const m = new THREE.MeshPhysicalNodeMaterial({
+        map: m0.map, normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, metalnessMap: m0.metalnessMap,
+        roughness: 1, metalness: 1, clearcoat: 0.8, clearcoatRoughness: 0.08, side: THREE.FrontSide,
+      });
+      o.material = m;
+      o.castShadow = true; o.receiveShadow = true;
+      keep.add(o);
+    });
+    // 手続きの車体と車輪は隠す（ブレーキランプだけ残す）
+    for (const c of [...body.children]) if (!tailLamps.includes(c)) c.visible = false;
+    for (const w of wheels) w.pivot.visible = false;
+    body.add(holder);
+    // ブレーキを踏んだ時だけ、Meshy の車のテールランプの上に光を重ねる
+    for (const t of tailLamps) {
+      t.position.set(-2.03, 0.78, Math.sign(t.position.z) * 0.5);
+      t.scale.set(0.6, 0.8, 0.75);
+      const lm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+      lm.colorNode = color(0xff2a18).mul(3);
+      lm.opacityNode = uBrake.mul(0.85);
+      t.material = lm;
+      t.castShadow = false;
+    }
+    return holder;
+  }
   // 車の向き: モデルは +x が前。物理の前方向 (sin h, cos h) に合わせて回す
-  return { root, body, wheels, uBrake };
+  return { root, body, wheels, uBrake, useMeshy, tailLamps };
 }
 
 // ---------------- 運転モデル ----------------
