@@ -53,11 +53,41 @@ export async function preload() {
   ]);
 }
 
+// glTF（.gltf.json）はバイナリを base64 で埋め込んである。
+// data: URL の読み込みを禁じるページ（Claude のアーティファクトなど）でも動くよう、
+// ここで base64 をほどいて GLB に組み直し、ネットワークを通さずに解析する。
+async function loadGltf(name) {
+  const url = URLS[name];
+  manager.itemStart(url);
+  try {
+    const js = await (await fetch(url)).json();
+    const buf = js.buffers[0];
+    const b64 = buf.uri.slice(buf.uri.indexOf(',') + 1);
+    delete buf.uri;
+    const raw = atob(b64);
+    const bin = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+    const json = new TextEncoder().encode(JSON.stringify(js));
+    const pad4 = (n) => (n + 3) & ~3;
+    const jl = pad4(json.length), bl = pad4(bin.length);
+    const glb = new Uint8Array(12 + 8 + jl + 8 + bl);
+    const dv = new DataView(glb.buffer);
+    dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, glb.length, true);
+    dv.setUint32(12, jl, true); dv.setUint32(16, 0x4e4f534a, true);
+    glb.set(json, 20); glb.fill(0x20, 20 + json.length, 20 + jl);
+    dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004e4942, true);
+    glb.set(bin, 28 + jl);
+    return await gltfLoader.parseAsync(glb.buffer, '');
+  } finally {
+    manager.itemEnd(url);
+  }
+}
+
 // アニメーション付きで欲しい時
 export function gltf(name) {
-  return gltfLoader.loadAsync(URLS[name]);
+  return loadGltf(name);
 }
 
 export function model(name) {
-  return gltfLoader.loadAsync(URLS[name]).then((g) => g.scene);
+  return loadGltf(name).then((g) => g.scene);
 }
