@@ -3,6 +3,7 @@
   // 横長の画面は 1200×675、縦長の画面（スマホ縦持ち）は 1080×1440 の縦長の画像にして、画面幅いっぱいに出す
   import { onMount } from 'svelte';
   import { ICON } from './engine.js';
+  import { FROST_URL } from '../../frost-app/install.svelte.js';
 
   let { engine, onclose } = $props();
 
@@ -11,7 +12,7 @@
   let d = $state(null);
   let canShareFiles = false, tall = $state(false);
 
-  const gameUrl = () => location.href.split('#')[0] + '#/frost-camp';
+  const gameUrl = () => FROST_URL; // 共有するのは配布の正式な場所（極寒キャンプ単体版）
   const hm = (sec) => {
     const m = Math.floor(sec / 60), h = Math.floor(m / 60);
     return h ? `${h}時間${m % 60}分` : `${m}分`;

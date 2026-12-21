@@ -1,0 +1,21 @@
+Copyright (c) 2026 daiki-shirayanagi. All rights reserved.
+
+このリポジトリのソースコード、ゲーム（極寒キャンプほか）、画像・音・文章などの著作権は
+上記の権利者に帰属します。権利者の許可なく、次のことを行うことを禁じます。
+
+- ゲームやソースコードの全部または一部を、ほかのサイトやストアに転載・再配布すること
+- 改変したもの、またはこれをもとにしたものを公開・配布・販売すること
+- 有料・広告付きなど、営利目的で利用すること
+
+GitHub 上での閲覧と、GitHub の機能によるフォーク（GitHub 利用規約で認められる範囲）は除きます。
+
+公式の配布先:
+- https://daiki-shirayanagi.github.io/minigames/
+- itch.io / ふりーむ! の公式ページ
+
+This repository and the games in it are not open source. You may view the code on GitHub,
+but you may not copy, redistribute, modify, or publish it, in whole or in part, without
+written permission from the copyright holder.
+
+ビルドに含まれる外部ライブラリ（three.js、Svelte、Workbox など）は、それぞれのライセンスに従います。
+Third-party libraries included in builds (three.js, Svelte, Workbox, etc.) remain under their own licenses.

@@ -320,7 +320,9 @@ function rushFactor(S) {
 const LEVEL_IDS = SHOP.filter((x) => !x.max).map((x) => x.id);
 export function storeLevel(S) { return LEVEL_IDS.filter((id) => has(S, id)).length; }
 function arrivalGap(S) {
-  const base = 24 / (1 + 0.15 * storeLevel(S) + 0.07 * lv(S, 'deco'));
+  // 店が育つほど混む。後半（レベル8より上）はさらに混み、評判（出した数）が広まるほどお客さんが増える
+  const L = storeLevel(S), fame = Math.min(2, S.served / 700);
+  const base = 24 / (1 + 0.15 * L + 0.07 * lv(S, 'deco') + 0.3 * Math.max(0, L - 8) + fame);
   return base / rushFactor(S) * (0.7 + Math.random() * 0.6);
 }
 // 混む時間帯（ピーク）。ピークごとに「よく出るメニュー」をランダムに1つ決める
@@ -335,7 +337,10 @@ function updatePeak(S, emit) {
 }
 // いまのピーク（{ name, k }）/ null
 export const peakOf = (S) => S.peak || null;
-function pickOrder(S) {
+// 後半のにぎわい: 店が育つほど、団体のお客さん・たくさん注文するお客さんが出やすい
+export const groupChance = (S) => (S.served < 8 ? 0 : Math.min(0.35, Math.max(0, 0.03 * (storeLevel(S) - 6))));
+export const bigChance = (S) => (S.served < 8 || slotCap(S) < 4 || menuOf(S).length < 4 ? 0 : Math.min(0.15, Math.max(0, 0.02 * (storeLevel(S) - 9))));
+function pickOrder(S, big = false) {
   const m = menuOf(S), pk = S.peak?.k;
   // コーヒー系とエスプレッソ系は 1:1（ケーキは別に 15%）。同じ系の中はどれも同じくらい
   const grp = (k) => (k === 'cake' ? 'cake' : k === 'hot' || k === 'iced' ? 'coffee' : 'esp');
@@ -345,17 +350,33 @@ function pickOrder(S) {
   // ピーク中は、その時のメニューが3倍出やすい
   const w = m.map((k) => share[grp(k)] / n[grp(k)] * (k === pk ? 3 : 1));
   const one = () => { let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < m.length; i++) { r -= w[i]; if (r <= 0) return m[i]; } return m[0]; };
+  if (big) return Array.from({ length: 4 + Math.floor(Math.random() * 3) }, one).sort((a, b) => m.indexOf(a) - m.indexOf(b)); // 4〜6個
   let cnt = 1;
   if (S.served >= 8 && Math.random() < 0.1 + 0.05 * (seats(S) - 2)) cnt = 2;
   if (slotCap(S) >= 4 && cnt === 2 && Math.random() < 0.2) cnt = 3;
   return Array.from({ length: cnt }, one).sort((a, b) => m.indexOf(a) - m.indexOf(b));
 }
-function addCustomer(S) {
-  const order = pickOrder(S);
-  const pat = S.served < 3 ? 300 : 75 + 30 * (order.length - 1);
+function addCustomer(S, big = false) {
+  const order = pickOrder(S, big);
+  const pat = S.served < 3 ? 300 : big ? 90 + 28 * order.length : 75 + 30 * (order.length - 1);
   let slot = 0;
   while (S.cust.some((c) => c.slot === slot)) slot++;
-  S.cust.push({ id: S.cid++, slot, look: makeLook(), order, got: [], coming: [], pat, patMax: pat, leave: 0, mood: '' });
+  const c = { id: S.cid++, slot, look: makeLook(), order, got: [], coming: [], pat, patMax: pat, leave: 0, mood: '' };
+  if (big) c.big = true;
+  S.cust.push(c);
+}
+// お客さんが来る（ひとり / 団体 / たくさん注文する人）
+function arrive(S, emit) {
+  const free = seats(S) - S.cust.length;
+  if (free >= 2 && Math.random() < groupChance(S)) {
+    const n = Math.min(free, Math.random() < 0.35 ? 3 : 2);
+    for (let i = 0; i < n; i++) addCustomer(S);
+    emit('arrive'); emit('group', n);
+    return;
+  }
+  const big = Math.random() < bigChance(S);
+  addCustomer(S, big);
+  emit('arrive'); if (big) emit('big');
 }
 export function remaining(c) {
   const left = [...c.order];
@@ -419,8 +440,8 @@ export function tick(S, dt, emit = () => {}) {
     const tutLimit = S.served < 1 ? 1 : S.served < 3 ? 2 : seats(S);
     if (S.clock >= OPEN_MIN) S.nextIn -= dt;
     if (S.nextIn <= 0) {
-      if (S.cust.length < Math.min(seats(S), tutLimit)) { addCustomer(S); emit('arrive'); S.nextIn = S.served < 3 ? 10 : arrivalGap(S); }
-      else S.nextIn = 1.5;
+      if (S.cust.length < Math.min(seats(S), tutLimit)) { if (S.served < 3) { addCustomer(S); emit('arrive'); } else arrive(S, emit); S.nextIn = S.served < 3 ? 10 : arrivalGap(S); }
+      else S.nextIn = 0.8; // 席が空いたらすぐ次のお客さん
     }
   } else if (S.cust.length === 0) {
     S.phase = 'closed'; S.clock = CLOSE_MIN;
@@ -842,7 +863,7 @@ function pay(S, c, emit) {
   const mult = 1 + 0.08 * lv(S, 'deco');
   const price = Math.round(c.order.reduce((a, k) => a + MENU[k].price, 0) * mult / 10) * 10;
   const ratio = Math.max(0, c.pat / c.patMax);
-  const tip = Math.round(price * 0.3 * ratio / 10) * 10;
+  const tip = Math.round(price * (c.big ? 0.5 : 0.3) * ratio / 10) * 10; // たくさん注文する人は、ていねいに出すとチップが多い
   S.coins += price + tip;
   S.served++; S.rep += ratio > 0.6 ? 2 : 1;
   for (const k of c.order) S.servedBy[k] = (S.servedBy[k] || 0) + 1;

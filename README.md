@@ -27,3 +27,9 @@ Settings → Pages → Source を **GitHub Actions** にする。`main` への p
 ## 機内で遊ぶには
 搭乗前に一度オンラインで開く（「オフラインで遊べます」と出ればキャッシュ済み）。
 iPhone: Safari → 共有 → ホーム画面に追加 / Android: Chrome → インストール。
+
+## 著作権・転載について
+© 2026 daiki-shirayanagi. All rights reserved.
+このリポジトリのゲーム（極寒キャンプほか）とソースコードはオープンソースではありません。
+無断での転載・再配布・改変版の公開・販売を禁じます。詳しくは [LICENSE](LICENSE)。
+公式の配布先は https://daiki-shirayanagi.github.io/minigames/ と、itch.io・ふりーむ! の公式ページだけです。

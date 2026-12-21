@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:portal": "node tools/build-portal.mjs",
     "preview": "vite preview",
     "check:frost": "vite build && node tools/frost-workers-check.mjs",
     "balance:frost": "vite build && node tools/frost-balance.mjs",
@@ -19,6 +20,7 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "three": "^0.187.0"
   }
 }

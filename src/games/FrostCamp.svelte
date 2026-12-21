@@ -5,6 +5,8 @@
   import Summary from './frost/Summary.svelte';
   import StoryScene from './frost/StoryScene.svelte';
   import DebugPanel from './frost/DebugPanel.svelte';
+  import { install, portal, isIOS, promptInstall, FROST_URL } from '../frost-app/install.svelte.js';
+  import { COPYRIGHT, unofficial } from '../copyright.js';
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
 
@@ -18,9 +20,11 @@
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
     scene: null, cine: false, credits: null, // 節目の章の物語アニメ { k, n } / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
-    lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs } → 「背中の荷物を失った」表示
+    lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs, pets[icon], wisps } → 「背中の荷物を失った」表示
     ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
     decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts }
+    memo: [], // 残り資材メモ（新しい順、最大3件）[{ id, name, left[{icon,n}] }]
+    wishPick: null, wish: '', // 星の泉でお祈り中に出す願いの選択肢 [{id,icon,name,desc}] / 効いている願いのアイコン
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
@@ -29,6 +33,7 @@
   let joyUI = $state(null); // { ox, oy, kx, ky }
   let bagOpen = $state(false); // リュックの中身パネル
   let allyOpen = $state(false); // 仲間と修行のパネル
+  let memoOpen = $state(false); // 残り資材メモのパネル
   let mapBig = $state(false); // ミニマップの拡大表示
   // バランス調整用のデバッグ画面（隠し: タイトルの 🔥 か、遊んでいるときの「◯日目」を 1.5 秒長押し）
   let dbgOpen = $state(false);
@@ -43,19 +48,24 @@
   }
   let decoRe = $state(''); // 「選びなおす」で選ぶ画面をひらいた飾りのマス（閉じれば今の飾りのまま）
   $effect(() => { if (decoRe && ui.deco?.pad !== decoRe) decoRe = ''; }); // マスから離れたら閉じる
+  $effect(() => { if (!ui.memo.length) memoOpen = false; }); // メモが空になったら閉じる
   const decoShow = $derived(!!ui.deco && (!ui.deco.cur || decoRe === ui.deco.pad));
   function pickDeco(id) { if (id !== ui.deco.cur) engine.pickDeco(ui.deco.pad, id); decoRe = ''; }
   // 表に出す資材：解放済みのもの＋（まだでも）手元・置き場にあるもの
   const invRows = $derived(ORDER.filter((t) => ui.ch >= UNLOCK[t] || ui.carry[t] > 0 || ui.stock[t] > 0)
     .map((t) => { const c = ui.carry[t] || 0, s = ui.stock[t] || 0; return { t, c, s, sum: c + s }; }));
+  // メモの表に出す資材（どれかのメモで足りないもの）
+  const memoRows = $derived(ORDER.filter((t) => ui.memo.some((m) => m.left[t] > 0)));
   function bagKey(e) {
     if (!started || e.repeat) return;
     const k = e.key.toLowerCase();
     if (ui.decoForce && ['1', '2', '3'].includes(k)) { const o = ui.decoForce.opts[+k - 1]; if (o) engine.pickDeco(ui.decoForce.pad, o.id); e.preventDefault(); return; }
+    if (ui.wishPick && ['1', '2', '3'].includes(k)) { const o = ui.wishPick[+k - 1]; if (o) engine.pickWish(o.id); e.preventDefault(); return; }
     if (decoShow && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) pickDeco(o.id); e.preventDefault(); return; }
     if (decoShow && ui.deco.cur && k === 'escape') { decoRe = ''; e.preventDefault(); return; }
-    if (k === 'e' || k === 'i') { bagOpen = !bagOpen; allyOpen = false; e.preventDefault(); }
-    else if (k === 't' && ui.ally) { allyOpen = !allyOpen; bagOpen = false; e.preventDefault(); }
+    if (k === 'e' || k === 'i') { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; e.preventDefault(); }
+    else if (k === 't' && ui.ally) { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; e.preventDefault(); }
+    else if (k === 'escape' && memoOpen) { memoOpen = false; e.preventDefault(); }
     else if (k === 'escape' && allyOpen) { allyOpen = false; e.preventDefault(); }
     else if (k === 'm' && ui.ch >= 2) { mapBig = !mapBig; e.preventDefault(); }
     else if (k === 'escape' && mapBig) { mapBig = false; e.preventDefault(); }
@@ -72,6 +82,13 @@
 
   // タイトル画面（つづきから）にいる間はアップデートの確認を出してよい
   $effect(() => { pwa.atGameTitle = !started; });
+
+  // 単体版（frost.html / itch.io 版）のタイトル画面の「ホーム画面に追加」
+  // prompt: ブラウザのインストール画面を出す / link: itch.io 版から github.io 版へ / guide: 手順を案内（iPhone など）
+  const instMode = $derived(!install.frostOnly || install.installed ? ''
+    : portal ? 'link' : install.prompt ? 'prompt' : 'guide');
+  let instGuide = $state(false);
+  async function onInstall() { if (!(await promptInstall())) instGuide = true; }
 
   function start(reset) {
     if (reset) { engine.destroy(true); make(); }
@@ -201,8 +218,10 @@
           {:else}
             <div class="losttitle empty">🎒 荷物は空だったので、なにも失わなかった</div>
           {/if}
-          {#if lostFx.folk}<div class="lostdog">🙍 連れていた人たちは、見つけた場所へ戻ってしまった</div>{/if}
-          {#if lostFx.dogs}<div class="lostdog">🐕 ついてきていた犬は、元いた場所へ帰ってしまった</div>{/if}
+          {#if lostFx.folk}<div class="lostdog">🙍 連れていた人は元の場所へ戻った</div>{/if}
+          {#if lostFx.dogs}<div class="lostdog">🐕 犬は元の場所へ帰った</div>{/if}
+          {#if lostFx.pets?.length}<div class="lostdog">{lostFx.pets.join('')} 動物は元の場所へ帰った</div>{/if}
+          {#if lostFx.wisps}<div class="lostdog">✨×{lostFx.wisps} 灯のかけらは塔へ戻った</div>{/if}
         </div>
       </div>
     {/key}
@@ -227,6 +246,7 @@
               </section>
             {/each}
             <div class="rthanks">遊んでくれて、ありがとう</div>
+            <div class="rcopy">{COPYRIGHT}</div>
           </div>
           <button class="btn skip" onclick={() => (rollDone = true)}>スキップ ▶▶</button>
         {:else}
@@ -242,8 +262,8 @@
   {#if started && !ui.cine}
     <div class="hud">
       <div class="row">
-        <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る" onpointerdown={(e) => e.stopPropagation()}>←</a>
-        <span class="pill daypill" use:longPress>{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目</span>
+        {#if !install.frostOnly}<a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る" onpointerdown={(e) => e.stopPropagation()}>←</a>{/if}
+        <span class="pill daypill" use:longPress>{ui.night ? '🌙' : '☀️'}<b>{ui.day}</b>日目{#if ui.wish}<span class="wishmark">{ui.wish}</span>{/if}</span>
         <span class="pill">👥<b>{ui.pop}</b>/{ui.beds}</span>
         <span class="pill" class:warmtemp={ui.temp > 0}>🌡️<b>{ui.temp}</b>℃</span>
         {#if ui.area}<span class="pill area">{ui.area}</span>{/if}
@@ -286,7 +306,7 @@
           </table>
         </div>
       {/if}
-      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<span class="bagsep">📦</span></button>
+      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒</button>
       {#if ui.ally}
         {@const a = ui.ally}
         {#if allyOpen}
@@ -311,10 +331,25 @@
             </div>
           </div>
         {/if}
-        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
+        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
       {/if}
-      {#if ui.riding}
-        <span class="pill sledpill" class:low={ui.meat <= 5}>🛷🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
+      {#if ui.memo.length}
+        {#if memoOpen}
+          <div class="bagpanel memopanel" id="frost-memo" role="dialog" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()}>
+            <table class="inv">
+              <thead><tr><th class="nm"></th>{#each ui.memo as m (m.id)}<th class="mh"><span class="mi">{m.icon}</span><small>{m.name}</small></th>{/each}</tr></thead>
+              <tbody>
+                {#each memoRows as t (t)}
+                  <tr>
+                    <th class="nm" title={NAME[t]} aria-label={NAME[t]}><span class="bi">{ICON[t]}</span></th>
+                    {#each ui.memo as m (m.id)}<td class:z={!m.left[t]}>{m.left[t] || 0}</td>{/each}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+        <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝</button>
       {/if}
       {#if ui.deco?.cur && !decoShow}
         {@const o = ui.deco.opts.find((x) => x.id === ui.deco.cur)}
@@ -324,6 +359,18 @@
         <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
       {/if}
     </div>
+    {#if ui.wishPick}
+      <div class="decopick" role="dialog" aria-label="願い事を選ぶ" onpointerdown={(e) => e.stopPropagation()}>
+        <div class="dh">🌠 願い事は？</div>
+        <div class="dopts">
+          {#each ui.wishPick as o, i (o.id)}
+            <button class="dopt" onclick={() => engine.pickWish(o.id)}>
+              <span class="di">{o.icon}</span><b>{o.name}</b><small>{o.desc}</small><kbd>{i + 1}</kbd>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     {#if decoShow}
       <div class="decopick" role="dialog" aria-label="置く飾りを選ぶ" onpointerdown={(e) => e.stopPropagation()}>
         <div class="dh">🎀 どれを置く？</div>
@@ -342,6 +389,10 @@
     {/if}
     {#if ui.sled}
       <!-- 動く場所に置くと誤タップしやすいので、ミニマップの真上・右端に固定 -->
+      <!-- 乗っている間の犬と肉は、左下の列を2行にしないよう犬ぞりボタンの左に出す -->
+      {#if ui.riding}
+        <span class="pill sledpill" class:nomap={ui.ch < 2} class:low={ui.meat <= 5}>🐕×<b>{ui.dogs}</b> 🍖<b>{ui.meat}</b></span>
+      {/if}
       <button class="btn sledbtn" class:off={ui.sledOff} class:nomap={ui.ch < 2} onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.toggleSled(); }}>🛷 {ui.sledOff ? 'オフ' : 'オン'}</button>
     {/if}
     {#if ui.ch >= 2}
@@ -386,7 +437,7 @@
 
   {#if !started}
     <div class="title">
-      <a class="btn btn--icon back tl" href="#/" aria-label="一覧へ戻る">←</a>
+      {#if !install.frostOnly}<a class="btn btn--icon back tl" href="#/" aria-label="一覧へ戻る">←</a>{/if}
       <div class="logo">
         <div class="flame" use:longPress>🔥</div>
         <h1>極寒キャンプ</h1>
@@ -404,6 +455,27 @@
         <li>🕹️ ドラッグ（キーボードは WASD）で移動</li>
         <li>🪓 木や岩のそばに行くと自動で集める</li>
       </ul>
+      <small class="copy">{COPYRIGHT}</small>
+      {#if unofficial}
+        <a class="inst" href={FROST_URL} target="_blank" rel="noopener">公式版はこちら</a>
+      {:else if instMode === 'link'}
+        <a class="inst" href={FROST_URL} target="_blank" rel="noopener">📲 アプリ版をホーム画面に追加</a>
+      {:else if instMode}
+        <button class="inst" onclick={onInstall}>📲 ホーム画面に追加</button>
+      {/if}
+      {#if instGuide}
+        <div class="instback" role="presentation" onclick={() => (instGuide = false)}>
+          <div class="instbox" role="dialog" aria-modal="true" aria-label="ホーム画面に追加">
+            <b>📲 ホーム画面に追加</b>
+            {#if isIOS}
+              <p>Safari の <span class="key">共有 ⬆︎</span> から<br />「ホーム画面に追加」</p>
+            {:else}
+              <p>ブラウザの <span class="key">⋮</span> メニューから<br />「アプリをインストール」<br />または「ホーム画面に追加」</p>
+            {/if}
+            <button class="btn sub" onclick={() => (instGuide = false)}>とじる</button>
+          </div>
+        </div>
+      {/if}
     </div>
   {/if}
 </div>
@@ -502,6 +574,7 @@
   .roll h3 { font: 900 13px/1 var(--font); letter-spacing: .3em; color: #ffd27a; margin: 0 0 14px; }
   .roll p { margin: 0 0 9px; font: 700 15px/1.5 var(--font); }
   .rthanks { font: 900 18px/1.5 var(--font); margin-top: 60px; color: #ffd3e2; }
+  .rcopy { margin-top: 40px; font-size: 12px; color: #cfe0ff; opacity: .8; }
   .skip { position: absolute; right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 12px); min-height: 34px; padding: 0 14px; font-size: 13px; background: rgba(255, 255, 255, .2); color: #fff; }
   .fin { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; animation: credin 1.6s ease-out; }
   .finw { font: 900 40px/1 var(--font); letter-spacing: .25em; text-shadow: 0 0 24px rgba(255, 190, 210, .9); }
@@ -610,6 +683,10 @@
   @keyframes qpop { 0% { transform: scale(1); background: #7cf0a0; } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
   .qn { background: #ff8a3a; color: #fff; border-radius: 8px; padding: 2px 6px; font-size: 11px; }
   .qp { color: #d0531a; white-space: nowrap; }
+  .memopanel { max-width: calc(100vw - 24px); }
+  .inv thead th.mh { vertical-align: bottom; text-align: right; max-width: 5.5em; white-space: normal; }
+  .mh .mi { display: block; font-size: 16px; }
+  .mh small { display: block; font-size: 10.5px; line-height: 1.2; color: #6a6580; }
   .alert {
     align-self: center; background: rgba(255, 200, 60, .95); color: #3a2000; font: 900 13px/1 var(--font);
     padding: 7px 14px; border-radius: 99px; animation: blink .6s steps(2) infinite;
@@ -621,7 +698,7 @@
   }
   .bottom {
     position: absolute; left: calc(var(--safe-l) + 8px); bottom: calc(var(--safe-b) + 10px);
-    display: flex; gap: 6px; pointer-events: none; flex-wrap: wrap; align-items: flex-end;
+    display: flex; gap: 6px; pointer-events: none; flex-wrap: wrap; align-items: flex-end; z-index: 2;
   }
   .bottom.withmap { right: calc(var(--safe-r) + 124px); }
   .dropbtn { pointer-events: auto; min-height: 34px; padding: 0 14px; font-size: 13px; background: #fff; color: #2a2440; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
@@ -636,6 +713,11 @@
     position: absolute; right: calc(var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 10px + 108px + 12px + 34px + 8px); z-index: 3;
     pointer-events: auto; min-height: 34px; width: 108px; padding: 0 10px; font-size: 13px; background: #ffd9e6; color: #2a2440; box-shadow: 0 3px 0 rgba(15, 13, 43, .35);
   }
+  .sledpill {
+    position: absolute; right: calc(var(--safe-r) + 8px + 108px + 6px); bottom: calc(var(--safe-b) + 10px + 108px + 12px); z-index: 3;
+    min-height: 34px; box-sizing: border-box;
+  }
+  .sledpill.nomap { bottom: calc(var(--safe-b) + 10px); }
   .sledpill.low b:last-child { color: #ff6a5a; animation: flash .6s ease-in-out infinite alternate; }
   .bagbtn { pointer-events: auto; border: 0; cursor: pointer; font-family: var(--font); font-weight: 800; box-shadow: 0 3px 0 rgba(15, 13, 43, .35); }
   .bagbtn.open { background: #ff8a3a; }
@@ -646,6 +728,7 @@
     border-radius: 16px; padding: 8px 10px 10px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
     animation: bagin .15s ease-out;
   }
+  .wishmark { margin-left: 4px; }
   .decopick .dh { text-align: center; margin-bottom: 6px; }
   .decoback { position: absolute; inset: 0; z-index: 20; background: rgba(15, 13, 43, .45); display: grid; place-items: center; animation: bagin .2s ease-out; }
   .decopick.force { position: relative; left: auto; bottom: auto; transform: none; padding: 12px 12px 10px; }
@@ -671,7 +754,6 @@
     animation: bagin .15s ease-out;
   }
   @keyframes bagin { from { transform: translateY(8px); opacity: 0; } }
-  .bagsep { font-size: 13px; margin-left: 2px; }
   .allybtn .amax { font-size: 12px; opacity: .8; }
   .allybtn.hint, .allypanel .dropbtn.hint { animation: allyhint 1s ease-in-out infinite alternate; }
   @keyframes allyhint { from { box-shadow: 0 0 0 0 #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1); } to { box-shadow: 0 0 0 5px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1.08); } }
@@ -748,5 +830,11 @@
   .go { background: linear-gradient(180deg, #ffb347, #ff7a2a); color: #fff; font-size: 20px; min-height: 56px; box-shadow: 0 5px 0 #a8461a; }
   .sub { background: rgba(255, 255, 255, .15); color: #fff; }
   .sub.danger { background: #d8455f; font-size: 13px; }
+  .inst { background: none; border: 0; color: #dfe8ff; font: 700 13px/1 var(--font); padding: 8px 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .instback { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(8, 6, 24, .6); }
+  .instbox { background: rgba(15, 13, 43, .95); color: #fff; border-radius: 18px; padding: 18px 22px; display: grid; gap: 12px; text-align: center; width: min(300px, 86vw); }
+  .instbox p { margin: 0; font-size: 14px; line-height: 1.7; }
+  .key { display: inline-block; background: rgba(255, 255, 255, .15); border-radius: 6px; padding: 0 6px; }
+  .copy { position: absolute; right: calc(var(--safe-r, 0px) + 10px); bottom: calc(var(--safe-b, 0px) + 6px); font-size: 10px; color: #cfe0ff; opacity: .6; pointer-events: none; }
   .how { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #dfe8ff; display: grid; gap: 4px; text-align: left; }
 </style>

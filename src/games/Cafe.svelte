@@ -266,6 +266,8 @@
       return;
     }
     if (e === 'open') { say('開店！ いらっしゃいませ'); audio.play('arrive'); return; }
+    if (e === 'group') { say(`${x}人組のお客さん！`); audio.play('arrive'); return; }
+    if (e === 'big') { say('たくさん注文するお客さん！ ていねいに出すとチップが多い'); return; }
     if (e === 'peak') { say(`${x.name}のピーク！ ${G.ITEM_NAME[x.k]}の注文が多くなりそう`); return; }
     if (e === 'angry') addFx(x, '帰っちゃった…', 'bad');
     if (e === 'done' || e === 'brew') pop = { ...pop, [x]: (pop[x] || 0) + 1 };
@@ -306,6 +308,7 @@
   onMount(() => {
     window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + G.freeSpot(S) } : a && a.to === 'counter' ? { ...a, to: 'slot:' + G.freeSpot(S, true) } : a; }; // 自動テスト用
     window.__cafeSlots = () => [...S.slots];
+    window.__cafeInfo = () => scene?.info();
     window.__cafeDrag = () => { const drag = drags[0]; return drag && { ...drag, cupT: G.isSrv(drag.src) ? G.srvOf(S, drag.src).cupT : 0, slots: [...S.slots] }; };
     window.__cafeS = () => $state.snapshot(S);
     window.__cafeTarget = (x, y) => { const drag = drags[0]; return drag ? { t: targetAt(drag, x, y), src: drag.src, cap, l: local(x, y), p0: scene.project('drop:slot:0'), ok0: G.check(S, drag.src, 'slot:0'), doneAt: drag.doneAt, over: drag.over } : null; };
@@ -316,6 +319,10 @@
     } catch {}
     let raf, last = performance.now();
     const loop = (t) => {
+      raf = requestAnimationFrame(loop);
+      // 120Hz の画面でも 60fps まで。止まっている間（一時停止・ショップ・日の終わり）は 15fps に落として電池を減らさない
+      const gap = running || book || drags.length ? 1000 / 75 : 1000 / 15; // 60Hz は毎回、120Hz は1回おき
+      if (t - last < gap) return;
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t; now = t / 1000;
       if (book && started) placeDemo(dt);
@@ -360,7 +367,6 @@
         scene.render();
         frame++;
       }
-      raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     const iv = setInterval(() => { if (running) save(); }, 3000);
@@ -452,10 +458,11 @@
           {#each S.cust as c (c.id)}
             {@const p = pr('cust:' + c.id)}
             {#if p && !c.leave}
-              <div class="bub" class:can={can('cust:' + c.id)} class:over={isOver('cust:' + c.id)} style="left:{p.x}px;top:{p.y}px">
-                <div class="ois">
+              <div class="bub" class:big={c.big} class:can={can('cust:' + c.id)} class:over={isOver('cust:' + c.id)} style="left:{p.x}px;top:{p.y}px">
+                {#if c.big}<b class="bigt">たくさん</b>{/if}
+                <div class="ois" class:many={c.order.length > 3}>
                   {#each orderView(c) as o}
-                    <span class="oi {o.s}" role="button" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} onclick={() => openBook(o.k)}><Cup k={o.k} size={34} chip />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
+                    <span class="oi {o.s}" role="button" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} onclick={() => openBook(o.k)}><Cup k={o.k} size={c.order.length > 3 ? 24 : 34} chip />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
                   {/each}
                 </div>
                 <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>
@@ -689,6 +696,11 @@
   .bub.can { outline: 3px solid #ffe08a; }
   .bub.over { outline: 4px solid #5ccf7a; }
   .ois { display: flex; gap: 1px; }
+  .ois.many { display: grid; grid-template-columns: repeat(3, auto); gap: 1px; } /* 4つ以上は3つずつ並べる */
+  .bub.big { background: #fff3d6; box-shadow: 0 2px 0 #0002, 0 0 0 2px #f0b44c; }
+  .bub.big { margin-top: -50px; } /* 横の席の吹き出しに重ならないよう、1段上に */
+  .bub.big::after { border-top-color: #fff3d6; bottom: -50px; height: 45px; width: 3px; border: 0; background: #f0b44c; border-radius: 2px; }
+  .bigt { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: #e8892b; color: #fff; font-size: 9px; font-weight: 900; line-height: 14px; padding: 0 6px; border-radius: 999px; white-space: nowrap; }
   .oi { position: relative; display: block; }
   .oi.got { opacity: .35; }
   .oi i { position: absolute; right: -2px; bottom: -2px; font-style: normal; font-weight: 900; color: #1f9a46; font-size: 14px; }
