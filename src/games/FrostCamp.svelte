@@ -30,7 +30,7 @@
   let started = $state(false);
   let hasSave = $state(false);
   let resetArm = $state(false);
-  let joyUI = $state(null); // { ox, oy, kx, ky }
+  let joyUI = $state(null); // { ox, oy, kx, ky, gx, gy }
   let bagOpen = $state(false); // リュックの中身パネル
   let allyOpen = $state(false); // 仲間と修行のパネル
   let memoOpen = $state(false); // 残り資材メモのパネル
@@ -57,7 +57,7 @@
   // メモの表に出す資材（どれかのメモで足りないもの）
   const memoRows = $derived(ORDER.filter((t) => ui.memo.some((m) => m.left[t] > 0)));
   function bagKey(e) {
-    if (!started || e.repeat) return;
+    if (!started || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (ui.decoForce && ['1', '2', '3'].includes(k)) { const o = ui.decoForce.opts[+k - 1]; if (o) engine.pickDeco(ui.decoForce.pad, o.id); e.preventDefault(); return; }
     if (ui.wishPick && ['1', '2', '3'].includes(k)) { const o = ui.wishPick[+k - 1]; if (o) engine.pickWish(o.id); e.preventDefault(); return; }
@@ -65,6 +65,7 @@
     if (decoShow && ui.deco.cur && k === 'escape') { decoRe = ''; e.preventDefault(); return; }
     if (k === 'e' || k === 'i') { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; e.preventDefault(); }
     else if (k === 't' && ui.ally) { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; e.preventDefault(); }
+    else if (k === 'n' && ui.memo.length) { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; e.preventDefault(); }
     else if (k === 'escape' && memoOpen) { memoOpen = false; e.preventDefault(); }
     else if (k === 'escape' && allyOpen) { allyOpen = false; e.preventDefault(); }
     else if (k === 'm' && ui.ch >= 2) { mapBig = !mapBig; e.preventDefault(); }
@@ -104,7 +105,8 @@
     if (!started || jid !== null || ui.cine) return;
     jid = e.pointerId;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
-    joyUI = { ox: e.clientX, oy: e.clientY, kx: 0, ky: 0 };
+    const g = root.getBoundingClientRect(); // 大きな画面ではゲーム画面が中央に寄るので、その左上からの位置で描く
+    joyUI = { ox: e.clientX, oy: e.clientY, kx: 0, ky: 0, gx: g.left, gy: g.top };
     tapAt = { x: e.clientX, y: e.clientY, t: performance.now() };
   }
   function pmove(e) {
@@ -306,7 +308,7 @@
           </table>
         </div>
       {/if}
-      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒</button>
+      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<kbd class="hk">E</kbd></button>
       {#if ui.ally}
         {@const a = ui.ally}
         {#if allyOpen}
@@ -331,7 +333,7 @@
             </div>
           </div>
         {/if}
-        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span></button>
+        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span><kbd class="hk">T</kbd></button>
       {/if}
       {#if ui.memo.length}
         {#if memoOpen}
@@ -349,14 +351,14 @@
             </table>
           </div>
         {/if}
-        <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝</button>
+        <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ（N）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝<kbd class="hk">N</kbd></button>
       {/if}
       {#if ui.deco?.cur && !decoShow}
         {@const o = ui.deco.opts.find((x) => x.id === ui.deco.cur)}
         <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); decoRe = ui.deco.pad; }}>🔄 {o?.icon} 選びなおす</button>
       {/if}
       {#if ui.canUnload}
-        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす</button>
+        <button class="btn dropbtn" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.dropAll(); }}>降ろす<kbd class="hk">Space</kbd></button>
       {/if}
     </div>
     {#if ui.wishPick}
@@ -402,6 +404,7 @@
       {/if}
       <canvas class="minimap" class:big={mapBig} bind:this={mapEl} role="button" tabindex="-1" aria-label={mapBig ? '地図を閉じる' : '地図を拡大する（M）'}
         onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); mapBig = !mapBig; }}></canvas>
+      {#if !mapBig}<kbd class="hk maphk">M</kbd>{/if}
     {/if}
   {/if}
 
@@ -430,7 +433,7 @@
   {/if}
 
   {#if joyUI}
-    <div class="joy" style="left:{joyUI.ox}px;top:{joyUI.oy}px">
+    <div class="joy" style="left:{joyUI.ox - joyUI.gx}px;top:{joyUI.oy - joyUI.gy}px">
       <div class="knob" style="transform:translate({joyUI.kx}px,{joyUI.ky}px)"></div>
     </div>
   {/if}
@@ -525,7 +528,7 @@
   }
   /* オーロラ: 画面の上の端（北の空）に揺れる光のカーテン。下へは薄く消えて、画面のじゃまをしない */
   .aurora {
-    position: absolute; left: -10%; right: -10%; top: 0; height: 34vh; pointer-events: none; transition: opacity 1s; mix-blend-mode: screen;
+    position: absolute; left: -10%; right: -10%; top: 0; height: calc(var(--caph, 1vh) * 34); pointer-events: none; transition: opacity 1s; mix-blend-mode: screen;
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 42%, transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 42%, transparent 100%);
   }
@@ -536,7 +539,7 @@
       linear-gradient(to bottom, rgba(160, 120, 255, .0) 0, rgba(170, 120, 255, .6) 18%, rgba(90, 255, 190, .75) 42%, rgba(90, 255, 190, 0) 90%);
     transform-origin: 50% 0; animation: aurwave 7s ease-in-out infinite alternate;
   }
-  .aurora i + i { opacity: .7; animation-duration: 11s; animation-direction: alternate-reverse; filter: hue-rotate(40deg); top: 3vh; }
+  .aurora i + i { opacity: .7; animation-duration: 11s; animation-direction: alternate-reverse; filter: hue-rotate(40deg); top: calc(var(--caph, 1vh) * 3); }
   @keyframes aurwave {
     0% { transform: skewX(-12deg) scaleY(.85); background-position: 0 0, 0 0; }
     50% { transform: skewX(8deg) scaleY(1.05); }
@@ -558,7 +561,7 @@
   /* ---- 章の演出 ---- */
 
   /* ---- 点火の場面の黒帯とエンドロール ---- */
-  .cinebar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; z-index: 4; pointer-events: none; animation: barin 1.2s ease-out; }
+  .cinebar { position: absolute; left: 0; right: 0; height: calc(var(--caph, 1vh) * 11); background: #000; z-index: 4; pointer-events: none; animation: barin 1.2s ease-out; }
   .cinebar.top { top: 0; } .cinebar.bot { bottom: 0; }
   @keyframes barin { from { height: 0; } }
   .credits {
@@ -568,7 +571,7 @@
   }
   @keyframes credin { from { opacity: 0; } }
   .roll { position: absolute; left: 0; right: 0; top: 100%; padding: 0 16px; animation: roll 52s linear forwards; }
-  @keyframes roll { to { transform: translateY(calc(-100% - 100vh)); } }
+  @keyframes roll { to { transform: translateY(calc(-100% - var(--caph, 1vh) * 100 / var(--ui, 1))); } }
   .rtitle { font: 900 30px/1.3 var(--font); margin-bottom: 40px; text-shadow: 0 0 18px rgba(255, 200, 120, .8); }
   .roll section { margin: 0 auto 44px; max-width: 520px; }
   .roll h3 { font: 900 13px/1 var(--font); letter-spacing: .3em; color: #ffd27a; margin: 0 0 14px; }
@@ -581,7 +584,7 @@
 
   .lostfx { position: absolute; inset: 0; pointer-events: none; z-index: 5; display: flex; align-items: center; justify-content: center; animation: lostout 4.2s linear forwards; }
   @keyframes lostout { 0% { opacity: 0; } 6%, 85% { opacity: 1; } 100% { opacity: 0; } }
-  .lostbox { background: rgba(15, 13, 43, .88); color: #fff; border-radius: 18px; padding: 16px 22px; text-align: center; max-width: min(88vw, 420px); box-shadow: 0 8px 30px rgba(0, 0, 0, .35); animation: lostin .45s cubic-bezier(.2, 1.4, .4, 1); }
+  .lostbox { background: rgba(15, 13, 43, .88); color: #fff; border-radius: 18px; padding: 16px 22px; text-align: center; max-width: min(calc(var(--capw, 1vw) * 88 / var(--ui, 1)), 420px); box-shadow: 0 8px 30px rgba(0, 0, 0, .35); animation: lostin .45s cubic-bezier(.2, 1.4, .4, 1); }
   @keyframes lostin { from { transform: scale(.8) translateY(10px); } }
   .lostwhy { font-size: 13px; font-weight: 700; opacity: .85; }
   .losttitle { margin-top: 8px; font-size: 18px; font-weight: 900; color: #ffb4b4; }
@@ -605,7 +608,7 @@
   .spring .chrays { background: repeating-conic-gradient(from 0deg, rgba(255, 180, 210, .38) 0 6deg, rgba(255, 180, 210, 0) 6deg 15deg); }
   @keyframes chrays { to { transform: rotate(80deg); } }
   @keyframes chraysin { from { transform: scale(.2); opacity: 0; } }
-  .chbar { position: absolute; left: 0; right: 0; height: 11vh; background: #0b0a22; animation: chbar 5.6s cubic-bezier(.2, .8, .2, 1) forwards; }
+  .chbar { position: absolute; left: 0; right: 0; height: calc(var(--caph, 1vh) * 11); background: #0b0a22; animation: chbar 5.6s cubic-bezier(.2, .8, .2, 1) forwards; }
   .chbar.top { top: 0; transform-origin: top; }
   .chbar.bot { bottom: 0; transform-origin: bottom; }
   @keyframes chbar { 0% { transform: scaleY(0); } 8%, 86% { transform: scaleY(1); } 100% { transform: scaleY(0); } }
@@ -615,10 +618,10 @@
   }
   @keyframes conf {
     0% { opacity: 1; transform: translate(0, 0) rotate(var(--r)) scale(var(--s)); }
-    100% { opacity: 0; transform: translate(30px, 105vh) rotate(calc(var(--r) + 720deg)) scale(var(--s)); }
+    100% { opacity: 0; transform: translate(30px, calc(var(--caph, 1vh) * 105)) rotate(calc(var(--r) + 720deg)) scale(var(--s)); }
   }
   .chbox {
-    position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: min(92vw, 560px);
+    position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: min(calc(var(--capw, 1vw) * 92 / var(--ui, 1)), 560px);
     display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fff; text-align: center;
   }
   .chclear {
@@ -683,7 +686,7 @@
   @keyframes qpop { 0% { transform: scale(1); background: #7cf0a0; } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
   .qn { background: #ff8a3a; color: #fff; border-radius: 8px; padding: 2px 6px; font-size: 11px; }
   .qp { color: #d0531a; white-space: nowrap; }
-  .memopanel { max-width: calc(100vw - 24px); }
+  .memopanel { max-width: calc(var(--capw, 1vw) * 100 / var(--ui, 1) - 24px); }
   .inv thead th.mh { vertical-align: bottom; text-align: right; max-width: 5.5em; white-space: normal; }
   .mh .mi { display: block; font-size: 16px; }
   .mh small { display: block; font-size: 10.5px; line-height: 1.2; color: #6a6580; }
@@ -724,7 +727,7 @@
   .bagbtn:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
   .decopick {
     position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 58px); z-index: 4;
-    width: min(500px, calc(100vw - 24px)); pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
+    width: min(500px, calc(var(--capw, 1vw) * 100 / var(--ui, 1) - 24px)); pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
     border-radius: 16px; padding: 8px 10px 10px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
     animation: bagin .15s ease-out;
   }
@@ -748,8 +751,8 @@
   .dopt kbd { position: absolute; top: 4px; left: 6px; font: 800 10px var(--font); color: #a49cb8; }
   @media (pointer: coarse) { .dopt kbd { display: none; } }
   .bagpanel {
-    position: absolute; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(340px, calc(100vw - 24px));
-    max-height: calc(100vh - var(--safe-t) - var(--safe-b) - 70px); overflow-y: auto; pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
+    position: absolute; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(340px, calc(var(--capw, 1vw) * 100 / var(--ui, 1) - 24px));
+    max-height: calc(var(--caph, 1vh) * 100 / var(--ui, 1) - var(--safe-t) - var(--safe-b) - 70px); overflow-y: auto; pointer-events: auto; background: rgba(255, 250, 235, .96); color: #2a2440;
     border-radius: 14px; padding: 6px 8px 8px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
     animation: bagin .15s ease-out;
   }
@@ -758,7 +761,7 @@
   .allybtn.hint, .allypanel .dropbtn.hint { animation: allyhint 1s ease-in-out infinite alternate; }
   @keyframes allyhint { from { box-shadow: 0 0 0 0 #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1); } to { box-shadow: 0 0 0 5px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); transform: scale(1.08); } }
   .allybtn.on { box-shadow: 0 0 0 3px #ffd24a, 0 3px 0 rgba(15, 13, 43, .35); }
-  .allypanel { width: min(240px, calc(100vw - 24px)); padding: 10px 12px 12px; }
+  .allypanel { width: min(240px, calc(var(--capw, 1vw) * 100 / var(--ui, 1) - 24px)); padding: 10px 12px 12px; }
   .allypanel .ah { font-size: 15px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
   .allypanel .ah b { font-size: 17px; color: #b8440f; }
   .allypanel .alv { margin-left: auto; font-size: 13px; color: #6a6580; font-weight: 800; }
@@ -795,7 +798,7 @@
     box-shadow: 0 0 0 3px rgba(255, 255, 255, .7), 0 4px 10px rgba(0, 0, 0, .3);
   }
   .minimap.big {
-    --mz: min(88vw, calc(100vh - var(--safe-t) - var(--safe-b) - 90px), 560px);
+    --mz: min(calc(var(--capw, 1vw) * 88 / var(--ui, 1)), calc(var(--caph, 1vh) * 100 / var(--ui, 1) - var(--safe-t) - var(--safe-b) - 90px), 560px);
     width: var(--mz); height: var(--mz); right: calc(50% - var(--mz) / 2); bottom: calc(50% - var(--mz) / 2);
     cursor: zoom-out; z-index: 6; box-shadow: 0 0 0 4px rgba(255, 255, 255, .85), 0 8px 30px rgba(0, 0, 0, .45);
   }
@@ -837,4 +840,38 @@
   .key { display: inline-block; background: rgba(255, 255, 255, .15); border-radius: 6px; padding: 0 6px; }
   .copy { position: absolute; right: calc(var(--safe-r, 0px) + 10px); bottom: calc(var(--safe-b, 0px) + 6px); font-size: 10px; color: #cfe0ff; opacity: .6; pointer-events: none; }
   .how { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #dfe8ff; display: grid; gap: 4px; text-align: left; }
+
+  /* ---- パソコン・大きな画面（スマホには当たらない） ---- */
+  .hk { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .hk {
+      display: inline-block; margin-left: 5px; padding: 2px 5px; border-radius: 5px; font: 800 10px/1.1 var(--font);
+      background: rgba(255, 255, 255, .22); color: inherit; pointer-events: none;
+    }
+    .dropbtn .hk { background: rgba(15, 13, 43, .12); }
+    .maphk {
+      position: absolute; right: calc(var(--safe-r) + 8px); bottom: calc(var(--safe-b) + 10px); z-index: 4;
+      background: rgba(15, 13, 43, .8); color: #fff;
+    }
+  }
+  /* 文字とボタンの倍率。--ui は engine.js の updLabels / drawMap も読む */
+  @media (min-width: 900px) and (min-height: 600px) { .game { --ui: 1.3; } }
+  @media (min-width: 1200px) and (min-height: 720px) { .game { --ui: 1.5; } }
+  @media (min-width: 900px) and (min-height: 600px) {
+    .labels, .hud, .bottom, .sledbtn, .recbtn, .sledpill, .minimap, .maphk, .mapclose, .decopick, .lostbox, .chbox, .credits, .title { zoom: var(--ui); }
+    .bagbtn { min-height: 38px; font-size: 18px; }
+    .bagbtn b { font-size: 17px; }
+  }
+  /* 画面いっぱいに動く景色は酔いやすいので、ゲーム画面の大きさに上限をつけて中央に置く。
+     中の要素は vw / vh のかわりに --capw / --caph（ゲーム画面の 1%）で大きさを決める */
+  @media (pointer: fine) and (min-width: 900px) and (min-height: 600px) {
+    .game {
+      --maxw: 1440px; --maxh: 900px;
+      --capw: min(1vw, var(--maxw) / 100); --caph: min(1vh, var(--maxh) / 100);
+      width: min(100%, var(--maxw)); height: min(100%, var(--maxh)); margin: auto;
+      box-shadow: 0 0 0 100vmax #0f0d2b;
+    }
+  }
+  /* 4K などを等倍で使っているとき: 小さくなりすぎないよう、上限も文字も大きくする */
+  @media (pointer: fine) and (min-width: 3000px) and (min-height: 1500px) { .game { --ui: 2.2; --maxw: 2160px; --maxh: 1350px; } }
 </style>

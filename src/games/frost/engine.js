@@ -1135,6 +1135,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   const labels = [];
+  let uiK = 1; // 大きな画面での文字とボタンの倍率（FrostCamp.svelte の --ui）
   function mkLabel(cls = '') {
     const el = document.createElement('div');
     el.className = 'lbl ' + cls; el.style.display = 'none';
@@ -1148,7 +1149,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     return L;
   }
   function updLabels() {
-    const w = root.clientWidth, h = root.clientHeight;
+    const w = root.clientWidth / uiK, h = root.clientHeight / uiK; // ラベルの層は CSS の zoom で uiK 倍に描かれる
     for (const L of labels) {
       let vis = L.show;
       if (vis) {
@@ -3151,7 +3152,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (_ray.ray.intersectPlane(_gp, _hit) && Math.hypot(_hit.x - p.x, _hit.z - p.z) < playR(p) + 0.3) return true;
     // 頭の上の「あそぶ」の札
     const L = playLbl.get(p.id);
-    if (L?.show) { _a.copy(L.pos).project(camera); const lx = ((_a.x + 1) / 2) * root.clientWidth, ly = ((1 - _a.y) / 2) * root.clientHeight; if (Math.hypot(sx - lx, sy - ly + 14) < 40) return true; }
+    if (L?.show) { _a.copy(L.pos).project(camera); const lx = ((_a.x + 1) / 2) * root.clientWidth, ly = ((1 - _a.y) / 2) * root.clientHeight; if (Math.hypot(sx - lx, sy - ly + 14 * uiK) < 40 * uiK) return true; }
     return false;
   }
   function tapAt(sx, sy) {
@@ -6071,18 +6072,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function drawMap() {
     const cv = map();
     if (!cv || S.q < CH2) return;
-    const px = cv.clientWidth * 2 || 240;
+    const px = Math.round(cv.clientWidth * 2 * uiK) || 240, px1 = px / uiK; // px1 = 倍率をかける前の大きさ
     if (cv.width !== px) { cv.width = cv.height = px; }
     // 第3章からは南の海まで入るように、少し南を中心に広く映す
     const ch3 = S.q >= CH3, wide = S.q >= CH[4], mz = wide ? 8 : ch3 ? 36 : 0, ext = wide ? 214 : ch3 ? 178 : OUTER_R;
     // 拡大表示のときはアイコンが大きくなりすぎないようにする
-    const u = px > 300 ? 300 + (px - 300) * 0.4 : px;
+    const u = (px1 > 300 ? 300 + (px1 - 300) * 0.4 : px1) * uiK;
     const g = cv.getContext('2d'), c = px / 2, k = (c - 4) / ext;
     const X = (x) => c + x * k, Z = (z) => c + (z - mz) * k;
     g.clearRect(0, 0, px, px);
     g.save();
     g.beginPath(); g.arc(c, c, c - 2, 0, TAU); g.clip();
-    g.fillStyle = px > 300 ? '#141c30' : 'rgba(20,28,48,.82)'; g.fillRect(0, 0, px, px); // 拡大中は下の景色を透かさない
+    g.fillStyle = px1 > 300 ? '#141c30' : 'rgba(20,28,48,.82)'; g.fillRect(0, 0, px, px); // 拡大中は下の景色を透かさない
     if (ch3) {
       g.fillStyle = '#7fb3cc'; g.fillRect(0, Z(SEA_Z), px, px); // 凍った海
       if (southOpen()) {
@@ -6344,14 +6345,16 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   const resize = () => {
     const w = root.clientWidth, h = root.clientHeight;
+    uiK = parseFloat(getComputedStyle(root).getPropertyValue('--ui')) || 1;
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
   };
   resize();
   addEventListener('resize', resize);
-  const kd = (e) => { const k = e.key.toLowerCase(); if (running && (k === 'q' || k === ' ') && !e.repeat) { dropAll(); e.preventDefault(); return; } if (running && k === 'enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) { playKey(); e.preventDefault(); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); } };
+  const kd = (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(); if (running && (k === 'q' || k === ' ') && !e.repeat) { dropAll(); e.preventDefault(); return; } if (running && k === 'enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) { playKey(); e.preventDefault(); return; } if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); } };
   const ku = (e) => keys.delete(e.key.toLowerCase());
-  addEventListener('keydown', kd); addEventListener('keyup', ku);
+  const blur = () => keys.clear(); // 別の窓へ移ると keyup が届かず、歩き続けてしまう
+  addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('blur', blur);
   const vis = () => { if (document.hidden) save(); snd.suspend(document.hidden); };
   document.addEventListener('visibilitychange', vis);
   addEventListener('pagehide', save);
@@ -6501,7 +6504,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
       cancelAnimationFrame(raf);
       snd.destroy();
-      removeEventListener('resize', resize); removeEventListener('keydown', kd); removeEventListener('keyup', ku);
+      removeEventListener('resize', resize); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', blur);
       document.removeEventListener('visibilitychange', vis);
       removeEventListener('pagehide', save);
       for (const L of [...labels]) L.kill();
