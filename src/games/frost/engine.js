@@ -3077,6 +3077,13 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const ONSEN_AT = [[0.6, 0.95], [-1.25, -0.35], [1.25, 0.1], [-0.35, -1.2], [-0.05, 1.35]];
   const KAMA_AT = [[-1.05, 2.05], [1.0, 2.2], [-1.95, 1.55], [1.95, 2.45], [-2.6, 0.75]];
   const SWING_AT = [[2.3, 0.9], [-2.3, 0.9], [2.0, 1.9], [-2.0, 1.9]];
+  // ブランコの座面（角度 a）に座る。座面は支点（高さ 2.55）から下がって rotation.x = a で回るので、z は -sin(a) の側へ動く。
+  // 体も足元を中心に同じ角度で傾くので、腰（足元から 0.46）が座面に乗るように、支点から足元まで 2.26 の所に置く
+  const swingSit = (P, x, a, t) => {
+    const leg = SIT + Math.cos(t * 1.7) * 0.45; // 前へこぐときに足をのばす
+    pose(P, { legL: leg, legR: leg, armL: -2.75, armR: -2.75, lean: a });
+    return { x, y: 2.55 - 2.26 * Math.cos(a), z: -2.26 * Math.sin(a), face: 0 };
+  };
   // 遊び方: door = やめたときに出る場所、at(t, P, st, g, c) = 遊んでいる t 秒目の位置 [x, y, z]・向き・dy（ワールドでの上下のずれ）。ポーズもここでつける
   const PLAYS = {
     slide: {
@@ -3128,7 +3135,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     swing: {
       door: [-0.75, 1.9],
       at(t, P, st, g, c = C0) {
-        const L = 1.84;
         if (c.i) { // 仲間は8秒ずつ交代でもう一つの座面に乗る。ほかの人はまわりで手をたたいて見ている
           const m = c.n - 1, TURN = 8, turn = m > 1 ? Math.floor(t / TURN) : 0, tt = t - turn * TURN;
           const slot = (tn) => (((c.i - 1 - tn) % m) + m) % m; // 0 = 乗る番
@@ -3142,13 +3148,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           if (s) { const [x, z] = spot(s); watchPose(P, t, c.i); return { x, y: 0, z, face: Math.atan2(-x, -z) }; }
           const rt = m > 1 ? tt - 0.9 : t, amp = Math.min(0.6, 0.12 + rt * 0.12), a = Math.sin(rt * 1.7) * amp;
           if (seat) seat.rotation.x = a;
-          pose(P, { legL: SIT + Math.cos(rt * 1.7) * 0.45, legR: SIT + Math.cos(rt * 1.7) * 0.45, armL: -2.75, armR: -2.75, lean: a });
-          return { x: 0.75, y: 2.55 - L * Math.cos(a), z: L * Math.sin(a), dy: -0.5, face: 0 };
+          return swingSit(P, 0.75, a, rt);
         }
         const amp = Math.min(0.75, 0.15 + t * 0.12), a = Math.sin(t * 1.7) * amp;
         if (g.userData.seat0) g.userData.seat0.rotation.x = a;
-        pose(P, { legL: SIT + Math.cos(t * 1.7) * 0.45, legR: SIT + Math.cos(t * 1.7) * 0.45, armL: -2.75, armR: -2.75, lean: a });
-        return { x: -0.75, y: 2.55 - L * Math.cos(a), z: L * Math.sin(a), dy: -0.5, face: 0 };
+        return swingSit(P, -0.75, a, t);
       },
       ride: true,
     },
@@ -6078,8 +6082,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         if (!d.mine) { S.me.got[d.type] = (S.me.got[d.type] || 0) + 1; dbgAdd('gain', 'player_drop', d.type); } // オオカミやボスが落とした物を拾った
       } else if (d.t > (d.mine ? 600 : 90)) { scene.remove(d.m); drops.splice(i, 1); }
     }
-    if (play) updPlay(dt);
     if (S.wish?.t > 0) S.wish.t -= dt;
+    if (play) updPlay(dt);
     else {
       pl.g.position.set(player.x, 0, player.z);
       pl.g.rotation.y = player.face;
