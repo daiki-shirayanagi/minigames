@@ -330,7 +330,13 @@ const DECO_SLOTS = [
 // 前の飾り（場所ごとに決まった1つ）の材料。古いセーブで新しい場所に移せなかった分を返す
 const DECO_OLD = { slide: { wood: 30, coal: 10 }, xtree: { wood: 80, iron: 30, crystal: 10 }, onsen: { wood: 100, iron: 80, obsidian: 15 } };
 // クリア後に自由に置く飾り: ほかの飾り・建物・岩とは見た目のふちから DECO_GAP 以上、村の木とは DECO_TREE_GAP 以上あける（木は飾りを置くと片づき、どけるとまた生える）
-const DECO_GAP = 4, DECO_TREE_GAP = 2.5, DECO_STEP = 2, FREE_COST = 2;
+const DECO_GAP = 4, DECO_TREE_GAP = 2.5, DECO_STEP = 2;
+// クリア後に自由に置く飾りの資材（元の場所ごと）。クリアした頃は木・石炭・鉄が足りず（残りの建物の Lv上げにも要る）、肉・黒曜石・歯車・星のかけらが余るので、余る方を多く使い、鉄は使わない
+const FREE_COST = {
+  deco1: { wood: 80, coal: 40, meat: 150 },
+  deco2: { wood: 120, coal: 60, crystal: 40, obsidian: 100 },
+  deco3: { wood: 200, obsidian: 250, gear: 60, star: 20 },
+};
 const SHOP = { x: 1.5, z: 17.6 }; // さすらいの道具屋の屋台（荷そり）が止まる所: 村の南のはずれ、テントや工房から離れた道ばた
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
@@ -709,6 +715,22 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           }
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
           if (Object.keys(back).length) (upRefund ||= []).push(['deco', back]);
+        }
+        // クリア後に自由に置く飾りの資材を見直した: 置きかけの飾りに、新しい量より多く（または要らなくなった資材を）運んでいたら、その分を資材置き場へ返す
+        // （どの飾りも前より増えた資材があるので、返したあとに「もうそろっている」マスは残らない）
+        {
+          const back = {};
+          for (const d of DECO_SLOTS) for (const id of d.opts) {
+            const pd = o.paid['free_' + id];
+            if (!pd || o.built['free_' + id]) continue;
+            const now = (o.paid['free_' + id] = { ...pd });
+            for (const t of TYPES) {
+              const over = (now[t] || 0) - (FREE_COST[d.id][t] || 0);
+              if (over > 0) { now[t] -= over; back[t] = (back[t] || 0) + over; }
+            }
+          }
+          for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
+          if (Object.keys(back).length) (upRefund ||= []).push(['freedeco', back]);
         }
         // 2つ目の採鉄所はなくし、1つ目の採鉄所の Lv4〜6 にした: 建てていた Lv は1つ目に足す（最大 Lv6）。途中まで置いた材料は資材置き場へ返す
         {
@@ -2466,8 +2488,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   })();
   const padGeo = new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2);
   const fillGeo = new THREE.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2).translate(0, 0, -1.15);
-  // クリア後に好きな場所へ置ける飾り（選ばなかった物）のマス。場所は S.decoFree に入るまで決まらない。資材は、元の場所で選んだときの FREE_COST 倍（クリア後の資材の使い道）
-  const FREE_DECOS = DECO_SLOTS.flatMap((d) => d.opts.map((id) => P('free_' + id, 'deco', 0, 0, [Object.fromEntries(Object.entries(PADS.find((p) => p.id === d.id).levels[0]).map(([t, n]) => [t, n * FREE_COST]))], (s) => !!(s.ended && s.decoFree?.[id]), { deco: id, slot: d })));
+  // クリア後に好きな場所へ置ける飾り（選ばなかった物）のマス。場所は S.decoFree に入るまで決まらない
+  const FREE_DECOS = DECO_SLOTS.flatMap((d) => d.opts.map((id) => P('free_' + id, 'deco', 0, 0, [FREE_COST[d.id]], (s) => !!(s.ended && s.decoFree?.[id]), { deco: id, slot: d })));
   const pads = [...PADS, ...FREE_DECOS].map((d) => {
     const p = { ...d, pend: Object.fromEntries(TYPES.map((t) => [t, 0])), bld: null, inner: Math.hypot(d.x, d.z) < WORLD_R };
     p.grp = new THREE.Group();
@@ -6862,6 +6884,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           if (k === 'manor') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🏛️ 住人は${POP_MAX}人までになったので、第8章からの大きな館はなくなりました。払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'watch') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🛡️ 雪男の山と氷の塔の見張り小屋はなくなりました。払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'deco') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🎀 飾りは場所ごとに3つから選べるようになりました。置きかけ（または同じ場所に重なった）飾りの材料を資材置き場に返しました（${txt}）`, 6)); return; }
+          if (k === 'freedeco') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🎀 飾りの資材を見直しました。多かった分を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'dyn') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🧨 ダイナマイトはなくなりました。残っていた分と払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           const u = k === 'furnace' ? { icon: '🔥', name: 'かまど', max: FURN_MAX } : k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : VT_OLD[k] ? { ...VTOOLS[k], max: VTOOLS[k].cost.length } : UPS[k];
           wait((newCh ? 5 : 1) + i * 6.5, () => say(`${u.icon} ${u.name}は Lv${u.max} が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
