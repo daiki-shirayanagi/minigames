@@ -246,6 +246,7 @@
   <div class="acts">
     <button class="btn go" disabled={!url || busy} onclick={share}>シェアする</button>
     <button class="btn sub" disabled={!url} onclick={saveImg}>画像を保存</button>
+    {#if d?.epi}<button class="btn sub" onclick={() => { onclose(); engine.playEpilogue(); }}>🌸 その後の物語</button>{/if}
   </div>
   {#if note}<p class="note">{note}</p>{/if}
 </div>
@@ -267,7 +268,7 @@
     border: 0; background: rgba(0, 0, 0, 0.45); color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 18px; cursor: pointer;
   }
   .acts, .x, .note { zoom: var(--ui, 1); }
-  .acts { display: flex; gap: 10px; justify-content: center; padding: 0 12px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; padding: 0 12px; }
   .acts .btn { min-width: 140px; }
   .acts .sub { background: rgba(255, 255, 255, 0.16); color: #fff; }
   .note { margin: 0; padding: 0 16px; text-align: center; font: 700 13px/1.4 var(--font); opacity: 0.85; }

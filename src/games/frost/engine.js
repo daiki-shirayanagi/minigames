@@ -1145,7 +1145,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 章の演出が出ているあいだ（約6秒）は、魔物に襲われず、寒さでも減らない
   let chSafe = 0;
   let sceneK = 0;
-  function playScene(n) { ui.scene = { k: ++sceneK, n }; joy.x = 0; joy.z = 0; keys.clear(); }
+  const EPI = [12, 13, 14]; // その後の物語の場面（続けて出す）
+  function playScene(n) { ui.scene = { k: ++sceneK, n, chain: EPI.includes(n) }; joy.x = 0; joy.z = 0; keys.clear(); }
   function chapterFx(n, clear, at) {
     chSafe = 6.5;
     if (clear && STORY_AT.includes(n) && !S.ended) wait(5.7, () => playScene(n));
@@ -2581,6 +2582,38 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     delete S.paid[p.id]; delete S.decoFree[p.deco];
     syncDecoTrees();
     snd.play('drop'); save();
+  }
+  // ---- クリア後: 建物と飾りを全部、最大まで作ると「その後の物語」が見られる ----
+  // 数えるのは建物と飾りだけ（装備と働き手の道具、集め物や王の火でできる暖房機関・永遠の灯は入れない）。最初に選んだ飾りの free_ のマスは出てこないので数えない
+  const goalPads = () => pads.filter((p) => p.kind !== 'up' && p.kind !== 'vtool' && !LM_BY_ITEMS.includes(p.lm) && !(p.deco && S.decoPick[p.slot.id] === p.deco));
+  const goalLeft = () => goalPads().filter((p) => padCost(p));
+  // いま目指すマス: 最後に立った作りかけのマス（資材を取りに戻っても矢印が変わらない）、なければ一番近いマス
+  function goalTarget() {
+    const left = goalLeft().filter((p) => padActive(p));
+    const last = left.find((p) => p.id === S.memo?.[0]?.[0]);
+    if (last) return padPos(last);
+    if (left.length) return nearestOf(left.map(padPos));
+    return goalLeft().length && zoneOf(player.x, player.z) !== 0 ? { x: 0, z: 0 } : null; // 残りは 🎀 から置く飾りだけ → 村へ
+  }
+  const goalQuest = {
+    get t() { return goalLeft().some((p) => !p.deco || S.decoFree[p.deco]) ? '建物と飾りを ぜんぶ完成させよう' : '🎀 から 残りの飾りを置こう'; },
+    prog: () => { const all = goalPads(); return [all.filter((p) => !padCost(p)).length, all.length]; },
+    target: goalTarget,
+  };
+  const curQuest = () => QUESTS[S.q] || (S.ended && !S.epi ? goalQuest : undefined);
+  let epiT = 2.5; // 最後のマスができてから、物語が始まるまでの間
+  function updEpilogue(dt) {
+    if (!S.ended || S.epi || cine || kc || enter || fairy || play || placing || player.down || ui.scene || ui.credits || ui.summaryOpen || goalLeft().length) return;
+    chSafe = Math.max(chSafe, 1);
+    if (epiT === 2.5) { snd.play('chapter'); for (let i = 0; i < 6; i++) wait(i * 0.35, () => { const a = R() * TAU; firework(player.x + Math.cos(a) * 6, player.z + Math.sin(a) * 6 - 3, FW_COL[i % FW_COL.length]); }); }
+    epiT -= dt;
+    if (epiT <= 0) playScene(EPI[0]);
+  }
+  function closeScene() {
+    const i = EPI.indexOf(ui.scene?.n);
+    if (i >= 0 && i < EPI.length - 1) { playScene(EPI[i + 1]); return; }
+    ui.scene = null;
+    if (i >= 0 && !S.epi) { S.epi = 1; save(); chSafe = Math.max(chSafe, 1.2); say('🔥 塔に 新しい灯守りが やってきた！', 4); }
   }
   const vtLv = (k) => S.built['vt_' + k] || 0;
   function padCost(p) {
@@ -5232,6 +5265,22 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     keeper.x = x; keeper.z = z; keeper.face = face;
     keeper.p.g.position.set(x, 0, z); keeper.p.g.rotation.y = face;
   }
+  // その後の物語を見たあと: 大きくなった子どもたちが、新しい灯守りとして塔の入り口で王のとなりに立つ
+  let heirs = null;
+  function showHeirs(dt) {
+    if (!heirs) {
+      const face = Math.atan2(TDOOR.ox, TDOOR.oz);
+      heirs = [[0x4a8ad8, 1.3], [0x6aa8e8, 2.6]].map(([col, d]) => {
+        const p = makePerson(col, 0xffffff);
+        // 塔の陰にかくれないよう、王から見て塔と反対がわにならぶ
+        p.g.position.set(keeperHome.x + TDOOR.ox * d, 0, keeperHome.z + TDOOR.oz * d); p.g.rotation.y = face;
+        const f = kflame.clone(); f.visible = true; f.scale.multiplyScalar(0.45); f.position.set(0, 1.95, 0.25); p.g.add(f); // 分けてもらった灯
+        scene.add(p.g);
+        return p;
+      });
+    }
+    for (const p of heirs) { animPerson(p, false, dt); p.armL.rotation.x = p.armR.rotation.x = -2.5; }
+  }
   const keeperHome = { x: tdoorStand.x - TDOOR.oz * 2.6, z: tdoorStand.z + TDOOR.ox * 2.6 };
   function updKeeper(dt, t) {
     if (!S.kflTold || kc) return;
@@ -5241,6 +5290,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       return;
     }
     if (!keeper) showKeeper(keeperHome.x, keeperHome.z, Math.atan2(TDOOR.ox, TDOOR.oz));
+    if (S.epi) showHeirs(dt);
     // 打ち明けたあと、火を運ぶプレイヤーといっしょに入り口へ歩く
     const dx = keeperHome.x - keeper.x, dz = keeperHome.z - keeper.z, d = Math.hypot(dx, dz);
     if (d > 60) { showKeeper(keeperHome.x, keeperHome.z, Math.atan2(TDOOR.ox, TDOOR.oz)); return; }
@@ -6165,6 +6215,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       save();
     }
 
+    updEpilogue(dt);
     updFlights(dt);
     updTweens(dt);
     updFairy(dt);
@@ -6326,7 +6377,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     }
 
     // ガイド
-    const q = QUESTS[S.q];
+    const q = curQuest();
     // 飾りを置く場所を選んでいる間は、近くにマスがなければ一番近いマスのほうを指す
     const near = placing?.cells.reduce((a, c) => (!a || Math.hypot(c.x - player.x, c.z - player.z) < Math.hypot(a.x - player.x, a.z - player.z) ? c : a), null);
     const tg = placing ? near && Math.hypot(near.x - player.x, near.z - player.z) > 6 ? near : null : q ? q.target() : null;
@@ -6454,7 +6505,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const o of pets) if (o.state === 'wild') g.fillText(o.def.icon, X(o.x), Z(o.z)); // 凍えた小さな動物
     g.fillStyle = '#ff3b5c';
     for (const bw of wolves) if (bw.boss) { g.beginPath(); g.arc(X(bw.x), Z(bw.z), u * 0.03, 0, TAU); g.fill(); }
-    const q = QUESTS[S.q], tg = q && q.target();
+    const q = curQuest(), tg = q && q.target();
     if (tg) { g.fillStyle = '#ffd23f'; g.strokeStyle = '#3a2a00'; g.lineWidth = 2; g.beginPath(); g.arc(X(tg.x), Z(tg.z), u * 0.03, 0, TAU); g.fill(); g.stroke(); }
     if (placing) { g.fillStyle = '#ff4f93'; const w = Math.max(3, 2.4 * k); for (const c of placing.cells) g.fillRect(X(c.x) - w / 2, Z(c.z) - w / 2, w, w); } // 飾りを置けるマス
     // 自分（向きつきの三角）
@@ -6595,7 +6646,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   let allyKey = '', freeKey = '[]';
   let allyHint = false; // ボスに会ったのに仲間がいない → 仲間を呼ぶまで 🤝 ボタンを光らせる
   function syncUI(night) {
-    const q = QUESTS[S.q];
+    const q = curQuest();
     ui.day = S.day; ui.best = S.best; ui.night = night;
     ui.fuel = Math.round((S.fuel / maxFuel()) * 100); ui.lit = lit(); ui.flv = flv();
     ui.warmth = Math.max(0, Math.round(player.warmth)); ui.hp = Math.ceil(player.hp); ui.hpMax = hpMax();
@@ -6615,7 +6666,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     ui.ch = chOf(S.q); ui.spring = !!S.spring;
     // クエスト番号（章ごと）
     const cs = CH[ui.ch], ce = CH[ui.ch + 1];
-    ui.qlabel = !q ? '∞' : ui.ch === 1 ? `${S.q + 1}/${CH2}` : `${ui.ch}章 ${S.q - cs + 1}/${ce - cs}`;
+    ui.qlabel = !q ? '∞' : q === goalQuest ? '🌸' : ui.ch === 1 ? `${S.q + 1}/${CH2}` : `${ui.ch}章 ${S.q - cs + 1}/${ce - cs}`;
     ui.blizz = blizz > 0 ? 'on' : blizzWarn ? 'warn' : '';
     ui.wish = wishOn() ? WISHES.find((w) => w.id === S.wish.id)?.icon || '' : '';
     ui.cold = Math.max(0, 1 - player.warmth / 60);
@@ -6824,7 +6875,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     toggleSled,
     callAllies,
     dismissAllies,
-    closeScene() { ui.scene = null; },
+    closeScene,
+    playEpilogue() { if (S.epi && !ui.scene) playScene(EPI[0]); },
     talkNext,
     endCredits,
     // クリア後のプレイサマリ（Summary.svelte が表示・画像化する）
@@ -6832,7 +6884,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       return {
         day: S.day, playSec: Math.round(S.playSec || 0), faints: S.faints || 0, recFrom: S.recFrom || 0,
         me: { ...S.me, got: { ...S.me.got }, walk: Math.round(S.me.walk), sled: Math.round(S.me.sled) },
-        types: TYPES.filter((t) => t !== 'fish'), chDay: { ...S.chDay }, clearAt: S.clearAt || 0, spring: !!S.spring,
+        types: TYPES.filter((t) => t !== 'fish'), chDay: { ...S.chDay }, clearAt: S.clearAt || 0, spring: !!S.spring, epi: !!S.epi,
       };
     },
     // 今の画面（3D）を1枚の画像に。サマリ画像の背景に使う
@@ -6840,7 +6892,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { place: () => placing, tapCell: (i) => placeDecoAt(placing.cells[i]), camera, extras: { kc: () => kc, keeper: () => keeper, scene: playScene, kingFlame: () => ({ on: kingFlameOn(), told: !!S.kflTold, enter, door: tdoorStand }), parts6, path7: PATH7, pool7: POOL7, cairns8, braz9: BRAZ9, doors9, wisps10, pets, PETS, trySpawnPet, aurora: (v = true) => { auroraNight = v; starFallN = 0; starFallT = 0; }, torch: () => torchT, storm8, Q: { Q6, Q7, Q8, Q9, Q10 } }, S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
+    debug: { place: () => placing, tapCell: (i) => placeDecoAt(placing.cells[i]), camera, extras: { goal: () => ({ left: goalLeft().map((p) => p.id), prog: goalQuest.prog(), t: goalQuest.t, at: goalTarget() }), heirs: () => heirs, kc: () => kc, keeper: () => keeper, scene: playScene, kingFlame: () => ({ on: kingFlameOn(), told: !!S.kflTold, enter, door: tdoorStand }), parts6, path7: PATH7, pool7: POOL7, cairns8, braz9: BRAZ9, doors9, wisps10, pets, PETS, trySpawnPet, aurora: (v = true) => { auroraNight = v; starFallN = 0; starFallT = 0; }, torch: () => torchT, storm8, Q: { Q6, Q7, Q8, Q9, Q10 } }, S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
       // 自動プレイ（tools/frost-playthrough.mjs）用
       play: () => play && { id: decoId(play.p), t: play.t }, playKey, startPlay: (id) => startPlay(padById[id]), stopPlay,
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS, shop: () => shop.st } },
