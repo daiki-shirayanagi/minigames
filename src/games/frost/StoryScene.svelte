@@ -208,25 +208,33 @@
         <g class="join" style="--dx:{d * 120}px;animation-delay:{1 + i * 0.3}s"><g class="hop" style="animation-delay:{j * 0.1}s">{@render person(190 + d * (20 + i * 18), 183 + (i % 2) * 5, COATS[j % 5])}</g></g>
       {/each}
     {:else if n === 12}
-      <!-- 村の子どもたちを乗せた舟が、王の待つ島へ向かう -->
+      <!-- 村の子どもたちが犬ぞりで「島への氷の道」をわたり、王の待つ島へ向かう（海は春でも氷の道でわたれるので、舟は出さない） -->
       <circle cx="120" cy="40" r="34" fill="url(#glow{n})" />
       <rect x="-300" y="126" width="960" height="74" fill="#5fb0d8" />
       <path d="M-300 126 h960 v2 h-960 z" fill="#d6f2fb" />
       <!-- 遠くの村 -->
       <path d="M-300 130 V112 C -160 96, 40 96, 132 118 C 146 122, 154 126, 160 130 Z" fill="#8fc49a" />
       {#each VILLAGE as [x, y, k, c]}{@render house(x, y, k, c)}{/each}
-      {#each [[150, 148], [186, 162], [120, 170], [90, 152], [206, 186], [40, 176]] as [x, y], i}<path class="ripple" style="animation-delay:{i * 0.4}s" d="M{x} {y} q6 -4 12 0 t12 0" fill="none" stroke="#d6f2fb" stroke-width="1.8" stroke-linecap="round" />{/each}
+      {#each [[150, 148], [186, 162], [120, 170], [62, 150], [206, 140], [40, 176]] as [x, y], i}<path class="ripple" style="animation-delay:{i * 0.4}s" d="M{x} {y} q6 -4 12 0 t12 0" fill="none" stroke="#d6f2fb" stroke-width="1.8" stroke-linecap="round" />{/each}
+      <!-- 島への氷の道 -->
+      <path d="M80 130 L136 130 C 170 144, 214 154, 262 160 L250 200 H100 C 104 176, 94 150, 80 130 Z" fill="#eef8fd" /><path d="M80 130 C 94 150, 104 176, 100 200 H94 C 98 176, 88 150, 75 130 Z" fill="#a9d6ea" />
       <!-- 塔の島 -->
       <path d="M206 200 C 212 172, 232 158, 268 154 C 330 150, 480 156, 660 160 V200 Z" fill="#7fbf6a" />
       {@render tower(282, 160, 1)}
       <circle class="flame" cx="282" cy="52" r="26" fill="url(#glow{n})" /><path class="flame" d="M275 56 q-6 -13 8 -24 q13 11 7 24 z" fill="#ff9a3a" />
       {#each FLOWERS.filter((f) => f.x > 226) as f}<circle class="flower" cx={f.x} cy={f.y} r="2" fill={f.c} style="animation-delay:{f.d}s" />{/each}
-      <g transform="translate(248 176) scale(1.25)"><path class="wave" d="M-3 -8 l-6 -9" stroke="#2f5fb8" stroke-width="3" stroke-linecap="round" />{@render person(0, 0, '#2f5fb8', 'crown')}</g>
-      <g class="boat"><g class="rock">
-        {#each [-18, -2, 14] as x, i}<g transform="translate({x} 1) scale(.8)"><path class="wave" style="animation-delay:{i * 0.15}s" d="M3 -8 l6 -9" stroke={COATS[i]} stroke-width="3" stroke-linecap="round" />{@render person(0, 0, COATS[i])}</g>{/each}
-        <path d="M-32 -4 H32 Q26 12 14 12 H-14 Q-26 12 -32 -4 Z" fill="#8a5a36" /><path d="M-32 -4 H32 L31 -1 H-31 Z" fill="#c08a56" />
-        <path class="oar" d="M-20 -8 L-36 14" stroke="#d8a870" stroke-width="2.4" stroke-linecap="round" />
-      </g></g>
+      <g transform="translate(252 176) scale(1.25)"><path class="wave" d="M-3 -8 l-6 -9" stroke="#2f5fb8" stroke-width="3" stroke-linecap="round" />{@render person(0, 0, '#2f5fb8', 'crown')}</g>
+      <g class="sled">
+        <path d="M22 -4 L74 -5" stroke="#6a4a34" stroke-width="1.2" />
+        {#each [['#c8a070', 44], ['#5a4a44', 70]] as [c, x], i}
+          <g transform="translate({x} 0)"><g class="run" style="animation-delay:{i * 0.12}s">
+            <path class="leg" d="M-6 -4 L-9 3" stroke={c} stroke-width="2.4" stroke-linecap="round" /><path class="leg b" d="M5 -4 L8 3" stroke={c} stroke-width="2.4" stroke-linecap="round" />
+            <rect x="-9" y="-10" width="17" height="7" rx="3.5" fill={c} /><circle cx="10" cy="-11" r="4" fill={c} /><path d="M7 -14 l1 -5 l3 4 z M13 -10 h4 v2.4 h-4 z" fill={c} /><path d="M-8 -8 q-6 -2 -5 -8" fill="none" stroke={c} stroke-width="2.6" stroke-linecap="round" />
+          </g></g>
+        {/each}
+        {#each [-15, -1, 13] as x, i}<g transform="translate({x} -4) scale(.8)"><path class="wave" style="animation-delay:{i * 0.15}s" d="M3 -8 l6 -9" stroke={COATS[i]} stroke-width="3" stroke-linecap="round" />{@render person(0, 0, COATS[i])}</g>{/each}
+        <path d="M-23 -6 H21 V-3 H-23 Z M-16 -3 V2 M12 -3 V2" fill="#8a5a36" stroke="#8a5a36" stroke-width="2" /><path d="M-26 3 H20 q6 0 7 -7" fill="none" stroke="#5a3d26" stroke-width="2.6" stroke-linecap="round" /><path d="M-23 -5 V-17" stroke="#8a5a36" stroke-width="2.4" stroke-linecap="round" />
+      </g>
     {:else if n === 13}
       <!-- 夕ぐれの塔のふもと。王が、大きくなった子に灯を分ける -->
       <rect x="-300" y="126" width="960" height="40" fill="#8a7fc0" /><path d="M-300 126 h960 v2 h-960 z" fill="#ffd9b8" />
@@ -342,13 +350,13 @@
   .flower { animation: bloom 1s ease-out both; }
   @keyframes bloom { from { transform: scale(0); } }
 
-  /* 12: 舟が島へ */
-  .boat { animation: boat 9.4s ease-out both; }
-  @keyframes boat { from { transform: translate(104px, 144px) scale(.6); } to { transform: translate(172px, 178px); } }
-  .rock { animation: rock 1.8s ease-in-out infinite alternate; }
-  @keyframes rock { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg) translateY(1.5px); } }
-  .oar { transform-origin: 20px -8px; animation: oar 1.1s ease-in-out infinite alternate; }
-  @keyframes oar { from { transform: rotate(-14deg); } to { transform: rotate(22deg); } }
+  /* 12: 犬ぞりが島へ */
+  .sled { animation: sled 9.4s ease-out both; }
+  @keyframes sled { from { transform: translate(104px, 134px) scale(.42); } to { transform: translate(136px, 176px) scale(.85); } }
+  .run { animation: hop .22s ease-in-out infinite alternate; }
+  .leg { transform-box: fill-box; transform-origin: 50% 0; animation: leg .22s ease-in-out infinite alternate; }
+  .leg.b { animation-direction: alternate-reverse; }
+  @keyframes leg { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
   .ripple { animation: tw 1.8s ease-in-out infinite alternate; }
   .wave { transform-box: fill-box; transform-origin: 0 100%; animation: wavehand .5s ease-in-out infinite alternate; }
   @keyframes wavehand { from { transform: rotate(-26deg); } to { transform: rotate(18deg); } }
