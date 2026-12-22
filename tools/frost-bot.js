@@ -175,7 +175,7 @@ window.__frostBot = (e) => {
       if (!d.allies().length) { st.act = 'call allies'; steer(0, 3, 2, dt); return; }
       if (T && (T.k === 'bath' || T.k === 'fall')) { const A = B.AREAS[T.k === 'bath' ? 'spring' : 'falls']; st.act = 'train ' + T.k; steer(A.x, A.z - (T.k === 'fall' ? 1.5 : 0), 1, dt); return; }
       if (T && T.k === 'fire' && isNight()) { st.act = 'train fire'; steer(0, 3, 1.5, dt); return; }
-      // 修行のクエスト（第4・6・8章）: オオカミは近くのを狩り、いなければ暖かい輪の外で待つ。歩く修行は雪原を回る（犬ぞりでも進む）
+      // 修行のクエスト（第4・6・8・10章）: オオカミは近くのを狩り、いなければ暖かい輪の外で待つ。歩く修行は雪原を回る（犬ぞりでも進む）
       if (T && /修行/.test(d.quests[S.q]?.t || '') && P.hp > B.hpMax() * 0.6) {
         if (T.k === 'wolf') {
           let best = null, bd = 60;

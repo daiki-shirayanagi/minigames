@@ -118,7 +118,7 @@ const CH_ICON = ['', '', '🏔️', '🌊', '🌋', '🌲', '🏰', '🌌', '�
 // 物語: 毎章ではなく、節目の章をクリアしたあとだけ短いアニメ（StoryScene.svelte）で見せる。キー = 新しく始まる章
 // 2: 灯が消えて冬が始まった / 5: 灯守りの王が最後の火を抱いて塔へ / 8: オーロラは灯の名残り / 10: 王は冬の王に、塔へ向かおう
 const STORY_AT = [2, 5, 8, 10];
-// 地方のボスが出てくるクエスト番号（最終章だけ、人数・かまどのあと）
+// 地方のボスが出てくるクエスト番号（最終章だけ、人数・仲間の修行のあと）
 const REG_BOSS_Q = (c) => CH[c] + (c === 10 ? 11 : 9);
 const chOf = (q) => { let c = 1; for (let i = 2; i <= 10; i++) if (q >= CH[i]) c = i; return c; };
 
@@ -138,15 +138,26 @@ const FURN = [null,
   { r: 39, max: 2100, cost: { wood: 750, coal: 520, meat: 280, iron: 320, crystal: 20 } },
   { r: 42, max: 2400, cost: { wood: 900, coal: 640, meat: 330, iron: 400, crystal: 45 } },
 ];
-// 第4章〜: Lv13〜26（各章 2 段階）。暖かい範囲は盆地いっぱい（48）まで、燃料の上限は伸び続ける
-for (let lv = 13; lv <= 26; lv++) {
+// 第4章〜: Lv13〜25（各章 2 段階、最終章は Lv25 だけ）。暖かい範囲は盆地いっぱい（48）まで、燃料の上限は伸び続ける
+const furnCost = (lv) => {
   // 肉は Lv が上がってもほとんど増やさない（狩猟小屋は Lv3 止まりなので、9・10章で足りなくなっていた）。代わりに余りがちな黒曜石・歯車を多めに
   const k = lv - 12, cost = { wood: 900 + 40 * k, coal: 650 + 25 * k, meat: 300 + 5 * k, iron: 350 + 30 * k, crystal: 45 + 5 * k, obsidian: 20 + 12 * (lv - 13) };
   if (lv >= 17) cost.gear = 30 + 20 * (lv - 17);
   if (lv >= 21) cost.star = 8 + 4 * (lv - 21);
-  FURN.push({ r: Math.min(48, 42 + k * 0.5), max: 2400 + 250 * k, cost });
+  return cost;
+};
+// Lv26 をなくしたとき、そのぶんの材料が余らないように分けた: 余りがちな鉄は Lv19〜24 に少しずつ、残りは最後の Lv25 にまとめる。
+// 木・石炭は足りなくなりやすいので、Lv26 の分の4割くらいだけ Lv25 に足す（最終章は かまどが1段になっても、ほかの章に近い長さになる）
+const FURN_LAST = { wood: 560, coal: 400, meat: 180, iron: 350, crystal: 40, obsidian: 50, gear: 110, star: 28 };
+for (let lv = 13; lv <= 25; lv++) {
+  const cost = furnCost(lv);
+  if (lv >= 19 && lv < 25) cost.iron += 75;
+  if (lv === 25) for (const t in FURN_LAST) cost[t] += FURN_LAST[t];
+  FURN.push({ r: Math.min(48, 42 + (lv - 12) * 0.5), max: 2400 + 250 * (lv - 12), cost });
 }
 const FURN_MAX = FURN.length - 1;
+// かまどが Lv26 まであった頃の Lv26 の材料（古いセーブに返すため）
+const FURN_OLD = [furnCost(26)];
 // 火夫小屋の Lv ごとの補給の速さ（燃料/秒）。かまどの燃え方は 0.7×(1+0.03×住人(70人まで))、夜 ×1.25、寒波 ×2
 //  Lv1: 〜10人 / Lv2: 〜25人 / Lv3: 〜55人 / Lv4: 70人の夜まで。人が増えて Lv が追いつかないと火がゆっくり減る
 const STOKE_RATE = [0, 1.0, 1.3, 2.0, 2.5];
@@ -393,7 +404,7 @@ PADS.find((p) => p.id === 'quarry').levels.push({ wood: 450, coal: 180, iron: 12
 // ---- 第4章〜第10章: 地方ごとに 道・キャンプ・働き手の建物・名所の建物、村に大きな館 ----
 // 章の主な資源と、その章のかまど Lv
 const CH_RES = { 4: 'obsidian', 5: 'obsidian', 6: 'gear', 7: 'star', 8: 'star', 9: 'gear', 10: 'star' };
-const chFurn = (c) => [2 * c + 5, 2 * c + 6];
+const chFurn = (c) => [2 * c + 5, Math.min(FURN_MAX, 2 * c + 6)];
 // 名所の建物（2段階）。warm=完成後に暖かい範囲
 const LM_BY_ITEMS = ['engine', 'flame'];
 // 集め終わったときに資材なしで何段目までできるか（暖房機関は部品5つで「動かす」まで完成。永遠の灯は台座だけ）
@@ -477,6 +488,7 @@ function shiftWood(c, flvNeed) {
 const lateCost = (c) => !!c && ['crystal', 'obsidian', 'gear', 'star'].some((t) => c[t]);
 {
   FURN.forEach((f, lv) => { if (lateCost(f?.cost)) shiftWood(f.cost, lv); });
+  FURN_OLD.forEach((c, i) => shiftWood(c, FURN_MAX + 1 + i));
   const i3 = PADS.findIndex((p) => p.id === 'glacier');
   PADS.forEach((p, i) => { for (const c of p.levels || []) if ((i >= i3 && p.id !== 'deco1') || lateCost(c)) shiftWood(c); });
   for (const k in VTOOLS) for (const c of VTOOLS[k].cost) if (lateCost(c)) shiftWood(c);
@@ -622,21 +634,23 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           }
         }
         o.axeV = 2;
-        // ブーツとコートは Lv10、斧は Lv15、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった: 上の Lv に払った材料を資材置き場へ返す
+        // ブーツとコートは Lv10、斧は Lv15、犬ぞりは Lv4、村の道具（かご・働き手の道具・かんじき）は Lv3 で打ち止めになった（かまどは Lv25）: 上の Lv に払った材料を資材置き場へ返す
         o.built = { ...o.built }; o.paid = { ...o.paid }; o.stock = { ...o.stock };
-        for (const k of ['boots', 'coat', 'axe', 'sled', 'basket', 'pick', 'shoes']) {
-          const sled = k === 'sled', vt = !!VT_OLD[k];
-          const id = sled ? 'kennel' : vt ? 'vt_' + k : 'up_' + k, bl = o.built[id] || 0;
-          const bmax = sled ? SLED_MAX : vt ? VTOOLS[k].cost.length : UPS[k].max;
+        if ((o.built.furnace || 0) >= FURN_MAX) o.furn26 = 1; // Lv26 にしていた: 最終章でかまどの代わりに入った修行はとばす
+        for (const k of ['furnace', 'boots', 'coat', 'axe', 'sled', 'basket', 'pick', 'shoes']) {
+          const furn = k === 'furnace', sled = k === 'sled', vt = !!VT_OLD[k];
+          const id = furn ? k : sled ? 'kennel' : vt ? 'vt_' + k : 'up_' + k, bl = o.built[id] || 0;
+          const bmax = furn ? FURN_MAX - 1 : sled ? SLED_MAX : vt ? VTOOLS[k].cost.length : UPS[k].max;
           if (bl < bmax) continue;
           const back = {};
           const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
-          for (let n = bmax + 1; n <= bl; n++) addC(sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : UPS[k].cost(n));
+          for (let n = bmax + 1; n <= bl; n++) addC(furn ? FURN_OLD[n - FURN_MAX] || {} : sled ? SLED_OLD[n - 5] || {} : vt ? VT_OLD[k][n - 4] || {} : UPS[k].cost(n));
           if (o.paid[id]) { addC(o.paid[id]); delete o.paid[id]; }
           o.built[id] = bmax;
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
           if (Object.keys(back).length) (upRefund ||= []).push([k, back]);
         }
+        o.fuel = Math.min(o.fuel, FURN[flvOf(o)].max); // かまどの Lv が下がったら燃料の上限も下がる
         // ダイナマイトは廃止: 残っていた本数と火薬小屋に途中まで置いた材料を資材置き場へ返す
         {
           const back = {};
@@ -5159,10 +5173,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const qB = (t, id, lv = 1) => ({ t, done: () => (S.built[id] || 0) >= lv, target: padT(id) });
     const qF = (lv) => ({ t: lv >= FURN_MAX ? `かまどを最大 Lv${lv} にしよう` : `かまどを Lv${lv} に強化しよう`, done: () => flv() >= lv, target: padT('furnace') });
     const qU = (lv) => ({ get t() { return upQuestT(lv); }, prog: () => [Math.min(lv, Math.max(...Object.keys(UPS).map(up))), lv], done: () => Object.keys(UPS).some((k) => up(k) >= lv), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) });
-    // 斧のクエストがない章（第4・6・8章）: ボスの前に、その章までにできる修行を仲間とすませる（資材はいらない）
+    // 斧のクエストがない章（第4・6・8章）と、かまどが1段だけの最終章: ボスの前に、その章までにできる修行を仲間とすませる（資材はいらない）
     const qTrain = (c) => {
       const lv = TRAIN.filter((T) => T.ch <= c).length;
-      return { train: true, t: `仲間と修行して 💪 Lv${lv} にしよう`, prog: () => [Math.min(lv, allyLv()), lv], done: () => allyLv() >= lv, target: () => trainT() };
+      return { train: true, t: `仲間と修行して 💪 Lv${lv} にしよう`, prog: () => [Math.min(lv, allyLv()), lv], done: () => allyLv() >= lv || (c === 10 && !!S.furn26), target: () => trainT() };
     };
     const qFind = (t, key) => ({ t, done: () => !!S.found[key], target: () => findT(key) });
     const qIn = (t, res, node, n, area) => ({
@@ -5176,8 +5190,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const rg = REGIONS.find((r) => r.ch === c), [f1, f2] = chFurn(c);
       const head = [qB(gapT, rg.gap), qFind(findTxt, rg.id), qB(`${AREAS[rg.id].name}にキャンプを建てよう`, 'camp_' + rg.id), a3, a4, qF(f1), grp,
         qB(LANDMARKS[lmId].qs[0], lmId), AXE_Q[c] ? qU(AXE_Q[c]) : qTrain(c)];
-      // 最終章は「人数・かまど」を先にして、冬の王をたおしたらすぐ永遠の灯をともす（クライマックスを続けて）
-      return c === 10 ? [...head, qPop(pop), qF(f2), bossT, qB(LANDMARKS[lmId].qs[1], lmId, 2)]
+      // 最終章は「人数・仲間の修行」を先にして、冬の王をたおしたらすぐ永遠の灯をともす（クライマックスを続けて）。かまどは前半の Lv25 で最大
+      return c === 10 ? [...head, qPop(pop), qTrain(c), bossT, qB(LANDMARKS[lmId].qs[1], lmId, 2)]
         : [...head, bossT, qPop(pop), qF(f2), qB(LANDMARKS[lmId].qs[1], lmId, 2)];
     };
     const list = [
@@ -6434,7 +6448,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           if (k === 'manor') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🏛️ 住人は${POP_MAX}人までになったので、第8章からの大きな館はなくなりました。払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'deco') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🎀 飾りは場所ごとに3つから選べるようになりました。置きかけ（または同じ場所に重なった）飾りの材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'dyn') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🧨 ダイナマイトはなくなりました。残っていた分と払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
-          const u = k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : VT_OLD[k] ? { ...VTOOLS[k], max: VTOOLS[k].cost.length } : UPS[k];
+          const u = k === 'furnace' ? { icon: '🔥', name: 'かまど', max: FURN_MAX } : k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : VT_OLD[k] ? { ...VTOOLS[k], max: VTOOLS[k].cost.length } : UPS[k];
           wait((newCh ? 5 : 1) + i * 6.5, () => say(`${u.icon} ${u.name}は Lv${u.max} が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
         });
       }
