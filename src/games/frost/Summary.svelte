@@ -258,14 +258,15 @@
     background: rgba(8, 14, 28, 0.9); color: #fff;
   }
   img, .wait {
-    display: block; width: 100%; max-width: calc((100dvh - 120px) * 16 / 9); aspect-ratio: 16 / 9; object-fit: contain;
+    display: block; width: 100%; max-width: calc((var(--caph, 1dvh) * 100 - 120px * var(--ui, 1)) * 16 / 9); aspect-ratio: 16 / 9; object-fit: contain;
   }
-  .tall img, .tall .wait { max-width: calc((100dvh - 120px) * 3 / 4); aspect-ratio: 3 / 4; }
+  .tall img, .tall .wait { max-width: calc((var(--caph, 1dvh) * 100 - 120px * var(--ui, 1)) * 3 / 4); aspect-ratio: 3 / 4; }
   .wait { display: grid; place-items: center; font: 700 15px var(--font); opacity: 0.8; }
   .x {
     position: absolute; top: calc(var(--safe-t, 0px) + 8px); right: calc(var(--safe-r, 0px) + 8px); z-index: 1;
     border: 0; background: rgba(0, 0, 0, 0.45); color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 18px; cursor: pointer;
   }
+  .acts, .x, .note { zoom: var(--ui, 1); }
   .acts { display: flex; gap: 10px; justify-content: center; padding: 0 12px; }
   .acts .btn { min-width: 140px; }
   .acts .sub { background: rgba(255, 255, 255, 0.16); color: #fff; }

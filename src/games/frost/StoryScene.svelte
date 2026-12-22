@@ -135,7 +135,7 @@
   .scene.closing { animation: scout .45s ease-in forwards; }
   @keyframes scin { from { opacity: 0; } }
   @keyframes scout { to { opacity: 0; } }
-  svg { position: absolute; left: 0; right: 0; top: 0; bottom: max(16vh, 64px); width: 100%; height: calc(100% - max(16vh, 64px)); }
+  svg { position: absolute; left: 0; right: 0; top: 0; bottom: max(calc(var(--caph, 1vh) * 16), 64px); width: 100%; height: calc(100% - max(calc(var(--caph, 1vh) * 16), 64px)); }
   svg * { transform-box: fill-box; transform-origin: center; }
 
   .warm { opacity: 0; mix-blend-mode: soft-light; }
@@ -192,17 +192,17 @@
   @keyframes fall { to { transform: translate(18px, 105vh) scale(var(--z)); } }
 
   .bars { position: absolute; inset: 0; pointer-events: none; }
-  .bar { position: absolute; left: 0; right: 0; height: 10vh; background: #000; }
-  .bar.bot { height: calc(16vh + env(safe-area-inset-bottom, 0px)); min-height: 64px; }
+  .bar { position: absolute; left: 0; right: 0; height: calc(var(--caph, 1vh) * 10); background: #000; }
+  .bar.bot { height: calc(var(--caph, 1vh) * 16 + env(safe-area-inset-bottom, 0px)); min-height: 64px; }
   .bar.top { top: 0; } .bar.bot { bottom: 0; }
 
   .cap {
-    position: absolute; left: 0; right: 0; bottom: env(safe-area-inset-bottom, 0px); height: max(16vh, 64px);
+    position: absolute; left: 0; right: 0; bottom: env(safe-area-inset-bottom, 0px); height: max(calc(var(--caph, 1vh) * 16), 64px);
     display: grid; place-items: center; pointer-events: none;
   }
   .cap p {
     grid-area: 1 / 1; margin: 0; padding: 0 16px; text-align: center; color: #fff;
-    font: 800 clamp(16px, 4.6vw, 24px)/1.5 var(--font, system-ui); letter-spacing: .06em;
+    font: 800 clamp(16px, 4.6vw, calc(24px * var(--ui, 1)))/1.5 var(--font, system-ui); letter-spacing: .06em;
     text-shadow: 0 2px 10px rgba(0, 0, 0, .8); opacity: 0;
   }
   .cap .l0 { animation: cap0 9.4s ease-in-out forwards; }

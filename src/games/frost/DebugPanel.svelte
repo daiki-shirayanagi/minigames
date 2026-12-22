@@ -73,7 +73,7 @@
 <style>
   .dbgback { position: absolute; inset: 0; z-index: 60; background: rgba(10, 8, 30, .55); display: grid; place-items: center; touch-action: auto; }
   .dbg {
-    width: min(92vw, 420px); max-height: 88vh; overflow: auto; background: #1d1a3a; color: #e8e6ff; border-radius: 14px;
+    width: min(92vw, 420px); max-height: calc(var(--caph, 1vh) * 88 / var(--ui, 1)); zoom: var(--ui, 1); overflow: auto; background: #1d1a3a; color: #e8e6ff; border-radius: 14px;
     padding: 12px 14px; font: 600 13px/1.4 var(--font); box-shadow: 0 6px 0 rgba(0, 0, 0, .35); user-select: text; -webkit-user-select: text;
   }
   .hd { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
