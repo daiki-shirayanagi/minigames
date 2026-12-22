@@ -146,12 +146,12 @@ const furnCost = (lv) => {
   if (lv >= 21) cost.star = 8 + 4 * (lv - 21);
   return cost;
 };
-// Lv26 をなくしたとき、そのぶんの材料が余らないように分けた: 余りがちな鉄は Lv19〜24 に少しずつ、残りは最後の Lv25 にまとめる。
+// Lv26 をなくしたとき、そのぶんの材料が余らないように分けた: 余りがちな鉄は Lv19〜25 に多めに、残りは最後の Lv25 にまとめる。
 // 木・石炭は足りなくなりやすいので、Lv26 の分の4割くらいだけ Lv25 に足す（最終章は かまどが1段になっても、ほかの章に近い長さになる）
-const FURN_LAST = { wood: 560, coal: 400, meat: 180, iron: 350, crystal: 40, obsidian: 50, gear: 110, star: 28 };
+const FURN_LAST = { wood: 560, coal: 400, meat: 180, iron: 600, crystal: 40, obsidian: 50, gear: 110, star: 28 };
 for (let lv = 13; lv <= 25; lv++) {
   const cost = furnCost(lv);
-  if (lv >= 19 && lv < 25) cost.iron += 75;
+  if (lv >= 19 && lv < 25) cost.iron += lv < 21 ? 100 : 250; // 鉄が余りはじめるのは第7章の終わりごろから
   if (lv === 25) for (const t in FURN_LAST) cost[t] += FURN_LAST[t];
   FURN.push({ r: Math.min(48, 42 + (lv - 12) * 0.5), max: 2400 + 250 * (lv - 12), cost });
 }
