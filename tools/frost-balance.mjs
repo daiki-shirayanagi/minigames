@@ -11,7 +11,7 @@ const SECS = +process.argv[2] || 600;
 const PORT = 4181;
 const VT = +process.env.VT || 0;
 const CH = [0, 0, 20, 37, 53, 66, 79, 92, 105, 118, 131, 144];
-const FMAX = (c) => (c === 1 ? 6 : c === 2 ? 10 : c === 3 ? 12 : 2 * c + 6);
+const FMAX = (c) => (c === 1 ? 6 : c === 2 ? 10 : c === 3 ? 12 : Math.min(25, 2 * c + 6));
 const POP = { 1: 20, 2: 40, 3: 65, 4: 70, 5: 80, 6: 90, 7: 100, 8: 110, 9: 125, 10: 140 };
 const RES = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
 const server = await preview({ root: ROOT, preview: { port: PORT, strictPort: true } });
@@ -22,7 +22,7 @@ const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable
 const pg0 = await browser.newPage();
 await pg0.goto(url); await pg0.waitForFunction(() => window.__frost);
 const costs = await pg0.evaluate(({ CH, POP }) => {
-  const d = window.__frost.debug, FMAX = (c) => (c === 1 ? 6 : c === 2 ? 10 : c === 3 ? 12 : 2 * c + 6);
+  const d = window.__frost.debug, FMAX = (c) => (c === 1 ? 6 : c === 2 ? 10 : c === 3 ? 12 : Math.min(25, 2 * c + 6));
   const out = {}; const seen = {};
   for (let c = 1; c <= 10; c++) {
     const s = { q: CH[c + 1] - 1, built: {}, pop: POP[c] };
