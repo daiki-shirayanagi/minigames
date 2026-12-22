@@ -548,7 +548,7 @@ function ridgeMask(x, z) {
   }
   return m;
 }
-function groundH(x, z) {
+function groundH(x, z, sea = true) {
   const r = Math.hypot(x, z);
   let h = 0;
   if (r > WORLD_R && r < RIDGE_OUT) {
@@ -562,7 +562,7 @@ function groundH(x, z) {
     // 地方の盆地と裂け目は平らで、まわりの崖はカメラをさえぎらない高さまで
     const d = regDist(x, z);
     if (d < 60) o = Math.min(o, Math.max(0, d - 0.5) * 0.55);
-    o *= 1 - isleSea(x, z);
+    if (sea) o *= 1 - isleSea(x, z);
     h += o;
   }
   return h;
@@ -955,16 +955,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
 
     // 飾りは方角ごとにまとめる（見えない方角は描かない）
     const SECT = 10, sect = Array.from({ length: SECT + 1 }, () => []);
+    // 島のまわりの海には木も山も置かない。乱数の順は変えない（変えると、みんなの世界の木や鉱石の場所がずれる）
+    const putLand = (geo, x, z) => { if (isleSea(x, z) <= 0.05) put(geo, x, z); };
     const put = (geo, x, z) => { const r = Math.hypot(x, z); sect[r < 30 ? SECT : Math.floor(((Math.atan2(z, x) + Math.PI) / TAU) * SECT) % SECT].push(geo); };
     // 遠くの山（雪原の果て）
     for (let i = 0; i < 46; i++) {
       const a = (i / 46) * TAU + rnd() * 0.12, r = OUTER_R + 26 + rnd() * 18, h = 18 + rnd() * 26, w = 12 + rnd() * 10;
       const x = Math.cos(a) * r, z = Math.sin(a) * r, y = groundH(x, z);
-      if ((z > 112 && Math.abs(x) < 125) || regDist(x, z) < 18 || isleSea(x, z) > 0) continue; // 南と島のまわりは海へひらけている。地方の盆地もあける
-      put(part(Cone(w, h, 6), 0x8d9bb0, [x, y + h / 2 - 1, z], [0, rnd() * 3, 0]), x, z);
-      put(part(Cone(w * 0.42, h * 0.42, 6), SNOW, [x, y + h - h * 0.21 - 1 + 0.05, z], [0, rnd() * 3, 0]), x, z);
+      if ((z > 112 && Math.abs(x) < 125) || regDist(x, z) < 18) continue; // 南は海へひらけている。地方の盆地もあける
+      putLand(part(Cone(w, h, 6), 0x8d9bb0, [x, y + h / 2 - 1, z], [0, rnd() * 3, 0]), x, z);
+      putLand(part(Cone(w * 0.42, h * 0.42, 6), SNOW, [x, y + h - h * 0.21 - 1 + 0.05, z], [0, rnd() * 3, 0]), x, z);
     }
-    const deco = (x, z, s) => { const t = TREE.clone(); t.scale(s, s, s); t.translate(x, groundH(x, z) - 0.2, z); put(t, x, z); };
+    const deco = (x, z, s) => { const t = TREE.clone(); t.scale(s, s, s); t.translate(x, groundH(x, z) - 0.2, z); putLand(t, x, z); };
     // 村を囲む尾根の森（峠の道はあける）
     for (let i = 0, k = 0; i < 300 && k < 4000; k++) {
       const a = rnd() * TAU, r = WORLD_R + 1.5 + rnd() * (RIDGE_OUT - WORLD_R - 3), x = Math.cos(a) * r, z = Math.sin(a) * r;
@@ -974,15 +976,15 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     // 雪原の果ての森
     for (let i = 0; i < 170; i++) {
       const a = rnd() * TAU, r = OUTER_R + 1 + rnd() * 16, s = 0.9 + rnd() * 0.9, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (southK(x, z) > 0.05 || regDist(x, z) < 3 || isleSea(x, z) > 0.05) continue; // 裂け目と地方の盆地はあける
+      if (southK(x, z) > 0.05 || regDist(x, z) < 3) continue; // 裂け目と地方の盆地はあける
       deco(x, z, s);
     }
     // 裂け目の両側の崖と、地方の盆地を囲む森（岩の地方は岩）
-    const crag = (x, z, s) => { const y = groundH(x, z); put(part(Ico(1.4 * s), 0x5b6270, [x, y + 0.3, z], [rnd(), rnd() * 3, 0], [1, 1.3, 1]), x, z); put(part(Ico(0.9 * s), SNOW, [x, y + 1.6 * s, z], [0, rnd() * 3, 0], [1, 0.4, 1]), x, z); };
+    const crag = (x, z, s) => { const y = groundH(x, z); putLand(part(Ico(1.4 * s), 0x5b6270, [x, y + 0.3, z], [rnd(), rnd() * 3, 0], [1, 1.3, 1]), x, z); putLand(part(Ico(0.9 * s), SNOW, [x, y + 1.6 * s, z], [0, rnd() * 3, 0], [1, 0.4, 1]), x, z); };
     for (const rg of REGIONS) {
       for (let i = 0, k = 0; i < (rg.id === 'coast' ? 150 : 130) && k < 3000; k++) {
         const a = 118 + rnd() * (rg.D - 118 + rg.R + 14), p = (rnd() - 0.5) * 2 * (rg.R + 16), s = 0.9 + rnd() * 0.9, { x, z } = fromAxis(rg, a, p);
-        if (Math.hypot(x, z) < OUTER_R + 1 || rDist(rg, x, z) < 2.5 || groundH(x, z) < 0.4 || (rg.id === 'coast' && z > SEA_Z - 6) || isleSea(x, z) > 0.05) continue;
+        if (Math.hypot(x, z) < OUTER_R + 1 || rDist(rg, x, z) < 2.5 || groundH(x, z, false) < 0.4 || (rg.id === 'coast' && z > SEA_Z - 6)) continue;
         if (rg.cliff === 'rock') crag(x, z, s); else deco(x, z, s);
         i++;
       }
@@ -999,7 +1001,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (z < SEA_Z - 6) continue;
       put(part(Ico(1.2 + rnd() * 1.3), rnd() < 0.5 ? 0xd6eef8 : 0xc2e2f0, [x, 0.4, z], [rnd(), rnd() * 3, 0], [1, 0.8 + rnd() * 0.6, 1]), x, z);
     }
-    // 第10章の島: 岸をふちどる氷のかたまり（氷の道の入り口はあける）と、海の氷山
+    // 第10章の島: 岸をふちどる氷のかたまり（氷の道の入り口はあける）と、海の氷山（ここで使った乱数は巻きもどす）
+    const seed0 = seed;
     for (let i = 0; i < 54; i++) {
       const a = (i / 54) * TAU, x = ISLE.cx + Math.cos(a) * (ISLE.R + 1.8), z = ISLE.cz + Math.sin(a) * (ISLE.R + 1.8);
       if (rDist(ISLE, x, z) < 1.2) continue;
@@ -1012,6 +1015,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       put(part(Ico(w * 0.7), 0xeaf7fc, [x + w * 0.3, 0.3, z], [0, rnd() * 3, 0], [1, 0.45, 1]), x, z);
       i++;
     }
+    seed = seed0;
     // 雪だまり（村の中と雪原）
     for (let i = 0; i < 46; i++) {
       const a = rnd() * TAU, r = 16 + rnd() * 34, x = Math.cos(a) * r, z = Math.sin(a) * r;
