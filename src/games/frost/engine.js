@@ -304,17 +304,17 @@ const DYN_OLD_COST = { iron: 10, gear: 4, star: 2 };
 // ほっこり飾り: 置いても何も起きない。住人が増えたご褒美に（20・50・100人で）順に3つの場所が出て、それぞれ3つの中から1つ選んで置く（村の雰囲気にプレイヤーの好みが出る）
 // 場所は建物から 10m 以上、地方への道（45度おき）の間。clear = 木や岩・見張り台を離す半径（その場所の選択肢のうち一番大きいものに合わせる）
 const DECO_AT = (deg, r) => ({ x: Math.cos(deg * Math.PI / 180) * r, z: Math.sin(deg * Math.PI / 180) * r });
-// col = 建ったあとの当たり判定の半径、desc = 選ぶときの一言
+// col = 建ったあとの当たり判定の半径、rad = 見た目の半径（まわりをあける計算に使う）、desc = 選ぶときの一言
 const DECO = {
-  slide: { icon: '🛝', name: '雪の滑り台', col: 2.0, desc: 'ときどき雪玉がすべりおりる', msg: '🛝 雪の滑り台ができた！ときどき雪玉がすべりおりてくる' },
-  onsen: { icon: '♨️', name: '村の温泉', col: 2.3, desc: '雪猿がのんびりつかる', msg: '♨️ 村に温泉がわいた！雪猿がさっそくつかっている' },
-  kamakura: { icon: '⛄', name: 'かまくら', col: 1.9, desc: '中でろうそくがゆれる', msg: '⛄ かまくらができた！中でろうそくの火がゆれている' },
-  swing: { icon: '🪢', name: 'ブランコ', col: 1.6, desc: 'だれも乗っていないのにゆれる', msg: '🪢 ブランコができた！風でゆらゆらゆれている' },
-  sauna: { icon: '🧖', name: 'サウナ小屋と整いエリア', col: 2.4, desc: '煙突から湯気、外にいすと水風呂', msg: '🧖 サウナ小屋と整いエリアができた！ととのう…' },
-  snowmen: { icon: '☃️', name: '雪だるま一家', col: 1.8, desc: 'バケツの帽子の家族がならぶ', msg: '☃️ 雪だるま一家がやってきた！にこにこ村を見守っている' },
-  rink: { icon: '⛸️', name: 'スケートリンク', col: 0, desc: '氷の上をペンギンがすべる', msg: '⛸️ スケートリンクができた！ペンギンがくるくるすべっている' },
-  xtree: { icon: '🎄', name: '大きなツリー', col: 1.4, desc: 'てっぺんの星がきらきら', msg: '🎄 大きなツリーが立った！てっぺんの星がきらきらしている' },
-  icecastle: { icon: '🏰', name: '氷のお城', col: 2.4, desc: '夜はぼんやり青く光る', msg: '🏰 氷のお城ができた！ぼんやり青く光っている' },
+  slide: { icon: '🛝', name: '雪の滑り台', col: 2.0, rad: 4.4, desc: 'ときどき雪玉がすべりおりる', msg: '🛝 雪の滑り台ができた！ときどき雪玉がすべりおりてくる' },
+  onsen: { icon: '♨️', name: '村の温泉', col: 2.3, rad: 2.9, desc: '雪猿がのんびりつかる', msg: '♨️ 村に温泉がわいた！雪猿がさっそくつかっている' },
+  kamakura: { icon: '⛄', name: 'かまくら', col: 1.9, rad: 2.3, desc: '中でろうそくがゆれる', msg: '⛄ かまくらができた！中でろうそくの火がゆれている' },
+  swing: { icon: '🪢', name: 'ブランコ', col: 1.6, rad: 2.1, desc: 'だれも乗っていないのにゆれる', msg: '🪢 ブランコができた！風でゆらゆらゆれている' },
+  sauna: { icon: '🧖', name: 'サウナ小屋と整いエリア', col: 2.4, rad: 2.8, desc: '煙突から湯気、外にいすと水風呂', msg: '🧖 サウナ小屋と整いエリアができた！ととのう…' },
+  snowmen: { icon: '☃️', name: '雪だるま一家', col: 1.8, rad: 2.0, desc: 'バケツの帽子の家族がならぶ', msg: '☃️ 雪だるま一家がやってきた！にこにこ村を見守っている' },
+  rink: { icon: '⛸️', name: 'スケートリンク', col: 0, rad: 4.3, desc: '氷の上をペンギンがすべる', msg: '⛸️ スケートリンクができた！ペンギンがくるくるすべっている' },
+  xtree: { icon: '🎄', name: '大きなツリー', col: 1.4, rad: 2.9, desc: 'てっぺんの星がきらきら', msg: '🎄 大きなツリーが立った！てっぺんの星がきらきらしている' },
+  icecastle: { icon: '🏰', name: '氷のお城', col: 2.4, rad: 3.0, desc: '夜はぼんやり青く光る', msg: '🏰 氷のお城ができた！ぼんやり青く光っている' },
 };
 // 置く向き（y 軸の回転）。0 = 正面が南のカメラを向く。少しななめにすると立体感が出るものはななめに
 const DECO_ROT = { slide: Math.PI / 2 + 0.35, kamakura: 0.35, swing: 0.3, sauna: -0.35, snowmen: 0, onsen: 0, rink: 0, xtree: 0, icecastle: 0.25 };
@@ -325,8 +325,8 @@ const DECO_SLOTS = [
 ];
 // 前の飾り（場所ごとに決まった1つ）の材料。古いセーブで新しい場所に移せなかった分を返す
 const DECO_OLD = { slide: { wood: 30, coal: 10 }, xtree: { wood: 80, iron: 30, crystal: 10 }, onsen: { wood: 100, iron: 80, obsidian: 15 } };
-// クリア後に自由に置く飾りのマスどうし・ほかの物との間隔: 半径 DECO_FOOT の円が木・建物・道にかからない所だけに置ける
-const DECO_FOOT = 3.6, DECO_STEP = 3, FREE_COST = 2;
+// クリア後に自由に置く飾り: ほかの飾り・建物・岩とは見た目のふちから DECO_GAP 以上、村の木とは DECO_TREE_GAP 以上あける（木は飾りを置くと片づき、どけるとまた生える）
+const DECO_GAP = 4, DECO_TREE_GAP = 2.5, DECO_STEP = 2, FREE_COST = 2;
 const SHOP = { x: 1.5, z: 17.6 }; // さすらいの道具屋の屋台（荷そり）が止まる所: 村の南のはずれ、テントや工房から離れた道ばた
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
@@ -2460,27 +2460,43 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   let placeK = 0; // 置く場所を選んでいる間はカメラを引く
   const freeList = () => (S.ended ? DECO_SLOTS.filter((d) => S.built[d.id]).flatMap((d) => d.opts.filter((id) => id !== S.decoPick[d.id])) : []);
   function decoCells(self) {
-    const F = DECO_FOOT, out = [];
+    const F = DECO[self.deco].rad, G = DECO_GAP, out = [];
     const segD = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, k = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * k - x, az + dz * k - z); };
     const nearLine = (L, x, z, d) => L.some((q, i) => i && segD(x, z, L[i - 1], q) < d);
     const ok = (x, z) => {
       const r = Math.hypot(x, z);
-      if (r < F + 4 || r > WORLD_R - F || (x === self.x && z === self.z && S.decoFree[self.deco])) return false;
+      if (r < F + 3 + G || r > WORLD_R - F || (x === self.x && z === self.z && S.decoFree[self.deco])) return false;
       // 峠の道: 村のはずれだけあける（まん中のほうは広場なので置ける）
-      if (r > 30 && PASSES.some((q) => x * q.dx + z * q.dz > 0 && Math.abs(x * q.dz - z * q.dx) < PASS_W + F - 2)) return false;
-      if (nearLine(RAIL, x, z, F + 1.2) || nearLine(SHOP_PATH, x, z, F + 0.6) || Math.hypot(SHOP.x - x, SHOP.z - z) < F + 3) return false;
-      if (TYPES.some((t) => Math.hypot(PILE[t].x - x, PILE[t].z - z) < F + 2)) return false;
-      if (nodes.some((n) => n.inner && Math.hypot(n.x - x, n.z - z) < F + NODE[n.type].col * n.s)) return false;
-      if (extraCol.some((c) => Math.hypot(c.x - x, c.z - z) < F + c.r)) return false;
+      if (r > 30 && PASSES.some((q) => x * q.dx + z * q.dz > 0 && Math.abs(x * q.dz - z * q.dx) < PASS_W + F - 1)) return false;
+      if (nearLine(RAIL, x, z, F + 2.5) || nearLine(SHOP_PATH, x, z, F + 1.5) || Math.hypot(SHOP.x - x, SHOP.z - z) < F + 2 + G) return false;
+      if (TYPES.some((t) => Math.hypot(PILE[t].x - x, PILE[t].z - z) < F + 1 + G)) return false;
+      if (nodes.some((n) => n.inner && n.type !== 'wood' && Math.hypot(n.x - x, n.z - z) < F + NODE[n.type].col * n.s + G)) return false;
+      if (extraCol.some((c) => Math.hypot(c.x - x, c.z - z) < F + c.r + G)) return false;
       return pads.every((q) => {
         if (q === self || !q.inner || (q.deco && !S.decoFree[q.deco])) return true;
         const d = Math.hypot(q.x - x, q.z - z);
-        if (q.kind === 'deco') return d > F * 2;
-        return d > F + (KIND[q.kind].r || 1.3) + 0.6 && Math.hypot(q.x - x, q.z + 2.5 - z) > F + 1.3; // 建物と、その手前の強化マス
+        if (q.kind === 'deco') return d > F + DECO[decoId(q) || 'slide'].rad + G; // まだ選んでいない場所は一番大きい物に合わせる
+        return d > F + (KIND[q.kind].r ? KIND[q.kind].r + 0.8 : 1.3) + G && Math.hypot(q.x - x, q.z + 2.5 - z) > F + 2.3; // 建物と、その手前の強化マス
       });
     };
     for (let x = -48; x <= 48; x += DECO_STEP) for (let z = -48; z <= 48; z += DECO_STEP) if (ok(x, z)) out.push({ x, z });
-    return out;
+    // マス同士も、となり合うマスの両方に置いても DECO_GAP あくだけ離す（かまどに近い所から順に残す）
+    const cells = [];
+    for (const c of out.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))) if (cells.every((q) => Math.hypot(q.x - c.x, q.z - c.z) >= F * 2 + G)) cells.push(c);
+    return cells;
+  }
+  // 置いた飾りのまわりの村の木を片づける（飾りをどけたら切り株からまた生える）
+  const hidTrees = [];
+  function syncDecoTrees() {
+    const hit = (n) => freeDecos.some((p) => S.decoFree[p.deco] && Math.hypot(p.x - n.x, p.z - n.z) < DECO[p.deco].rad + 1.25 * n.s + DECO_TREE_GAP);
+    for (let i = hidTrees.length - 1; i >= 0; i--) if (!hit(hidTrees[i])) { const n = hidTrees.splice(i, 1)[0]; n.stub.visible = true; n.regen = 1; nodes.push(n); }
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i];
+      if (n.type !== 'wood' || !n.inner || !hit(n)) continue;
+      nodes.splice(i, 1); hidTrees.push(n);
+      n.amt = 0; n.full.visible = n.stub.visible = false; // 切っている途中の人は、残りがないので別の木へ行く
+    }
+    rebuildColliders();
   }
   function placeDeco(id) {
     endPlaceDeco();
@@ -2505,7 +2521,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     endPlaceDeco();
     S.decoFree[p.deco] = [c.x, c.z]; p.x = c.x; p.z = c.z;
     say(`${D.icon} ${D.name}は村の${dirName(p.x, p.z)}に！`, 3); snd.play('put');
-    if (p.bld) { p.bld.position.set(p.x, 0, p.z); popIn(p.bld); burst(p.x, p.z, 0xffffff, 12); rebuildColliders(); pushOut(player, 0.35); }
+    if (p.bld) { p.bld.position.set(p.x, 0, p.z); popIn(p.bld); burst(p.x, p.z, 0xffffff, 12); }
+    syncDecoTrees(); pushOut(player, 0.35);
     save();
   }
   // 建つ前なら置くのをやめられる（運んだ資材は資材置き場に戻す。飛んでいる途中の分は payPad で戻す）
@@ -2516,6 +2533,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const paid = paidOf(p);
     for (const t of TYPES) if (paid[t]) S.stock[t] += paid[t];
     delete S.paid[p.id]; delete S.decoFree[p.deco];
+    syncDecoTrees();
     snd.play('drop'); save();
   }
   const vtLv = (k) => S.built['vt_' + k] || 0;
@@ -3247,7 +3265,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       _ndc.set((sx / root.clientWidth) * 2 - 1, -(sy / root.clientHeight) * 2 + 1);
       _ray.setFromCamera(_ndc, camera);
       if (!_ray.ray.intersectPlane(_gp, _hit)) return false;
-      const c = placing.cells.find((q) => Math.max(Math.abs(q.x - _hit.x), Math.abs(q.z - _hit.z)) < DECO_STEP / 2);
+      const c = placing.cells.find((q) => Math.max(Math.abs(q.x - _hit.x), Math.abs(q.z - _hit.z)) < 2);
       if (c) placeDecoAt(c);
       return !!c;
     }
@@ -6480,7 +6498,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     setFurnScale();
     heat.cur = heatTarget();
     initPeople();
-    rebuildColliders();
+    syncDecoTrees(); // 見張り台の場所を決めたあとで（木の有無で見張り台が動かないように）
     if (shopWant()) placeShop('here'); // つづきから: 買える道具があれば道具屋はもう来ている
     syncUI(false);
   }
