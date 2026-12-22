@@ -325,6 +325,8 @@ const DECO_SLOTS = [
 ];
 // 前の飾り（場所ごとに決まった1つ）の材料。古いセーブで新しい場所に移せなかった分を返す
 const DECO_OLD = { slide: { wood: 30, coal: 10 }, xtree: { wood: 80, iron: 30, crystal: 10 }, onsen: { wood: 100, iron: 80, obsidian: 15 } };
+// クリア後に自由に置く飾りのマスどうし・ほかの物との間隔: 半径 DECO_FOOT の円が木・建物・道にかからない所だけに置ける
+const DECO_FOOT = 3.6, DECO_STEP = 3;
 const SHOP = { x: 1.5, z: 17.6 }; // さすらいの道具屋の屋台（荷そり）が止まる所: 村の南のはずれ、テントや工房から離れた道ばた
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
@@ -571,7 +573,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // セーブデータ
   // =====================================================================
   const fresh = () => ({
-    v: 1, q1v: 2, axeV: 2, q: 0, day: 1, time: 6, fuel: 0, everLit: false, built: {}, paid: {}, decoPick: {}, // decoPick = 飾りのマスごとに選んだ物
+    v: 1, q1v: 2, axeV: 2, q: 0, day: 1, time: 6, fuel: 0, everLit: false, built: {}, paid: {}, decoPick: {}, decoFree: {}, // decoPick = 飾りのマスごとに選んだ物、decoFree = クリア後に自由に置いた飾りの場所（id → [x, z]）
     stock: Object.fromEntries(TYPES.map((t) => [t, 0])), pop: 2, rescued: 0, kills: 0, coalFed: 0,
     blizzDone: 0, nextBlizz: 0, best: 1,
     // 第2章（古いセーブにはないので、読み込み時にこの初期値で補われる）
@@ -2404,7 +2406,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   })();
   const padGeo = new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2);
   const fillGeo = new THREE.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2).translate(0, 0, -1.15);
-  const pads = PADS.map((d) => {
+  // クリア後に好きな場所へ置ける飾り（選ばなかった物）のマス。場所は S.decoFree に入るまで決まらない。資材は、元の場所で選んだときと同じ
+  const FREE_DECOS = DECO_SLOTS.flatMap((d) => d.opts.map((id) => P('free_' + id, 'deco', 0, 0, PADS.find((p) => p.id === d.id).levels, (s) => !!(s.ended && s.decoFree?.[id]), { deco: id, slot: d })));
+  const pads = [...PADS, ...FREE_DECOS].map((d) => {
     const p = { ...d, pend: Object.fromEntries(TYPES.map((t) => [t, 0])), bld: null, inner: Math.hypot(d.x, d.z) < WORLD_R };
     p.grp = new THREE.Group();
     p.plate = new THREE.Mesh(padGeo, new THREE.MeshBasicMaterial({ map: padTex, transparent: true, depthWrite: false }));
@@ -2419,7 +2423,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const padById = Object.fromEntries(pads.map((p) => [p.id, p]));
   const warmPads = pads.filter((p) => p.kind === 'outpost' || p.kind === 'beacon' || p.kind === 'lighthouse' || p.kind === 'landmark');
   const padLevel = (p) => S.built[p.id] || 0;
-  const decoOf = (p) => DECO[S.decoPick[p.id]] || null; // 飾りのマスで選んだ物
+  const decoId = (p) => p.deco || S.decoPick[p.id]; // 飾りのマスに置く物（まだ選んでいなければ undefined）
+  const decoOf = (p) => DECO[decoId(p)] || null;
+  const freeDecos = pads.filter((p) => p.deco);
+  for (const p of freeDecos) { const at = S.decoFree[p.deco]; if (at) [p.x, p.z] = at; }
   // かまどから見た方角（8方位。北 = -z、東 = +x）。ちょうど境目（飾りの場所は 22.5° ずれ）はななめの方角にする
   const dirName = (x, z) => {
     const k = Math.atan2(-z, x) / (Math.PI / 4), f = Math.floor(k);
@@ -2429,10 +2436,74 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 飾りのマスで置く物を選ぶ（選びなおすと別の物に変わる。何も選ばなければ前のまま）。建ったあとは変えられない。材料はどれも同じなので払った分はそのまま
   function pickDeco(padId, id) {
     const p = padById[padId];
-    if (!p || p.kind !== 'deco' || padLevel(p) || !p.slot.opts.includes(id)) return;
+    if (!p || p.kind !== 'deco' || p.deco || padLevel(p) || !p.slot.opts.includes(id)) return;
     S.decoPick[p.id] = id;
     const D = DECO[id]; say(`${D.icon} ${D.name}は村の${dirName(p.x, p.z)}に！`, 3); snd.play('put');
     save();
+  }
+  // ---- クリア後: 選ばなかった飾りを好きな場所に置く ----
+  // 🎀 から飾りを選んでいる間だけ、置けるマスを地面に出す。マスをタップするとそこが建設マスになり、資材を運ぶと建つ。建ったあとは資材なしで動かせる
+  let placing = null; // { p, cells: [{ x, z }], mesh }
+  let placeK = 0; // 置く場所を選んでいる間はカメラを引く
+  const freeList = () => (S.ended ? DECO_SLOTS.filter((d) => S.built[d.id]).flatMap((d) => d.opts.filter((id) => id !== S.decoPick[d.id])) : []);
+  function decoCells(self) {
+    const F = DECO_FOOT, out = [];
+    const segD = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, k = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * k - x, az + dz * k - z); };
+    const nearLine = (L, x, z, d) => L.some((q, i) => i && segD(x, z, L[i - 1], q) < d);
+    const ok = (x, z) => {
+      const r = Math.hypot(x, z);
+      if (r < F + 4 || r > WORLD_R - F || (x === self.x && z === self.z && S.decoFree[self.deco])) return false;
+      // 峠の道: 村のはずれだけあける（まん中のほうは広場なので置ける）
+      if (r > 30 && PASSES.some((q) => x * q.dx + z * q.dz > 0 && Math.abs(x * q.dz - z * q.dx) < PASS_W + F - 2)) return false;
+      if (nearLine(RAIL, x, z, F + 1.2) || nearLine(SHOP_PATH, x, z, F + 0.6) || Math.hypot(SHOP.x - x, SHOP.z - z) < F + 3) return false;
+      if (TYPES.some((t) => Math.hypot(PILE[t].x - x, PILE[t].z - z) < F + 2)) return false;
+      if (nodes.some((n) => n.inner && Math.hypot(n.x - x, n.z - z) < F + NODE[n.type].col * n.s)) return false;
+      if (extraCol.some((c) => Math.hypot(c.x - x, c.z - z) < F + c.r)) return false;
+      return pads.every((q) => {
+        if (q === self || !q.inner || (q.deco && !S.decoFree[q.deco])) return true;
+        const d = Math.hypot(q.x - x, q.z - z);
+        if (q.kind === 'deco') return d > F * 2;
+        return d > F + (KIND[q.kind].r || 1.3) + 0.6 && Math.hypot(q.x - x, q.z + 2.5 - z) > F + 1.3; // 建物と、その手前の強化マス
+      });
+    };
+    for (let x = -48; x <= 48; x += DECO_STEP) for (let z = -48; z <= 48; z += DECO_STEP) if (ok(x, z)) out.push({ x, z });
+    return out;
+  }
+  function placeDeco(id) {
+    endPlaceDeco();
+    if (!freeList().includes(id) || play || zoneOf(player.x, player.z) !== 0) return;
+    const p = padById['free_' + id], cells = decoCells(p);
+    const mesh = new THREE.InstancedMesh(padGeo, new THREE.MeshBasicMaterial({ map: padTex, color: 0xff4f93, transparent: true, depthWrite: false }), Math.max(1, cells.length));
+    const m = new THREE.Matrix4();
+    cells.forEach((c, i) => mesh.setMatrixAt(i, m.makeTranslation(c.x, 0.04, c.z)));
+    mesh.count = cells.length; mesh.frustumCulled = false; mesh.renderOrder = 2;
+    scene.add(mesh);
+    placing = { p, cells, mesh };
+    ui.place = { id, icon: DECO[id].icon, name: DECO[id].name, wip: !!S.decoFree[id] && !padLevel(p) };
+    snd.play('put');
+  }
+  function endPlaceDeco() {
+    if (!placing) return;
+    scene.remove(placing.mesh); placing.mesh.material.dispose(); placing.mesh.dispose(); // 形と模様は建設マスと共用なので捨てない
+    placing = null; ui.place = null;
+  }
+  function placeDecoAt(c) {
+    const { p } = placing, D = DECO[p.deco];
+    endPlaceDeco();
+    S.decoFree[p.deco] = [c.x, c.z]; p.x = c.x; p.z = c.z;
+    say(`${D.icon} ${D.name}は村の${dirName(p.x, p.z)}に！`, 3); snd.play('put');
+    if (p.bld) { p.bld.position.set(p.x, 0, p.z); popIn(p.bld); burst(p.x, p.z, 0xffffff, 12); rebuildColliders(); pushOut(player, 0.35); }
+    save();
+  }
+  // 建つ前なら置くのをやめられる（運んだ資材は資材置き場に戻す。飛んでいる途中の分は payPad で戻す）
+  function removeDeco() {
+    const p = placing?.p;
+    if (!p || padLevel(p)) return;
+    endPlaceDeco();
+    const paid = paidOf(p);
+    for (const t of TYPES) if (paid[t]) S.stock[t] += paid[t];
+    delete S.paid[p.id]; delete S.decoFree[p.deco];
+    snd.play('drop'); save();
   }
   const vtLv = (k) => S.built['vt_' + k] || 0;
   function padCost(p) {
@@ -2463,7 +2534,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const c of extraCol) if (Math.hypot(c.x - x, c.z - z) < c.r + 1.6) return false;
     if (Math.hypot(SHOP.x - x, SHOP.z - z) < 5) return false; // 道具屋の屋台
     for (const q of pads) {
-      if (q === p || !q.inner || (q.kind === 'tower' && towerPads.indexOf(q) > towerPads.indexOf(p))) continue;
+      if (q === p || !q.inner || q.deco || (q.kind === 'tower' && towerPads.indexOf(q) > towerPads.indexOf(p))) continue;
       if (q.kind === 'deco') { if (Math.hypot(q.x - x, q.z - z) < q.slot.clear + 3) return false; continue; }
       if (Math.hypot(q.x - x, q.z - z) < Math.max(3.6, (KIND[q.kind]?.r || 1) + 2.4) || Math.hypot(q.x - x, q.z + 2.5 - z) < 2.4) return false;
     }
@@ -2490,7 +2561,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
   const paidOf = (p) => (S.paid[p.id] ||= {});
   // 飾りのマスは、置く物を選ぶまで材料を受け取らない
-  const need = (p, t) => { const c = padCost(p); return c && !(p.kind === 'deco' && !S.decoPick[p.id]) ? (c[t] || 0) - (paidOf(p)[t] || 0) - p.pend[t] : 0; };
+  const need = (p, t) => { const c = padCost(p); return c && !(p.kind === 'deco' && !decoId(p)) ? (c[t] || 0) - (paidOf(p)[t] || 0) - p.pend[t] : 0; };
   function padProgress(p) {
     const c = padCost(p); if (!c) return 1;
     let tot = 0, got = 0;
@@ -2507,7 +2578,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     else if (p.kind === 'beacon') o = makeBeacon();
     else if (p.kind === 'lighthouse') { o = makeLighthouse(); o.userData.set(padLevel(p)); }
     else if (p.kind === 'landmark') { o = makeLandmark(p.lm); o.userData.set(padLevel(p)); }
-    else if (p.kind === 'deco') { const id = S.decoPick[p.id]; o = makeDeco(id); o.rotation.y = DECO_ROT[id] || 0; } // カメラはいつも南（+z）から見下ろすので、正面（モデルの +z）を南へ向ける
+    else if (p.kind === 'deco') { const id = decoId(p); o = makeDeco(id); o.rotation.y = DECO_ROT[id] || 0; } // カメラはいつも南（+z）から見下ろすので、正面（モデルの +z）を南へ向ける
     else if (BLD[p.kind]) o = meshOf(BLD[p.kind]());
     else return;
     o.position.set(p.x, 0, p.z);
@@ -2580,7 +2651,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const MEMO_N = 3;
   const padLeft = (p) => {
     const c = padCost(p);
-    if (!c || (p.kind === 'deco' && !S.decoPick[p.id])) return [];
+    if (!c || (p.kind === 'deco' && !decoId(p))) return [];
     const paid = paidOf(p);
     return TYPES.filter((t) => c[t] > (paid[t] || 0)).map((t) => [t, c[t] - (paid[t] || 0)]);
   };
@@ -2660,6 +2731,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     fly(it.mesh, it.wp, new V3(pp.x, 0.3, pp.z), 0.28, () => {
       scene.remove(it.mesh);
       p.pend[it.type]--;
+      if (p.deco && !S.decoFree[p.deco]) { S.stock[it.type]++; return; } // 届く前に置くのをやめた
       const paid = paidOf(p);
       paid[it.type] = (paid[it.type] || 0) + 1;
       dbgAdd('spend', p.id, it.type);
@@ -3051,7 +3123,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     },
   };
   const playPads = pads.filter((p) => p.kind === 'deco');
-  const playOf = (p) => (p?.wish ? (S.found.starpool && p.bld.children[0].visible ? PLAYS.wish : null) : p && S.built[p.id] && p.bld && PLAYS[S.decoPick[p.id]] ? PLAYS[S.decoPick[p.id]] : null);
+  const playOf = (p) => (p?.wish ? (S.found.starpool && p.bld.children[0].visible ? PLAYS.wish : null) : p && S.built[p.id] && p.bld && PLAYS[decoId(p)] ? PLAYS[decoId(p)] : null);
   const playR = (p) => (decoOf(p)?.col || 3.3) * (p.bld.children[0]?.scale.x || 1); // 飾りの大きさ（当たり判定の半径。リンクは歩ける氷なので氷の広さ）
   const playReach = (p) => playOf(p) && Math.hypot(p.x - player.x, p.z - player.z) < playR(p) + 4.2;
   let play = null; // { p, P: 遊び方, t, enter: { x, z, k, n } }
@@ -3158,19 +3230,28 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function tapAt(sx, sy) {
     if (!running || cine || ui.decoForce || ui.scene) return false;
     if (play) { if (!decoHit(play.p, sx, sy)) { stopPlay(); return true; } return false; }
+    if (placing) {
+      _ndc.set((sx / root.clientWidth) * 2 - 1, -(sy / root.clientHeight) * 2 + 1);
+      _ray.setFromCamera(_ndc, camera);
+      if (!_ray.ray.intersectPlane(_gp, _hit)) return false;
+      const c = placing.cells.find((q) => Math.max(Math.abs(q.x - _hit.x), Math.abs(q.z - _hit.z)) < DECO_STEP / 2);
+      if (c) placeDecoAt(c);
+      return !!c;
+    }
     const p = playPads.find((q) => playReach(q) && decoHit(q, sx, sy));
     if (p) { startPlay(p); return true; }
     return false;
   }
   function playKey() {
     if (play) { stopPlay(); return; }
+    if (placing) return;
     let best = null, bd = 1e9;
     for (const q of playPads) if (playReach(q)) { const d = Math.hypot(q.x - player.x, q.z - player.z); if (d < bd) { bd = d; best = q; } }
     if (best) startPlay(best);
   }
   function updPlayLabels() {
     for (const p of playPads) {
-      const near = !play && playReach(p);
+      const near = !play && !placing && playReach(p);
       let L = playLbl.get(p.id);
       if (!L && near) { L = mkLabel('pile play'); L.set(p.wish ? '🙏 願い事をする' : '👆 あそぶ'); playLbl.set(p.id, L); }
       if (!L) continue;
@@ -5874,7 +5955,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   const decoPads = pads.filter((p) => p.kind === 'deco');
   // 飾りのマスが出たら（住人の節目のご褒美）、置く物を選ぶまでゲームを止めてダイアログで選ばせる（古いセーブで選んでいないマスも）
   function decoForceCheck() {
-    const p = ui.cine || ui.credits || ui.scene ? null : decoPads.find((q) => !padLevel(q) && !S.decoPick[q.id] && padActive(q));
+    const p = ui.cine || ui.credits || ui.scene ? null : decoPads.find((q) => !padLevel(q) && !decoId(q) && padActive(q));
     if ((ui.decoForce?.pad || null) === (p?.id || null)) return;
     ui.decoForce = p ? {
       pad: p.id, pop: p.slot.pop,
@@ -6009,7 +6090,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
 
     // ガイド
     const q = QUESTS[S.q];
-    const tg = q ? q.target() : null;
+    // 飾りを置く場所を選んでいる間は、近くにマスがなければ一番近いマスのほうを指す
+    const near = placing?.cells.reduce((a, c) => (!a || Math.hypot(c.x - player.x, c.z - player.z) < Math.hypot(a.x - player.x, a.z - player.z) ? c : a), null);
+    const tg = placing ? near && Math.hypot(near.x - player.x, near.z - player.z) > 6 ? near : null : q ? q.target() : null;
     if (tg) {
       const dx = tg.x - player.x, dz = tg.z - player.z, d = Math.hypot(dx, dz);
       marker.visible = true;
@@ -6025,7 +6108,10 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const asp = root.clientWidth / Math.max(1, root.clientHeight);
     const dist = Math.min(30, Math.max(18, 8 / (Math.tan((camera.fov * Math.PI) / 360) * asp)));
     camLook.set(player.x, 0.8, player.z);
-    _a.set(player.x, dist * 0.82, player.z + dist * 0.57);
+    placeK += ((placing ? 1 : 0) - placeK) * Math.min(1, dt * 4);
+    const cd = dist * (1 + 0.45 * placeK);
+    _a.set(player.x, cd * 0.82, player.z + cd * 0.57);
+    if (placing) placing.mesh.material.opacity = 0.8 + Math.sin(t * 4) * 0.15;
     if (cine) {
       // 灯へ寄り（〜3秒）、光の波といっしょに高く上がって見わたす。9秒からは雪解けを追って村へ飛び、集まった住人を回りながら映す
       const vil = cine.t > 9, up = smooth(3, 9, cine.t);
@@ -6125,6 +6211,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const bw of wolves) if (bw.boss) { g.beginPath(); g.arc(X(bw.x), Z(bw.z), u * 0.03, 0, TAU); g.fill(); }
     const q = QUESTS[S.q], tg = q && q.target();
     if (tg) { g.fillStyle = '#ffd23f'; g.strokeStyle = '#3a2a00'; g.lineWidth = 2; g.beginPath(); g.arc(X(tg.x), Z(tg.z), u * 0.03, 0, TAU); g.fill(); g.stroke(); }
+    if (placing) { g.fillStyle = '#ff4f93'; const w = Math.max(3, 2.4 * k); for (const c of placing.cells) g.fillRect(X(c.x) - w / 2, Z(c.z) - w / 2, w, w); } // 飾りを置けるマス
     // 自分（向きつきの三角）
     g.translate(X(player.x), Z(player.z)); g.rotate(-player.face + Math.PI);
     g.fillStyle = '#ff5a3a'; g.strokeStyle = '#fff'; g.lineWidth = 2;
@@ -6260,7 +6347,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     save();
   }
 
-  let allyKey = '';
+  let allyKey = '', freeKey = '[]';
   let allyHint = false; // ボスに会ったのに仲間がいない → 仲間を呼ぶまで 🤝 ボタンを光らせる
   function syncUI(night) {
     const q = QUESTS[S.q];
@@ -6303,10 +6390,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const key = JSON.stringify(a);
       if (key !== allyKey) { allyKey = key; ui.ally = a; }
     }
+    // クリア後の 🎀（村にいるときだけ）
+    {
+      const inV = running && !cine && !ui.credits && zoneOf(player.x, player.z) === 0;
+      if (placing && (!inV || play)) endPlaceDeco();
+      const a = inV ? freeList().map((id) => ({ id, icon: DECO[id].icon, name: DECO[id].name, st: S.built['free_' + id] ? 'done' : S.decoFree[id] ? 'wip' : '' })) : [];
+      const key = JSON.stringify(a);
+      if (key !== freeKey) { freeKey = key; ui.decoFree = a; }
+    }
     syncMemo(padAt(player.x, player.z));
     // 飾りのマス（まだ建っていない）に立っているときは、3つの中から選ぶ画面を出す
     {
-      const p = padAt(player.x, player.z), dp = p && p.kind === 'deco' && !padLevel(p) ? p : null;
+      const p = padAt(player.x, player.z), dp = p && p.kind === 'deco' && !p.deco && !padLevel(p) ? p : null;
       const key = dp ? dp.id + ':' + (S.decoPick[dp.id] || '') : '';
       if (key !== (ui.deco?.key || '')) {
         ui.deco = dp ? {
@@ -6477,6 +6572,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     tap: tapAt,
     dropAll,
     pickDeco,
+    placeDeco,
+    endPlaceDeco,
+    removeDeco,
     pickWish,
     toggleSled,
     callAllies,
@@ -6496,9 +6594,9 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     snapshot() { renderer.render(scene, camera); try { return canvas.toDataURL('image/jpeg', 0.85); } catch { return null; } },
     audio: snd,
     perf: { batcher, renderer, scene, DPR_MAX },
-    debug: { extras: { kingFlame: () => ({ on: kingFlameOn(), told: !!S.kflTold, enter, door: tdoorStand }), parts6, path7: PATH7, pool7: POOL7, cairns8, braz9: BRAZ9, doors9, wisps10, pets, PETS, trySpawnPet, aurora: (v = true) => { auroraNight = v; starFallN = 0; starFallT = 0; }, torch: () => torchT, storm8, Q: { Q6, Q7, Q8, Q9, Q10 } }, S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
+    debug: { place: () => placing, tapCell: (i) => placeDecoAt(placing.cells[i]), camera, extras: { kingFlame: () => ({ on: kingFlameOn(), told: !!S.kflTold, enter, door: tdoorStand }), parts6, path7: PATH7, pool7: POOL7, cairns8, braz9: BRAZ9, doors9, wisps10, pets, PETS, trySpawnPet, aurora: (v = true) => { auroraNight = v; starFallN = 0; starFallT = 0; }, torch: () => torchT, storm8, Q: { Q6, Q7, Q8, Q9, Q10 } }, S, player, people, wolves, pads, nodes, spawnWolf, allies, allyMax, trainAdd, celebrate, curTrain, BOSSES, setTime: (v) => (S.time = v), blizzard: () => { blizz = 50; }, finish: (id) => completePad(padById[id]), quests: QUESTS, REG, beds: () => beds(), fuelPop: () => fuelPop(), checkPopGift, vtLv, ribbons, chapter: chapterFx, finale, cine: () => cine, dogs: DOGS, sled: () => ({ riding, hungry, spK: player.spK, n: hitched() }), step: (dt) => update(dt), padTitle: (id) => padTitle(padById[id]), padActive: (id) => padActive(padById[id]), delivered, stuckLog, pushOut: (q) => pushOut(q, 0.35), fairy: () => fairy,
       // 自動プレイ（tools/frost-playthrough.mjs）用
-      play: () => play && { id: S.decoPick[play.p.id], t: play.t }, playKey, startPlay: (id) => startPlay(padById[id]), stopPlay,
+      play: () => play && { id: decoId(play.p), t: play.t }, playKey, startPlay: (id) => startPlay(padById[id]), stopPlay,
       bot: { nav: (tx, tz) => { const s = southWay(player, tx, tz); return waypoint(player, s ? s.x : tx, s ? s.z : tz) || s; }, padCost, padPos, need, PILE, nearestNode, inHeat, heatR, flv, up, upMax, nearPileArea, pileAt, padAt, warmPads, warmR, lit, AREAS, zoneOf, regAt, maxFuel, freeBeds, popRoom, hpMax, blizz: () => blizz, UPS, chOf, joy, BOSSES, padById, drops, regOpen, anyPass, VTOOLS, shop: () => shop.st } },
     destroy(wipe) {
       if (wipe) { try { localStorage.removeItem(SAVE_KEY); } catch {} } else save();
