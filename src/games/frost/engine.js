@@ -464,6 +464,9 @@ const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool'); // �
 // 住人は POP_MAX 人までなので、大きな館は第4〜7章の4つだけ（第8章からの館はなくした）。ワールド生成は変えないよう WPADS には残す
 const MANOR_OLD = PADS.filter((p) => p.kind === 'manor' && +p.id.slice(5) > 4);
 for (const p of MANOR_OLD) PADS.splice(PADS.indexOf(p), 1);
+// 見張り小屋は働き場をボスから守る建物なので、働き場のない第8章・第10章の地方には置かない
+const WATCH_OLD = PADS.filter((p) => p.id === 'watch_yeti' || p.id === 'watch_tower');
+for (const p of WATCH_OLD) PADS.splice(PADS.indexOf(p), 1);
 {
   const all = PADS.reduce((n, p) => n + bedsOf(p), BEDS_START);
   if (all !== POP_MAX) console.error('beds total', all, POP_MAX);
@@ -673,6 +676,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           }
           for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
           if (Object.keys(back).length) (upRefund ||= []).push(['manor', back]);
+        }
+        // 第8章・第10章の見張り小屋はなくした: 払った材料（建てた段ぜんぶと置きかけの分）を資材置き場へ返す
+        {
+          const back = {};
+          const addC = (c) => { for (const t of TYPES) if (c[t]) back[t] = (back[t] || 0) + c[t]; };
+          for (const p of WATCH_OLD) {
+            for (let n = 0; n < (o.built[p.id] || 0); n++) addC(p.levels[n]);
+            if (o.paid[p.id]) addC(o.paid[p.id]);
+            delete o.built[p.id]; delete o.paid[p.id];
+          }
+          for (const t in back) o.stock[t] = (o.stock[t] || 0) + back[t];
+          if (Object.keys(back).length) (upRefund ||= []).push(['watch', back]);
         }
         // 飾りは3つの場所から選ぶ形になった: 前の滑り台・温泉は1つ目、ツリーは3つ目の場所へ。1つ目に両方あったら温泉の材料を返す。途中まで置いた材料も返す
         {
@@ -5089,10 +5104,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     for (const o of people) if (o.state === 'wild' && (!car || o.caravan === car)) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < bd) { bd = d; best = o; } }
     return best || (f ? { x: 0, z: 3 } : null);
   };
-  // 地方のボス: その地方の見張り小屋を建てて、ボスをたおす（どちらが先でもよい）
+  // 地方のボス: その地方の見張り小屋を建てて、ボスをたおす（どちらが先でもよい）。見張り小屋のない地方はボスをたおすだけ
   function qWatchBoss(t, id, bossT) {
     const wid = 'watch_' + BOSSES[id].rg;
     const w = () => (S.built[wid] || 0) >= 1, k = () => (S['k_' + id] || 0) >= 1;
+    if (!PADS.some((p) => p.id === wid)) return { t, done: k, target: () => (k() ? null : bossT()) };
     return { t: '見張り小屋を建てて、' + t, prog: () => [(w() ? 1 : 0) + (k() ? 1 : 0), 2], done: () => w() && k(), target: () => (w() ? (k() ? null : bossT()) : padT(wid)()) };
   }
   const QUESTS = [
@@ -6446,6 +6462,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         list.forEach(([k, back], i) => {
           const txt = TYPES.filter((t) => back[t]).map((t) => `${ICON[t]}${back[t]}`).join(' ');
           if (k === 'manor') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🏛️ 住人は${POP_MAX}人までになったので、第8章からの大きな館はなくなりました。払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
+          if (k === 'watch') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🛡️ 雪男の山と氷の塔の見張り小屋はなくなりました。払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'deco') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🎀 飾りは場所ごとに3つから選べるようになりました。置きかけ（または同じ場所に重なった）飾りの材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'dyn') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🧨 ダイナマイトはなくなりました。残っていた分と払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           const u = k === 'furnace' ? { icon: '🔥', name: 'かまど', max: FURN_MAX } : k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : VT_OLD[k] ? { ...VTOOLS[k], max: VTOOLS[k].cost.length } : UPS[k];
