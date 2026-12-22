@@ -25,6 +25,8 @@
     decoForce: null, // 飾りのマスが出たとき、選ぶまでゲームを止めて出すダイアログ { pad, pop, opts }
     memo: [], // 残り資材メモ（新しい順、最大3件）[{ id, name, left[{icon,n}] }]
     wishPick: null, wish: '', // 星の泉でお祈り中に出す願いの選択肢 [{id,icon,name,desc}] / 効いている願いのアイコン
+    decoFree: [], // クリア後に好きな場所へ置ける飾り（選ばなかった物。村にいるときだけ）[{ id, icon, name, st: ''|'wip'|'done' }]
+    place: null, // 置く場所を選んでいる飾り { id, icon, name, wip }
     deco: null, // 飾りのマスに立っているとき { pad, cur, opts[{id,icon,name,desc}], cost }
   });
   let started = $state(false);
@@ -34,6 +36,10 @@
   let bagOpen = $state(false); // リュックの中身パネル
   let allyOpen = $state(false); // 仲間と修行のパネル
   let memoOpen = $state(false); // 残り資材メモのパネル
+  let freeOpen = $state(false); // クリア後に置く飾りを選ぶパネル
+  $effect(() => { if (!ui.decoFree.length) freeOpen = false; }); // 村を出たら閉じる
+  function toggleFree() { engine.endPlaceDeco(); freeOpen = !freeOpen; bagOpen = false; allyOpen = false; memoOpen = false; }
+  function pickFree(id) { freeOpen = false; engine.placeDeco(id); }
   let mapBig = $state(false); // ミニマップの拡大表示
   // バランス調整用のデバッグ画面（隠し: タイトルの 🔥 か、遊んでいるときの「◯日目」を 1.5 秒長押し）
   let dbgOpen = $state(false);
@@ -63,9 +69,13 @@
     if (ui.wishPick && ['1', '2', '3'].includes(k)) { const o = ui.wishPick[+k - 1]; if (o) engine.pickWish(o.id); e.preventDefault(); return; }
     if (decoShow && ['1', '2', '3'].includes(k)) { const o = ui.deco.opts[+k - 1]; if (o) pickDeco(o.id); e.preventDefault(); return; }
     if (decoShow && ui.deco.cur && k === 'escape') { decoRe = ''; e.preventDefault(); return; }
-    if (k === 'e' || k === 'i') { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; e.preventDefault(); }
-    else if (k === 't' && ui.ally) { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; e.preventDefault(); }
-    else if (k === 'n' && ui.memo.length) { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; e.preventDefault(); }
+    if (freeOpen && +k >= 1 && +k <= ui.decoFree.length) { pickFree(ui.decoFree[+k - 1].id); e.preventDefault(); return; }
+    if (ui.place && k === 'escape') { engine.endPlaceDeco(); e.preventDefault(); return; }
+    if (k === 'b' && ui.decoFree.length) { toggleFree(); e.preventDefault(); return; }
+    if (k === 'escape' && freeOpen) { freeOpen = false; e.preventDefault(); return; }
+    if (k === 'e' || k === 'i') { bagOpen = !bagOpen; freeOpen = false; allyOpen = false; memoOpen = false; e.preventDefault(); }
+    else if (k === 't' && ui.ally) { allyOpen = !allyOpen; freeOpen = false; bagOpen = false; memoOpen = false; e.preventDefault(); }
+    else if (k === 'n' && ui.memo.length) { memoOpen = !memoOpen; freeOpen = false; bagOpen = false; allyOpen = false; e.preventDefault(); }
     else if (k === 'escape' && memoOpen) { memoOpen = false; e.preventDefault(); }
     else if (k === 'escape' && allyOpen) { allyOpen = false; e.preventDefault(); }
     else if (k === 'm' && ui.ch >= 2) { mapBig = !mapBig; e.preventDefault(); }
@@ -315,7 +325,7 @@
           </table>
         </div>
       {/if}
-      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<kbd class="hk">E</kbd></button>
+      <button class="pill bag bagbtn" class:open={bagOpen} aria-expanded={bagOpen} aria-controls="frost-bag" aria-label="資材の数を見る（E）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { bagOpen = !bagOpen; freeOpen = false; allyOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🎒<kbd class="hk">E</kbd></button>
       {#if ui.ally}
         {@const a = ui.ally}
         {#if allyOpen}
@@ -340,7 +350,10 @@
             </div>
           </div>
         {/if}
-        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; bagOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span><kbd class="hk">T</kbd></button>
+        <button class="pill bag bagbtn allybtn" class:open={allyOpen} class:on={a.train?.on} class:hint={a.hint && !allyOpen} aria-expanded={allyOpen} aria-controls="frost-ally" aria-label="仲間と修行（T）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { allyOpen = !allyOpen; freeOpen = false; bagOpen = false; memoOpen = false; if (e.detail) e.currentTarget.blur(); }}>🤝<b>{a.n}</b><span class="amax">/{a.max}</span><kbd class="hk">T</kbd></button>
+      {/if}
+      {#if ui.decoFree.length}
+        <button class="pill bag bagbtn" class:open={freeOpen || ui.place} aria-expanded={freeOpen} aria-controls="frost-free" aria-label="飾りを置く（B）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { toggleFree(); if (e.detail) e.currentTarget.blur(); }}>🎀<kbd class="hk">B</kbd></button>
       {/if}
       {#if ui.memo.length}
         {#if memoOpen}
@@ -358,7 +371,7 @@
             </table>
           </div>
         {/if}
-        <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ（N）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝<kbd class="hk">N</kbd></button>
+        <button class="pill bag bagbtn" class:open={memoOpen} aria-expanded={memoOpen} aria-controls="frost-memo" aria-label="残り資材メモ（N）" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { memoOpen = !memoOpen; freeOpen = false; bagOpen = false; allyOpen = false; if (e.detail) e.currentTarget.blur(); }}>📝<kbd class="hk">N</kbd></button>
       {/if}
       {#if ui.deco?.cur && !decoShow}
         {@const o = ui.deco.opts.find((x) => x.id === ui.deco.cur)}
@@ -391,6 +404,26 @@
             </button>
           {/each}
         </div>
+      </div>
+    {/if}
+    {#if freeOpen}
+      <div class="decopick" id="frost-free" role="dialog" aria-label="置く飾りを選ぶ" onpointerdown={(e) => e.stopPropagation()}>
+        <div class="dh">🎀 どれを置く？</div>
+        <button class="dclose" aria-label="閉じる" onclick={() => (freeOpen = false)}>✕</button>
+        <div class="dopts">
+          {#each ui.decoFree as o, i (o.id)}
+            <button class="dopt" onclick={() => pickFree(o.id)}>
+              <span class="di">{o.icon}</span><b>{o.name}</b>{#if o.st}<small>{o.st === 'done' ? '✓ 動かす' : '🔨 建設中'}</small>{/if}<kbd>{i + 1}</kbd>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
+    {#if ui.place}
+      <div class="placebar" role="status" onpointerdown={(e) => e.stopPropagation()}>
+        <span>{ui.place.icon} 置くマスをタップ</span>
+        {#if ui.place.wip}<button class="btn dropbtn" onclick={() => engine.removeDeco()}>片づける</button>{/if}
+        <button class="btn dropbtn" onclick={() => engine.endPlaceDeco()}>やめる</button>
       </div>
     {/if}
     {#if ui.spring}
@@ -745,6 +778,12 @@
     border-radius: 16px; padding: 8px 10px 10px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
     animation: bagin .15s ease-out;
   }
+  .placebar {
+    position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 214px); z-index: 4; pointer-events: auto;
+    display: flex; align-items: center; gap: 8px; white-space: nowrap; background: rgba(255, 250, 235, .96); color: #2a2440;
+    border-radius: 16px; padding: 7px 8px 9px 14px; font: 800 13px/1.3 var(--font); box-shadow: 0 3px 0 rgba(15, 13, 43, .3);
+    animation: bagin .15s ease-out;
+  }
   .wishmark { margin-left: 4px; }
   .decopick .dh { text-align: center; margin-bottom: 6px; }
   .decoback { position: absolute; inset: 0; z-index: 20; background: rgba(15, 13, 43, .45); display: grid; place-items: center; animation: bagin .2s ease-out; }
@@ -872,7 +911,7 @@
   @media (min-width: 900px) and (min-height: 600px) { .game { --ui: 1.3; } }
   @media (min-width: 1200px) and (min-height: 720px) { .game { --ui: 1.5; } }
   @media (min-width: 900px) and (min-height: 600px) {
-    .labels, .hud, .bottom, .sledbtn, .recbtn, .sledpill, .minimap, .maphk, .mapclose, .decopick, .lostbox, .chbox, .credits, .title { zoom: var(--ui); }
+    .labels, .hud, .bottom, .sledbtn, .recbtn, .sledpill, .minimap, .maphk, .mapclose, .decopick, .placebar, .lostbox, .chbox, .credits, .title { zoom: var(--ui); }
     .bagbtn { min-height: 38px; font-size: 18px; }
     .bagbtn b { font-size: 17px; }
   }
