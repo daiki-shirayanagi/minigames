@@ -5106,17 +5106,17 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     o.growl = true;
     startKC({ kind: 'meet', o, step: 0 });
   }
-  // (x, z) を映すカメラの向き: 南から順に、氷の柱などが手前にかぶらない向きを選ぶ
-  function clearView(x, z, L) {
-    let best = 0, bs = -1e9;
+  // (x, z) を映すカメラの向き: pref（0 は南）に近いほうから、氷の柱などが手前にかぶらない向きを選ぶ
+  function clearView(x, z, L, pref = 0) {
+    let best = pref, bs = -1e9;
     for (let i = 0; i < 24; i++) {
-      const a = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (TAU / 24), sx = Math.sin(a), sz = Math.cos(a);
+      const da = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (TAU / 24), a = pref + da, sx = Math.sin(a), sz = Math.cos(a);
       let gap = 3.5;
       for (const o of colliders) {
         const dx = o.x - x, dz = o.z - z, f = dx * sx + dz * sz;
         if (f > -1 && f < L) gap = Math.min(gap, Math.abs(dx * sz - dz * sx) - o.r);
       }
-      const s = gap * 3 - Math.abs(a);
+      const s = gap * 3 - Math.abs(da);
       if (s > bs) { bs = s; best = a; }
     }
     return best;
@@ -5153,11 +5153,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         tween(1.5, (k) => { m.position.y = from.y + (0.2 - from.y) * k * k; }, () => { scene.remove(m); burst(from.x, from.z, 0xbff4ff, 8, 0.3); snd.play('chime', 0.9, 6); });
       }
       // こちらに気づいて、杖をかかげる。吹雪が強まる
-      const dx = player.x - o.x, dz = player.z - o.z, D = Math.hypot(dx, dz) || 1;
-      if (c.step === 2 && c.t >= 7) { c.step = 3; w.sad(0); talk(''); c.storm = true; snd.play('gust'); kcCam(o.x + (dx / D) * 15, 3.2, o.z + (dz / D) * 15, o.x, 5.4, o.z, 1.4, true); }
+      const dx = player.x - o.x, dz = player.z - o.z;
+      if (c.step === 2 && c.t >= 7) { c.step = 3; w.sad(0); talk(''); c.storm = true; snd.play('gust'); c.ca = clearView(o.x, o.z, 16, Math.atan2(dx, dz)); kcCam(o.x + Math.sin(c.ca) * 15, 3.2, o.z + Math.cos(c.ca) * 15, o.x, 5.4, o.z, 1.4, true); }
       if (c.step === 3 && !c.roar && c.t >= 8.3) { c.roar = true; snd.play('howl', 0.9); camShake = 0.9; burst(o.x, o.z, 0xbff4ff, 26, 1); }
       const turn = smooth(7, 8.2, c.t), dk = angLerp(c.f0, toTower, smooth(0, 1.2, c.t));
-      o.face = angLerp(dk, Math.atan2(dx, dz), turn);
+      o.face = angLerp(dk, c.ca ?? toTower, turn);
       w.g.position.set(o.x, 0, o.z); w.g.rotation.y = o.face;
       w.neck.rotation.x = 0.3 * bow * smooth(3.3, 4.4, c.t) - 0.25 * (1 - smooth(3.3, 4.4, c.t));
       w.legs[2].rotation.x = 0.1 * bow; w.legs[3].rotation.x = -2.2 * smooth(8, 8.6, c.t);
