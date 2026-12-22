@@ -12,6 +12,7 @@ const RIDGE_OUT = 64, OUTER_R = 138; // 尾根の外側〜雪原の果て
 export const SAVE_KEY = 'frost-camp-v1';
 const TYPES = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
 const FUEL = { wood: 8, coal: 25 };
+const COAL_Q = 3; // 「石炭を掘り、かまどへ」のクエストで、くべる石炭の数
 export const ICON = { wood: '🪵', coal: '🪨', meat: '🍖', iron: '🔩', crystal: '💎', obsidian: '⚫', gear: '⚙️', star: '🌟' };
 // 資源が使われはじめる章（資材置き場や画面に出すかどうか）
 export const UNLOCK = { wood: 1, coal: 1, meat: 1, iron: 2, crystal: 3, obsidian: 4, gear: 6, star: 7 };
@@ -3042,10 +3043,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   }
 
   // かまどへ燃料
-  let furnPend = 0, stokeBudget = 0;
+  let furnPend = 0, coalPend = 0, stokeBudget = 0;
   function feedFurnace(carrier, isPlayer) {
-    const it = carrier.take((t) => FUEL[t] && S.fuel + furnPend + FUEL[t] <= maxFuel() + FUEL[t] * 0.5);
+    // 石炭をくべるクエストの分は、燃料が満タンでも入る（火が十分なときに運んでも進むように）
+    const questCoal = (t) => isPlayer && t === 'coal' && S.coalFed + coalPend < COAL_Q;
+    const it = carrier.take((t) => FUEL[t] && (questCoal(t) || S.fuel + furnPend + FUEL[t] <= maxFuel() + FUEL[t] * 0.5));
     if (!it) return false;
+    const pc = isPlayer && it.type === 'coal' ? 1 : 0;
+    coalPend += pc;
     if (!isPlayer) stokeBudget -= FUEL[it.type];
     furnPend += FUEL[it.type];
     fly(it.mesh, it.wp, new V3(0, 2.8, 0), 0.32, () => {
@@ -3055,7 +3060,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       sAt('feed', 0, 0, isPlayer ? 1 : 0.6);
       S.fuel = Math.min(maxFuel(), S.fuel + FUEL[it.type]);
       dbgAdd('spend', isPlayer ? 'fuel_player' : 'fuel_stoker', it.type);
-      if (isPlayer && it.type === 'coal') S.coalFed++;
+      coalPend -= pc; S.coalFed += pc;
       if (!was) onLit();
     }, 1.6);
     return true;
@@ -5503,7 +5508,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { t: '雪原で凍えている生存者を助けよう', done: () => S.rescued >= 1, target: wildT_ },
     { t: '資材置き場を建てよう', done: () => S.built.pile > 0, target: padT('pile') },
     { t: '木こり小屋を建てて伐採を任せよう', done: () => S.built.lumber > 0, target: padT('lumber') },
-    { t: '北東の岩場で石炭を掘り、かまどへ', prog: () => [Math.min(3, S.coalFed), 3], done: () => S.coalFed >= 3, target: () => (player.carrier.count('coal') ? { x: 0, z: 2.6 } : nearestNode('coal', player)) },
+    { t: '北東の岩場で石炭を掘り、かまどへ', prog: () => [Math.min(COAL_Q, S.coalFed), COAL_Q], done: () => S.coalFed >= COAL_Q, target: () => (player.carrier.count('coal') ? { x: 0, z: 2.6 } : nearestNode('coal', player)) },
     { t: '炭鉱を建てよう', done: () => S.built.mine > 0, target: padT('mine') },
     { t: 'かまどを Lv2 に強化しよう', done: () => flv() >= 2, target: padT('furnace') },
     { t: '火夫小屋で燃料補給を自動化しよう', done: () => S.built.stoker > 0, target: padT('stoker') },
