@@ -18,7 +18,7 @@
     toast: '', day: 1, best: 1, night: false, fuel: 0, lit: false, flv: 1, warmth: 100, hp: 5, hpMax: 5,
     bag: 0, cap: 8, carry: {}, canUnload: false, pop: 2, beds: 2, quest: '', qprog: '', qn: 1, qmax: 1, temp: -22, blizz: '', cold: 0, aurora: 0,
     stock: { wood: 0, coal: 0, meat: 0, iron: 0, crystal: 0, obsidian: 0, gear: 0, star: 0 }, spring: false, sled: false, sledOff: false, riding: false, dogs: 0, meat: 0, hungry: false, workers: 0, hit: 0, faint: 0, questDone: 0, area: '', ch: 1, qlabel: '', chapter: null,
-    scene: null, cine: false, credits: null, // 節目の章の物語アニメ { k, n } / 点火の場面中 / エンドロール
+    talk: null, scene: null, cine: false, credits: null, // 節目の章の物語アニメ { k, n } / 点火の場面中 / エンドロール
     summaryOpen: false, // クリア後のプレイの記録（エンドロールの最後と 📜 ボタンで開く）
     lost: null, // 倒れたとき { k, why, items[{icon,n}], dogs, pets[icon], wisps } → 「背中の荷物を失った」表示
     ally: null, // 仲間（第3章〜）{ n, max, lv, lvMax, dmg, inVillage, train{icon,t,hint,cur,need,unit,lock,on} }
@@ -234,6 +234,13 @@
   {/if}
 
   {#if ui.cine}<div class="cinebar top"></div><div class="cinebar bot"></div>{/if}
+
+  {#if ui.talk}
+    <!-- 冬の王の場面の文字。タップで次へ -->
+    <div class="talk" role="presentation" onpointerdown={(e) => { e.stopPropagation(); e.preventDefault(); engine.talkNext(); }}>
+      {#key ui.talk.k}{#if ui.talk.text}<p>{ui.talk.text}</p>{/if}{/key}
+    </div>
+  {/if}
 
   {#if ui.credits}
     {#key ui.credits.k}
@@ -564,6 +571,13 @@
   .cinebar { position: absolute; left: 0; right: 0; height: calc(var(--caph, 1vh) * 11); background: #000; z-index: 4; pointer-events: none; animation: barin 1.2s ease-out; }
   .cinebar.top { top: 0; } .cinebar.bot { bottom: 0; }
   @keyframes barin { from { height: 0; } }
+  .talk { position: absolute; inset: 0; z-index: 6; cursor: pointer; }
+  .talk p {
+    position: absolute; left: 0; right: 0; bottom: calc(11vh + 14px); margin: 0; padding: 0 20px; text-align: center; color: #fff;
+    font: 800 clamp(17px, 4.8vw, 25px)/1.55 var(--font); letter-spacing: .05em; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere;
+    text-shadow: 0 2px 4px rgba(10, 16, 40, .95), 0 0 16px rgba(10, 16, 40, .9); animation: talkin .5s ease-out both;
+  }
+  @keyframes talkin { from { opacity: 0; transform: translateY(8px); } }
   .credits {
     position: absolute; inset: 0; z-index: 8; overflow: hidden; color: #fff; text-align: center;
     background: linear-gradient(rgba(8, 6, 24, .92), rgba(8, 6, 24, .55) 30%, rgba(8, 6, 24, .55) 70%, rgba(8, 6, 24, .92));

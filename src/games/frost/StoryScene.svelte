@@ -1,22 +1,28 @@
 <script>
-  // 節目の章をクリアしたあとに出る、短い物語のアニメ（約9秒・タップでとじる）。文字は1場面2行だけ
-  // n = 新しく始まる章。2: 灯が消えた / 5: 灯守りの王 / 8: オーロラ / 10: 冬の王
+  // はじめて遊ぶとき・節目の章をクリアしたあと・春が来たあとに出る、短い物語のアニメ（タップでとじる）。文字は1場面2〜3行だけ
+  // n = 新しく始まる章。1: 吹雪の夜 / 3: うわさ / 7: 手がかり / 10: 島の塔 / 11: みんなの灯
+  // 冬の王の正体（灯守りの王）は、戦いのあとに本人が打ち明けるまで絵にも文字にも出さない
   import { onMount } from 'svelte';
 
   let { n, onclose } = $props();
 
   const LINES = {
-    2: ['むかし、塔の灯が この地をあたためていた', '灯が消えて、冬が終わらなくなった'],
-    5: ['灯守りの王は 最後の火をかかえて', 'ひとり 塔にこもった'],
-    8: ['オーロラは 灯のなごり', '塔の火は まだ消えていない'],
-    10: ['王は 冬の王になってしまった', 'みんなで 塔へ むかおう'],
+    1: ['あるとき、とある村を 吹雪がおそった', '平和に暮らしていた人たちは みな 住処を追われた'],
+    3: ['助けた人たちが 口をそろえて言う', 'この吹雪は 冬の王のしわざらしい'],
+    7: ['ここにも 冬の王は いなかった', '吹雪は 海のほうから 吹いてくる'],
+    10: ['海のむこうの島に 氷の塔が見えた', '冬の王は きっと あそこにいる'],
+    11: ['王さまは もう ひとりじゃない', 'みんなで 会いに行き いっしょに灯を守っていく', 'めでたし めでたし'],
   };
+  const LINE_S = 4.6; // 1行を見せる秒数
   const lines = $derived(LINES[n] || []);
-  const STARS = Array.from({ length: 28 }, (_, i) => ({ x: (i * 67) % 360, y: (i * 29) % 110, r: 0.6 + (i % 3) * 0.4, d: (i * 0.37) % 3 }));
+  const total = $derived(lines.length * LINE_S + 0.6);
+  const STARS = Array.from({ length: 60 }, (_, i) => ({ x: ((i * 67) % 760) - 200, y: (i * 29) % 110, r: 0.6 + (i % 3) * 0.4, d: (i * 0.37) % 3 }));
   const SNOW = Array.from({ length: 34 }, (_, i) => ({ x: (i * 41) % 100, d: (i * 0.29) % 4, s: 5 + (i % 4) * 1.4, z: 0.6 + (i % 3) * 0.3 }));
-  const FOLK = [0, 1, 2, 3, 4];
+  const COATS = ['#ff8a3a', '#7cd8ff', '#9dff7a', '#ff6a8a', '#ffd24a'];
+  const HOUSES = [[128, 164, 1], [168, 158, 1.15], [214, 161, 1.05], [254, 167, 0.95]];
+  const FLOWERS = Array.from({ length: 48 }, (_, i) => ({ x: ((i * 53) % 700) - 170, y: 176 + (i * 7) % 20, c: ['#ff8fb8', '#ffd24a', '#ffffff', '#c89bff'][i % 4], d: (i * 0.11) % 1.6 }));
 
-  // 縦長の画面では、王と塔のあたりだけを、絵全体が入る大きさで下寄せに出す（上は夜空の色）
+  // 縦長の画面では、まん中のあたりだけを、絵全体が入る大きさで下寄せに出す（上は空の色）
   let tall = $state(typeof innerWidth === 'number' && innerHeight > innerWidth * 1.1);
   let closing = $state(false);
   let born = 0;
@@ -32,19 +38,30 @@
   function key(e) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') close(); }
   onMount(() => {
     born = performance.now();
-    const t = setTimeout(close, 9800);
+    const t = setTimeout(close, total * 1000);
     return () => clearTimeout(t);
   });
 </script>
 
 <svelte:window onkeydown={key} onresize={() => (tall = innerHeight > innerWidth * 1.1)} />
 
+{#snippet person(x, y, c, extra = '')}
+  <g transform="translate({x} {y})"><rect x="-4" y="-10" width="8" height="10" rx="3" fill={c} /><circle cx="0" cy="-14" r="3.6" fill="#f6d9b8" />{#if extra === 'crown'}<polygon points="-4,-16 -4,-21 -2,-18 0,-22 2,-18 4,-21 4,-16" fill="#ffd24a" /><path d="M-3 -13 h6 l-3 6 z" fill="#fff" />{/if}</g>
+{/snippet}
+
+{#snippet tower(x, y, k)}
+  <g transform="translate({x} {y}) scale({k})">
+    <polygon points="-11,0 -3,-88 3,-88 11,0" fill="#a9d6f2" /><polygon points="0,-88 0,0 11,0 3,-88" fill="#7fb2d8" />
+    <polygon points="-7,-86 0,-106 7,-86" fill="#d8f2ff" /><rect x="-3" y="-54" width="6" height="9" rx="3" fill="#2c3d78" />
+  </g>
+{/snippet}
+
 <div class="scene s{n}" class:closing role="presentation" onpointerdown={tap}>
-  <svg viewBox={tall ? '90 0 230 200' : '0 0 360 200'} preserveAspectRatio={tall ? 'xMidYMax meet' : 'xMidYMid slice'} aria-hidden="true">
+  <svg viewBox={tall ? '75 0 230 200' : '0 0 360 200'} preserveAspectRatio={tall ? 'xMidYMax meet' : 'xMidYMax meet'} aria-hidden="true">
     <defs>
       <linearGradient id="sky{n}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#0b0a22" />
-        <stop offset="1" stop-color="#24306a" />
+        <stop offset="0" stop-color={n === 11 ? '#7cc4f0' : '#0b0a22'} />
+        <stop offset="1" stop-color={n === 11 ? '#ffe3ec' : '#24306a'} />
       </linearGradient>
       <radialGradient id="glow{n}">
         <stop offset="0" stop-color="#fff3c0" />
@@ -52,78 +69,81 @@
         <stop offset="1" stop-color="#ff8a3a" stop-opacity="0" />
       </radialGradient>
       <radialGradient id="ice{n}">
-        <stop offset="0" stop-color="#e8fbff" />
-        <stop offset=".4" stop-color="#7cd8ff" stop-opacity=".6" />
+        <stop offset="0" stop-color="#7cd8ff" stop-opacity=".55" />
         <stop offset="1" stop-color="#7cd8ff" stop-opacity="0" />
       </radialGradient>
-      <linearGradient id="aur{n}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#9dff7a" stop-opacity="0" />
-        <stop offset=".5" stop-color="#7cf0c0" stop-opacity=".55" />
-        <stop offset="1" stop-color="#c89bff" stop-opacity="0" />
-      </linearGradient>
     </defs>
 
-    <rect width="360" height="200" fill="url(#sky{n})" />
-    <rect class="warm" width="360" height="200" fill="#ff9a4a" />
-    {#each STARS as s}<circle class="star" cx={s.x} cy={s.y} r={s.r} style="animation-delay:{s.d}s" />{/each}
+    <rect x="-300" width="960" height="200" fill="url(#sky{n})" />
+    {#if n !== 11}{#each STARS as s}<circle class="star" cx={s.x} cy={s.y} r={s.r} style="animation-delay:{s.d}s" />{/each}{/if}
 
-    {#if n === 8}
-      <g class="aurora">
-        <path class="a1" d="M-20 70 C 60 20, 120 90, 200 40 S 330 60, 380 30 L 380 80 C 300 110, 230 70, 180 100 S 40 100, -20 110 Z" fill="url(#aur{n})" />
-        <path class="a2" d="M-20 50 C 80 10, 150 70, 230 30 S 340 40, 380 20 L 380 55 C 300 80, 240 50, 190 75 S 50 80, -20 85 Z" fill="url(#aur{n})" />
+    {#if n === 1}
+      <!-- 明かりのともる村が吹雪にのまれ、人々がちりぢりになる -->
+      {#each [-360, 0, 360] as dx}<path transform="translate({dx} 0)" d="M0 134 L50 112 L95 140 L150 98 L205 138 L250 110 L300 135 L330 112 L361 134 L361 200 L0 200 Z" fill="#2c3d78" />{/each}
+      <path d="M-300 168 C 0 146, 360 146, 660 168 V200 H-300 Z" fill="#dfeafa" />
+      {#each HOUSES as [x, y, k]}
+        <g transform="translate({x} {y}) scale({k})">
+          <rect x="-13" y="-16" width="26" height="17" fill="#7a5536" /><polygon points="-17,-15 0,-31 17,-15" fill="#f4f8ff" />
+          <rect x="-4" y="-9" width="8" height="10" fill="#4a3020" />
+          <g class="lamp"><circle cx="8" cy="-9" r="13" fill="url(#glow{n})" /><rect x="5.5" y="-12" width="5" height="5" fill="#ffe27a" /></g>
+        </g>
+      {/each}
+      {#each COATS as c, i}
+        <g class="flee" style="--dx:{(i % 2 ? 1 : -1) * (110 + i * 22)}px;animation-delay:{4.2 + i * 0.16}s"><g class="hop">{@render person(140 + i * 22, 182 + (i % 2) * 5, c)}</g></g>
+      {/each}
+      <rect class="white" x="-300" y="-600" width="960" height="800" fill="#dbe8f6" />
+    {:else if n === 3}
+      <!-- かまどを囲む人たちの上に、王の影がうかぶ -->
+      <g class="shadow">
+        <circle cx="190" cy="74" r="78" fill="url(#ice{n})" />
+        <path d="M150 128 C 154 92, 168 82, 176 78 L204 78 C 212 82, 226 92, 230 128 Z" fill="#101a44" />
+        <circle cx="190" cy="64" r="15" fill="#101a44" />
+        <polygon points="174,54 173,32 181,44 190,26 199,44 207,32 206,54" fill="#101a44" />
+        <circle class="eye" cx="184" cy="64" r="2.2" fill="#7cf0ff" /><circle class="eye" cx="196" cy="64" r="2.2" fill="#7cf0ff" />
       </g>
-    {/if}
-
-    <!-- 遠くの山と、塔 -->
-    <path d="M0 150 L50 112 L95 140 L150 98 L205 138 L250 110 L300 135 L360 104 L360 200 L0 200 Z" fill="#2c3d78" />
-    <g class="tower">
-      <polygon points="262,150 270,62 276,62 284,150" fill="#a9d6f2" />
-      <polygon points="273,62 273,150 284,150 276,62" fill="#7fb2d8" />
-      <polygon points="266,64 273,44 280,64" fill="#d8f2ff" />
-      <rect x="270" y="96" width="6" height="9" rx="3" fill="#2c3d78" />
-      <circle class="flame" cx="273" cy="40" r={n === 2 ? 40 : 16} fill="url(#glow{n})" />
-      <circle class="core" cx="273" cy="41" r="3.2" fill="#fff6d0" />
-    </g>
-    <path d="M0 170 C 80 150, 160 165, 230 152 S 330 150, 360 158 L360 200 L0 200 Z" fill="#e6f1ff" />
-    <path d="M0 184 C 90 172, 200 186, 360 174 L360 200 L0 200 Z" fill="#cfe2fa" />
-
-    {#if n === 5 || n === 10}
-      <!-- 灯守りの王 -->
-      <g class="king">
-        <polygon points="150,168 160,118 170,118 180,168" fill={n === 10 ? '#5aa8e0' : '#2f5fb8'} />
-        <rect x="159" y="112" width="12" height="20" rx="4" fill={n === 10 ? '#cfefff' : '#f2e3c8'} />
-        <circle cx="165" cy="104" r="8" fill={n === 10 ? '#dff6ff' : '#f6d9b8'} />
-        <polyline points="157,97 159,90 162,95 165,88 168,95 171,90 173,97" fill={n === 10 ? '#bfeaff' : '#ffd24a'} stroke={n === 10 ? '#8fd0ff' : '#c8901a'} stroke-width="1" />
-        {#if n === 10}
-          <circle cx="162" cy="104" r="1.2" fill="#7cf0ff" /><circle cx="168" cy="104" r="1.2" fill="#7cf0ff" />
-          <g class="shards">
-            <polygon points="142,130 146,120 150,130" fill="#bfeaff" /><polygon points="180,124 184,112 188,124" fill="#bfeaff" />
-            <polygon points="148,150 151,142 154,150" fill="#9fdcff" /><polygon points="176,150 179,140 182,150" fill="#9fdcff" />
-          </g>
-        {/if}
-        <circle class="ember" cx="165" cy="124" r="11" fill="url(#glow{n})" />
-        <circle cx="165" cy="124" r="2.4" fill="#fff6d0" />
-      </g>
-    {/if}
-
-    {#if n === 10}
-      <g class="folk">
-        {#each FOLK as i}
-          <g class="p" style="animation-delay:{i * 0.12}s">
-            <g transform="translate({i * -14} {i % 2 ? 2 : 0})">
-              <rect x="-4" y="160" width="8" height="10" rx="3" fill={['#ff8a3a', '#7cd8ff', '#9dff7a', '#ff6a8a', '#ffd24a'][i]} />
-              <circle cx="0" cy="156" r="3.6" fill="#f6d9b8" />
-            </g>
-          </g>
-        {/each}
-      </g>
+      <path d="M-300 172 C 20 143, 360 143, 660 172 V200 H-300 Z" fill="#cfdcf2" />
+      <circle class="flame" cx="190" cy="166" r="44" fill="url(#glow{n})" />
+      <path d="M178 178 h24 l-4 -14 h-16 z" fill="#5a4a44" /><path class="flame" d="M184 166 q-4 -10 6 -18 q10 8 6 18 z" fill="#ffb24a" />
+      {#each [138, 158, 222, 244] as x, i}{@render person(x, 180 + (i % 3) * 3, COATS[i])}{/each}
+      {@render person(178, 194, COATS[4])}{@render person(206, 195, '#b48aff')}
+    {:else if n === 7}
+      <!-- 砦の上から、吹雪の来る遠くの海を見る -->
+      <rect x="-300" y="118" width="960" height="82" fill="#5f97c4" />
+      <path d="M-300 118 h960 v3 h-960 z" fill="#bfe3f6" />
+      {#each [[40, 126], [96, 138], [300, 128], [250, 142], [180, 126]] as [x, y]}<polygon points="{x - 12},{y} {x - 3},{y - 10} {x + 4},{y - 5} {x + 14},{y}" fill="#e2f3fb" />{/each}
+      <g class="wind">{#each [40, 62, 84, 104] as y, i}<path d="M{250 - i * 20} {y} q30 -9 60 0 t60 0" fill="none" stroke="#dff0ff" stroke-width="2.4" stroke-linecap="round" opacity=".55" />{/each}</g>
+      <path d="M-300 200 V166 h370 v-9 h12 v9 h12 v-9 h12 v9 h12 v-9 h12 v9 h12 v-9 h12 v9 h12 v-9 h12 v9 h12 v-9 h12 v9 h12 v-9 h12 v9 h12 v-9 h12 v9 h410 V200 Z" fill="#6d7584" />
+      <path d="M-300 200 V180 h960 V200 Z" fill="#525a69" />
+      {#each [150, 172, 196] as x, i}{@render person(x, 167, COATS[i])}{/each}
+    {:else if n === 10}
+      <!-- 凍った海にうかぶ島と塔。みんなが氷の上を歩きだす -->
+      <circle cx="235" cy="62" r="80" fill="url(#ice{n})" />
+      <rect x="-300" y="128" width="960" height="72" fill="#5f97c4" />
+      <path d="M176 134 C 190 118, 212 112, 236 113 S 284 122, 296 134 Z" fill="#f4f9fd" />
+      <ellipse cx="236" cy="134" rx="60" ry="5" fill="#d6ebf6" />
+      {@render tower(238, 122, 0.92)}
+      {#each [[110, 140], [70, 134], [318, 142], [150, 134]] as [x, y]}<polygon points="{x - 12},{y} {x - 3},{y - 12} {x + 4},{y - 6} {x + 14},{y}" fill="#d6eef8" />{/each}
+      <path d="M60 200 L214 137 L240 137 L190 200 Z" fill="#e6f3fb" />
+      <g class="folk">{#each COATS as c, i}<g class="hop" style="animation-delay:{i * 0.12}s">{@render person(150 - i * 11, 182 + i * 4, c)}</g>{/each}</g>
+    {:else if n === 11}
+      <!-- 春。塔の灯を囲む王と村の人たち -->
+      {#each [-360, 0, 360] as dx}<path transform="translate({dx} 0)" d="M0 136 L50 118 L95 142 L150 108 L205 140 L250 116 L300 138 L330 116 L361 136 L361 200 L0 200 Z" fill="#8fc49a" />{/each}
+      <circle class="flame" cx="190" cy="36" r="56" fill="url(#glow{n})" />
+      {@render tower(190, 164, 1.15)}
+      <path class="flame" d="M182 44 q-6 -14 8 -26 q14 12 8 26 z" fill="#ff9a3a" /><path class="flame" d="M186 44 q-3 -8 4 -15 q7 7 4 15 z" fill="#fff2b0" />
+      <path d="M-300 200 V166 C 20 149, 340 149, 660 166 V200 Z" fill="#7fbf6a" />
+      {#each FLOWERS as f}<circle class="flower" cx={f.x} cy={f.y} r="2.2" fill={f.c} style="animation-delay:{f.d}s" />{/each}
+      {@render person(190, 182, '#2f5fb8', 'crown')}
+      {#each [[-1, 0], [-1, 1], [-1, 2], [1, 0], [1, 1], [1, 2]] as [d, i], j}
+        <g class="join" style="--dx:{d * 120}px;animation-delay:{1 + i * 0.3}s"><g class="hop" style="animation-delay:{j * 0.1}s">{@render person(190 + d * (20 + i * 18), 183 + (i % 2) * 5, COATS[j % 5])}</g></g>
+      {/each}
     {/if}
   </svg>
 
-  <div class="snow">{#each SNOW as f}<i style="left:{f.x}%;animation-delay:{f.d}s;animation-duration:{f.s}s;--z:{f.z}"></i>{/each}</div>
+  {#if n !== 11}<div class="snow">{#each SNOW as f}<i style="left:{f.x}%;animation-delay:{f.d}s;animation-duration:{f.s}s;--z:{f.z}"></i>{/each}</div>{/if}
   <div class="bars"><div class="bar top"></div><div class="bar bot"></div></div>
   <div class="cap">
-    {#each lines as l, i}<p class="l{i}">{l}</p>{/each}
+    {#each lines as l, i}<p class:last={i === lines.length - 1} style="animation-delay:{0.5 + i * LINE_S}s;animation-duration:{LINE_S}s">{l}</p>{/each}
   </div>
 </div>
 
@@ -132,57 +152,50 @@
     position: absolute; inset: 0; z-index: 12; overflow: hidden; background: #0b0a22; cursor: pointer;
     animation: scin .6s ease-out both;
   }
+  .scene.s11 { background: #7cc4f0; }
   .scene.closing { animation: scout .45s ease-in forwards; }
   @keyframes scin { from { opacity: 0; } }
   @keyframes scout { to { opacity: 0; } }
-  svg { position: absolute; left: 0; right: 0; top: 0; bottom: max(calc(var(--caph, 1vh) * 16), 64px); width: 100%; height: calc(100% - max(calc(var(--caph, 1vh) * 16), 64px)); }
-  svg * { transform-box: fill-box; transform-origin: center; }
+  svg { position: absolute; left: 0; right: 0; top: 0; bottom: max(16vh, 64px); width: 100%; height: calc(100% - max(16vh, 64px)); }
+  .flame, .flower { transform-box: fill-box; transform-origin: center; }
 
-  .warm { opacity: 0; mix-blend-mode: soft-light; }
   .star { fill: #fff; animation: tw 2.4s ease-in-out infinite alternate; }
   @keyframes tw { from { opacity: .25; } to { opacity: 1; } }
   .flame { animation: flick 1.6s ease-in-out infinite alternate; }
-  @keyframes flick { from { transform: scale(.88); } to { transform: scale(1.08); } }
-
-  /* 2: 灯があたためていた → 消えて、冬が来る */
-  .s2 .warm { animation: warm 9s linear forwards; }
-  @keyframes warm { 0%, 30% { opacity: .55; } 50%, 100% { opacity: 0; } }
-  .s2 .flame { animation: flick 1.2s ease-in-out infinite alternate, out2 9s ease-in forwards; }
-  .s2 .core { animation: out2 9s ease-in forwards; }
-  @keyframes out2 { 0%, 34% { opacity: 1; } 48%, 100% { opacity: 0; } }
-  .s2 .snow { animation: snowin 9s linear both; }
-  @keyframes snowin { 0%, 44% { opacity: 0; } 60%, 100% { opacity: 1; } }
-
-  /* 5: 王が火をかかえて、塔へ歩いていく */
-  .s5 .king { animation: walk5 9s ease-in-out forwards; }
-  @keyframes walk5 {
-    0%, 22% { transform: translate(-60px, 0); opacity: 1; }
-    80% { transform: translate(104px, -20px) scale(.35); opacity: 1; }
-    92%, 100% { transform: translate(108px, -22px) scale(.3); opacity: 0; }
-  }
-  .ember { animation: flick 1s ease-in-out infinite alternate; }
-  .s5 .flame { opacity: .35; }
-  .s5 .core { opacity: .5; }
-
-  /* 8: オーロラがゆれて、塔の火がまた少し強くなる */
-  .aurora { animation: aurin 2s ease-out both; }
-  .a1 { animation: wave 6s ease-in-out infinite alternate; }
-  .a2 { animation: wave 5s ease-in-out -2s infinite alternate; }
-  @keyframes aurin { from { opacity: 0; } }
-  @keyframes wave { from { transform: translateX(-12px) scaleY(.9); } to { transform: translateX(12px) scaleY(1.15); } }
-  .s8 .flame { animation: grow8 9s ease-in-out forwards, flick 1.3s ease-in-out infinite alternate; }
-  @keyframes grow8 { 0%, 40% { opacity: .25; } 75%, 100% { opacity: 1; } }
-
-  /* 10: 冬の王（氷のかけらがまわる）→ みんなが塔へ歩きだす */
-  .s10 .king { animation: kingin 1.4s ease-out both; }
-  @keyframes kingin { from { opacity: 0; transform: translateY(8px); } }
-  .shards { animation: spin 6s linear infinite; transform-origin: 50% 50%; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .s10 .flame { opacity: .3; }
-  .folk { animation: folk 9s ease-in-out forwards; }
-  @keyframes folk { 0%, 40% { transform: translateX(-80px); opacity: 0; } 46% { opacity: 1; } 100% { transform: translateX(190px); opacity: 1; } }
-  .folk .p { animation: hop .45s ease-in-out infinite alternate; }
+  @keyframes flick { from { transform: scale(.9); } to { transform: scale(1.08); } }
+  .hop { animation: hop .45s ease-in-out infinite alternate; }
   @keyframes hop { to { transform: translateY(-2px); } }
+
+  /* 1: 明かりが消えて、吹雪が来る */
+  .lamp { animation: lampout 9s linear forwards; }
+  @keyframes lampout { 0%, 28% { opacity: 1; } 40%, 100% { opacity: 0; } }
+  .flee { animation: flee 4.6s ease-in both; }
+  @keyframes flee { from { transform: none; opacity: 1; } 80% { opacity: 1; } to { transform: translateX(var(--dx)); opacity: 0; } }
+  .white { animation: white 9s linear forwards; }
+  @keyframes white { 0%, 22% { opacity: 0; } 48% { opacity: .3; } 100% { opacity: .5; } }
+  .s1 .snow { animation: snowin 9s linear both; }
+  .s1 .snow i { width: 7px; height: 7px; animation-duration: 1.7s !important; animation-name: storm; }
+  @keyframes snowin { 0%, 18% { opacity: 0; } 40%, 100% { opacity: 1; } }
+  @keyframes storm { from { transform: translateX(40vw) scale(var(--z)); } to { transform: translate(-50vw, 105vh) scale(var(--z)); } }
+
+  /* 3: 王の影がうかびあがる */
+  .shadow { animation: shadow 9s ease-out both; }
+  @keyframes shadow { 0%, 45% { opacity: 0; transform: translateY(10px); } 68%, 100% { opacity: 1; transform: none; } }
+  .eye { animation: tw 1.2s ease-in-out infinite alternate; }
+
+  /* 7: 海からの風 */
+  .wind { animation: wind 2.4s ease-in-out infinite alternate; }
+  @keyframes wind { from { transform: translateX(24px); opacity: .5; } to { transform: translateX(-34px); opacity: 1; } }
+
+  /* 10: 島へ歩きだす */
+  .folk { animation: folk 9.4s ease-in-out both; }
+  @keyframes folk { 0%, 25% { transform: translate(-60px, 24px); opacity: 0; } 34% { opacity: 1; } 100% { transform: translate(34px, -14px); opacity: 1; } }
+
+  /* 11: 王のまわりに集まる */
+  .join { animation: join 3.4s ease-out both; }
+  @keyframes join { from { transform: translateX(var(--dx)); opacity: 0; } 30% { opacity: 1; } to { transform: none; } }
+  .flower { animation: bloom 1s ease-out both; }
+  @keyframes bloom { from { transform: scale(0); } }
 
   .snow { position: absolute; inset: 0; pointer-events: none; }
   .snow i {
@@ -202,11 +215,10 @@
   }
   .cap p {
     grid-area: 1 / 1; margin: 0; padding: 0 16px; text-align: center; color: #fff;
-    font: 800 clamp(16px, 4.6vw, calc(24px * var(--ui, 1)))/1.5 var(--font, system-ui); letter-spacing: .06em;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, .8); opacity: 0;
+    font: 800 clamp(16px, 4.6vw, 24px)/1.5 var(--font, system-ui); letter-spacing: .06em; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, .8); animation: capio 4.6s ease-in-out both;
   }
-  .cap .l0 { animation: cap0 9.4s ease-in-out forwards; }
-  .cap .l1 { animation: cap1 9.4s ease-in-out forwards; }
-  @keyframes cap0 { 0%, 6% { opacity: 0; transform: translateY(6px); } 12%, 40% { opacity: 1; transform: none; } 46%, 100% { opacity: 0; } }
-  @keyframes cap1 { 0%, 50% { opacity: 0; transform: translateY(6px); } 56%, 100% { opacity: 1; transform: none; } }
+  .cap p.last { animation-name: capin; }
+  @keyframes capio { 0% { opacity: 0; transform: translateY(6px); } 12%, 86% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes capin { 0% { opacity: 0; transform: translateY(6px); } 12%, 100% { opacity: 1; transform: none; } }
 </style>
