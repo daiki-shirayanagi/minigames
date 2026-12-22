@@ -118,10 +118,10 @@ const inSouthArea = (x, z, m = 0) => inReg(REG.coast, x, z, m);
 const CH = [0, 0, 20, 37, 53, 66, 79, 92, 105, 118, 131, 144];
 const CH_NAME = ['', '', '峠の向こうへ', '凍てつく海へ', '火の谷', '樹氷の森', '北の古い砦', 'オーロラの高原', '雪男の山', '凍った都', '氷の塔'];
 const CH_ICON = ['', '', '🏔️', '🌊', '🌋', '🌲', '🏰', '🌌', '🏔️', '🏙️', '❄️'];
-// 物語（StoryScene.svelte）: はじめて遊ぶとき（1）と、節目の章をクリアしたあとだけ短いアニメで見せる。キー = 新しく始まる章。11 = 春が来たあと
-// 1: 吹雪が村をおそった / 3: 冬の王のしわざらしい / 7: ここにもいなかった、吹雪は海から / 10: 海のむこうの島に塔が見えた / 11: みんなで灯を守る
+// 物語（StoryScene.svelte）: 章をクリアしたあとに短いアニメで見せる。キー = 新しく始まる章。11 = 春が来たあと
+// 2: 吹雪が村をおそった / 3: 冬の王のしわざらしい / 4: 旅人が見た王 / 6: 泣き声 / 7: 吹雪は海から / 8: 古い歌の灯 / 9: 海の小さな光 / 10: 島に塔が見えた / 11: みんなで灯を守る
 // 冬の王の正体は、たおしたあとに本人が打ち明けるまで出さない
-const STORY_AT = [3, 7, 10];
+const STORY_AT = [2, 3, 4, 6, 7, 8, 9, 10];
 // 地方のボスが出てくるクエスト番号（最終章だけ、人数・仲間の修行のあと）
 const REG_BOSS_Q = (c) => CH[c] + (c === 10 ? 11 : 9);
 const chOf = (q) => { let c = 1; for (let i = 2; i <= 10; i++) if (q >= CH[i]) c = i; return c; };
@@ -5025,7 +5025,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       const toTower = Math.atan2(ux, uz), bow = 1 - smooth(7, 8.2, c.t);
       if (c.step === 0) { c.step = 1; c.f0 = o.face; w.legs.forEach((l) => { l.rotation.x = 0; }); w.mat.emissive.setRGB(...w.emi); kcCam(o.x - ux * 17 - uz * 5, 5, o.z - uz * 17 + ux * 5, o.x + ux * 5, 9, o.z + uz * 5, 1.5); }
       // 塔を見上げる王の横顔。氷の涙がひとつぶ落ちる
-      if (c.step === 1 && c.t >= 3) { c.step = 2; kcCam(o.x - uz * 11 + ux * 4, 5.2, o.z + ux * 11 + uz * 4, o.x, 5.6, o.z, 1.2, true); talk('冬の王は とても 悲しそうだった'); }
+      if (c.step === 1 && c.t >= 3) { c.step = 2; kcCam(o.x - uz * 11 + ux * 4, 5.2, o.z + ux * 11 + uz * 4, o.x, 5.6, o.z, 1.2, true); talk('冬の王は とても 悲しい顔をしていた'); }
       if (c.step === 2 && !c.tear && c.t >= 4.2) {
         c.tear = true;
         const m = new THREE.Mesh(tearGeo, new THREE.MeshBasicMaterial({ color: 0xbff4ff })), hp = new V3(); w.neck.getWorldPosition(hp);
@@ -6634,7 +6634,6 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     start() {
       snd.unlock();
       running = true; last = performance.now();
-      if (!S.everLit && S.q === 0 && !S.intro) { S.intro = 1; save(); playScene(1); } // はじめて遊ぶとき: 吹雪が村をおそった場面
       if (!S.everLit && S.q === 0) say('ドラッグで移動。木のそばに行くと自動で切るよ', 4.5);
       // 第1章をクリア済みのセーブで初めて遊ぶとき
       // 前の章をクリア済みのセーブで、新しい章を初めて遊ぶとき
