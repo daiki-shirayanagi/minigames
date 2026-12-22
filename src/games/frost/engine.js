@@ -1843,6 +1843,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     scrap: { r: 0.9, max: 4, regen: 60, full: SCRAP, stub: PEBBLE, col: 0.85, give: 'gear' },
     star: { r: 0.7, max: 3, regen: 25, full: STAR_ROCK, stub: PEBBLE, col: 0.6 },
   };
+  const VILLAGE_TREES = 65, VILLAGE_TREE_WOOD = 8; // 村の木の本数と、1本からとれる薪。95本×4 から減らしたぶん多くとれるようにして、木こり小屋の産出を前とほぼ同じにしている（変えたら balance:frost で確かめる）
   function addNode(type, x, z, rng = rnd) {
     const D = NODE[type];
     const s = type === 'wood' ? 0.85 + rng() * 0.4 : type === 'fish' ? 1 : 0.9 + rng() * 0.3;
@@ -1917,6 +1918,18 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         const a = rnd() * TAU, r = Math.sqrt(rnd()) * 9, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
         if (outer(x, z) && !nearArea(x, z, 4) && ok(x, z, 3.1)) addNode('coal', x, z);
       }
+    }
+    // 村の木を間引く: いちばん込み合っている木から順に抜く（乱数を使わないので、ほかの配置は変わらない）
+    {
+      const trees = nodes.filter((n) => n.type === 'wood' && n.inner);
+      const crowd = (t) => trees.reduce((sum, o) => (o === t ? sum : sum + 1 / ((o.x - t.x) ** 2 + (o.z - t.z) ** 2)), 0);
+      while (trees.length > VILLAGE_TREES) {
+        const t = trees.reduce((a, b) => (crowd(b) > crowd(a) ? b : a));
+        trees.splice(trees.indexOf(t), 1);
+        nodes.splice(nodes.indexOf(t), 1);
+        scene.remove(t.full, t.stub);
+      }
+      for (const t of trees) t.amt = t.max = VILLAGE_TREE_WOOD;
     }
     // トロッコの線路の上にあるものは横へよける（線路はほぼ南北なので東西へずらす）
     for (const n of nodes) {
