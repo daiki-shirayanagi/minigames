@@ -326,7 +326,7 @@ const DECO_SLOTS = [
 // 前の飾り（場所ごとに決まった1つ）の材料。古いセーブで新しい場所に移せなかった分を返す
 const DECO_OLD = { slide: { wood: 30, coal: 10 }, xtree: { wood: 80, iron: 30, crystal: 10 }, onsen: { wood: 100, iron: 80, obsidian: 15 } };
 // クリア後に自由に置く飾りのマスどうし・ほかの物との間隔: 半径 DECO_FOOT の円が木・建物・道にかからない所だけに置ける
-const DECO_FOOT = 3.6, DECO_STEP = 3;
+const DECO_FOOT = 3.6, DECO_STEP = 3, FREE_COST = 2;
 const SHOP = { x: 1.5, z: 17.6 }; // さすらいの道具屋の屋台（荷そり）が止まる所: 村の南のはずれ、テントや工房から離れた道ばた
 const P = (id, kind, x, z, levels, gate, extra = {}) => ({ id, kind, x, z, levels, gate, ...extra });
 const PADS = [
@@ -2406,8 +2406,8 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   })();
   const padGeo = new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2);
   const fillGeo = new THREE.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2).translate(0, 0, -1.15);
-  // クリア後に好きな場所へ置ける飾り（選ばなかった物）のマス。場所は S.decoFree に入るまで決まらない。資材は、元の場所で選んだときと同じ
-  const FREE_DECOS = DECO_SLOTS.flatMap((d) => d.opts.map((id) => P('free_' + id, 'deco', 0, 0, PADS.find((p) => p.id === d.id).levels, (s) => !!(s.ended && s.decoFree?.[id]), { deco: id, slot: d })));
+  // クリア後に好きな場所へ置ける飾り（選ばなかった物）のマス。場所は S.decoFree に入るまで決まらない。資材は、元の場所で選んだときの FREE_COST 倍（クリア後の資材の使い道）
+  const FREE_DECOS = DECO_SLOTS.flatMap((d) => d.opts.map((id) => P('free_' + id, 'deco', 0, 0, [Object.fromEntries(Object.entries(PADS.find((p) => p.id === d.id).levels[0]).map(([t, n]) => [t, n * FREE_COST]))], (s) => !!(s.ended && s.decoFree?.[id]), { deco: id, slot: d })));
   const pads = [...PADS, ...FREE_DECOS].map((d) => {
     const p = { ...d, pend: Object.fromEntries(TYPES.map((t) => [t, 0])), bld: null, inner: Math.hypot(d.x, d.z) < WORLD_R };
     p.grp = new THREE.Group();
