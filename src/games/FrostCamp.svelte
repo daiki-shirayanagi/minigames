@@ -610,6 +610,8 @@
     font: 800 clamp(17px, 4.8vw, 25px)/1.55 var(--font); letter-spacing: .05em; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere;
     text-shadow: 0 2px 4px rgba(10, 16, 40, .95), 0 0 16px rgba(10, 16, 40, .9); animation: talkin .5s ease-out both;
   }
+  /* 縦長の画面では下の黒帯の中に出す（白い雪の上でも読めるように） */
+  @media (orientation: portrait) { .talk p { bottom: 0; height: calc(var(--caph, 1vh) * 11); display: flex; align-items: center; justify-content: center; line-height: 1.4; } }
   @keyframes talkin { from { opacity: 0; transform: translateY(8px); } }
   .credits {
     position: absolute; inset: 0; z-index: 8; overflow: hidden; color: #fff; text-align: center;

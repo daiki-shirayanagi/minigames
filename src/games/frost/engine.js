@@ -1364,7 +1364,14 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     const neck = new THREE.Group(), head = new THREE.Group(); neck.position.set(0, 2.15, 0); head.position.set(0, -2.15, 0); neck.add(head); inner.add(neck);
     m(Box(0.44, 0.44, 0.42), 0, 2.4, 0.04, head);
     for (const [x, h] of [[-0.14, 0.3], [-0.05, 0.42], [0.05, 0.42], [0.14, 0.3]]) m(Cone(0.065, h, 4), x, 2.2 - h / 2, 0.22, head, beard).rotation.x = Math.PI;
-    for (const x of [-0.1, 0.1]) m(Box(0.11, 0.06, 0.03), x, 2.45, 0.26, head, eye, false);
+    const eyes = [-0.1, 0.1].map((x) => m(Box(0.11, 0.06, 0.03), x, 2.45, 0.26, head, eye, false));
+    // 悲しい顔のときだけ見せる、ハの字のまゆ
+    const brows = [-0.11, 0.11].map((x) => { const b = m(Box(0.15, 0.04, 0.05), x, 2.53, 0.265, head, beard, false); b.visible = false; return b; });
+    const sad = (k) => {
+      eyes.forEach((e, i) => { const sx = i ? 1 : -1; e.rotation.z = -sx * 0.32 * k; e.scale.y = 1 - 0.35 * k; });
+      brows.forEach((b, i) => { b.visible = k > 0.02; b.rotation.z = -(i ? 1 : -1) * 0.5 * k; });
+      orbit.visible = k < 0.5; // 顔の前を氷のかけらが横切らないように
+    };
     // 氷の王冠（金のわっかに氷のトゲ、まん中に青い宝石）
     m(Cyl(0.27, 0.27, 0.1, 8), 0, 2.67, 0.04, head, lam(0xe2b84a));
     for (let i = 0; i < 7; i++) {
@@ -1397,7 +1404,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       inner.position.y = Math.sin(t * 1.6) * 0.04;
     };
     // 歩くと脚と腕がふれる（腕はゆっくり）
-    return { g, inner, legs: [legL, legR, armL, armR], mat, phase: 0, tick, emi: [0.12, 0.2, 0.34], labelY: 6.3, neck };
+    return { g, inner, legs: [legL, legR, armL, armR], mat, phase: 0, tick, emi: [0.12, 0.2, 0.34], labelY: 6.3, neck, sad };
   }
   // 灯守りの王（冬の王が元に戻った姿）: 青い衣に金の冠、白いひげ。村の人よりすこし大きい
   function makeKeeper() {
@@ -5099,6 +5106,21 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     o.growl = true;
     startKC({ kind: 'meet', o, step: 0 });
   }
+  // (x, z) を映すカメラの向き: 南から順に、氷の柱などが手前にかぶらない向きを選ぶ
+  function clearView(x, z, L) {
+    let best = 0, bs = -1e9;
+    for (let i = 0; i < 24; i++) {
+      const a = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (TAU / 24), sx = Math.sin(a), sz = Math.cos(a);
+      let gap = 3.5;
+      for (const o of colliders) {
+        const dx = o.x - x, dz = o.z - z, f = dx * sx + dz * sz;
+        if (f > -1 && f < L) gap = Math.min(gap, Math.abs(dx * sz - dz * sx) - o.r);
+      }
+      const s = gap * 3 - Math.abs(a);
+      if (s > bs) { bs = s; best = a; }
+    }
+    return best;
+  }
   function startKingFall() {
     const at = kingAt || { ...BOSSES.king.home, face: 0 };
     const w = makeKing(), b = new THREE.Box3().setFromObject(w.g).getSize(new V3()), sc = BOSSES.king.sz / Math.max(b.x, b.y, b.z);
@@ -5117,36 +5139,40 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     if (c.kind === 'meet') {
       const o = c.o, w = o.w, tx = TOWER_C.x - o.x, tz = TOWER_C.z - o.z, L = Math.hypot(tx, tz) || 1, ux = tx / L, uz = tz / L;
       const toTower = Math.atan2(ux, uz), bow = 1 - smooth(7, 8.2, c.t);
-      if (c.step === 0) { c.step = 1; c.f0 = o.face; w.legs.forEach((l) => { l.rotation.x = 0; }); w.mat.emissive.setRGB(...w.emi); kcCam(o.x - ux * 17 - uz * 5, 5, o.z - uz * 17 + ux * 5, o.x + ux * 5, 9, o.z + uz * 5, 1.5); }
-      // 塔を見上げる王の横顔。氷の涙がひとつぶ落ちる
-      if (c.step === 1 && c.t >= 3) { c.step = 2; kcCam(o.x - uz * 11 + ux * 4, 5.2, o.z + ux * 11 + uz * 4, o.x, 5.6, o.z, 1.2, true); talk('冬の王は とても 悲しい顔をしていた'); }
+      if (c.step === 0) { c.step = 1; c.f0 = o.face; w.legs.forEach((l) => { l.rotation.x = 0; }); w.mat.emissive.setRGB(...w.emi); kcCam(o.x - ux * 17 - uz * 5, 5, o.z - uz * 17 + ux * 5, o.x + ux * 5, 9, o.z + uz * 5, 1.5, true); }
+      // 王の顔に寄る。うつむいて、氷の涙がひとつぶ落ちる
+      if (c.step === 1 && c.t >= 3) {
+        c.step = 2; w.sad(1);
+        const h = w.neck.getWorldPosition(new V3());
+        kcCam(h.x + ux * 7.6 - uz * 2.6, h.y + 0.3, h.z + uz * 7.6 + ux * 2.6, h.x, h.y - 0.1, h.z, 1.2, true); talk('冬の王は とても 悲しい顔をしていた');
+      }
       if (c.step === 2 && !c.tear && c.t >= 4.2) {
         c.tear = true;
         const m = new THREE.Mesh(tearGeo, new THREE.MeshBasicMaterial({ color: 0xbff4ff })), hp = new V3(); w.neck.getWorldPosition(hp);
-        const from = hp.clone().add(new V3(ux * 1.7 - uz * 0.4, 0.2, uz * 1.7 + ux * 0.4)); m.position.copy(from); m.scale.set(0.8, 1.4, 0.8); scene.add(m);
+        const from = hp.clone().add(new V3(ux * 1.0 - uz * 0.36, 0.55, uz * 1.0 + ux * 0.36)); m.position.copy(from); m.scale.set(0.6, 1.1, 0.6); scene.add(m);
         tween(1.5, (k) => { m.position.y = from.y + (0.2 - from.y) * k * k; }, () => { scene.remove(m); burst(from.x, from.z, 0xbff4ff, 8, 0.3); snd.play('chime', 0.9, 6); });
       }
       // こちらに気づいて、杖をかかげる。吹雪が強まる
       const dx = player.x - o.x, dz = player.z - o.z, D = Math.hypot(dx, dz) || 1;
-      if (c.step === 2 && c.t >= 7) { c.step = 3; talk(''); c.storm = true; snd.play('gust'); kcCam(o.x + (dx / D) * 15, 3.2, o.z + (dz / D) * 15, o.x, 5.4, o.z, 1.4, true); }
+      if (c.step === 2 && c.t >= 7) { c.step = 3; w.sad(0); talk(''); c.storm = true; snd.play('gust'); kcCam(o.x + (dx / D) * 15, 3.2, o.z + (dz / D) * 15, o.x, 5.4, o.z, 1.4, true); }
       if (c.step === 3 && !c.roar && c.t >= 8.3) { c.roar = true; snd.play('howl', 0.9); camShake = 0.9; burst(o.x, o.z, 0xbff4ff, 26, 1); }
       const turn = smooth(7, 8.2, c.t), dk = angLerp(c.f0, toTower, smooth(0, 1.2, c.t));
       o.face = angLerp(dk, Math.atan2(dx, dz), turn);
       w.g.position.set(o.x, 0, o.z); w.g.rotation.y = o.face;
-      w.neck.rotation.x = 0.55 * bow * smooth(2.4, 3.2, c.t) - 0.25 * (1 - smooth(2.4, 3.2, c.t));
+      w.neck.rotation.x = 0.3 * bow * smooth(3.3, 4.4, c.t) - 0.25 * (1 - smooth(3.3, 4.4, c.t));
       w.legs[2].rotation.x = 0.1 * bow; w.legs[3].rotation.x = -2.2 * smooth(8, 8.6, c.t);
       w.tick(dt * (bow > 0.5 ? 0.35 : 1.4));
       player.face = Math.atan2(-dx, -dz);
-      if (c.t >= 9.6) { w.neck.rotation.x = 0; S.kingMet = 1; endKC(); }
+      if (c.t >= 9.6) { w.neck.rotation.x = 0; w.sad(0); S.kingMet = 1; endKC(); }
       return;
     }
     // ---- たおしたあと ----
-    if (c.step === 0) { c.step = 1; kcCam(c.x + 3, 6, c.z + 15, c.x, 3.6, c.z, 1.6); }
+    if (c.step === 0) { c.step = 1; c.w.sad(1); c.ca = clearView(c.x, c.z, 16); kcCam(c.x + Math.sin(c.ca + 0.2) * 15, 6, c.z + Math.cos(c.ca + 0.2) * 15, c.x, 3.6, c.z, 1.6); }
     if (c.w) {
       // ひざをついて、氷がひび割れていく
       const k = smooth(0, 1.6, c.t);
       c.w.inner.position.y = -0.95 * k; c.w.inner.rotation.x = 0.22 * k; c.w.neck.rotation.x = 0.6 * k;
-      c.w.g.rotation.y = angLerp(c.face, 0.2, k);
+      c.w.g.rotation.y = angLerp(c.face, c.ca + 0.2, k);
       c.crT = (c.crT ?? 0.6) - dt;
       if (c.crT <= 0) { c.crT = 0.42; burst(c.x + (R() - 0.5) * 2, c.z + (R() - 0.5) * 2, 0xbff4ff, 7, 1 + R() * 4); snd.play('mine', 0.8); }
       if (c.t > 2.8) {
@@ -5154,11 +5180,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         for (let i = 0; i < 4; i++) burst(c.x, c.z, i % 2 ? 0xffe7a0 : 0xd8f6ff, 16, 0.8 + i * 1.6);
         scene.remove(c.w.g); c.w = null; camShake = 0.5; snd.play('found');
         // プレイヤーは王のとなりへ
-        const a = Math.max(0.75, Math.min(1.35, Math.abs(Math.atan2(player.x - c.x, player.z - c.z)))) * (player.x < c.x ? -1 : 1);
+        const side = Math.sin(Math.atan2(player.x - c.x, player.z - c.z) - c.ca) < 0 ? -1 : 1, a = c.ca + side * 0.95;
         player.x = c.x + Math.sin(a) * 2.7; player.z = c.z + Math.cos(a) * 2.7; player.face = Math.atan2(c.x - player.x, c.z - player.z);
         player.p.g.position.set(player.x, 0, player.z); player.p.g.rotation.y = player.face;
-        showKeeper(c.x, c.z, 0.15);
-        kcCam(c.x + 1.2, 3.4, c.z + 8.2, c.x + (player.x - c.x) * 0.35, 0.9, c.z, 2.2);
+        showKeeper(c.x, c.z, c.ca + side * 0.15);
+        kcCam(c.x + Math.sin(c.ca) * 8.2, 3.4, c.z + Math.cos(c.ca) * 8.2, c.x + (player.x - c.x) * 0.5, 1.5, c.z + (player.z - c.z) * 0.5, 2.2);
         c.lt = c.t - LINE_T + 1.3; c.line = 0; c.wait = true;
       }
       return;
@@ -5171,7 +5197,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       if (c.line === KING_LINES.length - 1) {
         const from = new V3(keeper.x, 1.7, keeper.z), m = kflame.clone(); m.visible = true;
         snd.play('lit');
-        fly(m, from, new V3(player.x, 2.55, player.z), 1.6, () => { scene.remove(m); S.kflTold = 1; burst(player.x, player.z, 0xffe7a0, 24, 2.2); snd.play('found'); }, 0.6);
+        fly(m, from, new V3(player.x, 2.55, player.z), 1.6, () => { scene.remove(m); S.kflTold = 1; kflame.position.set(player.x, 2.55, player.z); kflame.visible = true; burst(player.x, player.z, 0xffe7a0, 18, 1.6); snd.play('found'); }, 0.15);
         flights.at(-1).spin = 0;
       }
       if (c.line >= KING_LINES.length) { S.kflTold = 1; endKC(); say('🔥 王の火を受け取った！塔の中へ運ぼう', 4); return; }
@@ -6287,7 +6313,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
       marker.visible = true;
       marker.position.set(tg.x, 3.2 + Math.sin(t * 4) * 0.3, tg.z);
       marker.rotation.y = t * 2;
-      guide.visible = d > 4;
+      guide.visible = d > 4 && !kc;
       guide.position.set(player.x + (dx / d) * 1.7, 0.06, player.z + (dz / d) * 1.7);
       guide.rotation.y = Math.atan2(-dx, -dz); // shape の先端は -z 向き
     } else { marker.visible = false; guide.visible = false; }
