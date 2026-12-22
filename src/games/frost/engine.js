@@ -251,6 +251,10 @@ const JOB_RES = { lumber: 'wood', mine: 'coal', ironmine: 'iron', quarry: 'cryst
 const flvOf = (S) => 1 + (S.built.furnace || 0);
 // 生存者は村が POP_MAX 人になったら現れなくなる（課題で迎える団体は別）。その先は工房の「村の道具」で働き手を強くする
 const POP_MAX = 140;
+// 1軒で増える寝床の数。はじめの2人ぶんと全部の家（テント8・長屋7・大きな館4）を足すと、ちょうど POP_MAX になる
+const BEDS_START = 2;
+const BEDS = { tent: 3, lodge: 6, manor: 18 };
+const bedsOf = (p) => (p.noBeds ? 0 : BEDS[p.kind] || 0);
 // 課題で迎える団体（S[key] = まだ迎えていない人数）。通りすがりの生存者はこの人数ぶんをあけて POP_MAX で止まる
 const GROUP_KEYS = ['caravan', 'wreck', 'travel', 'miners', 'kids', 'soldiers', 'nomads', 'climbers', 'citizens', 'captives'];
 // 村の道具（工房の右の列）: 段ごとに働き手みんなが強くなる。材料が解放される章ごとに上げられる（Lv2 第3章、Lv3 第4章）
@@ -440,7 +444,7 @@ const LANDMARKS = {
     // 永遠の灯の2段目（灯をともす）も資材は要らず、冬の王の炎を塔の中へ運ぶとできる（マスは出さない）
     ], (s) => s.q >= q0 + 7 && lmId !== 'flame' && (!LM_BY_ITEMS.includes(lmId) || (s.built[lmId] || 0) >= 1), { lm: lmId });
   }
-  add('yhut', 'lodge', W(REG.yeti, -10, 12), [{ wood: 400, coal: 160, iron: 80, star: 10 }], (s) => s.q >= CH[8] + 4, { title: '山小屋' });
+  add('yhut', 'lodge', W(REG.yeti, -10, 12), [{ wood: 400, coal: 160, iron: 80, star: 10 }], (s) => s.q >= CH[8] + 4, { title: '山小屋', noBeds: true }); // 村の外の小屋なので寝床は増えない
   add('beacon3', 'beacon', W(REG.tower, -14, 12), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
   add('beacon4', 'beacon', W(REG.tower, 10, -16), [{ wood: 400, coal: 200, iron: 80, star: 10 }], (s) => s.q >= CH[10] + 4);
 }
@@ -449,6 +453,10 @@ const WPADS = PADS.filter((p) => p.kind !== 'watch' && p.kind !== 'vtool'); // �
 // 住人は POP_MAX 人までなので、大きな館は第4〜7章の4つだけ（第8章からの館はなくした）。ワールド生成は変えないよう WPADS には残す
 const MANOR_OLD = PADS.filter((p) => p.kind === 'manor' && +p.id.slice(5) > 4);
 for (const p of MANOR_OLD) PADS.splice(PADS.indexOf(p), 1);
+{
+  const all = PADS.reduce((n, p) => n + bedsOf(p), BEDS_START);
+  if (all !== POP_MAX) console.error('beds total', all, POP_MAX);
+}
 // 第3章からは木が足りず鉄・石炭が余っていた（働き手の産出: 木 105・石炭 86・鉄 64 /分 に対し、第4章の材料は 木 5570・石炭 3109・鉄 1697）。
 // 第3章以降の材料（建物・かまど・装備・村の道具）は木を 1/4 減らし、減らした分を鉄（×0.35）と石炭（×0.2）に回して、3つがそろう時間を近づける
 // 第3・4章は木を 1/4、第5・6章は 15%、第7章からは 8% 減らす（後の章ほど木こり小屋が強く、鉄の産出は頭打ちなので減らす量も小さく）
@@ -712,8 +720,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   // 「このクエストが出てから」数えるクエスト用: 出たときの値を S.qBase に覚えておく
   const qBase = () => (S.qBaseQ === S.q ? S.qBase : 0);
   const markQBase = () => { const q = QUESTS[S.q]; if (q?.base && S.qBaseQ !== S.q) { S.qBaseQ = S.q; S.qBase = q.base(); } };
-  // 寝床は POP_MAX で頭打ち（村に住めるのは POP_MAX 人まで）
-  const beds = () => Math.min(POP_MAX, 2 + PADS.reduce((n, p) => n + (S.built[p.id] ? (p.kind === 'tent' ? 3 : p.kind === 'lodge' ? 6 : p.kind === 'manor' ? 20 : 0) : 0), 0));
+  const beds = () => PADS.reduce((n, p) => n + (S.built[p.id] ? bedsOf(p) : 0), BEDS_START);
   const passOpen = (i) => S.built[PASSES[i].id] > 0;
   const anyPass = () => PASSES.some((_, i) => passOpen(i));
   const regOpen = (rg) => S.built[rg.gap] > 0;
@@ -2591,11 +2598,11 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
         lumber: '🪓 木こり小屋！仲間が木を切ってくれる', mine: '⛏️ 炭鉱！仲間が石炭を掘ってくれる',
         heater: '🔥 ストーブ設置！周りが暖かい', stoker: '🛢️ 火夫小屋！かまどへの燃料補給を任せられる',
         hunter: '🏹 狩猟小屋！仲間が肉を獲ってくる', tower: '🗼 見張り台！オオカミを矢で追い払う', workshop: '🔨 工房！装備を強化できる',
-        lodge: '🏠 長屋完成！寝床が6つ増えた', outpost: '🔥 前哨キャンプ！村の火が消えてもここは暖かい',
+        lodge: bedsOf(p) ? `🏠 長屋完成！寝床が${BEDS.lodge}つ増えた` : `🏠 ${p.title}が建った！`, outpost: '🔥 前哨キャンプ！村の火が消えてもここは暖かい',
         ironmine: '⚒️ 採鉄所！仲間が鉄を掘って村まで運ぶ', pass: `🏔️ ${PASSES[p.pass]?.name}がひらけた！`,
         gap: REG[p.rg || 'coast'].gapMsg, beacon: '🔥 のろし台に火が灯った！そばは暖かい',
         quarry: '💎 氷晶採掘場！仲間が氷晶を掘って村まで運ぶ', lighthouse: '🏮 灯台の土台ができた！',
-        manor: '🏛️ 大きな館が建った！寝床が20増えた。住人が増えるたびに村から贈り物が届くよ', obsmine: '⚫ 黒曜石の採掘場！仲間が黒曜石を村まで運ぶ',
+        manor: `🏛️ 大きな館が建った！寝床が${BEDS.manor}増えた。住人が増えるたびに村から贈り物が届くよ`, obsmine: '⚫ 黒曜石の採掘場！仲間が黒曜石を村まで運ぶ',
         gearworks: '⚙️ 歯車工房！仲間ががらくたから歯車を集めて運ぶ', starhut: '🌟 星見小屋！夜になると仲間が星のかけらを拾ってくる',
         landmark: p.lm && LANDMARKS[p.lm].msgs[0], deco: decoOf(p)?.msg,
       }[p.kind];
@@ -3601,7 +3608,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     p.legL.rotation.x = p.legR.rotation.x = 0; p.swing = 0;
   }
   const PAIR = ['chat', 'chase', 'lap'];
-  const homes = () => pads.filter((p) => padLevel(p) > 0 && (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && Math.hypot(p.x, p.z) < idleR() + 1);
+  const homes = () => pads.filter((p) => padLevel(p) > 0 && bedsOf(p) > 0 && Math.hypot(p.x, p.z) < idleR() + 1);
   // 一番近くで弾き語りしている人の音量
   function guitarVol() {
     let v = 0;
@@ -5111,7 +5118,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { get t() { return upQuestT(7); }, prog: () => [Math.min(7, Math.max(...Object.keys(UPS).map(up))), 7], done: () => Object.keys(UPS).some((k) => up(k) >= 7), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
     { t: 'かまどを Lv8 に強化しよう', done: () => flv() >= 8, target: padT('furnace') },
     { t: '夜、巣に現れる白い大狼をたおそう', done: () => S.bossKills >= 1, target: () => wolves.find((o) => o.kind === 'boss') || AREAS.den },
-    { t: '村を40人にしよう', prog: () => [Math.min(40, S.pop), 40], done: () => S.pop >= 40, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
+    { t: '村を40人にしよう', prog: () => [Math.min(40, S.pop), 40], done: () => S.pop >= 40, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => bedsOf(p) > 0 && padActive(p)).map(padPos))) },
     { t: 'かまどを Lv9 に強化しよう', done: () => flv() >= 9, target: padT('furnace') },
     { t: '南東の峠もひらこう', done: () => S.built.pass_se > 0, target: padT('pass_se') },
     { t: 'かまどを Lv10 に強化しよう', done: () => flv() >= 10, target: padT('furnace') },
@@ -5129,7 +5136,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     { get t() { return upQuestT(11); }, prog: () => [Math.min(11, Math.max(...Object.keys(UPS).map(up))), 11], done: () => Object.keys(UPS).some((k) => up(k) >= 11), target: () => nearestOf(pads.filter((p) => p.kind === 'up' && padActive(p)).map(padPos)) },
     qWatchBoss('白熊をたおそう', 'bear', () => wolves.find((o) => o.bid === 'bear') || BEAR_HOME),
     { t: '灯台の塔を建てよう', done: () => (S.built.lighthouse || 0) >= 2, target: padT('lighthouse') },
-    { t: '村を60人にしよう', prog: () => [Math.min(60, S.pop), 60], done: () => S.pop >= 60, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) },
+    { t: '村を60人にしよう', prog: () => [Math.min(60, S.pop), 60], done: () => S.pop >= 60, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => bedsOf(p) > 0 && padActive(p)).map(padPos))) },
     { t: 'かまどを Lv12 に強化しよう', done: () => flv() >= 12, target: padT('furnace') },
     { t: '灯台に火をともそう', done: () => (S.built.lighthouse || 0) >= 3, target: padT('lighthouse') },
     { grp: 'travel', t: '灯台の光をたよりに来た旅人たちを迎えよう', prog: () => grpProg('travel', 5), done: () => S.travel <= 0, target: () => groupT() },
@@ -5164,7 +5171,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
     });
     const qG = (t, key) => ({ grp: key, t, prog: () => grpProg(key, GROUPS[key].n), done: () => S[key] <= 0, target: () => groupT() });
     const qBoss = (t, id) => ({ ...qWatchBoss(t, id, () => wolves.find((o) => o.bid === id) || (regAt(player.x, player.z) === REG[BOSSES[id].rg] ? BOSSES[id].home : rOut(REG[BOSSES[id].rg]))) });
-    const qPop = (n) => ({ t: `村を${n}人にしよう`, prog: () => [Math.min(n, S.pop), n], done: () => S.pop >= n, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos))) });
+    const qPop = (n) => ({ t: `村を${n}人にしよう`, prog: () => [Math.min(n, S.pop), n], done: () => S.pop >= n, target: () => (freeBeds() > 0 ? wildT_() : nearestOf(pads.filter((p) => bedsOf(p) > 0 && padActive(p)).map(padPos))) });
     const std = (c, gapT, findTxt, a3, a4, grp, lmId, bossT, pop) => {
       const rg = REGIONS.find((r) => r.ch === c), [f1, f2] = chFurn(c);
       const head = [qB(gapT, rg.gap), qFind(findTxt, rg.id), qB(`${AREAS[rg.id].name}にキャンプを建てよう`, 'camp_' + rg.id), a3, a4, qF(f1), grp,
@@ -5235,7 +5242,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
   function groupT() {
     const t = wildT_();
     if (t) return t;
-    return nearestOf(pads.filter((p) => (p.kind === 'tent' || p.kind === 'lodge' || p.kind === 'manor') && padActive(p)).map(padPos));
+    return nearestOf(pads.filter((p) => bedsOf(p) > 0 && padActive(p)).map(padPos));
   }
   function nearestOf(list) {
     let best = null, bd = 1e9;
