@@ -240,6 +240,7 @@
   {/if}
 
   {#if ui.scene && !chFx}
+    {#if ui.scene.chain}<div class="scback"></div>{/if}
     {#key ui.scene.k}<StoryScene n={ui.scene.n} onclose={() => engine.closeScene()} />{/key}
   {/if}
 
@@ -613,6 +614,7 @@
   /* 縦長の画面では下の黒帯の中に出す（白い雪の上でも読めるように） */
   @media (orientation: portrait) { .talk p { bottom: 0; height: calc(var(--caph, 1vh) * 11); display: flex; align-items: center; justify-content: center; line-height: 1.4; } }
   @keyframes talkin { from { opacity: 0; transform: translateY(8px); } }
+  .scback { position: absolute; inset: 0; z-index: 11; background: #0b0a22; } /* 続けて出る場面の切りかわりで、うしろの村を見せない */
   .credits {
     position: absolute; inset: 0; z-index: 8; overflow: hidden; color: #fff; text-align: center;
     background: linear-gradient(rgba(8, 6, 24, .92), rgba(8, 6, 24, .55) 30%, rgba(8, 6, 24, .55) 70%, rgba(8, 6, 24, .92));

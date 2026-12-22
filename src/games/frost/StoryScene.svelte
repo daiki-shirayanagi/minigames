@@ -1,6 +1,7 @@
 <script>
   // 章をクリアしたあとと、春が来たあとに出る、短い物語のアニメ（タップでとじる）。文字は1場面2〜3行だけ
   // n = 新しく始まる章。2: 吹雪の夜 / 3: うわさ / 4: 旅人の話 / 6: 泣き声 / 7: 手がかり / 8: 古い歌 / 9: 小さな光 / 10: 島の塔 / 11: みんなの灯
+  // 12〜14 = クリア後に建物と飾りを全部つくると見られる、その後の物語（続けて出る）。12: 会いに行く子どもたち / 13: 灯を分けてもらう / 14: 次の灯守り
   // 冬の王の正体（灯守りの王）は、戦いのあとに本人が打ち明けるまで絵にも文字にも出さない
   import { onMount } from 'svelte';
 
@@ -16,7 +17,11 @@
     9: ['山頂の のろしに こたえるように', '海のむこうで 小さな光が ゆれた'],
     10: ['海のむこうの島に 氷の塔が見えた', '冬の王は きっと あそこにいる'],
     11: ['王さまは もう ひとりじゃない', 'みんなで 会いに行き いっしょに灯を守っていく', 'めでたし めでたし'],
+    12: ['村が すっかり できあがり 年月が すぎた', '子どもたちは 毎年 王さまに 会いに行った'],
+    13: ['大きくなった子が 王さまに 言った', '「わたしも いっしょに 灯を守りたい」'],
+    14: ['こうして 次の灯守りが 生まれた', '王さまは となりで うれしそうに 笑っている', '海の灯は もう 消えることがない'],
   };
+  const day = $derived(n >= 11 && n <= 13); // 春の昼と夕方の場面（ほかは夜）
   const LINE_S = 4.6; // 1行を見せる秒数
   const lines = $derived(LINES[n] || []);
   const total = $derived(lines.length * LINE_S + 0.6);
@@ -25,6 +30,7 @@
   const COATS = ['#ff8a3a', '#7cd8ff', '#9dff7a', '#ff6a8a', '#ffd24a'];
   const HOUSES = [[128, 164, 1], [168, 158, 1.15], [214, 161, 1.05], [254, 167, 0.95]];
   const TREES = [[84, 160, 1.1], [116, 154, 0.85], [214, 156, 1], [246, 160, 1.25], [300, 158, 1.05], [40, 158, 1.2], [-10, 160, 1], [-70, 162, 1.2], [350, 160, 1.2], [410, 162, 1], [470, 164, 1.2]];
+  const VILLAGE = [[-40, 112, 0.5, '#c8705a'], [0, 111, 0.55, '#5a8fc8'], [40, 112, 0.5, '#d89a4a'], [84, 114, 0.55, '#c8705a'], [104, 117, 0.5, '#5a8fc8'], [124, 122, 0.55, '#d89a4a']];
   const FLOWERS = Array.from({ length: 48 }, (_, i) => ({ x: ((i * 53) % 700) - 170, y: 176 + (i * 7) % 20, c: ['#ff8fb8', '#ffd24a', '#ffffff', '#c89bff'][i % 4], d: (i * 0.11) % 1.6 }));
 
   // 縦長の画面では、まん中のあたりだけを、絵全体が入る大きさで下寄せに出す（上は空の色）
@@ -54,6 +60,13 @@
   <g transform="translate({x} {y})"><rect x="-4" y="-10" width="8" height="10" rx="3" fill={c} /><circle cx="0" cy="-14" r="3.6" fill="#f6d9b8" />{#if extra === 'crown'}<polygon points="-4,-16 -4,-21 -2,-18 0,-22 2,-18 4,-21 4,-16" fill="#ffd24a" /><path d="M-3 -13 h6 l-3 6 z" fill="#fff" />{/if}</g>
 {/snippet}
 
+{#snippet house(x, y, k, c)}
+  <g transform="translate({x} {y}) scale({k})">
+    <rect x="-13" y="-16" width="26" height="17" fill="#8a6240" /><polygon points="-17,-15 0,-31 17,-15" fill={c} />
+    <rect x="-9" y="-9" width="7" height="10" fill="#4a3020" /><rect x="3" y="-12" width="6" height="6" fill="#ffe27a" />
+  </g>
+{/snippet}
+
 {#snippet tower(x, y, k)}
   <g transform="translate({x} {y}) scale({k})">
     <polygon points="-11,0 -3,-88 3,-88 11,0" fill="#a9d6f2" /><polygon points="0,-88 0,0 11,0 3,-88" fill="#7fb2d8" />
@@ -61,12 +74,12 @@
   </g>
 {/snippet}
 
-<div class="scene s{n}" class:closing role="presentation" onpointerdown={tap}>
+<div class="scene s{n}" class:day class:closing role="presentation" onpointerdown={tap}>
   <svg viewBox={tall ? '75 0 230 200' : '0 0 360 200'} preserveAspectRatio={tall ? 'xMidYMax meet' : 'xMidYMax meet'} aria-hidden="true">
     <defs>
       <linearGradient id="sky{n}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color={n === 11 ? '#7cc4f0' : '#0b0a22'} />
-        <stop offset="1" stop-color={n === 11 ? '#ffe3ec' : '#24306a'} />
+        <stop offset="0" stop-color={n === 13 ? '#5a6fc0' : day ? '#7cc4f0' : '#0b0a22'} />
+        <stop offset="1" stop-color={n === 13 ? '#ffc59a' : day ? '#ffe3ec' : '#24306a'} />
       </linearGradient>
       <radialGradient id="glow{n}">
         <stop offset="0" stop-color="#fff3c0" />
@@ -85,7 +98,7 @@
     </defs>
 
     <rect x="-300" width="960" height="200" fill="url(#sky{n})" />
-    {#if n !== 11}{#each STARS as s}<circle class="star" cx={s.x} cy={s.y} r={s.r} style="animation-delay:{s.d}s" />{/each}{/if}
+    {#if !day}{#each STARS as s}<circle class="star" cx={s.x} cy={s.y} r={s.r} style="animation-delay:{s.d}s" />{/each}{/if}
 
     {#if n === 2}
       <!-- 明かりのともる村が吹雪にのまれ、人々がちりぢりになる -->
@@ -194,10 +207,58 @@
       {#each [[-1, 0], [-1, 1], [-1, 2], [1, 0], [1, 1], [1, 2]] as [d, i], j}
         <g class="join" style="--dx:{d * 120}px;animation-delay:{1 + i * 0.3}s"><g class="hop" style="animation-delay:{j * 0.1}s">{@render person(190 + d * (20 + i * 18), 183 + (i % 2) * 5, COATS[j % 5])}</g></g>
       {/each}
+    {:else if n === 12}
+      <!-- 村の子どもたちを乗せた舟が、王の待つ島へ向かう -->
+      <circle cx="120" cy="40" r="34" fill="url(#glow{n})" />
+      <rect x="-300" y="126" width="960" height="74" fill="#5fb0d8" />
+      <path d="M-300 126 h960 v2 h-960 z" fill="#d6f2fb" />
+      <!-- 遠くの村 -->
+      <path d="M-300 130 V112 C -160 96, 40 96, 132 118 C 146 122, 154 126, 160 130 Z" fill="#8fc49a" />
+      {#each VILLAGE as [x, y, k, c]}{@render house(x, y, k, c)}{/each}
+      {#each [[150, 148], [186, 162], [120, 170], [90, 152], [206, 186], [40, 176]] as [x, y], i}<path class="ripple" style="animation-delay:{i * 0.4}s" d="M{x} {y} q6 -4 12 0 t12 0" fill="none" stroke="#d6f2fb" stroke-width="1.8" stroke-linecap="round" />{/each}
+      <!-- 塔の島 -->
+      <path d="M206 200 C 212 172, 232 158, 268 154 C 330 150, 480 156, 660 160 V200 Z" fill="#7fbf6a" />
+      {@render tower(282, 160, 1)}
+      <circle class="flame" cx="282" cy="52" r="26" fill="url(#glow{n})" /><path class="flame" d="M275 56 q-6 -13 8 -24 q13 11 7 24 z" fill="#ff9a3a" />
+      {#each FLOWERS.filter((f) => f.x > 226) as f}<circle class="flower" cx={f.x} cy={f.y} r="2" fill={f.c} style="animation-delay:{f.d}s" />{/each}
+      <g transform="translate(248 176) scale(1.25)"><path class="wave" d="M-3 -8 l-6 -9" stroke="#2f5fb8" stroke-width="3" stroke-linecap="round" />{@render person(0, 0, '#2f5fb8', 'crown')}</g>
+      <g class="boat"><g class="rock">
+        {#each [-18, -2, 14] as x, i}<g transform="translate({x} 1) scale(.8)"><path class="wave" style="animation-delay:{i * 0.15}s" d="M3 -8 l6 -9" stroke={COATS[i]} stroke-width="3" stroke-linecap="round" />{@render person(0, 0, COATS[i])}</g>{/each}
+        <path d="M-32 -4 H32 Q26 12 14 12 H-14 Q-26 12 -32 -4 Z" fill="#8a5a36" /><path d="M-32 -4 H32 L31 -1 H-31 Z" fill="#c08a56" />
+        <path class="oar" d="M-20 -8 L-36 14" stroke="#d8a870" stroke-width="2.4" stroke-linecap="round" />
+      </g></g>
+    {:else if n === 13}
+      <!-- 夕ぐれの塔のふもと。王が、大きくなった子に灯を分ける -->
+      <rect x="-300" y="126" width="960" height="40" fill="#8a7fc0" /><path d="M-300 126 h960 v2 h-960 z" fill="#ffd9b8" />
+      <circle cx="116" cy="118" r="40" fill="url(#glow{n})" /><path d="M100 126 a16 16 0 0 1 32 0 z" fill="#fff0c0" />
+      {#each [[96, 134, 40], [104, 141, 24], [92, 149, 48]] as [x, y, w], i}<rect class="ripple" style="animation-delay:{i * 0.4}s" {x} {y} width={w} height="2" rx="1" fill="#ffe3b0" />{/each}
+      <path d="M-300 200 V166 C -40 154, 340 146, 660 158 V200 Z" fill="#6aa562" />
+      {@render tower(262, 162, 1.1)}
+      <circle class="flame" cx="262" cy="40" r="28" fill="url(#glow{n})" /><path class="flame" d="M255 45 q-6 -13 7 -24 q13 11 7 24 z" fill="#ff9a3a" />
+      {#each FLOWERS as f}<circle class="flower" cx={f.x} cy={f.y + 2} r="2" fill={f.c} style="animation-delay:{f.d}s" />{/each}
+      <g transform="translate(214 184) scale(1.7)"><path d="M-3 -7 L-11 -11" stroke="#2f5fb8" stroke-width="3" stroke-linecap="round" />{@render person(0, 0, '#2f5fb8', 'crown')}</g>
+      <g transform="translate(168 185) scale(1.55)"><path d="M3 -7 L11 -11" stroke={COATS[0]} stroke-width="3" stroke-linecap="round" />{@render person(0, 0, COATS[0])}</g>
+      <g class="give"><circle class="flame" cx="0" cy="0" r="24" fill="url(#glow{n})" /><path class="flame" d="M-5 5 q-5 -10 6 -19 q10 9 5 19 z" fill="#ffb24a" /><path class="flame" d="M-2 5 q-2 -6 3 -10 q5 4 2 10 z" fill="#fff2b0" /></g>
+      {#each [[134, 187, 1], [114, 190, 2]] as [x, y, c], i}<g class="hop" style="animation-delay:{i * 0.15}s"><g transform="translate({x} {y}) scale(1.35)">{@render person(0, 0, COATS[c])}</g></g>{/each}
+    {:else if n === 14}
+      <!-- 夜。塔のてっぺんで、王と新しい灯守りたちが海の灯を守る。海のむこうに村の明かり -->
+      <rect x="-300" y="142" width="960" height="58" fill="#2f5688" /><path d="M-300 142 h960 v1.6 h-960 z" fill="#7fb0d8" />
+      <path d="M-300 146 V132 C -200 118, 20 118, 120 134 C 130 137, 136 141, 140 146 Z" fill="#24406a" />
+      <path d="M660 146 V130 C 480 116, 330 122, 262 138 C 256 140, 252 143, 250 146 Z" fill="#24406a" />
+      {#each [[80, 133], [92, 136], [104, 134], [116, 138], [60, 131], [30, 130], [-10, 129], [-60, 131], [278, 138], [294, 134], [312, 136], [350, 131], [400, 130]] as [x, y], i}<circle class="star" cx={x} cy={y} r="1.7" style="fill:#ffd27a;animation-delay:{i * 0.3}s" />{/each}
+      {#each [[96, 152], [108, 159], [284, 154], [300, 160]] as [x, y], i}<rect class="ripple" style="animation-delay:{i * 0.4}s" {x} {y} width="14" height="1.6" rx=".8" fill="#ffd27a" />{/each}
+      <polygon class="ray r1" points="190,84 -120,40 -120,96" fill="#fff3b0" /><polygon class="ray r2" points="190,84 500,40 500,96" fill="#fff3b0" />
+      <polygon points="146,200 156,128 224,128 234,200" fill="#a9d6f2" /><polygon points="190,128 224,128 234,200 190,200" fill="#7fb2d8" />
+      <polygon points="136,122 244,122 236,132 144,132" fill="#d8f2ff" />
+      <circle class="flame" cx="190" cy="88" r="62" fill="url(#glow{n})" />
+      <path d="M176 122 h28 l-5 -13 h-18 z" fill="#5a4a44" /><path class="flame" d="M178 110 q-9 -21 13 -40 q21 19 11 40 z" fill="#ff9a3a" /><path class="flame" d="M185 110 q-4 -11 6 -20 q10 9 5 20 z" fill="#fff2b0" />
+      <g transform="translate(222 122) scale(1.25)">{@render person(0, 0, '#2f5fb8', 'crown')}</g>
+      <g transform="translate(160 122) scale(1.15)">{@render person(0, 0, '#4a8ad8')}</g>
+      <g transform="translate(145 122) scale(1.1)">{@render person(0, 0, '#6aa8e8')}</g>
     {/if}
   </svg>
 
-  {#if n !== 11}<div class="snow">{#each SNOW as f}<i style="left:{f.x}%;animation-delay:{f.d}s;animation-duration:{f.s}s;--z:{f.z}"></i>{/each}</div>{/if}
+  {#if n < 11}<div class="snow">{#each SNOW as f}<i style="left:{f.x}%;animation-delay:{f.d}s;animation-duration:{f.s}s;--z:{f.z}"></i>{/each}</div>{/if}
   <div class="bars"><div class="bar top"></div><div class="bar bot"></div></div>
   <div class="cap">
     {#each lines as l, i}<p class:last={i === lines.length - 1} style="animation-delay:{0.5 + i * LINE_S}s;animation-duration:{LINE_S}s">{l}</p>{/each}
@@ -209,7 +270,8 @@
     position: absolute; inset: 0; z-index: 12; overflow: hidden; background: #0b0a22; cursor: pointer;
     animation: scin .6s ease-out both;
   }
-  .scene.s11 { background: #7cc4f0; }
+  .scene.day { background: #7cc4f0; }
+  .scene.s13 { background: #5a6fc0; }
   .scene.closing { animation: scout .45s ease-in forwards; }
   @keyframes scin { from { opacity: 0; } }
   @keyframes scout { to { opacity: 0; } }
@@ -279,6 +341,24 @@
   @keyframes join { from { transform: translateX(var(--dx)); opacity: 0; } 30% { opacity: 1; } to { transform: none; } }
   .flower { animation: bloom 1s ease-out both; }
   @keyframes bloom { from { transform: scale(0); } }
+
+  /* 12: 舟が島へ */
+  .boat { animation: boat 9.4s ease-out both; }
+  @keyframes boat { from { transform: translate(104px, 144px) scale(.6); } to { transform: translate(172px, 178px); } }
+  .rock { animation: rock 1.8s ease-in-out infinite alternate; }
+  @keyframes rock { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg) translateY(1.5px); } }
+  .oar { transform-origin: 20px -8px; animation: oar 1.1s ease-in-out infinite alternate; }
+  @keyframes oar { from { transform: rotate(-14deg); } to { transform: rotate(22deg); } }
+  .ripple { animation: tw 1.8s ease-in-out infinite alternate; }
+  .wave { transform-box: fill-box; transform-origin: 0 100%; animation: wavehand .5s ease-in-out infinite alternate; }
+  @keyframes wavehand { from { transform: rotate(-26deg); } to { transform: rotate(18deg); } }
+
+  /* 13: 灯が王の手から子の手へ */
+  .give { animation: give 9.4s ease-in-out both; }
+  @keyframes give { 0%, 50% { transform: translate(196px, 163px); } 72%, 100% { transform: translate(186px, 165px); } }
+
+  /* 14: 灯台のように海を照らす */
+  .ray { opacity: .2; transform-origin: 190px 84px; animation: beam 6s ease-in-out infinite alternate; }
 
   .snow { position: absolute; inset: 0; pointer-events: none; }
   .snow i {
