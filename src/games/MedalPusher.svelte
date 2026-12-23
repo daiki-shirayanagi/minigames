@@ -2,6 +2,8 @@
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
 
+  import { JEWELS, TRACK, KEYS_MAX } from './medal/jewels.js';
+
   let { game } = $props();
 
   const store = {
@@ -23,10 +25,13 @@
   let bannerKey = $state(0);
   let holding = $state(false);
   let dbg = $state(false);
+  let red = $state(0), blue = $state(0), keys = $state(0), pos = $state(0);
+  let lottery = $state(null);
   let bannerTimer, bumpTimer;
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; },
+    lottery(l) { lottery = l; if (l) banner = null; },
     bump() { bumping = true; clearTimeout(bumpTimer); bumpTimer = setTimeout(() => (bumping = false), 120); },
     banner(title, kind, sub = '') {
       banner = { title, kind, sub }; bannerKey++;
@@ -87,19 +92,45 @@
     <button class="btn btn--icon" onclick={toggleMute} aria-label={muted ? '音を出す' : 'ミュート'}>{muted ? '🔇' : '🔊'}</button>
   </div>
 
+  <div class="board">
+    <div class="jps">
+      <span class="jp red">RED JP <b>{red}</b></span>
+      <span class="jp blue">BLUE JP <b>{blue}</b></span>
+      <span class="keys" role="img" aria-label="カギ {keys} / {KEYS_MAX}">
+        {#each { length: KEYS_MAX } as _, i}<i class:got={i < keys}>🗝️</i>{/each}
+      </span>
+    </div>
+    <ol class="track" aria-label="キャラバンすごろく">
+      {#each TRACK as sq, i}
+        <li class:here={i === pos} class:push={sq.push} class:goal={i === TRACK.length - 1}>
+          {#if i === pos}<span class="camel">🐪</span>{/if}
+          <span class="sq">{sq.push ? `P${sq.push}` : sq.coins}</span>
+        </li>
+      {/each}
+    </ol>
+  </div>
+
   <div class="stage" bind:this={wrap}>
     <canvas bind:this={canvas}></canvas>
-    {#if loading}<div class="cover"><p>筐体を組み立て中…</p></div>{/if}
+    {#if loading}<div class="cover"><p>宮殿の扉をひらいています…</p></div>{/if}
     {#if error}<div class="cover"><p>読み込みに失敗しました<br /><small>{error}</small></p></div>{/if}
     {#if dbg}
       <div class="debug">
         <button onclick={() => api?.debug.tower()}>タワー</button>
-        <button onclick={() => api?.debug.ball(true)}>BIGボール</button>
-        <button onclick={() => api?.debug.ball(false)}>ボール</button>
-        <button onclick={() => api?.debug.reward(false)}>ボーナス</button>
-        <button onclick={() => api?.debug.reward(true)}>JACKPOT</button>
+        <button onclick={() => api?.debug.push()}>プッシュ</button>
+        {#each Object.entries(JEWELS) as [kind, j]}
+          <button style="border-color:{j.color}" onclick={() => api?.debug.win(kind)}>{kind}</button>
+        {/each}
         <button onclick={() => api?.debug.bonus(50)}>コイン×50</button>
         <button onclick={() => api?.debug.credits(100)}>+100枚</button>
+      </div>
+    {/if}
+    {#if lottery}
+      <div class="lottery" class:done={lottery.done} style="--jewel:{lottery.color}">
+        <strong>{lottery.title}</strong>
+        <div class="cells">
+          {#each lottery.cells as c, i}<span class:at={i === lottery.at}>{c}</span>{/each}
+        </div>
       </div>
     {/if}
     {#if banner}
@@ -126,7 +157,7 @@
       onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
       oncontextmenu={(e) => e.preventDefault()}
     >メダル投入</button>
-    <p class="hint">押しっぱなしで連続投入 ／ バーの振れに合わせて狙おう（Space でも可）</p>
+    <p class="hint">押しっぱなしで連続投入 ／ ジュエルを落とすと、色ごとの抽選（Space でも可）</p>
   </div>
 </div>
 
@@ -146,8 +177,47 @@
   .stage {
     position: relative; flex: 1; min-height: 0;
     border-radius: var(--r-md); overflow: hidden;
-    background: var(--bg-deep); box-shadow: var(--lift), 0 0 0 3px var(--line);
+    background: var(--bg-deep); box-shadow: var(--lift), 0 0 0 3px #c98f2c, 0 0 0 5px #5a1030;
   }
+  /* ジャックポット・カギ・すごろく */
+  .board {
+    display: flex; flex-direction: column; gap: 14px; padding: 6px 8px 8px;
+    border-radius: var(--r-md); border: 2px solid #c98f2c;
+    background: linear-gradient(#4d1033, #2a0d3f);
+  }
+  .jps { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--fs-xs); font-weight: 800; white-space: nowrap; }
+  .jp { padding: 2px 10px; border-radius: var(--r-pill); color: #fff; }
+  .jp b { font-size: var(--fs-md); font-weight: 900; color: #ffe9a3; font-variant-numeric: tabular-nums; }
+  .jp.red { background: #b3122f; }
+  .jp.blue { background: #1a49c4; }
+  .keys { display: flex; font-size: 13px; }
+  .keys i { font-style: normal; opacity: .28; filter: grayscale(1); }
+  .keys i.got { opacity: 1; filter: none; }
+  .track { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
+  .track li {
+    position: relative; flex: 1; min-width: 0; height: 26px; display: grid; place-items: center;
+    border-radius: 6px; background: #14206b; color: #ffe9a3; font-size: 12px; font-weight: 900;
+    box-shadow: inset 0 0 0 1px rgba(240, 190, 74, .45);
+  }
+  .track li.push { background: #6a2bc0; color: #fff; }
+  .track li.goal { background: #f0be4a; color: #3a0d1e; }
+  .track li.here { box-shadow: 0 0 0 2px #ffe9a3, 0 0 12px #ffd23f; }
+  .camel { position: absolute; top: -13px; left: 50%; transform: translateX(-50%) scaleX(-1); font-size: 17px; line-height: 1; }
+  .lottery {
+    position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%);
+    width: min(94%, 420px); padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    border-radius: var(--r-md); border: 3px solid #f0be4a; background: rgba(38, 10, 48, .92);
+    box-shadow: 0 0 28px var(--jewel); pointer-events: none;
+  }
+  .lottery strong { font-weight: 900; font-size: var(--fs-md); color: #ffe9a3; }
+  .cells { display: flex; gap: 5px; width: 100%; }
+  .cells span {
+    flex: 1; min-width: 0; height: 46px; display: grid; place-items: center; white-space: nowrap;
+    border-radius: 10px; background: #14206b; color: #fff; font-weight: 900; font-size: 14px;
+  }
+  .cells .at { background: var(--jewel); box-shadow: 0 0 0 3px #fff; color: #fff; text-shadow: 0 1px 3px #000; }
+  .done .at { animation: hit .18s steps(2) infinite; }
+  @keyframes hit { 50% { filter: brightness(1.7); } }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .debug {
     position: absolute; top: 8px; left: 8px; right: 8px; z-index: 2;
@@ -174,12 +244,12 @@
   }
   .banner strong {
     font-size: clamp(2rem, 9vw, 3.5rem); font-weight: 900; letter-spacing: .04em;
-    color: #fff; -webkit-text-stroke: 2px #17143a;
-    text-shadow: 0 0 18px var(--glow), 0 4px 0 #17143a;
+    color: #fff; -webkit-text-stroke: 2px #3a0d1e;
+    text-shadow: 0 0 18px var(--glow), 0 4px 0 #3a0d1e;
   }
   .banner span { font-weight: 800; font-size: var(--fs-md); color: #fff; background: rgba(15,13,43,.7); padding: 2px 12px; border-radius: var(--r-pill); }
-  .banner.small { --glow: #5fe1ff; }
-  .banner.big { --glow: #ff5d8f; animation-duration: 2.6s; }
+  .banner.small { --glow: #ffb52e; }
+  .banner.big { --glow: #ff2f55; animation-duration: 2.6s; }
   .banner.big strong { color: #ffd23f; font-size: clamp(2.4rem, 12vw, 4.5rem); }
   @keyframes pop {
     0% { transform: translate(-50%, -50%) scale(.3); opacity: 0; }
@@ -196,4 +266,12 @@
   .drop.holding { transform: translateY(4px); box-shadow: 0 0 0 var(--bg-deep); filter: brightness(1.1); }
   .drop:disabled { opacity: .5; }
   .hint { text-align: center; color: var(--text-dim); font-size: var(--fs-xs); }
+  /* 横持ちのスマホ: 台を左いっぱい、表示と操作を右に寄せる */
+  @media (orientation: landscape) and (max-height: 560px) {
+    .game { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 380px); }
+    .stage { grid-area: 1 / 1 / -1 / 2; }
+    .topbar, .board, .controls { grid-column: 2; }
+    .controls { align-self: end; }
+    .topbar .pill { padding: 0 var(--s-2); white-space: nowrap; }
+  }
 </style>

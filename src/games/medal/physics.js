@@ -6,6 +6,8 @@
 //   ・盤面の下をプッシャー(kinematic)が前後し、手前のステージ上のコインを押し出す。
 //   ・ステージ前縁から落ちたコインがペイアウト。
 
+import { JEWELS } from './jewels.js';
+
 export const C = {
   G: -32,
   DT: 1 / 120,
@@ -20,6 +22,7 @@ export const C = {
   stageBack: -1.3,
 
   pusherTop: 0.32,
+  pushExtra: 1.6,       // ボーナスプッシュの時に余分に前へ伸びる量
   pusherC: 0.6, pusherA: 0.9, pusherT: 4.0,   // 前面 z = C + A*sin(...)。引っ込んでも奥の壁からコイン1枚分残る
 
   slotX: 0, slotY: 10.35,          // コイン吐き出し位置
@@ -32,7 +35,6 @@ export const C = {
   coinR: 0.5, coinHH: 0.065,
   ballSmall: 0.55, ballBig: 0.8,
 
-  ballRoll: 7, ballRollBig: 4.5,
   rampZ0: 6.2, rampH: 0.14,   // 前縁手前の上り坂（z0 から前縁まで高さ rampH まで上がる）
   // コインタワー: 中心は空洞。六角形の角と辺の中点に交互に6枚ずつ積む。テーブル下の昇降口からせり上がる。
   towerRigid: false,                     // true: 立っている間は1つの剛体 / false: 1枚ずつ物理で積む
@@ -230,15 +232,16 @@ export function createSim(RAPIER, hooks = {}) {
     const i = sim.coins.indexOf(c);
     if (i >= 0) sim.coins.splice(i, 1);
   }
-  function makeBall(big, x, y) {
-    const r = big ? C.ballBig : C.ballSmall;
+  // ジュエル（形は球で近似）。転がり続けて勝手に落ちないよう減衰を強めにし、メダルに押されて進むようにする
+  function makeBall(kind, x, y, z = C.laneC) {
+    const big = JEWELS[kind].big, r = big ? C.ballBig : C.ballSmall;
     const body = world.createRigidBody(
-      RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, C.laneC).setLinearDamping(0.05).setAngularDamping(0.3));
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setLinearDamping(0.1).setAngularDamping(1.5));
     const col = world.createCollider(
       RAPIER.ColliderDesc.ball(r).setRestitution(0.5).setFriction(0.3).setDensity(big ? 2.2 : 1.6)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body);
     info.set(col.handle, 'ball');
-    const ball = { id: nextId++, big, r, body, col, age: 0, slow: 0 };
+    const ball = { id: nextId++, kind, big, r, body, col, age: 0, slow: 0 };
     sim.balls.push(ball);
     return ball;
   }
@@ -287,15 +290,15 @@ export function createSim(RAPIER, hooks = {}) {
     }
     return false; // 空きがなければ次のステップで出し直す
   }
-  sim.spawnBall = (big) => {
+  sim.spawnBall = (kind) => {
+    const big = JEWELS[kind].big;
     const probe = new RAPIER.Ball((big ? C.ballBig : C.ballSmall) + 0.15);
     if (big) {
       // テーブルの上空のランダムな位置から落とす
       for (let i = 0; i < 16; i++) {
         const x = rnd(-3.8, 3.8), z = rnd(1.5, 6.0), y = 8.5;
         if (!isFree(x, y, probe, { x: 0, y: 0, z: 0, w: 1 }, z)) continue;
-        const b = makeBall(true, x, y);
-        b.body.setTranslation({ x, y, z }, true);
+        const b = makeBall(kind, x, y, z);
         b.body.setLinvel({ x: rnd(-1, 1), y: -2, z: rnd(-0.5, 0.5) }, true);
         b.body.setAngvel({ x: rnd(-3, 3), y: rnd(-3, 3), z: rnd(-3, 3) }, true);
         hooks.ballSpawn?.(b);
@@ -307,7 +310,7 @@ export function createSim(RAPIER, hooks = {}) {
       const side = Math.random() < 0.5 ? -1 : 1;
       const x = side * rnd(1.9, 4.0);
       if (!isFree(x, 9.0, probe, { x: 0, y: 0, z: 0, w: 1 })) continue;
-      const b = makeBall(big, x, 9.0);
+      const b = makeBall(kind, x, 9.0);
       b.body.setLinvel({ x: -side * 1.0, y: -1, z: 0 }, true);
       hooks.ballSpawn?.(b);
       return b;
@@ -352,6 +355,24 @@ export function createSim(RAPIER, hooks = {}) {
     sim.stats.payouts = 0;
     sim.impacts.length = 0;
   };
+
+  // 開始時にステージへジュエルを置く。落ち着く間に落ちた分は抽選しない
+  sim.fillJewels = (kinds) => {
+    const saved = [hooks.payout, hooks.ballOut];
+    hooks.payout = hooks.ballOut = null;
+    for (const k of kinds) {
+      makeBall(k, rnd(-4, 4), 2.6, rnd(2.0, 5.6));
+      for (let s = 0; s < 40; s++) step();
+    }
+    for (let s = 0; s < 120; s++) step();
+    [hooks.payout, hooks.ballOut] = saved;
+    sim.stats.payouts = 0;
+    sim.impacts.length = 0;
+  };
+  // ボーナスプッシュ: 次に前へ出る時から n 回、いつもより奥まで押す
+  sim.pushQueue = 0;
+  sim.pushing = false;
+  sim.queuePush = (n) => { sim.pushQueue += n; };
 
   // ---------- タワー ----------
   // 普段からテーブル下のエレベーター台にタワーを積んで待機させておき（ハッチは閉じて床と面一）、
@@ -466,7 +487,13 @@ export function createSim(RAPIER, hooks = {}) {
     sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
 
     // プッシャー
-    const pz = C.pusherC + C.pusherA * Math.sin((sim.t / C.pusherT) * Math.PI * 2);
+    const ps = Math.sin((sim.t / C.pusherT) * Math.PI * 2);
+    if (ps > 0 && !(sim.pushPrev > 0) && sim.pushQueue > 0 && !sim.towerBusy()) {
+      sim.pushQueue--; sim.pushing = true;
+      hooks.push?.();
+    } else if (ps <= 0) sim.pushing = false;
+    sim.pushPrev = ps;
+    const pz = C.pusherC + C.pusherA * ps + (sim.pushing ? C.pushExtra * ps : 0);
     sim.pusherZ = pz;
     pusher.setNextKinematicTranslation({ x: 0, y: C.pusherTop / 2, z: pz - 3.0 });
     // バー
@@ -549,17 +576,7 @@ export function createSim(RAPIER, hooks = {}) {
           b.body.applyImpulse({ x: (Math.random() < 0.5 ? -1 : 1) * rnd(1.5, 3) * m, y: rnd(2.5, 4) * m, z: 0 }, true);
         }
       }
-      if (!inLane && p.y > 0 && p.x > -W) {
-        // ステージ上で止まり続けたら前へ軽く押す
-        const v = b.body.linvel();
-        if (Math.hypot(v.x, v.z) < 0.2) b.still = (b.still || 0) + dt; else b.still = 0;
-        if (b.still > 4) { b.still = 0; const m = b.body.mass(); b.body.applyImpulse({ x: rnd(-0.5, 0.5) * m, y: 2 * m, z: 2.5 * m }, true); }
-      }
-      // ステージ上では緩い前傾斜があるように転がす（パイルに埋もれて動かないのを防ぐ）
-      if (p.z > C.laneZ1 + 0.3 && p.y < 1.6 && p.y > 0) {
-        b.body.applyImpulse({ x: 0, y: 0, z: b.body.mass() * (b.big ? C.ballRollBig : C.ballRoll) * dt }, true);
-      }
-      if ((p.y < -1.3 && p.z > C.stageEdge - 0.5) || b.age > 90 || p.y < -6) {
+      if ((p.y < -1.3 && p.z > C.stageEdge - 0.5) || p.y < -6) {
         hooks.ballOut?.(b, p);
         removeBall(b);
       }
