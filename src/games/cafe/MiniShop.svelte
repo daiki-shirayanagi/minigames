@@ -1,0 +1,202 @@
+<script>
+  // パン屋・花屋・洋食屋・本屋の1日。遊びの決まりは shops/*.js、並べ方は shop3d.js。ここは指の操作と、上に重ねる文字
+  import { onMount, untrack } from 'svelte';
+  import * as C from './shops/core.js';
+  import { DEFS, SHOP_OF } from './story.js';
+  import { orderOf as bakeOrder, MENU as BM } from './shops/bakery.js';
+  import { orderOf as grillOrder, MENU as GM } from './shops/grill.js';
+  import { REQS } from './shops/flower.js';
+  import { GENRE, MOOD, LEN } from './shops/book.js';
+  import { createShopScene, shopIcons, loadFiles } from './shop3d.js';
+  import { ICONS } from './icons.svelte.js';
+  import { CAST } from './people.js';
+  import Person from './Person.svelte';
+  import Bar from './Bar.svelte';
+
+  let { S, day, goal, ui, stop = false } = $props();
+  const { audio, say } = ui;
+  const D = DEFS[S.id], yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
+  let how = $state(!S.seenHow), card = $state(null), hint = $state(null);
+  let fx = $state([]), drags = $state([]);
+  let root, stageEl = $state(), canvas = $state(), scene = $state.raw(null), frame = $state(0);
+  let now = 0, lastAct = 0, sndAt = 0;
+  const running = $derived(!stop && !how && !card && S.phase === 'open');
+  const canBuy = $derived(C.shopList(D, S).some((x) => S.coins >= x.price));
+  const orderOf = { bakery: bakeOrder, grill: grillOrder }[S.id];
+  const KEYS = S.id === 'bakery' ? Object.fromEntries(Object.keys(BM).map((k) => [k, 'bread:' + k])) : S.id === 'grill' ? Object.fromEntries(Object.keys(GM).map((k) => ['g_' + k, 'dish:' + k])) : {};
+  const icon = (k) => ICONS[S.id === 'grill' ? 'g_' + k : k];
+  const items = $derived((frame, scene ? D.view(S) : []));
+  const worker = $derived(D.SHOP.find((x) => x.id === 'staff'));
+  const patColor = (r) => (r > 0.5 ? '#5ccf7a' : r > 0.25 ? '#ffc43d' : '#ff5d5d');
+  const pr = (k) => (frame, scene?.project(k));
+  function ois(c) { const o = orderOf(c), l = [...o.left], m = [...o.coming]; return o.all.map((k) => { let i = l.indexOf(k); if (i >= 0) { l.splice(i, 1); return { k, s: '' }; } i = m.indexOf(k); if (i >= 0) { m.splice(i, 1); return { k, s: 'coming' }; } return { k, s: 'got' }; }); }
+  const TAG = { g: (v) => GENRE[v].join(''), m: (v) => MOOD[v].join(''), l: (v) => LEN[v][1] };
+
+  // ---------- 指 ----------
+  const local = (x, y) => { const r = stageEl.getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
+  const okTo = (src, id) => C.check(D, S, src, id).ok;
+  function stageDown(e) {
+    if (!scene || !running || e.button > 0 || drags.length >= 2) return;
+    const l = local(e.clientX, e.clientY), src = scene.pick(l.x, l.y);
+    if (!src || drags.some((d) => d.src === src)) return;
+    e.preventDefault(); audio.unlock(); stageEl.setPointerCapture?.(e.pointerId);
+    drags.push({ id: e.pointerId, src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, over: null, live: C.canDrag(D, S, src), holding: false });
+  }
+  function move(e) {
+    const d = drags.find((x) => x.id === e.pointerId); if (!d) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.moved && Math.hypot(d.x - d.sx, d.y - d.sy) > 8) d.moved = true;
+    if (d.moved && d.live) { const l = local(d.x, d.y), z = scene.zoneAt(l.x, l.y, d.src); d.over = z.find((id) => okTo(d.src, id)) || z[0] || null; }
+  }
+  function up(e) {
+    const d = drags.find((x) => x.id === e.pointerId); if (!d) return;
+    drags = drags.filter((x) => x !== d); lastAct = now; hint = null;
+    let r;
+    if (!d.moved) {
+      r = D.tap?.(S, d.src, emit);
+      if (r?.card) { card = r.card; audio.play('tap'); return; }
+      if (!r && d.live) say('ドラッグして運ぼう');
+    } else if (d.live && d.over && !d.held && C.canDrag(D, S, d.src)) { r = C.drop(D, S, d.src, d.over, emit); if (r?.hold) return; }
+    if (r && !r.ok && r.msg) { say(r.msg); audio.play('no'); }
+  }
+
+  // ---------- できごと ----------
+  let fxId = 0;
+  function addFx(cid, text, kind) { const id = ++fxId; fx = [...fx, { id, cid, text, kind }]; setTimeout(() => (fx = fx.filter((f) => f.id !== id)), 1500); }
+  function emit(e, x) {
+    if (e === 'pay') { const c = S.cust.find((c) => c.id === x.cid); addFx(x.cid, (c?.hearts != null ? '♥'.repeat(c.hearts) + ' ' : '') + '+' + yen(x.amount), x.tip > 0 ? 'tip' : ''); audio.play('pay'); return; }
+    if (e === 'open') { say('開店！ いらっしゃいませ'); audio.play('arrive'); return; }
+    if (e === 'angry') addFx(x, '帰っちゃった…', 'bad');
+    if (e === 'close') { ui.end(); }
+    audio.play({ staffServe: 'give', angry0: 'no', stale: 'no' }[e] || e);
+  }
+  function closeHow() { how = false; S.seenHow = true; audio.unlock(); lastAct = now; ui.save(); }
+
+  onMount(() => {
+    window.__cafeAdv = () => (running ? D.advise(S) : null); // 自動テスト用
+    window.__cafeAt = (k) => { const p = scene?.project(k), r = stageEl?.getBoundingClientRect(); return p && r ? [r.left + p.x, r.top + p.y] : null; };
+    let raf, last = performance.now(), hintT = 0;
+    const loop = (t) => {
+      raf = requestAnimationFrame(loop);
+      if (t - last < (running || drags.length ? 1000 / 75 : 1000 / 15)) return;
+      const dt = Math.min(0.1, (t - last) / 1000); last = t; now = t / 1000;
+      if (running) {
+        C.tick(D, S, dt, emit);
+        for (const d of drags) {
+          d.holding = !!(d.live && d.moved && d.over && D.hold && C.check(D, S, d.src, d.over).hold && D.hold(S, dt, d.src, d.over, emit));
+          if (d.holding) { d.held = true; if (now - sndAt > 0.45) { sndAt = now; audio.play(D.holdSnd); } }
+        }
+        // はじめの3人までと、手が止まったとき: つぎの操作を指で見せる
+        if ((hintT -= dt) <= 0) {
+          hintT = 0.3;
+          const a = !drags.length && now - lastAct > (S.served < 3 ? 0.8 : 14) ? D.advise(S) : null;
+          const key = a && (a.tap || a.from + a.to);
+          if (!a) hint = null;
+          else if (hint?.key !== key) {
+            const p1 = scene?.project('src:' + (a.tap || a.from)), p2 = a.to ? scene?.project('drop:' + a.to) : p1;
+            hint = p1 && p2 ? { key, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, tap: !!a.tap, hold: !!a.hold } : null;
+          }
+        }
+      } else hint = null;
+      if (scene) {
+        scene.sync(S, { drags: drags.filter((d) => d.moved && d.live).map((d) => ({ ...d, ...local(d.x, d.y) })), can: okTo }, dt);
+        scene.render(); frame++;
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    const vis = () => { if (document.hidden) drags = []; };
+    document.addEventListener('visibilitychange', vis);
+    return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', vis); delete window.__cafeAdv; delete window.__cafeAt; };
+  });
+  $effect(() => {
+    if (!canvas || !stageEl) return;
+    const sc = createShopScene(canvas, D), fit = () => sc.resize(stageEl.clientWidth, stageEl.clientHeight);
+    fit(); const ro = new ResizeObserver(fit); ro.observe(stageEl); scene = sc;
+    const files = { bakery: ['bread_shoku', 'bread_anpan', 'bread_croi', 'bread_melon'], grill: ['dish_hamb', 'dish_omu', 'dish_napo', 'bread_anpan'] }[S.id];
+    // 注文の絵は、モデルが読めてから作る（読めるまでは文字）
+    if (files && !untrack(() => icon(Object.keys(S.id === 'grill' ? GM : BM)[0]))) loadFiles(files).then(() => shopIcons(KEYS)).then((x) => Object.assign(ICONS, x), () => {});
+    return () => { ro.disconnect(); sc.destroy(); scene = null; };
+  });
+  const nameOf = (k) => (S.id === 'grill' ? GM : BM)[k].name;
+</script>
+
+<svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
+
+{#snippet oi(k, size)}{#if icon(k)}<img src={icon(k)} width={size} height={size} alt={nameOf(k)} draggable="false" />{:else}<small class="oin">{nameOf(k)}</small>{/if}{/snippet}
+
+<div class="shop mini" bind:this={root} class:dragging={drags.some((d) => d.moved)}>
+  <div class="col">
+    <Bar {S} {day} {goal} {ui} time={C.clockText(S)} p={C.dayProgress(S)}><span class="pk">{SHOP_OF[S.id].icon}</span></Bar>
+    <div class="stage" bind:this={stageEl} role="application" aria-label={D.name} onpointerdown={stageDown}>
+      <canvas bind:this={canvas}></canvas>
+      {#if scene && frame >= 0}
+        {#if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
+        {#if C.isPrep(S)}<div class="lo prep">仕込み時間<small>開店まで あと{C.prepLeft(S)}分</small></div>{/if}
+        {#if S.id === 'bakery' && S.next.length && !C.lastOrder(S)}
+          <div class="fore"><b>このあと</b>{#each S.next.slice(0, 3) as n, i (i)}<span>{#each n.want as k}{@render oi(k, 22)}{/each}</span>{/each}</div>
+        {/if}
+        {#each S.cust as c (c.id)}
+          {@const p = pr('cust:' + c.id)}
+          {#if p && !c.leave}
+            {@const n = D.seats(S)}
+            <div class="bub" class:say={!orderOf} class:can={drags.some((d) => d.moved && d.live && okTo(d.src, 'cust:' + c.id))} class:over={drags.some((d) => d.over === 'cust:' + c.id)} style="left:{p.x}px;top:{p.y}px;{orderOf ? '' : `width:${n > 3 ? 92 : n > 2 ? 116 : 150}px`}">
+              {#if orderOf}
+                <div class="ois" class:many={c.want.length > 3}>{#each ois(c) as o}<span class="oi {o.s}">{@render oi(o.k, 34)}{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>{/each}</div>
+              {:else if S.id === 'flower'}
+                <b>{REQS[c.want].t}</b><p>{REQS[c.want].say}</p>{#if c.coming.length}<em>ミドリが用意中</em>{/if}
+              {:else}
+                {#each c.say.slice(0, c.heard) as [k, text]}<p class="hk">{text}</p>{/each}
+                {#if c.heard < 3}<em>タップで聞く {c.heard}/3</em>{:else}<div class="ktags">{#each ['g', 'm', 'l'] as k}<span>{TAG[k](c.want[k])}</span>{/each}</div>{/if}
+              {/if}
+              <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>
+            </div>
+          {:else if p && c.mood !== 'angry' && c.mood}
+            <svg class="emo" style="left:{p.x}px;top:{p.y}px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 C4 15 1 11 3.5 6.8 C5.6 3.4 10 4 12 7.4 C14 4 18.4 3.4 20.5 6.8 C23 11 20 15 12 21 Z" fill={c.mood === 'love' ? '#ff5a7a' : c.mood === 'meh' ? '#b9aea4' : '#ffb13b'} stroke="#fff" stroke-width="1.5" /></svg>
+          {/if}
+        {/each}
+        {#each fx as f (f.id)}{@const p = pr('cust:' + f.cid)}{#if p}<div class="fx {f.kind}" style="left:{p.x}px;top:{p.y}px">{f.text}</div>{/if}{/each}
+        {#each items as v (v.id)}
+          {@const p = v.label || v.sub || v.bar != null || v.warn != null ? pr('lab:' + v.id) : null}
+          {#if p}
+            <div class="sl" style="left:{p.x}px;top:{p.y}px">
+              {#if v.bar != null}<div class="bar show"><i style="transform:scaleX({v.bar})"></i></div>{:else if v.warn != null}<div class="bar show warn"><i style="transform:scaleX({Math.min(1, v.warn)})"></i></div>{/if}
+              {#if v.label}<span class={v.chip}>{v.label}</span>{/if}{#if v.sub}<span class="sub2" class:hot={v.hot}>{v.sub}</span>{/if}
+            </div>
+          {/if}
+          {#if v.tag}{@const q = pr('tag:' + v.id)}{#if q}<div class="tag" class:hot={v.hot || /！|焼けた|ふくらんだ/.test(v.tag)} class:hr={v.tag[0] === '♥'} style="left:{q.x}px;top:{q.y}px">{v.tag}</div>{/if}{/if}
+        {/each}
+        {#if hint}
+          {#key hint.key}<div class="finger" class:tap={hint.tap} class:hold={hint.hold} style="--x1:{hint.x1}px;--y1:{hint.y1}px;--x2:{hint.x2}px;--y2:{hint.y2}px"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 30 C8 26 5 21 5 18 c0 -2 3 -2 4 0 l2 3 V5 c0 -3 4 -3 4 0 v9 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v7 c0 4 -2 7 -4 9 Z" fill="#fff" stroke="#3b2416" stroke-width="1.6" stroke-linejoin="round" /></svg></div>{/key}
+        {/if}
+      {/if}
+      {#if C.has(S, 'staff')}<div class="crew"><span class="sf" class:busy={S.fly.length > 0}><Person look={CAST[worker.look].look} mood="happy" size={30} /></span></div>{/if}
+    </div>
+    <div class="foot">
+      <button class="btn shopbtn" class:glow={canBuy} onclick={ui.grow}>🛒 お店を育てる{#if canBuy}<span class="dot"></span>{/if}</button>
+      <button class="btn recbtn" onclick={() => (how = true)}>📖 やり方</button>
+    </div>
+  </div>
+
+  {#if how}
+    <div class="ov" role="dialog" aria-label="やり方">
+      <div class="card news">
+        <div class="big">{SHOP_OF[S.id].icon}</div>
+        <h2>{SHOP_OF[S.id].kind}のやり方</h2>
+        <ol>{#each D.how as h}<li>{h}</li>{/each}</ol>
+        <p class="think">💡 {D.think}</p>
+        <button class="btn go" onclick={closeHow}>営業する</button>
+      </div>
+    </div>
+  {/if}
+  {#if card}
+    <div class="ov" role="dialog" aria-label={card.title}>
+      <button class="ovbg" aria-label="閉じる" tabindex="-1" onclick={() => (card = null)}></button>
+      <div class="card">
+        <div class="cover" style="background:#{card.color.toString(16).padStart(6, '0')}"><span>{GENRE[card.g][0]}</span><b>{card.title}</b></div>
+        <p>{card.note}</p>
+        <div class="ktags">{#each ['g', 'm', 'l'] as k}<span>{TAG[k](card[k])}</span>{/each}</div>
+        <button class="btn go" onclick={() => { card = null; lastAct = now; }}>棚にもどす</button>
+      </div>
+    </div>
+  {/if}
+</div>

@@ -76,6 +76,20 @@ export function mkCup(k) {
     g.add(w, cr, sph(0.035, 0xff4d5e)); g.children[3].position.set(0, 0.2, 0);
     return g;
   }
+  if (k === 'toast' || k === 'breadP' || k === 'sand') { // お皿の上のパン・トースト・サンドイッチ
+    g.add(cyl(0.17, 0.15, 0.02, 0xffffff).translateY(0.01));
+    const slice = (y, crust, crumb) => { const a = rbox(0.24, 0.05, 0.2, 0.02, crust); a.position.y = y; const b = rbox(0.2, 0.02, 0.16, 0.008, crumb); b.position.y = y + 0.02; g.add(a, b); };
+    if (k === 'toast') { slice(0.05, 0xb8702c, 0xe8a850); const bt = rbox(0.07, 0.03, 0.07, 0.01, 0xffe45c); bt.position.set(0.01, 0.095, 0); bt.rotation.y = 0.4; g.add(bt); }
+    if (k === 'breadP') slice(0.05, 0xc98a4a, 0xfff3dc);
+    if (k === 'sand') {
+      for (const [x, z] of [[-0.055, 0.02], [0.065, -0.02]]) {
+        const h = new THREE.Group(), tri = (y, h1, c, sc = 1) => { const t = cyl(0.12 * sc, 0.12 * sc, h1, c, 3); t.position.y = y; h.add(t); };
+        tri(0.04, 0.03, 0xfff3dc); tri(0.062, 0.016, 0x7ec850, 1.12); tri(0.08, 0.02, 0xe8483a, 1.02); tri(0.098, 0.016, 0xffd75a, 1.08); tri(0.12, 0.03, 0xfff3dc);
+        h.position.set(x, 0, z); h.rotation.y = x > 0 ? Math.PI : 0; g.add(h);
+      }
+    }
+    return g;
+  }
   if (['shotIce', 'milkIce', 'chocoIce', 'shotChocoIce', 'milkChocoIce'].includes(k)) {
     // 氷のグラス（空のグラスと同じ見た目）の底から、チョコ・エスプレッソ・泡ミルクが重なっている
     const eg = mkEmptyCup('glassIce'); eg.userData.setFill = null;
@@ -371,6 +385,15 @@ function build(scene) {
   B.choco = (() => { const b = cyl(0.1, 0.11, 0.34, 0x5a2e15); b.position.y = 0.17; const n = cyl(0.04, 0.08, 0.1, 0x5a2e15); n.position.y = 0.39; const c = cyl(0.045, 0.045, 0.05, 0xdd3333); c.position.y = 0.46;
     const l = cyl(0.111, 0.111, 0.12, 0xf2d7b0); l.position.y = 0.18; return { g: grp(b, l, n, c) }; })();
   B.dough = (() => { const b = sph(0.24, 0xe9eef2, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); b.position.y = 0.24; const d = sph(0.18, 0xf6d9a6); d.scale.y = 0.6; d.position.y = 0.25; return { g: grp(b, d) }; })();
+  B.bread = (() => { const b = rbox(0.5, 0.28, 0.32, 0.1, 0xd9984e); b.position.y = 0.16; return { g: grp(b) }; })(); // パン屋から届く食パン
+  B.veg = (() => { // 八百屋から届く野菜のかご
+    const box = rbox(0.52, 0.18, 0.4, 0.03, 0xb98a5c); box.position.y = 0.09; const g = grp(box);
+    for (const [x, z] of [[-0.13, 0.05], [-0.02, -0.08]]) { const t = sph(0.1, 0xe8483a); t.position.set(x, 0.22, z); const st = sph(0.03, 0x4f8a3a); st.position.set(x, 0.31, z); g.add(t, st); }
+    for (const [x, z, s] of [[0.13, 0.03, 0.13], [0.04, 0.1, 0.09]]) { const l = sph(s, 0x86cc56); l.position.set(x, 0.23, z); l.scale.y = 0.8; g.add(l); }
+    return { g }; })();
+  B.toaster = (() => { const b = rbox(0.5, 0.34, 0.3, 0.09, 0xf3e3c4); b.position.y = 0.17;
+    const slices = [-0.09, 0.09].map((x) => { const s = rbox(0.14, 0.2, 0.05, 0.02, 0xc98038); s.position.set(x, 0.4, 0); return s; });
+    const p = pad(0.5, 0.62, 0.34); const g = grp(b, ...slices, p); g.userData.src = 'toaster'; return { g, slices, pad: p }; })();
   // グラインダー
   B.grinder = (() => { // 木の台＋白いホッパー＋真ちゅうのハンドル（Meshy で作った案に合わせた形）
     const wood = 0xe7a654, woodD = 0xd08f3e;
@@ -503,7 +526,7 @@ function build(scene) {
     const cakes = []; for (let i = 0; i < 8; i++) { const c = mkCup('cake'); c.scale.setScalar(0.7); c.position.set(-0.24 + (i % 4) * 0.16, 0.06 + (i < 4 ? 0 : 0.0), i < 4 ? 0.1 : -0.1); cakes.push(c); }
     const g = grp(base, ...cakes, glass); g.userData.src = 'case'; return { g, cakes }; })();
   B.trash = (() => { const b = cyl(0.2, 0.16, 0.42, 0x6e7680); b.position.y = 0.21; const l = cyl(0.22, 0.22, 0.05, 0x8a929c); l.position.y = 0.44; const k = rbox(0.1, 0.04, 0.04, 0.015, 0x8a929c); k.position.y = 0.48; return { g: grp(b, l, k) }; })();
-  for (const id of ['beans', 'paper', 'cups', 'glasses', 'ice', 'milk', 'choco', 'dough']) B[id].g.userData.src = id;
+  for (const id of ['beans', 'paper', 'cups', 'glasses', 'ice', 'milk', 'choco', 'dough', 'bread', 'veg']) B[id].g.userData.src = id;
   for (const k of Object.keys(B)) scene.add(B[k].g);
   skinAll(B);
 }
@@ -522,6 +545,8 @@ const SKINS = {
   machine: { file: 'machine', h: 0.8, at: [0, 0, 0.02], hide: (o) => allBut(o, ...o.drops) },
   machine2: { file: 'machine', h: 0.8, at: [0, 0, 0.02], hide: (o) => allBut(o, ...o.drops) },
   espresso: { file: 'espresso', w: 0.74, at: [0, 0, -0.05], hide: (o) => allBut(o, o.dosed, ...o.cups, ...o.outs, ...o.drops) },
+  bread: { file: 'bread_shoku', w: 0.52 },
+  toaster: { file: 'toaster', w: 0.56, hide: (o) => allBut(o, ...o.slices, o.pad), after: (o) => o.slices.forEach((s) => (s.position.y = o.top - 0.02)) },
   oven: { file: 'oven', w: 0.66, rotY: -Math.PI / 2, hide: (o) => allBut(o, o.win) },
 };
 function skinAll(B) {
@@ -559,6 +584,9 @@ export function makeIcons(kinds, px = 128) {
   return out;
 }
 
+// shop3d.js / street3d.js と共有する部品
+export { THREE, grad, toon, loadModel, applySkin, glassMat, mesh, geo, rbox, cyl, sph, tor, grp, hex, pad, steamFx, padMat };
+
 // ---------- シーン ----------
 export function createScene(canvas) {
   // 高精細の画面（スマホ）はそれだけでなめらかなので、アンチエイリアスは使わない（GPU の負担が大きい）
@@ -581,6 +609,7 @@ export function createScene(canvas) {
   Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
   sun.shadow.bias = -0.0015;
   scene.add(sun);
+  const hemi = scene.children.find((x) => x.isHemisphereLight); let dusk = false;
 
   // 部屋
   const floor = mesh(new THREE.PlaneGeometry(14, 14), toon(0xc49a6c), 0, -1.1, 0); floor.rotation.x = -Math.PI / 2; scene.add(floor);
@@ -763,6 +792,7 @@ export function createScene(canvas) {
     if (dl !== decoLv) { decoLv = dl; for (const [lv, g] of decos) g.visible = dl >= lv; wall.material = toon(wallBase.clone().lerp(wallWarm, Math.min(1, dl / 10)).getHex()); wall.receiveShadow = false; }
     if (dl >= 9) { const m = S.clock % 720; hands.m.rotation.z = -(m % 60) / 60 * Math.PI * 2; hands.h.rotation.z = -m / 720 * Math.PI * 2; }
     if (dl >= 6) bulbs.forEach((b, i) => (b.material.emissiveIntensity = 0.45 + 0.3 * Math.sin(t * 2 + i)));
+    if (!!S.finale !== dusk) { dusk = !!S.finale; sun.color.set(dusk ? 0xffc080 : 0xffffff); sun.position.set(...(dusk ? [-6, 5, 5] : [-3, 8, 5])); hemi.color.set(dusk ? 0xffdcb4 : 0xfff4e0); hemi.intensity = dusk ? 1.3 : 1.6; }
     const { L, P, pads } = layoutOf(S); pos = P;
     for (const z of zones.values()) z.used = false;
     const shown = new Set([...L.shelf, ...L.row1, ...L.row2, ...L.front, ...L.srv]);
@@ -889,6 +919,10 @@ export function createScene(canvas) {
       W.steam.visible = pt.busy > 0; W.steam.userData.tick(t * 2);
       if (P[w]) anchors['src:' + pid] = P[w].clone().add(new THREE.Vector3(-0.07, 0.3, 0.07));
     }
+    // トースター・届いたパンと野菜
+    const ts = st.toaster;
+    B.toaster.slices.forEach((m, i) => { m.visible = ts.busy > 0 || i < ts.n; m.position.y = (B.toaster.top || 0.34) - (ts.busy > 0 ? 0.08 : -0.03); m.material = toon(ts.busy > 0 ? 0xffe2b4 : 0xc98038); });
+    B.bread.g.visible &&= st.basket.bread > 0; B.veg.g.visible &&= st.basket.veg > 0;
     // オーブン・ショーケース
     B.oven.win.visible = !B.oven.skin || st.oven.busy > 0; // モデルの窓の上に、焼いている間だけ光る窓
     B.oven.win.material = st.oven.busy ? toon(0xff9a3c, { emissive: 0xff6a00, emissiveIntensity: 0.6 + Math.sin(t * 6) * 0.2 }) : toon(0x1e1a18);
@@ -900,7 +934,7 @@ export function createScene(canvas) {
     }
     for (const o of Object.values(B)) { const u = o.g.userData; if (u.popT > 0) { u.popT -= dt; const s = 1 + Math.sin((1 - u.popT / 0.35) * Math.PI) * 0.12; const b = u.base || 1; o.g.scale.set(s * b, s * b, s * b); } else o.g.scale.setScalar(u.base || 1); }
     for (const id of L.front) { anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.45, 0)); anchors['lab:' + id] = P[id].clone().add(new THREE.Vector3(0, 0, 0.4)); }
-    for (const id of [...L.shelf, ...L.row1, ...L.row2]) if (!anchors['src:' + id] || ['grinder', 'stand', 'stove', 'machine', 'espresso', 'wand', 'wand2', 'oven'].includes(id) || L.shelf.includes(id) || id === 'server' || id === 'case' || id === 'rack' || id === 'machine2') anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.25, 0));
+    for (const id of [...L.shelf, ...L.row1, ...L.row2]) if (!anchors['src:' + id] || ['grinder', 'stand', 'stove', 'machine', 'espresso', 'wand', 'wand2', 'oven', 'toaster'].includes(id) || L.shelf.includes(id) || id === 'server' || id === 'case' || id === 'rack' || id === 'machine2') anchors['src:' + id] = P[id].clone().add(new THREE.Vector3(0, 0.25, 0));
     if (P.grinder) anchors['src:dose'] = P.grinder.clone().add(new THREE.Vector3(0.51, 0.12, 0.22));
 
     // 受け渡し台
@@ -996,7 +1030,7 @@ export function createScene(canvas) {
     updateCarry(S, V, t);
     // 空の色
     const p = G.dayProgress(S);
-    skyMat.color.set(p < 0.15 ? 0xffd9a8 : p < 0.7 ? 0x9fd4ff : p < 0.88 ? 0xff9e6b : 0x4a4a8a);
+    skyMat.color.set(S.finale ? 0xffb066 : p < 0.15 ? 0xffd9a8 : p < 0.7 ? 0x9fd4ff : p < 0.88 ? 0xff9e6b : 0x4a4a8a);
   }
   const slotMarks = [0, 1, 2, 3, 4, 5].map(() => { const m = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.01, 0.6, 2, 0.005), new THREE.MeshBasicMaterial({ color: 0xd9c09c })); scene.add(m); return m; });
   const workBoard = rbox(4.0, 0.03, 0.5, 0.015, 0xc9b294); workBoard.position.set(-0.05, 0.0, KZ); scene.add(workBoard); // 作業台
@@ -1014,7 +1048,8 @@ export function createScene(canvas) {
     if (G.isSrv(src)) return B[src].g;
     const item = G.itemOf(S, src);
     if (item) { const c = mkCup(item); c.scale.setScalar(1.7); if (item === 'shot' && G.outIdx(src) >= 0) c.children[0].visible = false; return c; } // マシンから取ったデミタスはソーサーなし
-    const map = { beans: 'beans', paper: 'paper', cups: 'cups', glasses: 'glasses', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
+    if (src === 'bread') { const c = mkCup('breadP'); c.scale.setScalar(1.7); return c; }
+    const map = { veg: 'veg', beans: 'beans', paper: 'paper', cups: 'cups', glasses: 'glasses', ice: 'ice', milk: 'milk', choco: 'choco', dough: 'dough' };
     if (src === 'beans') { const c = mkScoop(true); c.scale.setScalar(1.5); return c; }
     if (src === 'ice') { const c = mkIceScoop(true); c.scale.setScalar(1.5); return c; }
     if (src === 'milk') { const c = carton.g.clone(); c.scale.setScalar(1.1); return c; }

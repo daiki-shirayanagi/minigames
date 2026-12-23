@@ -1,49 +1,97 @@
-// ひだまりカフェ: 自動プレイでバランスを見る（node tools/cafe-bot.mjs [日数] [1ドラッグの秒数]）
-// ゲームのヒントと同じ advise() に従ってドラッグし、買える物は棚の先頭から買う。
+// ひだまりカフェ: 物語を最初から最後まで自動で遊び、日数とお金のバランスを見る
+// node tools/cafe-bot.mjs [1回の操作にかかる秒数] [-v 毎日の表も出す]
+// ゲームのヒントと同じ advise() に従って操作し、目標の物を先に、あとは安い物から買う
+import * as W0 from '../src/games/cafe/story.js';
 import * as G from '../src/games/cafe/engine.js';
+import * as C from '../src/games/cafe/shops/core.js';
+import { SCENE_IDS } from '../src/games/cafe/script.js';
 
-const DAYS = +process.argv[2] || 14;
-const REACT = +process.argv[3] || 1.2; // 1回ドラッグするのにかかる秒数
-const S = G.newState();
-const dt = 0.05;
-let cool = 0, idle = 0, drags = 0, fails = 0, holding = null;
-const bought = [];
-const rows = [];
-const failMsg = {};
-while (S.day <= DAYS) {
-  if (S.phase === 'closed') {
-    rows.push({ day: S.day, sales: S.dayStats.sales, served: S.dayStats.served, lost: S.dayStats.lost, coins: S.coins, lvl: G.storeLevel(S), deco: G.lv(S, 'deco') });
-    for (;;) { const it = G.shopList(S).find((x) => S.coins >= x.price); if (!it) break; G.buy(S, it.id); bought.push(`D${S.day} 閉店後 ${G.itemName(it, G.lv(S, it.id))}`); }
-    G.nextDay(S);
-    continue;
-  }
-  G.tick(S, dt);
-  if (holding) {
-    // 持ったまま: ケトルはドリッパーへ / サーバーはカップへ
-    const a = holding;
-    let go = false;
-    if (a.from === 'kettle') { const b = G.advise(S); go = !!b && b.from === 'kettle' && G.pour(S, dt).ok; }
-    else if (G.isSrv(a.from)) go = !G.pourCup(S, dt, +a.to.slice(5), undefined, a.from).done && ['cup', 'glassIce'].includes(S.slots[+a.to.slice(5)]);
-    if (go) continue;
-    holding = null; S.dragKettle = false; cool = 0.4;
-  }
-  cool -= dt;
-  if (cool <= 0) {
-    const it = G.shopList(S).find((x) => S.coins >= x.price + 300);
-    if (it) { G.buy(S, it.id); bought.push(`D${S.day} ${G.clockText(S)} ${G.itemName(it, G.lv(S, it.id))}`); }
-    const a = G.advise(S);
-    if (a) {
-      drags++;
-      if (a.hold) { holding = a; if (a.from === 'kettle') S.dragKettle = true; }
-      else {
-        const r = G.drop(S, a.from, a.to);
-        if (!r.ok) { fails++; const k = `${a.from}->${a.to}: ${r.msg}`; failMsg[k] = (failMsg[k] || 0) + 1; }
-      }
-      cool = REACT;
-    } else { idle += dt; cool = 0.1; }
+const REACT = +process.argv[2] || 1.4, VERB = process.argv.includes('-v');
+const dt = 0.05, fails = {}, seen = [];
+const fail = (k) => (fails[k] = (fails[k] || 0) + 1);
+
+function shopping(W, S, id, keep) {
+  const g = W0.goalOf(W), A = W0.grow(id);
+  for (let i = 0; i < 40; i++) {
+    const list = A.list(S).filter((x) => !x.locked);
+    const goalIds = (g?.parts || []).filter((p) => !p.ok && p.buy && p.shop === id).map((p) => p.buy);
+    let it = list.find((x) => goalIds.includes(x.id));
+    // 目標の物がまだ買えないなら、その前に要る物
+    if (!it && goalIds.length) { const all = A.list(S); const need = all.find((x) => goalIds.includes(x.id))?.after || []; it = list.find((x) => need.includes(x.id)); }
+    if (!it) {
+      if (goalIds.length) return;
+      const next = W0.BEATS[W.beat + 1]?.pay || 0, save = g?.pay || (next && !W.managed[id] ? next * 0.3 : 0);
+      if (g?.pay) return;
+      it = [...list].sort((a, b) => a.price - b.price).find((x) => S.coins - x.price >= save);
+    }
+    if (!it || S.coins < it.price + keep) return;
+    const r = A.buy(S, it.id); if (!r.ok) return;
   }
 }
-console.table(rows);
-console.log(bought.join('\n'));
-console.log(`drags=${drags} fails=${fails} idle=${idle.toFixed(0)}s served=${S.served} lost=${S.lost}`);
-if (fails) console.log(failMsg);
+function cafeDay(S, W) {
+  let cool = 0, hold = null;
+  for (let n = 0; S.phase === 'open' && n < 20000; n++) {
+    G.tick(S, dt);
+    if (hold) {
+      let go;
+      if (hold.from === 'kettle') { const b = G.advise(S); go = !!b && b.from === 'kettle' && G.pour(S, dt).ok; }
+      else go = !G.pourCup(S, dt, +hold.to.slice(5), undefined, hold.from).done && ['cup', 'glassIce'].includes(S.slots[+hold.to.slice(5)]);
+      if (go) continue;
+      hold = null; S.dragKettle = false; cool = 0.4;
+    }
+    if ((cool -= dt) > 0) continue;
+    const a = G.advise(S);
+    if (!a) { cool = 0.1; continue; }
+    if (a.hold) { hold = a; if (a.from === 'kettle') S.dragKettle = true; }
+    else { const r = G.drop(S, a.from, a.to); if (!r.ok) fail(`cafe ${a.from}->${a.to} ${r.msg}`); }
+    cool = REACT;
+  }
+}
+function miniDay(D, S) {
+  let cool = 0, hold = null, think = D.id === 'flower' ? 1.2 : D.id === 'book' ? 2.5 : 0; // 言葉を読む時間
+  for (let n = 0; S.phase === 'open' && n < 20000; n++) {
+    C.tick(D, S, dt);
+    D.view(S);
+    if (hold) { if (D.hold(S, dt, hold.from, hold.to, () => {})) continue; hold = null; cool = 0.4; }
+    if ((cool -= dt) > 0) continue;
+    const a = D.advise(S);
+    if (!a) { cool = 0.1; continue; }
+    if (a.hold) hold = a;
+    else { const r = a.tap ? D.tap(S, a.tap, () => {}) : C.drop(D, S, a.from, a.to); if (!r?.ok) fail(`${D.id} ${a.tap || a.from + '->' + a.to} ${r?.msg}`); }
+    cool = a.tap ? REACT * 0.6 : REACT + think;
+  }
+}
+
+const W = W0.newWorld(), rows = [], chap = {};
+let guard = 0;
+while (W.phase !== 'credits' && guard++ < 2000) {
+  if (W.queue.length) { seen.push(W.queue[0]); W0.sceneDone(W); continue; }
+  if (W.phase === 'morning') {
+    if (W.chat != null) W0.chatDone(W);
+    if (W0.payGoal(W)) { chap[`${W.ch}章 ${W0.BEATS[W.beat - 1].title}`] = W.day; continue; }
+    const g = W0.goalOf(W);
+    let id = g?.shop || Object.keys(W.shops).filter((x) => W0.canWork(W, x)).sort((a, b) => (W.avg[b] || 0) - (W.avg[a] || 0))[0];
+    W0.startWork(W, id);
+    const S = W.shops[id];
+    if (id === 'cafe') cafeDay(S, W); else miniDay(W0.DEFS[id], S);
+    const r = W0.endWork(W);
+    shopping(W, S, id, 0); W.coins = S.coins;
+    // 目標がほかの店の買い物なら、そこも
+    for (const p of W0.goalOf(W)?.parts || []) if (p.buy && !p.ok && p.shop !== id) { const T = W.shops[p.shop]; T.coins = W.coins; shopping(W, T, p.shop, 0); W.coins = T.coins; }
+    rows.push({ day: W.day, ch: W.ch, beat: W0.beatOf(W)?.title || '-', shop: id, sales: r.sales, served: r.served, lost: r.lost, love: r.love ?? '', income: r.income.reduce((a, x) => a + x.yen, 0), coins: W.coins, own: W0.grow(id).level(S) + '/' + W0.grow(id).total });
+    const b = W.beat; W0.toNight(W); if (W.beat > b) chap[`${W0.BEATS[b].ch}章 ${W0.BEATS[b].title}`] = W.day;
+    continue;
+  }
+  if (W.phase === 'night') { W0.toMorning(W); JSON.parse(JSON.stringify(W)); continue; }
+  if (W.phase === 'finale') {
+    const S = G.finaleState([{}, {}]); let t = 0; cafeDay(S, W);
+    console.log('finale', S.phase, S.served - 9); W0.finaleDone(W); continue;
+  }
+  break;
+}
+if (VERB) console.table(rows);
+if (VERB) console.table(chap);
+const byCh = {}; for (const r of rows) byCh[r.ch] = (byCh[r.ch] || 0) + 1;
+console.log('章ごとの営業日数', byCh, '合計', rows.length, '目安 14/17/15/18/15/13 = 92');
+console.log('残りの場面', SCENE_IDS.filter((s) => !seen.includes(s)), 'phase', W.phase, 'coins', W.coins);
+if (Object.keys(fails).length) console.log('できなかった操作', fails);

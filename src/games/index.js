@@ -13,7 +13,7 @@ export const genres = [
 // original: true の作品はトップ最上段に常時表示（この並び順）。それ以外は「定番ゲーム」として折りたたみ
 export const games = [
   { id: 'frost-camp', original: true, titled: true, genre: 'action', title: '極寒キャンプ', desc: '3Dサバイバル。木を切り、かまどの火を守り、仲間と雪原に村をつくる', emoji: '🔥', color: '#ff8a3a', load: () => import('./FrostCamp.svelte') },
-  { id: 'cafe', original: true, titled: true, genre: 'action', title: 'ひだまりカフェ', desc: '注文をさばくカフェ経営。ハンドドリップから始めて、マシンとスタッフで自動化', emoji: '☕', color: '#e0892f', load: () => import('./Cafe.svelte') },
+  { id: 'cafe', original: true, titled: true, genre: 'action', title: 'ひだまりカフェ', desc: 'シャッター商店街をよみがえらせる物語。カフェ・パン屋・花屋・洋食屋・本屋、5つの店で働く', emoji: '☕', color: '#e0892f', load: () => import('./Cafe.svelte') },
   { id: 'medal-pusher', original: true, genre: 'luck', title: 'Medal Pusher', desc: 'アラビアの宮殿の3Dメダルプッシャー。ジュエルを落としてジャックポット', emoji: '🪔', color: '#ffd23f', load: () => import('./MedalPusher.svelte') },
   { id: 'janken-jackpot', original: true, genre: 'luck', title: 'ジャンケンマン JP', desc: '昭和のメダルゲーム復刻。勝てばルーレット、JPを狙え', emoji: '🎰', color: '#ff5a4a', load: () => import('./JankenJackpot.svelte') },
   { id: 'driving', original: true, genre: 'action', title: '教習所ドライブ', desc: 'ローポリ3Dで教習所内を自由に走る。乗用車・バイク・トラック、運転席/後方/真上視点', emoji: '🚗', color: '#7cc4ff', load: () => import('./Driving.svelte') },

@@ -4,6 +4,7 @@
   import UpdatePrompt from './UpdatePrompt.svelte';
   import { games } from './games/index.js';
   import { countPlay } from './stats.js';
+  import { leave } from './leave-guard.js';
 
   let hash = $state(location.hash);
   const game = $derived(games.find((g) => hash === `#/${g.id}`));
@@ -16,6 +17,8 @@
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   let homeY = 0;
   function onhashchange() {
+    // 離脱の確認が必要なゲームでは、URL を元に戻してとどまる（pushState では hashchange は起きない）
+    if (location.hash !== hash && leave.guard?.()) { history.pushState(null, '', hash); return; }
     const wasHome = !games.some((g) => hash === `#/${g.id}`) && hash !== '#/design';
     if (wasHome) homeY = window.scrollY;
     hash = location.hash;
