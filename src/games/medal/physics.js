@@ -390,6 +390,8 @@ export function createSim(RAPIER, hooks = {}) {
     hooks.bonusFall?.(b);
   }
   sim.addBonusCoin = () => { makeCoin(B.drum + sim.bonusX + rnd(0.7, 1.2), B.y + 1.8, B.z + rnd(-1.9, 1.9), { flat: true }); };
+  // 開始時にステージへ小ジュエルを置く
+  sim.placeJewel = (kind, x, z) => { makeBall(kind, x, 1.2, z); };
   // 開始時に台の上へジュエルとメダルを並べる
   sim.fillBonus = (kinds, coins) => {
     const saved = [hooks.payout, hooks.bonusAdd, hooks.bonusFall];
