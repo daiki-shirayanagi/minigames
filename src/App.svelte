@@ -3,9 +3,13 @@
   import DesignSystem from './DesignSystem.svelte';
   import UpdatePrompt from './UpdatePrompt.svelte';
   import { games } from './games/index.js';
+  import { countPlay } from './stats.js';
 
   let hash = $state(location.hash);
   const game = $derived(games.find((g) => hash === `#/${g.id}`));
+
+  // 遊ばれた回数。タイトル画面があるゲーム（titled）は、始めたときにゲーム側で数える
+  $effect(() => { if (game && !game.titled) countPlay(game); });
 
   // 画面切替時にスクロール位置を引き継がない（一覧を下までスクロールしてから開くと
   // 高さ固定のゲーム画面が上にずれて上部が隠れるため）。一覧へ戻ったら元の位置を復元。
