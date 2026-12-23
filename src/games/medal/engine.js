@@ -150,17 +150,23 @@ export async function createGame(canvas, ui) {
   // 天井と、アーチ形の看板。頂上に魔法のランプ
   add(box(W * 2, 0.5, C.laneZ1 - C.laneZ0 + 0.5), M.cabinet, 0, C.boardTop + 0.25, C.laneC);
   const lamp = magicLamp(M.trim, M.ruby);
-  const lampTip = new THREE.Vector3();
+  const lampTip = new THREE.Vector3(), orbs = [];
   {
     const y = C.boardTop + 0.1, z = C.laneZ1 + 0.12;
     add(archBoard(W * 2 + 0.3, 1.25, 1.0, 0.16), M.trim, 0, y - 0.06, z - 0.06);
-    add(archBoard(W * 2 + 0.05, 1.1, 0.95, 0.16), new THREE.MeshStandardMaterial({ color: '#7a1030', metalness: 0.25, roughness: 0.45 }), 0, y + 0.02, z);
+    add(archBoard(W * 2 + 0.05, 1.1, 0.95, 0.16), new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.25, roughness: 0.45 }), 0, y + 0.02, z);
     const mq = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, W / 2), new THREE.MeshBasicMaterial({ map: signTex('MEDAL PUSHER', 1024, 256, 110), transparent: true, depthWrite: false }));
     mq.position.set(0, y + 0.68, z + 0.18);
     scene.add(mq);
     lamp.position.set(0.2, y + 2.05, C.laneC + 0.6);
     scene.add(lamp);
     lampTip.copy(lamp.userData.tip).add(lamp.position);
+    // 看板の上で光る3つの大玉。抽選中のビッグジュエルと同じ色が明滅する
+    for (const [kind, x, dy, r] of [['topaz', -3.3, 2.0, 0.72], ['ruby', 0.2, 4.35, 0.72], ['sapphire', 3.3, 2.0, 0.72]]) {
+      const mat = gemMaterial(JEWELS[kind].color, true);
+      const orb = add(gemGeometry(r, true), mat, x, y + dy, C.laneC + 0.6);
+      orbs.push({ kind, orb, mat });
+    }
   }
   // ステージ横のガラス壁
   const sideLen = C.stageEdge - C.laneZ1;
@@ -409,7 +415,7 @@ export async function createGame(canvas, ui) {
   const camBase = new THREE.Vector3(), camTarget = new THREE.Vector3();
   const fitPts = [];
   for (const sx of [-1, 1]) {
-    fitPts.push(new THREE.Vector3(sx * 2.2, C.boardTop + 3.5, C.laneC));
+    fitPts.push(new THREE.Vector3(sx * 1.5, C.boardTop + 5.2, C.laneC));
     fitPts.push(new THREE.Vector3(sx * (W + 0.6), C.boardTop + 3.2, C.laneZ1));
     fitPts.push(new THREE.Vector3(sx * (W + 0.5), -1.05, C.stageEdge + 2.7));
     fitPts.push(new THREE.Vector3(sx * (W + 0.5), 0, C.laneZ1));
@@ -565,6 +571,11 @@ export async function createGame(canvas, ui) {
     const strobe = flash > 0 ? (Math.sin(tt * 40) > 0 ? 1 : 0.2) : 0;
     edgeNeon.material.emissive.setHSL(flash > 0 ? (tt * 1.5) % 1 : 0.1 + Math.sin(tt * 1.6) * 0.025, 1, 0.55);
     lamp.rotation.z = flash > 0 ? Math.sin(tt * 30) * 0.05 : 0;
+    for (const { kind, orb, mat } of orbs) {
+      orb.rotation.y = tt * 0.6;
+      const on = flash > 0 || lot?.kind === kind;
+      mat.emissiveIntensity = on ? 0.9 + Math.sin(tt * 18) * 0.6 : 0.5 + Math.sin(tt * 2 + orb.position.x) * 0.15;
+    }
     // ランプの口からこぼれる光の粒
     puffT -= dt;
     if (puffT <= 0) { puffT = flash > 0 ? 0.03 : 0.16; burst(lampTip.x, lampTip.y, lampTip.z, 1, flash > 0 ? '#ffd23f' : '#6fd8ff', 0.7, 2.6); }

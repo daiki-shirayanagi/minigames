@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export const PAL = {
-  night: '#0b0a2a', lapis: '#14206b', lapisDark: '#0c1244', teal: '#0c7c86', crimson: '#8c1230',
+  night: '#0b0a2a', lapis: '#3d1a94', lapisDark: '#210c5a', teal: '#0c7c86', crimson: '#8c1230',
   gold: '#f0be4a', goldLight: '#ffe9a3', goldDark: '#a26a14',
 };
 
