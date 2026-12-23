@@ -46,7 +46,7 @@
 
   async function run() {
     if (trip.intro) { sfx.reveal(); await tell(ch.intro); }
-    phase = 'roll'; text = trip.double ? 'さいころを振ろう（ごほうび2倍）' : 'さいころを振ろう';
+    phase = 'roll'; text = trip.double ? 'さいころを振ろう（メダル2倍）' : 'さいころを振ろう';
     await wait(250);
     for (let i = 0; i < 5; i++) { sfx.tick(); await wait(150); }
     face = faceIndex;
@@ -77,7 +77,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="caravan" class:tap={waiting} onclick={next}>
-  <header><b>第{trip.chapter + 1}章</b> {ch.title}{#if trip.double}<em>2倍</em>{/if}</header>
+  <header><b>第{trip.chapter + 1}章</b> {ch.title}{#if trip.double}<em>メダル2倍</em>{/if}</header>
   <div class="view">
     {#if phase === 'game'}
       <div class="dim"><Scene scene={ch.scene} {stars} /></div>

@@ -13,7 +13,7 @@ const MAX_COINS = 1400;
 const START_CREDITS = 50;
 const BEST_KEY = 'medal-best', PROGRESS_KEY = 'medal-progress';
 const DISC_VIEW_TOP = 88;    // 円盤の拡大表示の上端（px）
-const BONUS_JEWELS = 11;     // ボーナスプッシャーの台に載せておく小ジュエルの数
+const BONUS_JEWELS = 5;      // ボーナスプッシャーの台に載せる小ジュエルの数。これより多いと、プッシュがなくても縁から落ちる
 const START_STAGE_JEWELS = 4; // 開始時にステージに置いておく小ジュエルの数
 const MAX_SMALL = 26;        // 小ジュエルが台全体でこの数になったら、補充を待たせる
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -422,6 +422,7 @@ export async function createGame(canvas, ui) {
   const onHide = () => { if (document.visibilityState === 'hidden') save(); };
   const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
     stamps: progress.stamps, quest: { type: progress.quest.type, n: progress.quest.n, left: Math.ceil(progress.quest.left), rest: progress.quest.rest > 0 },
+    supply: { jewels: supply.jewels, coins: supply.coins, full },
   });
   const pan = (x) => Math.max(-1, Math.min(1, x / 7));
 
@@ -441,7 +442,7 @@ export async function createGame(canvas, ui) {
       }
       ui.bump?.();
       const got = questPayout(progress, combo + 1);
-      if (got) { addSupply(got); audio?.bonus(got.bigs.length > 0); ui.questClear(got); save(); }
+      if (got) { addSupply(got); if (got.push) sim.queuePush(got.push); audio?.bonus(got.bigs.length > 0); ui.questClear(got); save(); }
       emit();
     },
     bonusCoin(x, y) {
@@ -545,17 +546,24 @@ export async function createGame(canvas, ui) {
   }
   // ---------- 左の台への補充とビッグジュエルの出現（イベントのごほうびだけで増える） ----------
   const supply = { jewels: 0, coins: 0, bigs: [] };
+  let full = false; // 左の台がいっぱいで、ジュエルがプッシュを待っている
   let supplyT = 0, coinT = 0, bigT = 0;
-  function addSupply(s) { supply.jewels += s.jewels; supply.coins += s.coins; supply.bigs.push(...s.bigs); }
+  function addSupply(s) { supply.jewels += s.jewels; supply.coins += s.coins; supply.bigs.push(...s.bigs); emit(); }
   function updateSupply(dt) {
+    if (lot?.trip) return; // すごろくの画面で左の台が隠れている間は待ち、増えるところを見せる
     supplyT -= dt; coinT -= dt; bigT -= dt;
     if (supply.jewels && supplyT <= 0) {
       const small = sim.balls.filter((b) => !b.big), upper = small.filter((b) => b.upper).length;
-      const ok = upper < BONUS_JEWELS + 4 && small.length < MAX_SMALL && sim.addBonusJewel(pickJewel(false));
+      const ok = upper < BONUS_JEWELS && small.length < MAX_SMALL && sim.addBonusJewel(pickJewel(false));
       if (ok) supply.jewels--;
+      if (ok || full !== (upper >= BONUS_JEWELS)) { full = upper >= BONUS_JEWELS; emit(); }
       supplyT = ok ? 0.7 : 0.4;
     }
-    if (supply.coins && coinT <= 0) { supply.coins--; sim.addBonusCoin(); coinT = 0.45; }
+    if (supply.coins && coinT <= 0) {
+      supply.coins--; coinT = 0.45; emit();
+      const p = sim.addBonusCoin().body.translation();
+      burst(p.x, p.y, p.z, 6, '#ffd23f', 1.2, 1); audio?.bonusCoin(-0.6);
+    }
     if (supply.bigs.length && bigT <= 0) {
       const k = supply.bigs[0], ok = sim.spawnBall(k === 'any' ? pickJewel(true) : k);
       if (ok) supply.bigs.shift();
@@ -842,7 +850,7 @@ export async function createGame(canvas, ui) {
     fascia.material.emissive.setRGB(strobe * 0.3, strobe * 0.1, strobe * 0.25);
 
     // 開始直後と、左右の仕掛けが動いている間は引いて全体を見せる
-    const wantWide = tt < 3 || sim.pushing || supply.jewels > 0 || !!lot?.table.holes;
+    const wantWide = tt < 3 || sim.pushing || (supply.jewels > 0 && !full) || supply.coins > 0 || !!lot?.table.holes;
     zoom = Math.max(0, Math.min(1, zoom + (wantWide ? dt : -dt) * 1.4));
     if (views.near) applyCamera();
 
@@ -878,7 +886,7 @@ export async function createGame(canvas, ui) {
     debug: {
       jewel: (kind) => { ensureAudio(); return JEWELS[kind].big ? sim.spawnBall(kind) : sim.addBonusJewel(kind); },
       win: (kind) => { ensureAudio(); lotQueue.push(kind); },
-      supply: () => { ensureAudio(); addSupply({ jewels: 3, coins: 3, bigs: ['any'] }); },
+      supply: () => { ensureAudio(); addSupply({ jewels: 1, coins: 3, bigs: ['any'] }); },
       goto: (chapter, pos) => { Object.assign(progress, { chapter, pos, seen: pos > 0 }); emit(); },
       push: () => { ensureAudio(); sim.queuePush(1); },
       tower: () => { ensureAudio(); towerWant++; },

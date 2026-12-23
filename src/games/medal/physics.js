@@ -381,6 +381,11 @@ export function createSim(RAPIER, hooks = {}) {
     }
     return null;
   };
+  // プッシュ中でなければ、縁の手前で止める（後から来たジュエルやメダルに押されて落ちないように）
+  function holdOnBonus(b, p) {
+    const u = (p.z - B.z) / B.halfZ, over = p.x - (B.edge - B.bulge * u * u - 0.3), v = b.body.linvel();
+    if (over > 0 && over < 0.35 && v.x > -0.3) b.body.setLinvel({ x: -0.3, y: v.y, z: v.z }, true);
+  }
   function leaveBonus(b) {
     b.upper = false; b.age = 0;
     b.body.setLinearDamping(0.1); b.body.setAngularDamping(1.5);
@@ -389,7 +394,7 @@ export function createSim(RAPIER, hooks = {}) {
     b.body.setLinvel({ x: Math.min(v.x, 2.5), y: v.y, z: Math.min(v.z, (4 - p.z) * 1.2) }, true);
     hooks.bonusFall?.(b);
   }
-  sim.addBonusCoin = () => { makeCoin(B.drum + sim.bonusX + rnd(0.7, 1.2), B.y + 1.8, B.z + rnd(-1.9, 1.9), { flat: true }); };
+  sim.addBonusCoin = () => makeCoin(B.drum + sim.bonusX + rnd(0.7, 1.2), B.y + 1.8, B.z + rnd(-1.9, 1.9), { flat: true });
   // 開始時にステージへ小ジュエルを置く
   sim.placeJewel = (kind, x, z) => { makeBall(kind, x, 1.2, z); };
   // 開始時に台の上へジュエルとメダルを並べる
@@ -714,6 +719,7 @@ export function createSim(RAPIER, hooks = {}) {
       const p = b.body.translation();
       if (b.exiting) updateExit(b, p);
       if (b.upper && p.y < C.bonus.y) leaveBonus(b);
+      else if (b.upper && !sim.pushing) holdOnBonus(b, p);
       // 当たりになるのは、台の前縁からペイアウトへ落ちた時だけ。それ以外の所へこぼれた物は黙って片づける
       if (p.y < -1.3 && p.z > C.stageEdge - 0.5 && Math.abs(p.x) < W + 0.8) {
         hooks.ballOut?.(b, p);
