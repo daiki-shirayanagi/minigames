@@ -1,6 +1,8 @@
 <script>
   import { checkForUpdate } from './pwa.svelte.js';
   import { games, genres } from './games/index.js';
+  import { install, promptInstall } from './frost-app/install.svelte.js';
+  import InstallDialog from './InstallDialog.svelte';
   import { COPYRIGHT, HOME_URL, unofficial } from './copyright.js';
 
   const originals = games.filter((g) => g.original);
@@ -14,6 +16,10 @@
   let filter = $state(sessionStorage.getItem('home-genre') ?? 'all');
   $effect(() => sessionStorage.setItem('home-genre', filter));
   const shown = $derived(filter === 'all' ? sections : sections.filter((sec) => sec.id === filter));
+
+  // インストール: ブラウザの画面を出せればそれを、出せなければ手順を出す
+  let instOpen = $state(false);
+  async function onInstall() { if (!(await promptInstall())) instOpen = true; }
 
   // 手動の更新確認（控えめに一番下）。新しい版があればいつもの確認ダイアログが出る
   let upd = $state('idle'); // idle | busy | latest | offline | error | found
@@ -33,6 +39,9 @@
   <header class="head">
     <h1>Mini Games</h1>
     <p>暇つぶし用の自作ミニゲーム集</p>
+    {#if !install.installed && !unofficial}
+      <button class="btn inst" onclick={onInstall}>📲 アプリをインストール</button>
+    {/if}
   </header>
 {#snippet cart(g)}
   <a class="cart" href="#/{g.id}" style="--accent:{g.color}">
@@ -74,12 +83,14 @@
     <small class="copy">{#if unofficial}<a href={HOME_URL}>公式版はこちら</a>　{/if}{COPYRIGHT}</small>
   </footer>
 </main>
+{#if instOpen}<InstallDialog name="ゲーム集" onclose={() => (instOpen = false)} />{/if}
 
 <style>
   .wrap { max-width: 720px; margin: 0 auto; }
   .head { padding: var(--s-6) 0 var(--s-5); }
   .head h1 { font-size: var(--fs-xl); font-weight: 900; line-height: 1.1; letter-spacing: -.01em; }
   .head p { margin-top: var(--s-2); color: var(--text-dim); }
+  .inst { margin-top: var(--s-4); }
   .chips { display: flex; gap: var(--s-2); overflow-x: auto; padding: var(--s-1) 0 var(--s-3); margin-bottom: var(--s-2);
     position: sticky; top: 0; z-index: 2; background: var(--bg); scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }

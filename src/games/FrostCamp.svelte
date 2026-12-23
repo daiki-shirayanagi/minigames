@@ -5,7 +5,8 @@
   import Summary from './frost/Summary.svelte';
   import StoryScene from './frost/StoryScene.svelte';
   import DebugPanel from './frost/DebugPanel.svelte';
-  import { install, portal, isIOS, promptInstall, FROST_URL } from '../frost-app/install.svelte.js';
+  import { install, portal, promptInstall, FROST_URL } from '../frost-app/install.svelte.js';
+  import InstallDialog from '../InstallDialog.svelte';
   import { COPYRIGHT, unofficial } from '../copyright.js';
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
@@ -94,12 +95,14 @@
   // タイトル画面（つづきから）にいる間はアップデートの確認を出してよい
   $effect(() => { pwa.atGameTitle = !started; });
 
-  // 単体版（frost.html / itch.io 版）のタイトル画面の「ホーム画面に追加」
-  // prompt: ブラウザのインストール画面を出す / link: itch.io 版から github.io 版へ / guide: 手順を案内（iPhone など）
-  const instMode = $derived(!install.frostOnly || install.installed ? ''
-    : portal ? 'link' : install.prompt ? 'prompt' : 'guide');
-  let instGuide = $state(false);
-  async function onInstall() { if (!(await promptInstall())) instGuide = true; }
+  // タイトル画面の「インストール」
+  // link: itch.io 版から github.io 版へ / page: ゲーム集の中から単体版へ（ここで出すとゲーム集が入るため）
+  // here: この場でブラウザのインストール画面か手順を出す
+  const instMode = $derived(install.installed ? '' : portal ? 'link' : install.frostOnly ? 'here' : 'page');
+  // ゲーム集やリンクから #install 付きで来たら、案内を開いておく（読み直しで再び開かないよう消す）
+  let instOpen = $state(install.frostOnly && !install.installed && location.hash === '#install');
+  if (instOpen) history.replaceState(null, '', location.pathname + location.search);
+  async function onInstall() { if (!(await promptInstall())) instOpen = true; }
 
   function start(reset) {
     if (reset) { engine.destroy(true); make(); }
@@ -503,23 +506,13 @@
       {#if unofficial}
         <a class="inst" href={FROST_URL} target="_blank" rel="noopener">公式版はこちら</a>
       {:else if instMode === 'link'}
-        <a class="inst" href={FROST_URL} target="_blank" rel="noopener">📲 アプリ版をホーム画面に追加</a>
+        <a class="btn sub instbtn" href="{FROST_URL}#install" target="_blank" rel="noopener">📲 アプリをインストール</a>
+      {:else if instMode === 'page'}
+        <a class="btn sub instbtn" href="./frost.html#install">📲 アプリをインストール</a>
       {:else if instMode}
-        <button class="inst" onclick={onInstall}>📲 ホーム画面に追加</button>
+        <button class="btn sub instbtn" onclick={onInstall}>📲 アプリをインストール</button>
       {/if}
-      {#if instGuide}
-        <div class="instback" role="presentation" onclick={() => (instGuide = false)}>
-          <div class="instbox" role="dialog" aria-modal="true" aria-label="ホーム画面に追加">
-            <b>📲 ホーム画面に追加</b>
-            {#if isIOS}
-              <p>Safari の <span class="key">共有 ⬆︎</span> から<br />「ホーム画面に追加」</p>
-            {:else}
-              <p>ブラウザの <span class="key">⋮</span> メニューから<br />「アプリをインストール」<br />または「ホーム画面に追加」</p>
-            {/if}
-            <button class="btn sub" onclick={() => (instGuide = false)}>とじる</button>
-          </div>
-        </div>
-      {/if}
+      {#if instOpen}<InstallDialog name="極寒キャンプ" onclose={() => (instOpen = false)} />{/if}
     </div>
   {/if}
 </div>
@@ -890,11 +883,10 @@
   .go { background: linear-gradient(180deg, #ffb347, #ff7a2a); color: #fff; font-size: 20px; min-height: 56px; box-shadow: 0 5px 0 #a8461a; }
   .sub { background: rgba(255, 255, 255, .15); color: #fff; }
   .sub.danger { background: #d8455f; font-size: 13px; }
+  .instbtn { min-height: 44px; font-size: 14px; flex: none; }
+  /* 横向きのスマホでは縦に収まらないので左下に置く */
+  @media (max-height: 480px) { .instbtn { position: absolute; left: calc(var(--safe-l) + 10px); bottom: calc(var(--safe-b) + 10px); padding: 0 14px; font-size: 13px; } }
   .inst { background: none; border: 0; color: #dfe8ff; font: 700 13px/1 var(--font); padding: 8px 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-  .instback { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(8, 6, 24, .6); }
-  .instbox { background: rgba(15, 13, 43, .95); color: #fff; border-radius: 18px; padding: 18px 22px; display: grid; gap: 12px; text-align: center; width: min(300px, 86vw); }
-  .instbox p { margin: 0; font-size: 14px; line-height: 1.7; }
-  .key { display: inline-block; background: rgba(255, 255, 255, .15); border-radius: 6px; padding: 0 6px; }
   .copy { position: absolute; right: calc(var(--safe-r, 0px) + 10px); bottom: calc(var(--safe-b, 0px) + 6px); font-size: 10px; color: #cfe0ff; opacity: .6; pointer-events: none; }
   .how { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #dfe8ff; display: grid; gap: 4px; text-align: left; }
 

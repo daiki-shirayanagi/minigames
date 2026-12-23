@@ -1,7 +1,7 @@
 // itch.io / ふりーむ! に置く極寒キャンプ単体版の zip を作る。
 //   npm run build:portal → dist-portal/frost-camp-web.zip
 // ・中身は frost.html を index.html にしたもの（Service Worker なし、更新は配布先に zip を上げ直す）
-// ・タイトル画面の「📲 アプリ版をホーム画面に追加」は github.io の単体版へ案内する
+// ・タイトル画面の「📲 アプリをインストール」は github.io の単体版へ案内する
 //   （配布先のサイトとはセーブが別になるため、続けて遊ぶならアプリ版を、という導線）
 import { build } from 'vite';
 import { rmSync, renameSync, existsSync, readdirSync, statSync } from 'node:fs';

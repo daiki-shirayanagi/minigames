@@ -26,7 +26,7 @@ Settings → Pages → Source を **GitHub Actions** にする。`main` への p
 
 ## 機内で遊ぶには
 搭乗前に一度オンラインで開く（「オフラインで遊べます」と出ればキャッシュ済み）。
-iPhone: Safari → 共有 → ホーム画面に追加 / Android: Chrome → インストール。
+一覧や極寒キャンプのタイトル画面の「📲 アプリをインストール」から。iPhone: Safari → 共有 → ホーム画面に追加 / Android: Chrome → インストール。
 
 ## 著作権・転載について
 © 2026 daiki-shirayanagi. All rights reserved.
