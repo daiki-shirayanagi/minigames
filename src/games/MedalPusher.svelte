@@ -1,6 +1,7 @@
 <script>
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
+  import { leave } from '../leave-guard.js';
 
   import { JEWELS, TRACK, KEYS_MAX } from './medal/jewels.js';
 
@@ -28,6 +29,7 @@
   let red = $state(0), blue = $state(0), keys = $state(0), pos = $state(0);
   let lottery = $state(null);
   let bannerTimer, bumpTimer;
+  let leaveDialog;
 
   const ui = {
     update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; },
@@ -56,7 +58,8 @@
         loading = false;
       })
       .catch((e) => { console.error(e); error = String(e?.message || e); loading = false; });
-    return () => { dead = true; ro?.disconnect(); api?.dispose(); clearTimeout(bannerTimer); };
+    leave.guard = askLeave;
+    return () => { dead = true; leave.guard = null; ro?.disconnect(); api?.dispose(); clearTimeout(bannerTimer); };
   });
 
   function press(e) {
@@ -67,9 +70,23 @@
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
   function release() { holding = false; api?.setHold(false); }
+
+  // 離脱の確認。画面内の移動は自前のダイアログ、タブを閉じる・再読み込みはブラウザの確認を出す
+  const playing = () => !loading && !error;
+  function askLeave() {
+    if (!playing()) return false;
+    release();
+    if (!leaveDialog.open) leaveDialog.showModal();
+    return true;
+  }
+  function onback(e) { if (askLeave()) e.preventDefault(); }
+  function leaveNow() { leave.guard = null; leaveDialog.close(); location.hash = '#/'; }
+  function onbeforeunload(e) { if (playing()) { e.preventDefault(); e.returnValue = ''; } }
+
   function toggleMute() { muted = !muted; store.set('medal-muted', muted ? '1' : '0'); api?.setMuted(muted); }
 
   function onkeydown(e) {
+    if (leaveDialog.open) return; // ダイアログのボタンの操作に使う
     if (e.code === 'Space' || e.key === 'Enter') {
       e.preventDefault();
       if (!e.repeat) { api?.drop(); api?.setHold(true); holding = true; }
@@ -78,11 +95,11 @@
   function onkeyup(e) { if (e.code === 'Space' || e.key === 'Enter') release(); }
 </script>
 
-<svelte:window {onkeydown} {onkeyup} />
+<svelte:window {onkeydown} {onkeyup} {onbeforeunload} />
 
 <div class="game" style="--accent:{game.color}">
   <div class="topbar">
-    <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
+    <a class="btn btn--icon" href="#/" onclick={onback} aria-label="一覧へ戻る">←</a>
     <ShareButton {game} />
     <div class="score">
       <span class="pill credits" class:bump={bumping}>🪙 <b>{credits}</b></span>
@@ -158,8 +175,17 @@
       onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
       oncontextmenu={(e) => e.preventDefault()}
     >メダル投入</button>
-    <p class="hint">押しっぱなしで連続投入 ／ ジュエルを落とすと、色ごとの抽選（Space でも可）</p>
+    <p class="hint">押しっぱなしで連続投入 ／ ジュエルを落とすと、色ごとの抽選（Space でも可）<br />コインは自動保存。離れると盤面はリセットされます</p>
   </div>
+
+  <dialog class="leave" bind:this={leaveDialog} aria-labelledby="leave-title">
+    <h2 id="leave-title">ゲームを離れますか？</h2>
+    <p>盤面のメダルとジュエルはリセットされます。<br /><small>持っているコイン（{credits} 枚）、JP、カギ、すごろくの位置は保存されます。</small></p>
+    <div class="leave-act">
+      <button class="btn" onclick={() => leaveDialog.close()}>続ける</button>
+      <button class="btn btn--icon quit" onclick={leaveNow}>離れる</button>
+    </div>
+  </dialog>
 </div>
 
 <style>
@@ -273,6 +299,16 @@
   .drop.holding { transform: translateY(4px); box-shadow: 0 0 0 var(--bg-deep); filter: brightness(1.1); }
   .drop:disabled { opacity: .5; }
   .hint { text-align: center; color: var(--text-dim); font-size: var(--fs-xs); }
+  .leave {
+    margin: auto; width: min(360px, calc(100% - 2 * var(--s-4))); padding: var(--s-5); text-align: center;
+    border-radius: var(--r-lg); border: 2px solid var(--line); background: var(--surface); color: var(--text);
+  }
+  .leave::backdrop { background: rgb(15 13 43 / .75); }
+  .leave h2 { font-size: var(--fs-lg); font-weight: 900; }
+  .leave p { margin-top: var(--s-3); }
+  .leave small { display: inline-block; margin-top: var(--s-2); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
+  .leave-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-5); }
+  .quit { width: auto; padding: 0 var(--s-5); }
   /* 横持ちのスマホ: 台を左いっぱい、表示と操作を右に寄せる */
   @media (orientation: landscape) and (max-height: 560px) {
     .game { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 380px); }

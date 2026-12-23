@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createSim, C, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth } from './physics.js';
 import { createAudio } from './audio.js';
-import { JEWELS, pickJewel, newProgress, feedJackpot, lotteryFor, drawLottery, resolve } from './jewels.js';
+import { JEWELS, pickJewel, newProgress, newWallet, feedJackpot, lotteryFor, drawLottery, resolve } from './jewels.js';
 import { PAL, canvasTex, starTile, coinFace, palaceTex, desertTex, signTex, planarUV, onionDome, magicLamp, archBoard, gemGeometry, gemMaterial, gateLeaf, discTex, slab } from './theme.js';
 
 const MAX_COINS = 1400;
@@ -369,17 +369,26 @@ export async function createGame(canvas, ui) {
 
   // ---------- ゲーム状態 ----------
   let audio = null, muted = false;
-  const state = {
-    credits: START_CREDITS,
-    best: Math.max(START_CREDITS, +store.get(BEST_KEY) || 0),
-    won: 0,
-    over: false,
-  };
+  const saved = readSave();
+  const { pending, ...wallet } = newWallet(saved, START_CREDITS);
+  const state = { ...wallet, best: Math.max(START_CREDITS, +store.get(BEST_KEY) || 0) };
   let combo = 0, comboT = 0, lastPayoutT = 0, flash = 0;
   let nextSmall = 1.5, nextBig = 12, hold = false, holdT = 0, simTime = 0;
-  const progress = newProgress(readProgress());
-  function readProgress() { try { return JSON.parse(store.get(PROGRESS_KEY)); } catch { return null; } }
-  const saveProgress = () => store.set(PROGRESS_KEY, JSON.stringify(progress));
+  const progress = newProgress(saved);
+  function readSave() { try { return JSON.parse(store.get(PROGRESS_KEY)); } catch { return null; } }
+  // 盤面以外を保存する。抽選中のジュエルや払い出し途中の当たりは、次に開いたとき続きから出す
+  let savedJson = '', saveT = 0;
+  function save() {
+    const json = JSON.stringify({
+      ...progress, credits: state.credits, won: state.won, over: state.over,
+      pending: {
+        lots: lot ? [lot.kind, ...lotQueue] : [...lotQueue],
+        coins: sim.bonusQueue.length, push: sim.pushQueue, tower: towerWant + (sim.towerBusy() ? 1 : 0),
+      },
+    });
+    if (json !== savedJson) store.set(PROGRESS_KEY, (savedJson = json));
+  }
+  const onHide = () => { if (document.visibilityState === 'hidden') save(); };
   const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), keys: progress.keys, pos: progress.pos });
   const pan = (x) => Math.max(-1, Math.min(1, x / 7));
 
@@ -488,7 +497,7 @@ export async function createGame(canvas, ui) {
   }
   function finishLottery(kind, cell) {
     const r = resolve(progress, kind, cell);
-    saveProgress(); emit();
+    emit();
     ui.banner(r.title, r.big ? 'big' : 'small', r.sub);
     lotWait = r.big ? 1.6 : 0.8;
     lastPayoutT = simTime;
@@ -501,6 +510,7 @@ export async function createGame(canvas, ui) {
     if (r.coins) sim.queueBonus(r.coins, r.coins > 60 ? 0.06 : 0.09);
     if (r.push) sim.queuePush(r.push);
     towerWant += r.tower;
+    save();
   }
   // 待っているタワーを、出せるようになったら出す
   function updateTowerWant() {
@@ -510,6 +520,13 @@ export async function createGame(canvas, ui) {
   sim.fillStage(170);
   sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false)), 18);
   sim.stats.payouts = 0;
+  // 前回の払い残しを引き継ぐ
+  lotQueue.push(...pending.lots);
+  if (pending.coins) sim.queueBonus(pending.coins, pending.coins > 60 ? 0.06 : 0.09);
+  if (pending.push) sim.queuePush(pending.push);
+  towerWant = pending.tower;
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', onHide);
 
   // ---------- 入力 ----------
   function ensureAudio() {
@@ -523,7 +540,6 @@ export async function createGame(canvas, ui) {
     if (!sim.dropCoin()) return false;
     state.credits--;
     feedJackpot(progress);
-    if (sim.stats.dropped % 10 === 0) saveProgress();
     emit();
     return true;
   }
@@ -639,6 +655,8 @@ export async function createGame(canvas, ui) {
     updateTowerWant();
 
     sim.advance(dt);
+    saveT += dt;
+    if (saveT >= 1) { saveT = 0; save(); }
 
     // 衝突音（大きいものから数個だけ）
     if (sim.impacts.length) {
@@ -766,7 +784,9 @@ export async function createGame(canvas, ui) {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(raf);
-      saveProgress();
+      save();
+      removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', onHide);
       audio?.close();
       renderer.dispose();
       pmrem.dispose();

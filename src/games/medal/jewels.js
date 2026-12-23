@@ -77,6 +77,18 @@ export function newProgress(saved) {
     pos: Math.floor(num(saved?.pos, 0, TRACK.length - 1, 0)),
   };
 }
+// 持っているメダルと、まだ払い出していない当たりを読み込む（盤面は保存しない）。前の版のデータや壊れた値は初期値にする
+export function newWallet(saved, startCredits) {
+  const int = (v, d = 0, hi = 1e9) => (Number.isInteger(v) && v >= 0 && v <= hi ? v : d);
+  const credits = int(saved?.credits, startCredits), w = saved?.pending;
+  return {
+    credits, won: int(saved?.won), over: saved?.over === true && credits === 0,
+    pending: {
+      lots: Array.isArray(w?.lots) ? w.lots.filter((k) => Object.hasOwn(JEWELS, k)) : [],
+      coins: int(w?.coins, 0, 5000), push: int(w?.push, 0, 100), tower: int(w?.tower, 0, 100),
+    },
+  };
+}
 // メダルを1枚入れるごとにジャックポットが育つ
 export function feedJackpot(p) {
   p.red = Math.min(RED_MAX, p.red + 0.15);
