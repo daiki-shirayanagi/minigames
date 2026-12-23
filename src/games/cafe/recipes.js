@@ -50,6 +50,8 @@ export function recipe(S, k) {
       has(S, 'patissier') ? { i: '🧑‍🍳', t: 'ケーキは、パティシエがショーケースに並べてくれる', a: ['case'] } : { i: '🥚', t: '生地をオーブンへ入れると、ケーキが焼けてショーケースに並ぶ', a: ['dough', 'oven'] },
       hall ? { i: '🙋', t: 'ショーケースのケーキを受け渡し台へ置くと、ホール係が運ぶ', a: ['case', 'slot:0'] } : { i: '🙋', t: 'ショーケースから、お客さんへドラッグして渡す', a: ['case', 'seat'] },
     ],
+    toast: [{ i: '🍞', t: 'パン屋から届いたパンを、トースターへ入れる', a: ['bread', 'toaster'] }, { i: '🙋', t: '焼けたら、トースターからお客さんへドラッグ', a: ['toaster', 'seat'] }],
+    sand: [{ i: '🍞', t: `パンを${D}へ置く`, a: ['bread', v0] }, { i: '🥬', t: '八百屋の野菜をのせるとサンドイッチ', a: ['veg', v0] }, serve(v0)],
   }[k];
   return (steps || []).filter(Boolean);
 }
@@ -70,7 +72,7 @@ export function demoState(S, k, n, look) {
   D.phase = 'open'; D.nextIn = 1e9; D.peak = null;
   G.fixState(D);
   D.cust = [{ id: 9999, slot: 0, look, order: [k], got: [], coming: [], pat: 1e9, patMax: 1e9, leave: 0, mood: '' }];
-  const busy = () => { const st = D.st, d = st.dripper; return st.grinder.busy || st.espresso.busy || st.pitcher.busy || st.pitcher2?.busy || st.oven.busy || G.machIds(D).some((m) => st[m].busy) || d.step === 'bloom' || d.step === 'drip'; };
+  const busy = () => { const st = D.st, d = st.dripper; return st.grinder.busy || st.espresso.busy || st.pitcher.busy || st.pitcher2?.busy || st.oven.busy || st.toaster.busy || G.machIds(D).some((m) => st[m].busy) || d.step === 'bloom' || d.step === 'drip'; };
   const settle = () => { for (let i = 0; i < 60; i++) { G.tick(D, 0.25); if (i > 3 && !busy()) break; } };
   settle();
   const steps = recipe(S, k);

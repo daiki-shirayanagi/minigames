@@ -12,7 +12,7 @@ export const genres = [
 // original: true の作品はトップ最上段に常時表示（この並び順）。それ以外は「定番ゲーム」として折りたたみ
 export const games = [
   { id: 'frost-camp', original: true, genre: 'action', title: '極寒キャンプ', desc: '3Dサバイバル。木を切り、かまどの火を守り、仲間と雪原に村をつくる', emoji: '🔥', color: '#ff8a3a', load: () => import('./FrostCamp.svelte') },
-  { id: 'cafe', original: true, genre: 'action', title: 'ひだまりカフェ', desc: '注文をさばくカフェ経営。ハンドドリップから始めて、マシンとスタッフで自動化', emoji: '☕', color: '#e0892f', load: () => import('./Cafe.svelte') },
+  { id: 'cafe', original: true, genre: 'action', title: 'ひだまりカフェ', desc: 'シャッター商店街をよみがえらせる物語。カフェ・パン屋・花屋・洋食屋・本屋、5つの店で働く', emoji: '☕', color: '#e0892f', load: () => import('./Cafe.svelte') },
   { id: 'medal-pusher', original: true, genre: 'luck', title: 'Medal Pusher', desc: '3Dメダルプッシャー。バーの振れを読んで投入、ボールでジャックポット', emoji: '🪙', color: '#ffd23f', load: () => import('./MedalPusher.svelte') },
   { id: 'janken-jackpot', original: true, genre: 'luck', title: 'ジャンケンマン JP', desc: '昭和のメダルゲーム復刻。勝てばルーレット、JPを狙え', emoji: '🎰', color: '#ff5a4a', load: () => import('./JankenJackpot.svelte') },
   { id: 'diorama', original: true, genre: 'luck', title: '箱庭', desc: 'フォトリアル3Dの小さな森と池。回して寄って、時間を変えて眺める', emoji: '🌿', color: '#9cc97a', load: () => import('./Diorama.svelte') },
