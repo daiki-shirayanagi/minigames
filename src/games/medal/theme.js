@@ -1,5 +1,6 @@
 // アラビアの宮殿をテーマにした見た目の部品（テクスチャと形）。すべて canvas / three で生成する。
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const PAL = {
   night: '#0b0a2a', lapis: '#3d1a94', lapisDark: '#210c5a', teal: '#0c7c86', crimson: '#8c1230',
@@ -221,14 +222,14 @@ export function planarUV(mesh, scale) {
   }
   return mesh;
 }
-const lathe = (pts, seg = 32) => new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(36).map((p) => p.set(Math.max(0, p.x), p.y)), seg);
+const lathe = (pts, seg = 48) => new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(28).map((p) => p.set(Math.max(0, p.x), p.y)), seg);
 
 // 玉ねぎ形のドーム（高さ約 1.9、上に飾り玉）
 export function onionDome(domeMat, goldMat) {
   const g = new THREE.Group();
   g.add(new THREE.Mesh(lathe([[0.42, 0], [0.62, 0.28], [0.6, 0.62], [0.32, 1.0], [0.1, 1.25], [0, 1.5]]), domeMat));
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.56, 0.14, 24), goldMat);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), goldMat); ball.position.y = 1.52;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.56, 0.14, 48), goldMat);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), goldMat); ball.position.y = 1.52;
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.34, 8), goldMat); tip.position.y = 1.76;
   g.add(base, ball, tip);
   return g;
@@ -240,20 +241,20 @@ export function magicLamp(goldMat, gemMat) {
   const body = new THREE.Mesh(lathe([[0.42, 0], [0.3, 0.1], [0.2, 0.22], [0.72, 0.42], [0.86, 0.62], [0.55, 0.84], [0.28, 0.92]]), goldMat);
   body.scale.x = 1.25;
   const lid = new THREE.Mesh(lathe([[0.36, 0.9], [0.3, 1.02], [0.12, 1.16], [0, 1.22]]), goldMat);
-  const knob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), gemMat); knob.position.y = 1.32;
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 14), gemMat); knob.position.y = 1.32;
   const spoutPath = new THREE.CatmullRomCurve3([[-0.75, 0.56], [-1.25, 0.62], [-1.6, 0.86], [-1.95, 1.08]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
-  const spout = new THREE.TubeGeometry(spoutPath, 24, 0.2, 12);
+  const spout = new THREE.TubeGeometry(spoutPath, 40, 0.2, 20);
   // 先へ行くほど細くする
   {
     const p = spout.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
-      const u = Math.floor(i / 13) / 24;
+      const u = Math.floor(i / 21) / 40;
       spoutPath.getPointAt(u, c); v.fromBufferAttribute(p, i).sub(c).multiplyScalar(1.25 - u * 0.75).add(c);
       p.setXYZ(i, v.x, v.y, v.z);
     }
     spout.computeVertexNormals();
   }
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.07, 10, 28), goldMat); handle.position.set(1.25, 0.72, 0);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.07, 14, 48), goldMat); handle.position.set(1.25, 0.72, 0);
   g.add(body, lid, knob, new THREE.Mesh(spout, goldMat), handle);
   g.traverse((o) => { o.castShadow = true; });
   g.userData.tip = new THREE.Vector3(-1.95, 1.12, 0);
@@ -267,7 +268,8 @@ export function archBoard(w, h, peak, depth) {
   s.bezierCurveTo(x * 0.6, h, x * 0.28, h + peak * 0.25, 0, h + peak);
   s.bezierCurveTo(-x * 0.28, h + peak * 0.25, -x * 0.6, h, -x, h);
   s.closePath();
-  return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 24 });
+  const b = 0.05;
+  return toCreasedNormals(new THREE.ExtrudeGeometry(s, { depth: depth - b, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 4, curveSegments: 48 }), 0.6);
 }
 
 // カットした宝石。面ごとに平らに光らせる
@@ -303,7 +305,8 @@ export function discTex(prizes, ring, R) {
 // 輪郭 [x, z] を高さ h の板にする（上面が y = 0）
 export function slab(outline, h) {
   const s = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false });
-  g.rotateX(-Math.PI / 2); g.translate(0, -h, 0);
-  return g;
+  const b = 0.05; // ふちの丸み
+  const g = new THREE.ExtrudeGeometry(s, { depth: h - b * 2, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 4 });
+  g.rotateX(-Math.PI / 2); g.translate(0, b - h, 0);
+  return toCreasedNormals(g, 0.6);
 }

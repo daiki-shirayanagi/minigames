@@ -242,6 +242,7 @@
     flex: 1; min-width: 0; height: 34px; display: grid; place-items: center; white-space: nowrap;
     border-radius: 10px; background: #14206b; color: #fff; font-weight: 900; font-size: 14px;
   }
+  .cells span { transition: background .12s, box-shadow .12s; }
   .cells .at { background: var(--jewel); box-shadow: 0 0 0 3px #fff; color: #fff; text-shadow: 0 1px 3px #000; }
   /* 円盤の拡大表示の枠。中身は engine.js の renderDiscView が同じ位置に描く */
   .lens {

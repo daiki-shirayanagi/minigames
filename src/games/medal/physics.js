@@ -84,8 +84,8 @@ function bulgeOutline(back, front, bulge, half, n = 16) {
   out.push([back, half]);
   return out;
 }
-export const bonusOutline = () => bulgeOutline(C.bonus.back, C.bonus.edge, C.bonus.bulge, C.bonus.halfZ);
-export const drumOutline = () => bulgeOutline(C.bonus.drum - 3.4, C.bonus.drum, C.bonus.drumBulge, C.bonus.halfZ - 0.06);
+export const bonusOutline = (n) => bulgeOutline(C.bonus.back, C.bonus.edge, C.bonus.bulge, C.bonus.halfZ, n);
+export const drumOutline = (n) => bulgeOutline(C.bonus.drum - 3.4, C.bonus.drum, C.bonus.drumBulge, C.bonus.halfZ - 0.06, n);
 
 // クォータニオンでベクトルを回す
 function qrot(q, v) {
@@ -616,9 +616,18 @@ export function createSim(RAPIER, hooks = {}) {
   }
   sim.towerBusy = () => sim.tower.phase === 'open' || sim.tower.phase === 'rise';
 
+  // 描画用: 直前の刻みとの間を補った値（端末の画面更新と物理の刻みがずれてもカクつかない）
+  const SMOOTH = ['pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY'], prev = {};
+  sim.smooth = (k) => {
+    let d = sim[k] - (prev[k] ?? sim[k]);
+    if (k === 'discAngle' && d < -1) d += Math.PI * 2; // 一周して 0 に戻った時
+    return sim[k] - d * (1 - Math.min(1, sim.acc / C.DT));
+  };
+
   // ---------- 1ステップ ----------
   function step() {
     const dt = C.DT;
+    for (const k of SMOOTH) prev[k] = sim[k];
     sim.t += dt;
     sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
 
