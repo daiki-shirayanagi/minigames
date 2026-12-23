@@ -15,7 +15,8 @@ npm run build    # dist/ に出力
    `genre` は同ファイル先頭の `genres` の id（トップページのジャンル分けに使う）
    自作のオリジナル作品は `original: true` を付けるとトップ最上段に常時表示（それ以外は「定番ゲーム」として折りたたみ）
 3. 「←」のすぐ後に `<ShareButton {game} />`（`src/ShareButton.svelte`）を置く
-4. push（Service Worker はビルド時に自動生成・自動更新）
+4. タイトル画面があるゲームは、`titled: true` を付けて、始めたときに `countPlay(game)`（`src/stats.js`）を呼ぶ。ないゲームは開いたときに自動で数える
+5. push（Service Worker はビルド時に自動生成・自動更新）
 
 ## デザインシステム
 `src/ds.css` に色・文字・余白・角丸のトークンと共通部品（`.btn` `.pill` `.cart` `.topbar`）。
