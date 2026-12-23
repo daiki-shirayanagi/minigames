@@ -4,8 +4,6 @@
 // S はセーブできる素のオブジェクト。画面（Cafe.svelte）は S を $state にして表示するだけ。tools/cafe-bot.mjs から node でも動く。
 import { makeLook, seeded } from './people.js';
 
-export const SAVE_KEY = 'cafe-v2';
-
 // ---------- メニュー ----------
 export const MENU = {
   hot: { name: 'ホットコーヒー', price: 400 },
@@ -16,12 +14,14 @@ export const MENU = {
   shot: { name: 'エスプレッソ', price: 380 },
   mocha: { name: 'カフェモカ', price: 620 },
   imocha: { name: 'アイスモカ', price: 660 },
+  toast: { name: 'バタートースト', price: 420 },
+  sand: { name: 'サンドイッチ', price: 640 },
 };
 export const ITEM_NAME = {
   ...Object.fromEntries(Object.entries(MENU).map(([k, v]) => [k, v.name])),
-  shot: 'エスプレッソ', shotIce: '氷とエスプレッソのグラス', milkIce: '氷とミルクのグラス', chocoIce: '氷とチョコのグラス', shotChocoIce: '氷とチョコとエスプレッソのグラス', milkChocoIce: '氷とチョコと泡ミルクのグラス', shotChoco: 'チョコ入りエスプレッソ', cupChoco: 'チョコを入れたカップ', mochaBase: 'チョコとエスプレッソのカップ', capBase: 'エスプレッソを入れたカップ', cup: '空のカップ', glass: '空のグラス', glassIce: '氷入りのグラス',
+  shot: 'エスプレッソ', shotIce: '氷とエスプレッソのグラス', milkIce: '氷とミルクのグラス', chocoIce: '氷とチョコのグラス', shotChocoIce: '氷とチョコとエスプレッソのグラス', milkChocoIce: '氷とチョコと泡ミルクのグラス', shotChoco: 'チョコ入りエスプレッソ', cupChoco: 'チョコを入れたカップ', mochaBase: 'チョコとエスプレッソのカップ', capBase: 'エスプレッソを入れたカップ', cup: '空のカップ', glass: '空のグラス', glassIce: '氷入りのグラス', breadP: 'パンのお皿',
 };
-const NEXT_OF = { shot: ['ilatte', 'imocha'], capBase: ['latte'], milkIce: ['ilatte', 'imocha'], shotChoco: ['imocha'], cupChoco: ['mocha'], mochaBase: ['mocha'], cup: ['hot', 'latte', 'mocha'], glass: ['iced', 'ilatte', 'imocha'], glassIce: ['iced', 'ilatte', 'imocha'] };
+const NEXT_OF = { breadP: ['sand'], shot: ['ilatte', 'imocha'], capBase: ['latte'], milkIce: ['ilatte', 'imocha'], shotChoco: ['imocha'], cupChoco: ['mocha'], mochaBase: ['mocha'], cup: ['hot', 'latte', 'mocha'], glass: ['iced', 'ilatte', 'imocha'], glassIce: ['iced', 'ilatte', 'imocha'] };
 // 氷のグラスに入っている物（f: 泡ミルク, s: エスプレッソ, c: チョコ）。
 // アイスラテ: 氷 → 泡ミルク → エスプレッソ / アイスモカ: 氷 → 泡ミルク → チョコ入りエスプレッソ（この順番だけ）
 const ICE = { glassIce: '', milkIce: 'f', ilatte: 'fs', imocha: 'cfs' };
@@ -39,16 +39,16 @@ export const T = {
   machine: 8, // 1杯分ではなく、サーバーの大きさ（2杯 / 4杯）だけできる
   esp: 3.5, steam: 3.5,
   oven: 10, ovenYield: 4, caseCap: 8,
+  toast: 5, toastCap: 4, basket: 6, delivery: 9, // トースター / となりの店から届くパンと野菜（9秒に1つずつ）
   hall: 1.6, dripStaff: 1,
   day: 300, // 8:00〜20:00 を何秒で回すか
   // できあがった物をおいしく出せる秒数（受け渡し台に置いてから）。過ぎても消えないが、もう出せない
-  fresh: { hot: 45, iced: 35, latte: 45, ilatte: 35, mocha: 45, imocha: 35, cake: 90, shot: 40, shotIce: 40, milkIce: 40, shotChocoIce: 40, milkChocoIce: 40, shotChoco: 40, mochaBase: 40, capBase: 40 },
+  fresh: { hot: 45, iced: 35, latte: 45, ilatte: 35, mocha: 45, imocha: 35, cake: 90, toast: 60, sand: 120, shot: 40, shotIce: 40, milkIce: 40, shotChocoIce: 40, milkChocoIce: 40, shotChoco: 40, mochaBase: 40, capBase: 40 },
   server: 120, // サーバーのコーヒーがおいしい秒数（淹れてから）
   hallFly: 0.9, hallGap: 0.35, // ホール係: 1つ運ぶのにかかる秒数 / 次を出すまでの間
   foam: 40, // 泡ミルクがおいしい秒数（オートスチーマーがあれば落ちない）
 };
 const OPEN_MIN = 8 * 60, CLOSE_MIN = 20 * 60, LAST_ORDER = 19 * 60 + 30;
-const PREP_MIN = 30; // 開店前の仕込み時間（2日目から。お客さんはまだ来ない）
 
 // ---------- お店を育てる ----------
 export const SHOP = [
@@ -59,7 +59,7 @@ export const SHOP = [
     desc: 'カップを5つまで置ける' },
   { id: 'grinder', icon: '⚙️', cat: '自動化', name: '電動グラインダー', cost: 6000, after: [],
     desc: '豆を入れなくても、粉を2杯分ずっと用意しておく' },
-  { id: 'espresso', icon: '☕', cat: 'メニュー', name: 'エスプレッソマシン', cost: 10000, after: [],
+  { id: 'espresso', icon: '☕', cat: 'メニュー', name: 'エスプレッソマシン', cost: 9000, after: [], need: (S) => S.perk.lv >= 2, needText: '牛乳店が開いたら',
     desc: 'カップ → エスプレッソ → 泡ミルク でカプチーノ',
     how: ['粉とカップをマシンへドラッグすると抽出', '空のカップを台に置いて、できたエスプレッソを入れる', 'ミルクをスチームで泡ミルクにして、そのカップへ'] },
   { id: 'seat3', icon: '🪑', cat: 'お店', name: 'カウンター席', cost: 8000, after: [],
@@ -76,10 +76,10 @@ export const SHOP = [
     how: ['グラスを台に置いて氷を入れる', 'ミルク、エスプレッソの順に入れるとアイスラテ'] },
   { id: 'steamer', icon: '♨️', cat: '自動化', name: 'オートスチーマー', cost: 15000, after: ['espresso'],
     desc: 'ミルクの泡をいつも用意しておく。泡ミルクが冷めなくなる' },
-  { id: 'hall', icon: '', cat: 'スタッフ', name: 'ホール係', cost: 20000, after: [],
+  { id: 'hall', icon: '', cat: 'スタッフ', name: 'ソウタ（ホール係）', cost: 9000, after: [], need: (S) => S.perk.flags.sota, needText: 'だれか、手伝ってくれる人がいれば',
     desc: '受け渡し台にできた物を、お客さんへ運ぶ',
     how: ['受け渡し台で注文の品ができあがると、お客さんへ運んでくれる', 'コーヒーを注いだり、ケーキを台に出すのは自分で'] },
-  { id: 'cake', icon: '🍰', cat: 'メニュー', name: 'ケーキ', cost: 18000, after: [],
+  { id: 'cake', icon: '🍰', cat: 'メニュー', name: 'ケーキ', cost: 16000, after: [], need: (S) => S.perk.flags.koharu, needText: 'ケーキを焼ける人がいれば',
     desc: 'オーブンで焼いてショーケースに並べる',
     how: ['生地をオーブンへドラッグすると4つ焼ける', 'ショーケースからお客さんへドラッグ'] },
   { id: 'tray3', icon: '🍽️', cat: '道具', name: '大きな受け渡し台', cost: 15000, after: ['tray2'],
@@ -88,7 +88,7 @@ export const SHOP = [
     desc: '粉とカップを自分でセットして抽出しておく。マシンの上のエスプレッソが冷めなくなる' },
   { id: 'seat4', icon: '🪑', cat: 'お店', name: 'テーブル席', cost: 22000, after: ['seat3'],
     desc: '4人まで並べる。お客さんがもっと増える' },
-  { id: 'dripStaff', icon: '', cat: 'スタッフ', name: 'ドリップ係', cost: 28000, after: ['machine'],
+  { id: 'dripStaff', icon: '', cat: 'スタッフ', name: 'ナギ（ドリップ係）', cost: 20000, after: ['machine'], need: (S) => S.perk.flags.nagi, needText: 'コーヒーを任せられる人がいれば',
     desc: 'コーヒーマシンを回して、サーバーをいつも満杯にしておく。サーバーのコーヒーが冷めなくなる' },
   { id: 'mocha', icon: '🍫', cat: 'メニュー', name: 'カフェモカ', cost: 26000, after: ['espresso'],
     desc: 'カップ → チョコ → エスプレッソ → 泡ミルク',
@@ -96,8 +96,14 @@ export const SHOP = [
   { id: 'imocha', icon: '🧋', cat: 'メニュー', name: 'アイスモカ', cost: 28000, after: ['espresso', 'iced'],
     desc: '氷のグラス＋ミルク＋チョコ入りエスプレッソ（この順番）',
     how: ['エスプレッソにチョコを入れておく', 'グラスに氷 → ミルクの順に入れる', 'そこへチョコ入りエスプレッソを入れるとアイスモカ'] },
-  { id: 'patissier', icon: '', cat: 'スタッフ', name: 'パティシエ', cost: 32000, after: ['cake'],
+  { id: 'patissier', icon: '', cat: 'スタッフ', name: 'コハル（パティシエ）', cost: 28000, after: ['cake'],
     desc: 'ケーキが減ったら焼いておく' },
+  { id: 'toast', icon: '🍞', cat: 'メニュー', name: 'バタートースト', cost: 12000, after: [], need: (S) => S.perk.lv >= 3, needText: 'パン屋が開いたら',
+    desc: 'パン屋から届くパンを、トースターで焼く',
+    how: ['パンをトースターへドラッグすると焼ける', '焼けたトーストを、お客さんへドラッグ', 'パンは、となりのパン屋から少しずつ届く'] },
+  { id: 'sand', icon: '🥪', cat: 'メニュー', name: 'サンドイッチ', cost: 18000, after: ['toast'], need: (S) => S.perk.lv >= 4, needText: '八百屋が開いたら',
+    desc: 'パンに、八百屋の野菜をはさむ',
+    how: ['パンを受け渡し台へ置く', '野菜をのせるとサンドイッチ'] },
   { id: 'esp2', icon: '☕', cat: '自動化', name: '2連エスプレッソマシン', names: ['2連エスプレッソマシン', '3連エスプレッソマシン', '4連エスプレッソマシン'], cost: 24000, after: ['espresso'], max: 3, grow: 1.5,
     desc: '一度に抽出できるエスプレッソを1杯増やす（2連 → 3連 → 4連）' },
   { id: 'wand2', icon: '♨️', cat: '道具', name: '2台目のスチーム', cost: 14000, after: ['espresso'],
@@ -133,6 +139,8 @@ export function menuOf(S) {
   if (has(S, 'espresso')) m.push('shot', 'latte');
   if (has(S, 'ilatte')) m.push('ilatte');
   if (has(S, 'cake')) m.push('cake');
+  if (has(S, 'toast')) m.push('toast');
+  if (has(S, 'sand')) m.push('sand');
   if (has(S, 'mocha')) m.push('mocha');
   if (has(S, 'imocha')) m.push('imocha');
   return m;
@@ -242,9 +250,10 @@ function setupServers(S) {
 }
 
 // ---------- 新しいゲーム ----------
-export function newState() {
+export function newState(perk = { lv: 1, flags: {} }) {
   return {
-    v: 2, t: 0, day: 1, clock: OPEN_MIN, phase: 'open',
+    id: 'cafe', perk, // perk: 通りのほかの店からもらう効果（story.js の perkOf）
+    v: 3, t: 0, day: 1, clock: OPEN_MIN, phase: 'open',
     coins: 0, rep: 0, served: 0, lost: 0, best: 0,
     seen: [], // 作り方を見たメニュー（まだのメニューは、営業の前に作り方を開く）
     servedBy: {}, own: {},
@@ -265,6 +274,8 @@ export function newState() {
       pitcher2: { foam: false, busy: 0, fr: 0 }, // 2台目のスチーム
       oven: { busy: 0 },
       case: { n: 0 },
+      toaster: { busy: 0, n: 0 },
+      basket: { bread: T.basket, veg: T.basket, t: 0 }, // パン屋と八百屋から届いた物
     },
     staff: { hall: null, drip: null },
     cust: [], nextIn: 2, cid: 1,
@@ -274,35 +285,12 @@ export function newState() {
     dayStats: { sales: 0, tips: 0, served: 0, lost: 0 },
   };
 }
+// 抜けている所を補う（作り方の画面で使う、とちゅうの状態にも）
 export function fixState(s) {
-  const base = newState();
-  if (!Array.isArray(s.seen)) s.seen = menuOf(s); // 前の版から続ける人には、いまあるメニューは見たことに
+  const base = newState(s.perk);
   for (const k of Object.keys(base)) if (s[k] === undefined) s[k] = base[k];
   for (const k of Object.keys(base.st)) if (k !== 'xsv') s.st[k] = { ...base.st[k], ...(s.st[k] || {}) };
-  if (!Array.isArray(s.st.xsv)) s.st.xsv = [];
-  if (s.st.machine.on === -1 && !s.st.machine.busy && s.own?.machine && !(s.st.machine2.on >= 0)) s.st.machine.on = 0;
   setupServers(s);
-  for (const sv of [s.st.server, ...s.st.xsv]) { sv.ice = false; if (sv.n > 0) sv.kind = 'hot'; if (sv.n > 0 && !(sv.fr > 0)) sv.fr = T.server; } // 前の版のサーバーは淹れたて扱い // サーバーに氷は入れなくなった
-  if (!Array.isArray(s.fly)) s.fly = [];
-  if (s.staff?.hall?.job) { s.fly.push({ id: s.fid++, ...s.staff.hall.job, i: 0, t: 0 }); s.staff.hall = null; } // 前の版: 運んでいる途中の1つ
-  s.staff = { ...base.staff, ...(s.staff || {}) };
-  if (s.own?.machine2) { delete s.own.machine2; s.coins += 22000; s.st.machine2 = { busy: 0, on: -1 }; setupServers(s); } // 2台目のコーヒーマシンはなくなった（払った分は返す）
-  if (s.own?.barista) { delete s.own.barista; s.coins += 60000; } // バリスタはなくなった（払った分は返す）
-  delete s.staff.barista;
-  if (!Array.isArray(s.fresh)) s.fresh = s.slots.map((k) => (k && T.fresh[k] ? T.fresh[k] : null));
-  for (let i = WO; i < s.slots.length; i++) { // 前の版の作業台の物は、空いている受け渡し台へ（空きがなければ捨てる）
-    if (!s.slots[i]) continue;
-    for (let j = 0; j < slotCap(s); j++) if (!s.slots[j]) { s.slots[j] = s.slots[i]; s.fresh[j] = s.fresh[i] ?? null; break; }
-  }
-  if (s.slots.length > WO) s.slots.length = WO;
-  if (s.fresh.length > WO) s.fresh.length = WO;
-  s.slots.forEach((k, i) => { if (k && T.fresh[k] && s.fresh[i] == null) s.fresh[i] = T.fresh[k]; });
-  const e = s.st.espresso; if (!Array.isArray(e.fr)) e.fr = [];
-  while (e.fr.length < e.out) e.fr.push(T.fresh.shot); e.fr.length = e.out;
-  if (!Array.isArray(e.kinds)) e.kinds = [];
-  while (e.kinds.length < e.out) e.kinds.push('shot'); e.kinds.length = e.out;
-  for (const id of ['pitcher', 'pitcher2']) if (s.st[id].foam && !s.st[id].fr) s.st[id].fr = T.foam;
-  for (const c of s.cust) if (!c.look) c.look = makeLook(seeded(c.id));
   return s;
 }
 
@@ -310,6 +298,9 @@ export function fixState(s) {
 const hourOf = (S) => Math.floor(S.clock / 60);
 function rushFactor(S) {
   const h = hourOf(S);
+  return hourRush(h) * (h >= 17 && S.perk.evening ? 1.45 : 1) * (S.perk.rush || 1); // 銭湯が開くと夕方がにぎわう / お祭りの日
+}
+function hourRush(h) {
   if (h < 10) return 1.35;
   if (h < 12) return 0.85;
   if (h < 14) return 1.25;
@@ -343,9 +334,9 @@ export const bigChance = (S) => (S.served < 8 || slotCap(S) < 4 || menuOf(S).len
 function pickOrder(S, big = false) {
   const m = menuOf(S), pk = S.peak?.k;
   // コーヒー系とエスプレッソ系は 1:1（ケーキは別に 15%）。同じ系の中はどれも同じくらい
-  const grp = (k) => (k === 'cake' ? 'cake' : k === 'hot' || k === 'iced' ? 'coffee' : 'esp');
+  const grp = (k) => (['cake', 'toast', 'sand'].includes(k) ? 'cake' : k === 'hot' || k === 'iced' ? 'coffee' : 'esp');
   const n = {}; for (const k of m) n[grp(k)] = (n[grp(k)] || 0) + 1;
-  const share = { cake: n.cake ? 0.15 : 0 }; const rest = 1 - share.cake;
+  const share = { cake: n.cake > 1 ? 0.34 : n.cake ? 0.15 : 0 }; const rest = 1 - share.cake;
   share.coffee = n.esp ? rest / 2 : rest; share.esp = n.esp ? rest / 2 : 0;
   // ピーク中は、その時のメニューが3倍出やすい
   const w = m.map((k) => share[grp(k)] / n[grp(k)] * (k === pk ? 3 : 1));
@@ -358,7 +349,7 @@ function pickOrder(S, big = false) {
 }
 function addCustomer(S, big = false) {
   const order = pickOrder(S, big);
-  const pat = S.served < 3 ? 300 : big ? 90 + 28 * order.length : 75 + 30 * (order.length - 1);
+  const pat = (S.served < 3 ? 300 : big ? 90 + 28 * order.length : 75 + 30 * (order.length - 1)) * (S.perk.flower ? 1.25 : 1); // 花を飾ると、長く待ってくれる
   let slot = 0;
   while (S.cust.some((c) => c.slot === slot)) slot++;
   const c = { id: S.cid++, slot, look: makeLook(), order, got: [], coming: [], pat, patMax: pat, leave: 0, mood: '' };
@@ -390,7 +381,7 @@ export function tick(S, dt, emit = () => {}) {
   if (S.phase !== 'open') return;
   S.t += dt;
   const prep = S.clock < OPEN_MIN;
-  if (S.served >= 3 || S.day > 1) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / T.day);
+  if (!S.finale && (S.served >= 3 || S.day > 1)) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / T.day);
   if (prep && S.clock >= OPEN_MIN) emit('open');
   updatePeak(S, emit);
   const st = S.st;
@@ -412,6 +403,8 @@ export function tick(S, dt, emit = () => {}) {
   run(st.espresso, 'busy', () => { const n = espN(S); st.espresso.out += n; for (let i = 0; i < n; i++) { st.espresso.fr.push(T.fresh.shot); st.espresso.kinds.push('shot'); } st.espresso.cup = false; emit('done', 'espresso'); });
   for (const id of pitIds(S)) run(st[id], 'busy', () => { st[id].foam = true; st[id].fr = T.foam; emit('done', wandOf(id)); });
   run(st.oven, 'busy', () => { st.case.n = Math.min(T.caseCap, st.case.n + T.ovenYield); emit('done', 'oven'); });
+  run(st.toaster, 'busy', () => { st.toaster.n++; emit('done', 'toaster'); });
+  if (has(S, 'toast') && (st.basket.t += dt * (S.perk.fast ? 2 : 1)) > T.delivery) { st.basket.t = 0; st.basket.bread = Math.min(T.basket, st.basket.bread + 1); st.basket.veg = Math.min(T.basket, st.basket.veg + 1); }
 
   // 自動の機械
   if (!st.kettle.heat && st.kettle.w < 50 && !S.dragKettle) st.kettle.heat = T.kettleHeat;
@@ -428,7 +421,7 @@ export function tick(S, dt, emit = () => {}) {
 
   for (const c of S.cust) {
     if (c.leave) { c.leave -= dt; if (c.leave <= 0) c.gone = true; continue; }
-    c.pat -= dt;
+    if (!S.finale) c.pat -= dt;
     if (c.pat <= 0) {
       c.leave = 1.4; c.mood = 'angry'; c.coming = [];
       S.lost++; S.dayStats.lost++; S.rep = Math.max(0, S.rep - 1);
@@ -436,7 +429,8 @@ export function tick(S, dt, emit = () => {}) {
     }
   }
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
-  if (S.clock < LAST_ORDER) {
+  if (S.finale ? S.cust.length : S.clock < LAST_ORDER) {
+    if (S.finale) return;
     const tutLimit = S.served < 1 ? 1 : S.served < 3 ? 2 : seats(S);
     if (S.clock >= OPEN_MIN) S.nextIn -= dt;
     if (S.nextIn <= 0) {
@@ -444,7 +438,7 @@ export function tick(S, dt, emit = () => {}) {
       else S.nextIn = 0.8; // 席が空いたらすぐ次のお客さん
     }
   } else if (S.cust.length === 0) {
-    S.phase = 'closed'; S.clock = CLOSE_MIN;
+    S.phase = 'closed'; if (!S.finale) S.clock = CLOSE_MIN;
     S.best = Math.max(S.best, S.dayStats.sales);
     emit('close');
   }
@@ -526,7 +520,10 @@ export function layout(S) {
   if (esp) shelf.push('milk');
   if (has(S, 'mocha') || has(S, 'imocha')) shelf.push('choco');
   if (has(S, 'cake') && !has(S, 'patissier')) shelf.push('dough');
+  if (has(S, 'toast')) shelf.push('bread');
+  if (has(S, 'sand')) shelf.push('veg');
   const row1 = m ? ['grinder', ...machIds(S), 'rack'] : ['grinder', 'stand', 'server', 'stove'];
+  if (has(S, 'toast')) row1.push('toaster');
   const row2 = [];
   if (esp) row2.push('espresso', 'wand');
   if (has(S, 'wand2')) row2.push('wand2');
@@ -536,7 +533,7 @@ export function layout(S) {
 }
 
 export const LABEL = {
-  beans: '豆', paper: 'ペーパー', cups: 'カップ', glasses: 'グラス', ice: '氷', milk: 'ミルク', choco: 'チョコ', dough: '生地',
+  beans: '豆', paper: 'ペーパー', cups: 'カップ', glasses: 'グラス', ice: '氷', milk: 'ミルク', choco: 'チョコ', dough: '生地', bread: 'パン', veg: '野菜', toaster: 'トースター',
   grinder: 'グラインダー', dose: '粉', stand: 'ドリッパー置き', dripper: 'ドリッパー', server: 'サーバー', stove: 'コンロ', kettle: 'ケトル',
   machine: 'コーヒーマシン', machine2: 'コーヒーマシン', rack: 'サーバー置き', server2: 'サーバー', server3: 'サーバー', server4: 'サーバー', espresso: 'エスプレッソ', shotOut: 'エスプレッソ', shotOut2: 'エスプレッソ', shotOut3: 'エスプレッソ', shotOut4: 'エスプレッソ', wand: 'スチーム', wand2: 'スチーム', pitcher: '泡ミルク', pitcher2: '泡ミルク',
   oven: 'オーブン', case: 'ショーケース', trash: 'ゴミ箱',
@@ -552,6 +549,8 @@ export function canDrag(S, src) {
     case 'kettle': return !st.kettle.heat && st.kettle.w > 0;
     case 'pitcher': case 'pitcher2': return st[src].foam;
     case 'case': return st.case.n > 0;
+    case 'bread': case 'veg': return st.basket[src] > 0;
+    case 'toaster': return st.toaster.n > 0;
   }
   if (src.startsWith('slot:')) return !!S.slots[+src.slice(5)];
   if (outIdx(src) >= 0) return st.espresso.out > outIdx(src);
@@ -571,6 +570,7 @@ export function itemOf(S, src) {
   if (src.startsWith('slot:')) return S.slots[+src.slice(5)];
   if (outIdx(src) >= 0) return S.st.espresso.kinds[outIdx(src)] || 'shot';
   if (src === 'case') return 'cake';
+  if (src === 'toaster') return 'toast';
   return null;
 }
 
@@ -620,12 +620,12 @@ function act(S, src, tgt, emit) {
   if (tgt.startsWith('cust:')) {
     const c = S.cust.find((x) => x.id === +tgt.slice(5));
     if (!c || c.leave) return no('');
-    const k = si >= 0 ? S.slots[si] : src === 'case' ? 'cake' : null;
+    const k = si >= 0 ? S.slots[si] : src === 'case' ? 'cake' : src === 'toaster' ? 'toast' : null;
     if (!k) return no('');
     if (si >= 0 && isStale(S, si)) return no('時間がたって出せないよ。ゴミ箱へ');
     if (!remaining(c).includes(k)) return no(FINISHED.has(k) ? 'ご注文とちがうよ' : 'まだできあがっていないよ');
     return yes(() => {
-      if (si >= 0) setSlot(S, si, null); else st.case.n--;
+      if (si >= 0) setSlot(S, si, null); else if (src === 'case') st.case.n--; else st.toaster.n--;
       c.got.push(k);
       if (remaining(c).length === 0 && c.coming.length === 0) pay(S, c, emit);
     }, 'give');
@@ -796,6 +796,20 @@ function act(S, src, tgt, emit) {
       if (st.oven.busy) return no('焼いているところ');
       if (st.case.n > T.caseCap - T.ovenYield) return no('ショーケースがいっぱい');
       return yes(() => (st.oven.busy = T.oven), 'oven');
+    case 'bread':
+      if (tgt === 'toaster') {
+        if (st.toaster.busy) return no('焼いているところ');
+        if (st.toaster.n >= T.toastCap) return no('トーストはたくさんあるよ');
+        return yes(() => { st.basket.bread--; st.toaster.busy = T.toast; }, 'oven');
+      }
+      if (has(S, 'sand') && (ti >= 0 || tgt === 'slots')) return freeSlot() ? yes(() => { place(S, 'breadP', ti); st.basket.bread--; }, 'set') : no('受け渡し台がいっぱい');
+      return no('パンはトースターへ');
+    case 'veg':
+      if (cupAt === 'breadP') return yes(() => { setSlot(S, ti, 'sand'); st.basket.veg--; }, 'done');
+      return no('野菜は、台に置いたパンの上へ');
+    case 'toaster':
+      if (ti >= 0 || tgt === 'slots') return freeSlot() ? yes(() => { place(S, 'toast', ti); st.toaster.n--; }, 'set') : no('受け渡し台がいっぱい');
+      return no('トーストはお客さんへ');
     case 'case':
       if (ti >= 0 || tgt === 'slots') {
         if (!freeSlot()) return no('受け渡し台がいっぱい');
@@ -861,7 +875,7 @@ export function pourCup(S, dt, i, emit = () => {}, id = 'server') {
   return { ok: true };
 }
 function pay(S, c, emit) {
-  const mult = 1 + 0.08 * lv(S, 'deco');
+  const mult = (1 + 0.08 * lv(S, 'deco')) * (S.perk.price || 1);
   const price = Math.round(c.order.reduce((a, k) => a + MENU[k].price, 0) * mult / 10) * 10;
   const ratio = Math.max(0, c.pat / c.patMax);
   const tip = Math.round(price * (c.big ? 0.5 : 0.3) * ratio / 10) * 10; // たくさん注文する人は、ていねいに出すとチップが多い
@@ -869,7 +883,14 @@ function pay(S, c, emit) {
   S.served++; S.rep += ratio > 0.6 ? 2 : 1;
   for (const k of c.order) S.servedBy[k] = (S.servedBy[k] || 0) + 1;
   S.dayStats.sales += price + tip; S.dayStats.tips += tip; S.dayStats.served++;
-  c.leave = 1.4; c.mood = ratio > 0.6 ? 'love' : 'happy'; c.paid = price + tip;
+  c.paid = price + tip;
+  // 本屋が開くと、本を読みながらおかわりをする人がいる
+  if (S.perk.refill && !c.big && !c.again && !S.finale && S.clock < LAST_ORDER && Math.random() < 0.3) {
+    const d = c.order.filter((k) => !['cake', 'toast', 'sand'].includes(k));
+    Object.assign(c, { again: true, order: [d[0] || 'hot'], got: [], coming: [], pat: c.patMax, mood: '' });
+    S.servedBy.refill = (S.servedBy.refill || 0) + 1;
+    emit('refill', c.id);
+  } else { c.leave = 1.4; c.mood = ratio > 0.6 ? 'love' : 'happy'; if (ratio > 0.6) S.love = (S.love || 0) + 1; }
   emit('pay', { cid: c.id, amount: price + tip, tip });
 }
 export function buy(S, id, emit = () => {}) {
@@ -888,14 +909,23 @@ export function buy(S, id, emit = () => {}) {
   emit('buy', id);
   return { ok: true, item: it };
 }
-export function nextDay(S) {
-  if (S.phase !== 'closed') return;
-  S.day++; S.clock = OPEN_MIN - PREP_MIN; S.phase = 'open'; S.nextIn = 2;
+// 朝: 店を開ける準備（perk.prep は開店前の仕込み時間。1日目はなし）
+export function startDay(S, perk) {
+  S.perk = perk;
+  if (S.phase === 'closed') { S.day++; S.phase = 'open'; }
+  S.clock = S.day > 1 ? OPEN_MIN - perk.prep : OPEN_MIN; S.nextIn = 2; S.peak = null;
   S.dayStats = { sales: 0, tips: 0, served: 0, lost: 0 };
   // 新しい日は片付いたお店から: 台のカップ、サーバーのコーヒー、ドリッパーや機械の中身を全部リセット
   const fresh = newState();
   S.slots = []; S.fresh = []; S.st = fresh.st; S.staff = fresh.staff; S.cust = []; S.fly = [];
   setupServers(S);
+}
+// 最後の1日: 機械もスタッフもない店で、会長と前のマスターに2杯淹れる
+export function finaleState(looks) {
+  const S = newState();
+  S.finale = true; S.day = 2; S.served = 9; S.clock = 17 * 60 + 40; S.seen = ['hot'];
+  S.cust = looks.map((look, i) => ({ id: i + 1, slot: i, look, order: ['hot'], got: [], coming: [], pat: 999, patMax: 999, leave: 0, mood: '' }));
+  return S;
 }
 export const clockText = (S) => { const m = Math.floor(S.clock); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const dayProgress = (S) => Math.max(0, (S.clock - OPEN_MIN) / (CLOSE_MIN - OPEN_MIN));
@@ -1041,6 +1071,7 @@ export function advise(S) {
       continue;
     }
     // カフェモカ: チョコのカップへエスプレッソ、その次に泡ミルク
+    if (k === 'breadP') { if (st.basket.veg > 0) return { from: 'veg', to }; continue; }
     if (k === 'cupChoco' && tgtOf[i] === 'mocha') { const a = feedShot(to); if (a) return a; continue; }
     if ((k === 'mochaBase' && tgtOf[i] === 'mocha') || (k === 'capBase' && tgtOf[i] === 'latte')) { if (foamOk()) return { from: foamOk(), to }; const f = makeFoam(); if (f) return f; continue; }
     if (k === 'milkIce' && ICED_ESP.includes(tgtOf[i])) { const a = iceFinish(to, tgtOf[i]); if (a) return a; continue; }
@@ -1119,6 +1150,11 @@ export function advise(S) {
       if (st.case.n > 0 && c) a = { from: 'case', to: 'cust:' + c.id };
       else if (!st.oven.busy && st.case.n === 0 && !has(S, 'patissier')) a = { from: 'dough', to: 'oven' };
     }
+    else if (k === 'toast') {
+      const c = cs.find((c) => remaining(c).includes('toast'));
+      if (st.toaster.n > 0 && c) a = { from: 'toaster', to: 'cust:' + c.id };
+      else if (!st.toaster.busy && st.basket.bread > 0) a = { from: 'bread', to: 'toaster' };
+    } else if (k === 'sand') { if (free && st.basket.bread > 0) a = { from: 'bread', to: 'slots' }; }
     if (a) return a;
   }
   const g = st.grinder.dose < 1 ? grind() : null;

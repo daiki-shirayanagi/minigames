@@ -1,0 +1,149 @@
+// 新しい4つの店（パン屋・花屋・洋食屋・本屋）で共通の中身: 1日の時計、お客さん、会計、お店を育てる買い物
+// 店ごとの遊びは bakery.js / flower.js / grill.js / book.js の「店の決まり（D）」に書く。DOM なしで tools/cafe-bot.mjs からも動く
+//
+// D = {
+//   id, name, icon, menu, SHOP（育てる物）, how（作り方の説明）
+//   st()              作業台の最初の状態
+//   seats(S), gap(S)  席の数 / お客さんの来る間隔（秒）
+//   want(S)           次のお客さんの注文 { ... }
+//   patience(S, c)    待ってくれる秒数
+//   tick(S, dt, emit) 店ごとの毎フレーム
+//   canDrag(S, src), act(S, src, tgt, emit), hold(S, dt, src, tgt, emit)?, tap(S, id, emit)?
+//   deliver(S, c, k, emit)  スタッフが運び終わったとき
+//   view(S)           画面に並べる物（shop3d.js が表示する）
+//   carry(S, src)     持っているときの見た目
+//   advise(S)         次にやるとよいこと（最初の案内と自動プレイ）
+// }
+import { makeLook } from '../people.js';
+
+export const OPEN_MIN = 480, CLOSE_MIN = 1200, LAST_ORDER = 1170, DAY = 300;
+export const PZ = -2.0; // お客さんとの受け渡し台の奥行き
+
+export function newShop(D, perk = {}) {
+  const S = {
+    id: D.id, days: 1, clock: OPEN_MIN, phase: 'open', t: 0,
+    coins: 0, served: 0, love: 0, lost: 0, best: 0, servedBy: {}, own: {},
+    st: D.st(), cust: [], next: [], nextIn: 2, cid: 1, fly: [], fid: 1,
+    seenHow: false, perk, dayStats: stats(),
+  };
+  return S;
+}
+const stats = () => ({ sales: 0, tips: 0, served: 0, lost: 0, love: 0, waste: 0 });
+
+export const lv = (S, id) => S.own[id] || 0;
+export const has = (S, id) => lv(S, id) > 0;
+export const priceOf = (S, it) => (it.max ? Math.round(it.cost * it.grow ** lv(S, it.id) / 100) * 100 : it.cost);
+export const itemName = (it, n) => (it.names ? it.names[n - 1] : it.name + (it.max ? ` Lv${n}` : ''));
+const owned = (S, it) => (it.max ? lv(S, it.id) >= it.max : has(S, it.id));
+export function shopPreview(D, S) {
+  const by = Object.fromEntries(D.SHOP.map((x) => [x.id, x]));
+  const row = (it) => {
+    const miss = (it.after || []).filter((a) => !has(S, a)).map((a) => by[a].name);
+    const why = miss.length ? `${miss.join('・')}のあとで` : it.need && !it.need(S) ? it.needText || '' : '';
+    return { ...it, price: priceOf(S, it), lv: lv(S, it.id), locked: !!miss.length || (it.need && !it.need(S)) || false, why };
+  };
+  const all = D.SHOP.filter((it) => !owned(S, it)).map(row);
+  return [...all.filter((x) => !x.locked), ...all.filter((x) => x.locked)];
+}
+export const shopList = (D, S) => shopPreview(D, S).filter((x) => !x.locked);
+export function buy(D, S, id, emit = () => {}) {
+  const it = shopList(D, S).find((x) => x.id === id);
+  if (!it) return { ok: false };
+  if (S.coins < it.price) return { ok: false, msg: 'お金が足りない' };
+  S.coins -= it.price; S.own[id] = lv(S, id) + 1;
+  D.onBuy?.(S, id);
+  emit('buy', id);
+  return { ok: true, item: it };
+}
+export const level = (D, S) => D.SHOP.filter((x) => !x.max && has(S, x.id)).length;
+export const total = (D) => D.SHOP.filter((x) => !x.max).length;
+
+// ---------- お客さん ----------
+export const active = (S) => S.cust.filter((c) => !c.leave && !c.gone);
+export const byUrgency = (S) => active(S).sort((a, b) => a.pat - b.pat);
+export const custOf = (S, tgt) => (tgt?.startsWith('cust:') ? S.cust.find((c) => c.id === +tgt.slice(5) && !c.leave) : null);
+function rush(S) {
+  const h = Math.floor(S.clock / 60), P = S.perk;
+  const base = h < 10 ? 1.25 : h < 12 ? 0.9 : h < 14 ? 1.25 : h < 17 ? 0.9 : h < 19 ? 1.1 : 0.8;
+  return base * (h >= 17 && P.evening ? 1.45 : 1) * (P.rush || 1);
+}
+function fillNext(D, S) {
+  while (S.next.length < 4) S.next.push({ look: makeLook(), ...D.want(S) });
+}
+const spots = (D, S) => Math.min(D.seats(S), S.served < 1 ? 1 : S.served < 4 ? 2 : 9);
+export const seatX = (n, i) => -2.0 + (i + 0.5) * (4.0 / n);
+
+// お会計。q は出来ばえ（0〜1）。チップは早さと出来ばえで決まる
+export function pay(S, c, emit, price, q = 1, love = null) {
+  const p = Math.round(price * (1 + 0.05 * lv(S, 'deco')) * (S.perk.price || 1) / 10) * 10;
+  const r = Math.max(0, c.pat / c.patMax);
+  const tip = Math.round(p * 0.3 * r * q / 10) * 10;
+  const L = love ?? (r > 0.5 && q > 0.8);
+  S.coins += p + tip; S.served++;
+  Object.assign(S.dayStats, { sales: S.dayStats.sales + p + tip, tips: S.dayStats.tips + tip, served: S.dayStats.served + 1 });
+  if (L) { S.love++; S.dayStats.love++; }
+  c.leave = 1.4; c.mood = L ? 'love' : q > 0.35 ? 'happy' : 'meh';
+  emit('pay', { cid: c.id, amount: p + tip, tip });
+}
+export const count = (S, k) => { S.servedBy[k] = (S.servedBy[k] || 0) + 1; };
+
+// スタッフが運ぶ（ふわっと飛んでいく）
+export function send(S, c, k, x, z) { S.fly.push({ id: S.fid++, cid: c.id, k, x, z, t: 0 }); }
+
+export function tick(D, S, dt, emit = () => {}) {
+  if (S.phase !== 'open') return;
+  S.t += dt;
+  const prep = S.clock < OPEN_MIN;
+  if (S.served >= 2 || S.days > 1) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / DAY);
+  if (prep && S.clock >= OPEN_MIN) emit('open');
+  fillNext(D, S);
+  D.tick(S, dt, emit);
+  for (const f of S.fly) { f.t += dt; if (f.t >= 0.9) { const c = S.cust.find((x) => x.id === f.cid && !x.leave); if (c) { D.deliver(S, c, f.k, emit); emit('staffServe', c.id); } } }
+  if (S.fly.length) S.fly = S.fly.filter((f) => f.t < 0.9);
+  for (const c of S.cust) {
+    if (c.leave) { c.leave -= dt; if (c.leave <= 0) c.gone = true; continue; }
+    c.pat -= dt;
+    if (c.pat <= 0) { c.leave = 1.4; c.mood = 'angry'; S.lost++; S.dayStats.lost++; emit('angry', c.id); }
+  }
+  if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
+  if (S.clock < LAST_ORDER) {
+    if (S.clock >= OPEN_MIN) S.nextIn -= dt;
+    if (S.nextIn <= 0) {
+      if (S.cust.length < spots(D, S)) {
+        const c = { id: S.cid++, slot: 0, got: [], coming: [], leave: 0, mood: '', ...S.next.shift() };
+        while (S.cust.some((x) => x.slot === c.slot)) c.slot++;
+        const p = D.patience(S, c) * (S.served < 3 ? 3 : 1) * (S.perk.flower ? 1.25 : 1);
+        c.pat = c.patMax = p;
+        S.cust.push(c); fillNext(D, S); emit('arrive');
+        S.nextIn = S.served < 3 ? 8 : D.gap(S) / (1 + 0.06 * lv(S, 'deco')) / rush(S) * (0.7 + Math.random() * 0.6);
+      } else S.nextIn = 0.8;
+    }
+  } else if (!S.cust.length) {
+    S.phase = 'closed'; S.clock = CLOSE_MIN; S.best = Math.max(S.best, S.dayStats.sales);
+    D.onClose?.(S);
+    emit('close');
+  }
+}
+// 新しい日（片付いた店から）
+export function startDay(D, S, perk) {
+  S.perk = perk;
+  if (S.phase === 'closed') { S.days++; S.phase = 'open'; }
+  S.clock = S.days > 1 ? OPEN_MIN - perk.prep : OPEN_MIN;
+  Object.assign(S, { st: D.st(), cust: [], next: [], fly: [], nextIn: 2, dayStats: stats() });
+  D.onDay?.(S);
+  fillNext(D, S);
+}
+export const canDrag = (D, S, src) => S.phase === 'open' && D.canDrag(S, src);
+export const check = (D, S, src, tgt) => (src === tgt ? { ok: false } : D.act(S, src, tgt, null));
+export const drop = (D, S, src, tgt, emit = () => {}) => (S.phase !== 'open' || src === tgt ? { ok: false } : D.act(S, src, tgt, emit));
+// act の中で使う: だめ / できる（emit があるときだけ本当に行う）
+export const ops = (emit) => ({
+  no: (msg = '') => ({ ok: false, msg }),
+  yes: (fn, snd = 'set', x) => { if (emit) { fn(); emit(snd, x); } return { ok: true }; },
+});
+export const clockText = (S) => { const m = Math.floor(S.clock); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+export const dayProgress = (S) => Math.max(0, (S.clock - OPEN_MIN) / (CLOSE_MIN - OPEN_MIN));
+export const isPrep = (S) => S.phase === 'open' && S.clock < OPEN_MIN;
+export const prepLeft = (S) => Math.max(0, Math.ceil(OPEN_MIN - S.clock));
+export const lastOrder = (S) => S.clock >= LAST_ORDER;
+export const DECO = { id: 'deco', icon: '🪴', cat: 'お店', name: '内装', cost: 9000, after: [], max: 5, grow: 1.6, desc: '値段が少し上がり、お客さんが増える' };
