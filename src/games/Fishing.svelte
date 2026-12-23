@@ -1,4 +1,5 @@
 <script>
+  import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
   import { createHandTracker, palm, HAND_LINKS } from './fishing/hand.js';
   import { initSound, sfx, buzz } from './fishing/sound.js';
@@ -835,6 +836,7 @@
 <div class="game" style="--accent:{game.color}">
   <div class="topbar">
     <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
+    <ShareButton {game} />
     <div class="score">
       <span class="pill">釣果 <b>{dex.count}</b></span>
       <span class="pill"><b>{dex.total}</b> pt</span>

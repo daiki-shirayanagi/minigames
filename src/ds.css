@@ -111,6 +111,16 @@ a { color: inherit; }
 
 /* Top bar */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.topbar > .btn--icon { flex: none; }
+.topbar > .share { margin-right: auto; }
+/* スマホ幅: 戻る・共有・スコアが1段に収まるよう詰める。桁が増えて入らないときだけスコアを折り返す */
+@media (max-width: 480px) {
+  .topbar:has(> .share) { gap: 6px; }
+  .topbar > .btn--icon.share { width: 40px; }
+  .topbar > .share ~ .score { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .topbar > .share ~ .score > .pill { padding: 0 var(--s-2); gap: 4px; font-size: var(--fs-xs); white-space: nowrap; }
+  .topbar > .share ~ .score b { font-size: 1.125rem; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

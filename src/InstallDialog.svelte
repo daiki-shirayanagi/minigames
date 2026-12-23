@@ -18,7 +18,7 @@
     {:else}
       <ol>
         {#if platform === 'ios'}
-          <li><span><b>共有ボタン <svg class="share" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3" /></svg></b> をおす<small>見当たらないときは「…」の中</small></span></li>
+          <li><span>ブラウザの<b>共有ボタン <svg class="share" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3" /></svg></b> をおす<small>画面の下か上のバー。なければ「…」の中</small></span></li>
           <li><span><b>「ホーム画面に追加」</b>をえらぶ</span></li>
           <li><span>右上の<b>「追加」</b>をおす</span></li>
         {:else if platform === 'android'}

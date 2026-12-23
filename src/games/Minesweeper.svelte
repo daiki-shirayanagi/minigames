@@ -1,4 +1,5 @@
 <script>
+  import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
 
   let { game } = $props();
@@ -98,6 +99,7 @@
 <div class="game" style="--accent:{game.color}">
   <div class="topbar">
     <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
+    <ShareButton {game} />
     <div class="score">
       <span class="pill">💣 <b>{M - flags}</b></span>
       <span class="pill">⏱ <b>{time}</b></span>

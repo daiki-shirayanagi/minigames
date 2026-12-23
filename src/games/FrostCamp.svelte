@@ -1,4 +1,5 @@
 <script>
+  import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
   import { createGame, SAVE_KEY, ICON, UNLOCK } from './frost/engine.js';
   import { pwa } from '../pwa.svelte.js';
@@ -485,6 +486,7 @@
   {#if !started}
     <div class="title">
       {#if !install.frostOnly}<a class="btn btn--icon back tl" href="#/" aria-label="一覧へ戻る">←</a>{/if}
+      <ShareButton {game} class="tshare" />
       <div class="logo">
         <div class="flame" use:longPress>🔥</div>
         <h1>極寒キャンプ</h1>
@@ -875,6 +877,7 @@
     text-align: center;
   }
   .tl { position: absolute; top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 8px); }
+  .title :global(.tshare) { position: absolute; top: calc(var(--safe-t) + 8px); right: calc(var(--safe-r) + 8px); width: 40px; min-height: 40px; }
   .logo h1 { margin: 0; font: 900 40px/1.1 var(--font); letter-spacing: .06em; text-shadow: 0 4px 0 #1a2550, 0 0 24px rgba(255, 140, 60, .6); }
   .logo p { margin: 8px 0 0; color: #cfe0ff; font-weight: 700; }
   .flame { font-size: 64px; animation: flick 1.2s ease-in-out infinite alternate; filter: drop-shadow(0 0 18px rgba(255, 140, 40, .9)); }

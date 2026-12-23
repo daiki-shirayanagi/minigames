@@ -1,4 +1,5 @@
 <script>
+  import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
   import { ART } from './JankenJackpotArt.js';
 
@@ -202,6 +203,7 @@
 <div class="game" style="--accent:{game.color}">
   <div class="topbar">
     <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
+    <ShareButton {game} />
     <div class="score">
       <span class="pill">ベスト <b>{best}</b></span>
       <button class="btn btn--icon" onclick={() => { sound = !sound; if (!sound) synth?.cancel(); }} aria-label="サウンド切替">{sound ? '🔊' : '🔇'}</button>

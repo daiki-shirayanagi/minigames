@@ -1,4 +1,5 @@
 <script>
+  import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
   import * as G from './cafe/engine.js';
   import Cup from './cafe/Cup.svelte';
@@ -412,6 +413,7 @@
   {#if !started}
     <div class="title">
       <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>
+      <ShareButton {game} class="tshare" />
       <div class="tart"><Cup k="latte" size={120} /></div>
       <h1>ひだまりカフェ</h1>
       <p class="sub">豆を挽いて、ハンドドリップで一杯ずつ。<br />道具をドラッグして、お店を育てよう。</p>
@@ -827,6 +829,7 @@
   .title { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; color: var(--cream); text-align: center;
     background: radial-gradient(circle at 50% 30%, #8a5530, #3a2012 70%); }
   .title .back.btn { width: 40px; position: absolute; top: calc(var(--safe-t) + 10px); left: calc(var(--safe-l) + 10px); }
+  .title :global(.tshare) { position: absolute; top: calc(var(--safe-t) + 10px); right: calc(var(--safe-r) + 10px); width: 40px; min-height: 40px; background: #0003; color: #fff; box-shadow: none; }
   .tart { animation: float 3s ease-in-out infinite; filter: drop-shadow(0 8px 0 #0003); }
   @keyframes float { 50% { transform: translateY(-8px); } }
   .title h1 { font-size: 36px; letter-spacing: 2px; text-shadow: 0 3px 0 #0005; }
