@@ -14,8 +14,9 @@
 </script>
 
 <button class="btn btn--icon share {cls}" {onclick} aria-label={game ? 'このゲームを共有' : 'ゲーム集を共有'}>
-  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M12 15V3.5M7.5 7.5 12 3l4.5 4.5M7 11H5v10h14V11h-2" />
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="4.5" cy="12" r="2.7" /><circle cx="19" cy="6" r="2.7" /><circle cx="19" cy="18" r="2.7" />
+    <path d="M7 11l9.5-4M7 13l9.5 4" />
   </svg>
 </button>
 {#if note}<div class="share-note" role="status">{note}</div>{/if}
