@@ -134,7 +134,7 @@ const FURN = [null,
   { r: 15, max: 380, cost: { wood: 90, coal: 40 } },
   { r: 18, max: 520, cost: { wood: 160, coal: 90, meat: 20 } },
   { r: 21, max: 680, cost: { wood: 260, coal: 160, meat: 50 } },
-  { r: 24, max: 860, cost: { wood: 400, coal: 260, meat: 100 } },
+  { r: 24, max: 860, cost: { wood: 400, coal: 260, meat: 60 } },
   // Lv7 から: 木と石炭を減らして、余りがちな鉄を多めに
   { r: 27, max: 1050, cost: { wood: 340, coal: 220, meat: 120, iron: 40 } },
   { r: 30, max: 1250, cost: { wood: 410, coal: 280, meat: 150, iron: 90 } },
@@ -741,6 +741,13 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           if (pd) for (const t of TYPES) if (pd[t]) o.stock[t] = (o.stock[t] || 0) + pd[t];
           if (l2 && o.paid.ironmine) { for (const t of TYPES) if (o.paid.ironmine[t]) o.stock[t] = (o.stock[t] || 0) + o.paid.ironmine[t]; delete o.paid.ironmine; }
           delete o.built.ironmine2; delete o.paid.ironmine2;
+        }
+        // かまど Lv6 の肉を減らした（100 → 60）: それより多く運んでいた分は資材置き場へ返す。
+        // 返したあとに材料がそろっていたら Lv6 にする（材料が届いたときにしか完成しないので、そのままだと進めなくなる）
+        if (flvOf(o) === 5 && o.paid.furnace) {
+          const c = FURN[6].cost, pd = (o.paid.furnace = { ...o.paid.furnace }), over = (pd.meat || 0) - c.meat;
+          if (over > 0) { pd.meat -= over; o.stock.meat = (o.stock.meat || 0) + over; (upRefund ||= []).push(['furn6', { meat: over }]); }
+          if (TYPES.every((t) => (pd[t] || 0) >= (c[t] || 0))) { o.built.furnace = 5; delete o.paid.furnace; }
         }
         // 住人は POP_MAX 人まで: 超えていたら（まだ迎えていない課題の団体のぶんもあけて）丸める
         {
@@ -6890,6 +6897,7 @@ export function createGame({ canvas, root, labelsEl, ui, map = () => null }) {
           if (k === 'watch') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🛡️ 雪男の山と氷の塔の見張り小屋はなくなりました。払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'deco') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🎀 飾りは場所ごとに3つから選べるようになりました。置きかけ（または同じ場所に重なった）飾りの材料を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'freedeco') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🎀 飾りの資材を見直しました。多かった分を資材置き場に返しました（${txt}）`, 6)); return; }
+          if (k === 'furn6') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🔥 かまど Lv6 の肉を減らしました。多かった分を資材置き場に返しました（${txt}）`, 6)); return; }
           if (k === 'dyn') { wait((newCh ? 5 : 1) + i * 6.5, () => say(`🧨 ダイナマイトはなくなりました。残っていた分と払った材料を資材置き場に返しました（${txt}）`, 6)); return; }
           const u = k === 'furnace' ? { icon: '🔥', name: 'かまど', max: FURN_MAX } : k === 'sled' ? { icon: '🛷', name: '犬ぞり', max: SLED_MAX } : VT_OLD[k] ? { ...VTOOLS[k], max: VTOOLS[k].cost.length } : UPS[k];
           wait((newCh ? 5 : 1) + i * 6.5, () => say(`${u.icon} ${u.name}は Lv${u.max} が最大になりました。払った材料を資材置き場に返しました（${txt}）`, 6));
