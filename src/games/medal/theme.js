@@ -112,9 +112,9 @@ function palace(g, cx, base, u, color, lit) {
   }
   g.fillStyle = lit;
   const win = (x, y, w, h) => { g.beginPath(); g.moveTo(x - w, y); g.lineTo(x - w, y - h * 0.6); g.quadraticCurveTo(x - w, y - h * 0.85, x, y - h); g.quadraticCurveTo(x + w, y - h * 0.85, x + w, y - h * 0.6); g.lineTo(x + w, y); g.fill(); };
-  for (let i = -5; i <= 5; i++) if (i) win(cx + i * u * 0.42, base - u * 0.2, u * 0.09, u * 0.42);
-  win(cx, base, u * 0.26, u * 0.85);
-  for (const i of [-1, 1]) win(cx + i * u * 0.6, base - u * 0.95, u * 0.09, u * 0.36);
+  // 中央の入口（gatePath）の左右に窓を並べる
+  for (const i of [-5, -4, -3, 3, 4, 5]) win(cx + i * u * 0.42, base - u * 0.2, u * 0.09, u * 0.42);
+  for (const i of [-1, 0, 1]) win(cx + i * u * 0.6, base - u * 1.28, u * 0.06, u * 0.18);
 }
 function dunes(g, w, h, y, amp, color, seed) {
   g.fillStyle = color; g.beginPath(); g.moveTo(0, h);
@@ -122,17 +122,34 @@ function dunes(g, w, h, y, amp, color, seed) {
   g.lineTo(w, h); g.fill();
 }
 
-// ピン盤の背景: 夜空と宮殿を、金のアーチごしに見る
-export function palaceTex() {
+// 城の入口の輪郭。x は中心から、y は敷居からの高さ
+export function gatePath(s, half, h, k = 1) {
+  const x = half * k;
+  s.moveTo(-x, 0); s.lineTo(-x, h * 0.55);
+  s.bezierCurveTo(-x, h * 0.82, -x * 0.35, h * 0.88, 0, h * k);
+  s.bezierCurveTo(x * 0.35, h * 0.88, x, h * 0.82, x, h * 0.55);
+  s.lineTo(x, 0);
+}
+// 両開きの扉の片側（s = -1 左 / 1 右）。原点は蝶番
+export function gateLeaf(s, half, h) {
+  const p = new THREE.Shape();
+  p.moveTo(0, 0); p.lineTo(-s * half, 0); p.lineTo(-s * half, h);
+  p.bezierCurveTo(-s * half * 0.65, h * 0.88, 0, h * 0.82, 0, h * 0.55);
+  p.closePath();
+  return new THREE.ShapeGeometry(p, 12);
+}
+
+// ピン盤の背景: 夜空と宮殿を、金のアーチごしに見る。入口は透明に抜く
+//   gate = { half, h, sill } はいずれもテクスチャの px（sill は敷居の y）
+export function palaceTex(gate) {
   return canvasTex(1024, (g, w, h) => {
     sky(g, w, h, 0.86);
     const mg = g.createRadialGradient(700, 330, 20, 700, 330, 230);
     mg.addColorStop(0, 'rgba(255,236,180,.55)'); mg.addColorStop(1, 'rgba(255,236,180,0)');
     g.fillStyle = mg; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffeebb'; crescent(g, 700, 330, 74); g.fill();
-    dunes(g, w, h, 800, 22, '#7c2f66', 1);
-    palace(g, w / 2, 850, 118, '#1b1250', '#ffc65a');
-    dunes(g, w, h, 860, 18, '#431c55', 3);
+    dunes(g, w, h, 860, 22, '#7c2f66', 1);
+    palace(g, w / 2, gate.sill, 165, '#1b1250', '#ffc65a');
     // アーチの外側（スパンドレル）
     const arch = () => {
       g.moveTo(70, h); g.lineTo(70, 480);
@@ -152,6 +169,11 @@ export function palaceTex() {
     g.restore();
     g.lineJoin = 'round';
     for (const [lw, c] of [[26, PAL.goldDark], [18, PAL.gold], [5, PAL.goldLight]]) { g.beginPath(); arch(); g.lineWidth = lw; g.strokeStyle = c; g.stroke(); }
+    // 入口: 金の縁を描いてから中を抜く
+    g.translate(w / 2, gate.sill); g.scale(1, -1);
+    for (const [lw, c] of [[34, PAL.goldDark], [24, PAL.gold], [8, PAL.goldLight]]) { g.beginPath(); gatePath(g, gate.half, gate.h); g.lineWidth = lw; g.strokeStyle = c; g.stroke(); }
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath(); gatePath(g, gate.half, gate.h); g.fill(); g.fillRect(-gate.half, -h, gate.half * 2, h + 1);
   });
 }
 
@@ -257,4 +279,31 @@ export function gemMaterial(color, big) {
     color: new THREE.Color(color).multiplyScalar(0.55), emissive: color, emissiveIntensity: big ? 0.3 : 0.24, metalness: 0.55, roughness: 0.12,
     clearcoat: 0.6, clearcoatRoughness: 0.05, envMapIntensity: 1.1, flatShading: true,
   });
+}
+
+// 円盤抽選機の盤面: 穴ごとに色分けし、内側に賞の名前を書く。穴は別に黒く抜く
+export function discTex(prizes, ring, R) {
+  return canvasTex(1024, (g, w) => {
+    const c = w / 2, k = c / R, n = prizes.length, st = (Math.PI * 2) / n;
+    g.translate(c, c);
+    prizes.forEach((p, i) => {
+      // three の上面は z が画面の下向き。角度 i*st がそのまま穴の位置
+      g.save(); g.rotate(i * st);
+      g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, c, -st / 2, st / 2); g.closePath();
+      g.fillStyle = p.c; g.fill(); g.lineWidth = 8; g.strokeStyle = PAL.goldLight; g.stroke();
+      g.beginPath(); g.arc(ring * k, 0, 0.33 * k, 0, 7); g.fillStyle = PAL.gold; g.fill();
+      g.translate(0.54 * k, 0); g.rotate(-Math.PI / 2);
+      const t = p.label.replace('枚', '').replace(' JP', '');
+      g.font = `900 ${t.length > 2 ? 62 : 92}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 12; g.strokeStyle = 'rgba(20,5,40,.8)'; g.strokeText(t, 0, 0); g.fillStyle = '#fff'; g.fillText(t, 0, 0);
+      g.restore();
+    });
+  });
+}
+// 輪郭 [x, z] を高さ h の板にする（上面が y = 0）
+export function slab(outline, h) {
+  const s = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2); g.translate(0, -h, 0);
+  return g;
 }

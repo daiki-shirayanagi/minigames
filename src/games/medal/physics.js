@@ -17,20 +17,27 @@ export const C = {
   laneZ1: 0.65,         // ピン盤の手前ガラス（内側）
   laneC: -0.325,        // コインを固定する z
   boardTop: 11.4,
-  boardBottom: 2.0,     // 手前ガラスの下端 = ステージ上の山の高さ上限
+  boardBottom: 2.75,    // 手前ガラスの下端。入口から出たビッグジュエルがくぐれる高さ
   stageEdge: 7.5,       // ステージ前縁 z
   stageBack: -1.3,
 
   pusherTop: 0.32,
-  pushExtra: 1.6,       // ボーナスプッシュの時に余分に前へ伸びる量
   pusherC: 0.6, pusherA: 0.9, pusherT: 4.0,   // 前面 z = C + A*sin(...)。引っ込んでも奥の壁からコイン1枚分残る
 
   slotX: 0, slotY: 10.35,          // コイン吐き出し位置
   pivotY: 10.5, barOff: 0.8, barLen: 2.2, barSwing: 0.5, barPeriod: 2.7,
 
-  pinRows: [7.0, 5.9, 4.8, 3.7, 2.6],
+  pinRows: [7.0, 5.9, 4.8, 3.7],
   pinPitch: 2.1,
   pinR: 0.12,
+
+  gateHalf: 1.05, gateTop: 2.5,    // 城の入口（奥の壁の中央、プッシャーの上面から）。ジュエルはここから出る
+  gateSpeed: 1.3,                  // 入口から出てくる速さ
+
+  // 左のボーナスプッシャー: 一段高い台。丸い押し板が小ジュエルを縁から下のステージへ落とす
+  bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -7.2, drumBulge: 1.0, drumH: 0.7, idle: 0.4, push: 2.3, T: 5 },
+  // 右の円盤抽選機: 回る円盤の穴に玉が落ちる
+  disc: { x: 7.7, y: 3.0, z: 4.0, n: 8, ring: 1.02, holeR: 0.29, r: 1.5, R: 1.95, rise: 0.38, wall: 1.1, ballR: 0.2, omega: 1.1 },
 
   coinR: 0.5, coinHH: 0.065,
   ballSmall: 0.55, ballBig: 0.8,
@@ -44,6 +51,8 @@ export const C = {
   hatchHalf: 1.8,                       // 昇降口（正方形）の半幅
   towerBreakTilt: 0.93,                  // 剛体の時: 上向きベクトルの y がこれ未満になったら崩れる（約22°）
 };
+// 衝突グループ（上位16bit=所属, 下位16bit=当たる相手）
+const DOOR_GROUPS = 0x0002ffff, EXIT_GROUPS = 0x0001fffd, ALL_GROUPS = 0xffffffff;
 const PUSHER_MAX = C.pusherC + C.pusherA;
 
 // タワーを構成するコインの、タワー中心から見た位置（物理と描画で共用）
@@ -67,6 +76,16 @@ export function floorPieces() {
   return [[-W, W, z0, tz - h], [-W, W, tz + h, z1], [-W, tx - h, tz - h, tz + h], [tx + h, W, tz - h, tz + h]];
 }
 export const towerShaftDepth = () => C.towerLayers * (C.coinHH * 2 + 0.004) + 0.4;
+
+// ボーナスプッシャーの台と押し板の輪郭 [x, z]（z は台の中心から。物理と描画で共用）
+function bulgeOutline(back, front, bulge, half, n = 16) {
+  const out = [[back, -half]];
+  for (let i = 0; i <= n; i++) { const u = (i / n) * 2 - 1; out.push([front - bulge * u * u, u * half]); }
+  out.push([back, half]);
+  return out;
+}
+export const bonusOutline = () => bulgeOutline(C.bonus.back, C.bonus.edge, C.bonus.bulge, C.bonus.halfZ);
+export const drumOutline = () => bulgeOutline(C.bonus.drum - 3.4, C.bonus.drum, C.bonus.drumBulge, C.bonus.halfZ - 0.06);
 
 // クォータニオンでベクトルを回す
 function qrot(q, v) {
@@ -146,7 +165,13 @@ export function createSim(RAPIER, hooks = {}) {
   // ステージの前の受け皿
   addStatic('tray', 6.7, 0.25, 2.0, 1.55, -2.7, 8.5, { friction: 0.6, rest: 0.1 });
   // ピン盤の奥壁（床から天井まで）と手前ガラス（下端 boardBottom から）
-  addStatic('wall', W, 5.7, 0.05, 0, 5.7, C.laneZ0 - 0.05);
+  // 入口の扉の部分だけ別の当たり判定にして、出てくる途中のジュエルだけを通す（コインは入れない）
+  {
+    const g = C.gateHalf, side = (W - g) / 2, z = C.laneZ0 - 0.05;
+    for (const s of [-1, 1]) addStatic('wall', side, 5.7, 0.05, s * (g + side), 5.7, z);
+    addStatic('wall', g, (11.4 - C.gateTop) / 2, 0.05, 0, (11.4 + C.gateTop) / 2, z);
+    addStatic('wall', g, C.gateTop / 2, 0.05, 0, C.gateTop / 2, z).setCollisionGroups(DOOR_GROUPS);
+  }
   addStatic('glass', W, (C.boardTop - C.boardBottom) / 2, 0.05, 0, (C.boardTop + C.boardBottom) / 2, C.laneZ1 + 0.05);
   // 左右の壁: ピン盤部分は天井まで、ステージ部分は低い
   addStatic('wall', 0.1, C.boardTop / 2, (C.laneZ1 - C.laneZ0) / 2, -W - 0.1, C.boardTop / 2, C.laneC);
@@ -241,7 +266,7 @@ export function createSim(RAPIER, hooks = {}) {
       RAPIER.ColliderDesc.ball(r).setRestitution(0.5).setFriction(0.3).setDensity(big ? 2.2 : 1.6)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body);
     info.set(col.handle, 'ball');
-    const ball = { id: nextId++, kind, big, r, body, col, age: 0, slow: 0 };
+    const ball = { id: nextId++, kind, big, r, body, col, age: 0, exiting: false };
     sim.balls.push(ball);
     return ball;
   }
@@ -290,33 +315,162 @@ export function createSim(RAPIER, hooks = {}) {
     }
     return false; // 空きがなければ次のステップで出し直す
   }
+  // ビッグジュエルは必ず城の入口から出す。扉の奥で作り、壁を抜けるまで前へ歩かせる
   sim.spawnBall = (kind) => {
-    const big = JEWELS[kind].big;
-    const probe = new RAPIER.Ball((big ? C.ballBig : C.ballSmall) + 0.15);
-    if (big) {
-      // テーブルの上空のランダムな位置から落とす
-      for (let i = 0; i < 16; i++) {
-        const x = rnd(-3.8, 3.8), z = rnd(1.5, 6.0), y = 8.5;
-        if (!isFree(x, y, probe, { x: 0, y: 0, z: 0, w: 1 }, z)) continue;
-        const b = makeBall(kind, x, y, z);
-        b.body.setLinvel({ x: rnd(-1, 1), y: -2, z: rnd(-0.5, 0.5) }, true);
-        b.body.setAngvel({ x: rnd(-3, 3), y: rnd(-3, 3), z: rnd(-3, 3) }, true);
-        hooks.ballSpawn?.(b);
-        return b;
-      }
-      return null;
+    if (sim.balls.some((b) => b.exiting)) return null; // 前のジュエルが出終わるまで待つ
+    const r = C.ballBig;
+    const b = makeBall(kind, 0, C.pusherTop + r + 0.05, C.laneZ0 - r - 0.4);
+    b.exiting = true;
+    b.col.setCollisionGroups(EXIT_GROUPS);
+    hooks.ballSpawn?.(b);
+    return b;
+  };
+  function updateExit(b, p) {
+    if (p.z > C.laneZ0 + b.r + 0.05) {
+      b.exiting = false;
+      b.col.setCollisionGroups(ALL_GROUPS);
+      b.body.setLinvel({ x: rnd(-3, 3), y: 0, z: C.gateSpeed }, true);
+    } else {
+      b.body.setLinvel({ x: -p.x * 4, y: Math.min(0, b.body.linvel().y), z: C.gateSpeed }, true);
     }
-    for (let i = 0; i < 12; i++) {
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const x = side * rnd(1.9, 4.0);
-      if (!isFree(x, 9.0, probe, { x: 0, y: 0, z: 0, w: 1 })) continue;
-      const b = makeBall(kind, x, 9.0);
-      b.body.setLinvel({ x: -side * 1.0, y: -1, z: 0 }, true);
-      hooks.ballSpawn?.(b);
+  }
+
+  // ---------- ボーナスプッシャー ----------
+  const B = C.bonus;
+  {
+    // 台の板（縁は丸い）と、台の胴、前後の壁
+    const pts = [];
+    for (const [x, z] of bonusOutline()) for (const y of [-0.3, 0]) pts.push(x, y, z);
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, B.y, B.z));
+    info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
+    addStatic('wall', (-5.3 - B.back) / 2, B.y / 2, B.halfZ, (-5.3 + B.back) / 2, B.y / 2 - 0.05, B.z);
+    for (const s of [-1, 1]) addStatic('wall', (-5.0 - B.back) / 2, 0.8, 0.05, (-5.0 + B.back) / 2, B.y + 0.8, B.z + s * (B.halfZ + 0.05));
+  }
+  const drum = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, B.y, B.z));
+  {
+    const pts = [];
+    for (const [x, z] of drumOutline()) for (const y of [0.01, B.drumH]) pts.push(x, y, z);
+    info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setFriction(0.1).setRestitution(0.05), drum).handle, 'pusher');
+  }
+  sim.bonusX = 0;          // 押し板の前進量
+  sim.pushQueue = 0;       // 残りのボーナスプッシュ回数
+  sim.pushing = false;
+  sim.queuePush = (n) => { sim.pushQueue += n; };
+  let bonusT = 0;
+  function updateBonus(dt) {
+    bonusT += dt / (sim.pushing ? 3 : B.T);
+    if (bonusT >= 1) {
+      bonusT = 0;
+      sim.pushing = sim.pushQueue > 0;
+      if (sim.pushing) { sim.pushQueue--; hooks.push?.(); }
+    }
+    sim.bonusX = (sim.pushing ? B.push : B.idle) * (0.5 - Math.cos(bonusT * Math.PI * 2) / 2);
+    drum.setNextKinematicTranslation({ x: sim.bonusX, y: B.y, z: B.z });
+  }
+  // 小ジュエルを押し板のすぐ前に足す。台の上では転がりにくくしておく
+  sim.addBonusJewel = (kind) => {
+    const probe = new RAPIER.Ball(C.ballSmall + 0.05);
+    for (let i = 0; i < 8; i++) {
+      const x = B.drum + sim.bonusX + rnd(0.6, 1.0), z = B.z + rnd(-1.9, 1.9), y = B.y + 2;
+      if (!isFree(x, y, probe, { x: 0, y: 0, z: 0, w: 1 }, z)) continue;
+      const b = makeBall(kind, x, y, z);
+      b.upper = true;
+      b.body.setLinearDamping(2.5); b.body.setAngularDamping(4);
+      hooks.bonusAdd?.(b, { x, y, z });
       return b;
     }
-    return null; // 空きがなければ呼び出し側が少し待って出し直す
+    return null;
   };
+  function leaveBonus(b) {
+    b.upper = false; b.age = 0;
+    b.body.setLinearDamping(0.1); b.body.setAngularDamping(1.5);
+    hooks.bonusFall?.(b);
+  }
+  sim.addBonusCoin = () => { makeCoin(B.drum + sim.bonusX + rnd(0.7, 1.2), B.y + 1.8, B.z + rnd(-1.9, 1.9), { flat: true }); };
+  // 開始時に台の上へジュエルとメダルを並べる
+  sim.fillBonus = (kinds, coins) => {
+    const saved = [hooks.payout, hooks.bonusAdd, hooks.bonusFall];
+    hooks.payout = hooks.bonusAdd = hooks.bonusFall = null;
+    for (let i = 0; i < coins; i++) { makeCoin(rnd(-6.6, -5.0), B.y + 0.3 + (i % 6) * 0.2, B.z + rnd(-2, 2), { flat: true }); if (i % 6 === 5) for (let s = 0; s < 30; s++) step(); }
+    for (const k of kinds) { sim.addBonusJewel(k); for (let s = 0; s < 70; s++) step(); }
+    [hooks.payout, hooks.bonusAdd, hooks.bonusFall] = saved;
+    sim.stats.payouts = 0;
+    sim.impacts.length = 0;
+  };
+
+  // ---------- 円盤抽選機 ----------
+  const D = C.disc;
+  const disc = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(D.x, D.y, D.z));
+  {
+    // 穴のところだけ抜いた円盤（極座標の格子）
+    const NA = 144, NR = 24, v = [], idx = [];
+    for (let i = 0; i <= NR; i++) for (let j = 0; j < NA; j++) { const r = (D.r * i) / NR, a = (j / NA) * Math.PI * 2; v.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
+    const inHole = (i, j) => {
+      const r = (D.r * (i + 0.5)) / NR, a = ((j + 0.5) / NA) * Math.PI * 2, k = Math.round((a / (Math.PI * 2)) * D.n) * ((Math.PI * 2) / D.n);
+      return Math.hypot(r * Math.cos(a) - D.ring * Math.cos(k), r * Math.sin(a) - D.ring * Math.sin(k)) < D.holeR;
+    };
+    for (let i = 0; i < NR; i++) for (let j = 0; j < NA; j++) {
+      if (inHole(i, j)) continue;
+      const a = i * NA + j, b = i * NA + ((j + 1) % NA), c = a + NA, d = b + NA;
+      idx.push(a, b, c, b, d, c);
+    }
+    info.set(world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(v), new Uint32Array(idx)).setFriction(0.25).setRestitution(0.3), disc).handle, 'disc');
+    info.set(world.createCollider(RAPIER.ColliderDesc.cone(0.2, 0.3).setTranslation(0, 0.2, 0).setFriction(0.1).setRestitution(0.5), disc).handle, 'disc');
+    // 動かない外周のすり鉢と壁
+    // 細かく刻まないと、継ぎ目のたびに玉が減速してしまう
+    const ov = [], oi = [], N = 240, ring = [[D.r - 0.02, 0], [D.R, D.rise], [D.R, D.wall]];
+    for (const [r, y] of ring) for (let j = 0; j < N; j++) { const a = (j / N) * Math.PI * 2; ov.push(Math.cos(a) * r, y, Math.sin(a) * r); }
+    for (let i = 0; i < 2; i++) for (let j = 0; j < N; j++) { const a = i * N + j, b = i * N + ((j + 1) % N); oi.push(a, b, a + N, b, b + N, a + N); }
+    const bowl = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(D.x, D.y, D.z));
+    info.set(world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(ov), new Uint32Array(oi)).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0.3), bowl).handle, 'disc');
+  }
+  sim.discAngle = 0;
+  sim.discBall = null;
+  // 玉を外周に打ち出す。結果は hooks.discResult(穴の番号)
+  sim.launchDisc = () => {
+    if (sim.discBall) return false;
+    const a = rnd(0, Math.PI * 2), r = D.R - 0.3, v = rnd(8.5, 10);
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(D.x + Math.cos(a) * r, D.y + 0.6, D.z + Math.sin(a) * r)
+      .setLinvel(-Math.sin(a) * v, 0, Math.cos(a) * v).setLinearDamping(0.12).setAngularDamping(0.3).setCcdEnabled(true).setCanSleep(false));
+    const col = world.createCollider(RAPIER.ColliderDesc.ball(D.ballR).setFriction(0.1).setRestitution(0.35).setDensity(2)
+      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body);
+    info.set(col.handle, 'discball');
+    sim.discBall = { body, col, t: 0, slow: 0, rim: rnd(2.2, 3.6), v0: v };
+    return true;
+  };
+  function updateDisc(dt) {
+    sim.discAngle = (sim.discAngle + D.omega * dt) % (Math.PI * 2);
+    disc.setNextKinematicRotation({ x: 0, y: Math.sin(sim.discAngle / 2), z: 0, w: Math.cos(sim.discAngle / 2) });
+    const b = sim.discBall;
+    if (!b) return;
+    b.t += dt;
+    const p = b.body.translation(), v = b.body.linvel(), dx = p.x - D.x, dz = p.z - D.z;
+    if (b.t < b.rim) {
+      // はじめは縁のレールに沿って、だんだん遅くなりながら周回する
+      const r = Math.hypot(dx, dz) || 1, s = b.v0 * (1 - (0.55 * b.t) / b.rim), pull = (D.R - 0.27 - r) * 12;
+      b.body.setLinvel({ x: (-dz / r) * s + (dx / r) * pull, y: (D.y + 0.55 - p.y) * 12, z: (dx / r) * s + (dz / r) * pull }, true);
+      return;
+    }
+    // 円盤と一緒に回って止まっていたら軽くはじく
+    const rel = Math.hypot(v.x - D.omega * dz, v.z + D.omega * dx);
+    b.slow = rel < 0.25 ? b.slow + dt : 0;
+    if (b.slow > 0.4) { b.slow = 0; const m = b.body.mass(); b.body.applyImpulse({ x: rnd(-1.5, 1.5) * m, y: 0.5 * m, z: rnd(-1.5, 1.5) * m }, true); }
+    // y 軸まわりの回転 θ で、円盤上の角度 a は世界では a - θ に来る
+    const st = (Math.PI * 2) / D.n, near = Math.round((Math.atan2(dz, dx) + sim.discAngle) / st);
+    if (b.t > 8) {
+      // 長引いたら、いちばん近い穴へゆるやかに寄せる
+      const a = near * st - sim.discAngle, hx = Math.cos(a) * D.ring - dx, hz = Math.sin(a) * D.ring - dz, l = Math.hypot(hx, hz) || 1, k = b.body.mass() * 8 * dt;
+      b.body.applyImpulse({ x: (hx / l) * k, y: 0, z: (hz / l) * k }, true);
+    }
+    if (p.y < D.y - 0.15 || b.t > 20) {
+      const hole = ((near % D.n) + D.n) % D.n;
+      info.delete(b.col.handle);
+      world.removeRigidBody(b.body);
+      sim.discBall = null;
+      hooks.discResult?.(hole);
+    }
+  }
 
   // 盤面ではなくステージに初期コインを敷く
   // 初期コイン: ランダムな位置・向き・傾きで何回かに分けてばらまき、物理で落ち着かせる。
@@ -355,24 +509,6 @@ export function createSim(RAPIER, hooks = {}) {
     sim.stats.payouts = 0;
     sim.impacts.length = 0;
   };
-
-  // 開始時にステージへジュエルを置く。落ち着く間に落ちた分は抽選しない
-  sim.fillJewels = (kinds) => {
-    const saved = [hooks.payout, hooks.ballOut];
-    hooks.payout = hooks.ballOut = null;
-    for (const k of kinds) {
-      makeBall(k, rnd(-4, 4), 2.6, rnd(2.0, 5.6));
-      for (let s = 0; s < 40; s++) step();
-    }
-    for (let s = 0; s < 120; s++) step();
-    [hooks.payout, hooks.ballOut] = saved;
-    sim.stats.payouts = 0;
-    sim.impacts.length = 0;
-  };
-  // ボーナスプッシュ: 次に前へ出る時から n 回、いつもより奥まで押す
-  sim.pushQueue = 0;
-  sim.pushing = false;
-  sim.queuePush = (n) => { sim.pushQueue += n; };
 
   // ---------- タワー ----------
   // 普段からテーブル下のエレベーター台にタワーを積んで待機させておき（ハッチは閉じて床と面一）、
@@ -487,13 +623,7 @@ export function createSim(RAPIER, hooks = {}) {
     sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
 
     // プッシャー
-    const ps = Math.sin((sim.t / C.pusherT) * Math.PI * 2);
-    if (ps > 0 && !(sim.pushPrev > 0) && sim.pushQueue > 0 && !sim.towerBusy()) {
-      sim.pushQueue--; sim.pushing = true;
-      hooks.push?.();
-    } else if (ps <= 0) sim.pushing = false;
-    sim.pushPrev = ps;
-    const pz = C.pusherC + C.pusherA * ps + (sim.pushing ? C.pushExtra * ps : 0);
+    const pz = C.pusherC + C.pusherA * Math.sin((sim.t / C.pusherT) * Math.PI * 2);
     sim.pusherZ = pz;
     pusher.setNextKinematicTranslation({ x: 0, y: C.pusherTop / 2, z: pz - 3.0 });
     // バー
@@ -507,6 +637,8 @@ export function createSim(RAPIER, hooks = {}) {
       b.body.setNextKinematicRotation(q);
     }
     updateTower(dt);
+    updateBonus(dt);
+    updateDisc(dt);
 
     // ボーナスコイン投入
     if (sim.bonusQueue.length) {
@@ -566,16 +698,8 @@ export function createSim(RAPIER, hooks = {}) {
       const b = sim.balls[i];
       b.age += dt;
       const p = b.body.translation();
-      const inLane = p.y > 1.4 && p.z < C.laneZ1;
-      if (inLane) {
-        const v = b.body.linvel();
-        if (Math.hypot(v.x, v.y) < 0.25) b.slow += dt; else b.slow = 0;
-        if (b.slow > 0.6) {
-          b.slow = 0;
-          const m = b.body.mass();
-          b.body.applyImpulse({ x: (Math.random() < 0.5 ? -1 : 1) * rnd(1.5, 3) * m, y: rnd(2.5, 4) * m, z: 0 }, true);
-        }
-      }
+      if (b.exiting) updateExit(b, p);
+      if (b.upper && p.y < C.bonus.y) leaveBonus(b);
       if ((p.y < -1.3 && p.z > C.stageEdge - 0.5) || p.y < -6) {
         hooks.ballOut?.(b, p);
         removeBall(b);
