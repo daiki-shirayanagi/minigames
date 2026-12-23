@@ -129,10 +129,11 @@
       <div class="lottery" class:done={lottery.done} style="--jewel:{lottery.color}">
         <strong>{lottery.title}</strong>
         <div class="cells">
-          {#each lottery.cells as c, i}<span class:at={i === lottery.at}>{c}</span>{/each}
+          {#each lottery.cells as c, i}<span class:at={i === lottery.at} style:background={lottery.colors?.[i]}>{c}</span>{/each}
         </div>
       </div>
     {/if}
+    {#if lottery?.disc}<div class="lens" style="--jewel:{lottery.color}"></div>{/if}
     {#if banner}
       {#key bannerKey}
         <div class="banner {banner.kind}">
@@ -175,7 +176,7 @@
   .credits.bump { transform: scale(1.12); }
   .credits.bump b { color: var(--accent); }
   .stage {
-    position: relative; flex: 1; min-height: 0;
+    position: relative; flex: 1; min-height: 0; container-type: size;
     border-radius: var(--r-md); overflow: hidden;
     background: var(--bg-deep); box-shadow: var(--lift), 0 0 0 3px #c98f2c, 0 0 0 5px #5a1030;
   }
@@ -204,18 +205,24 @@
   .track li.here { box-shadow: 0 0 0 2px #ffe9a3, 0 0 12px #ffd23f; }
   .camel { position: absolute; top: -13px; left: 50%; transform: translateX(-50%) scaleX(-1); font-size: 17px; line-height: 1; }
   .lottery {
-    position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%);
-    width: min(94%, 420px); padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
+    width: min(94%, 420px); padding: 6px 10px 8px; display: flex; flex-direction: column; align-items: center; gap: 5px;
     border-radius: var(--r-md); border: 3px solid #f0be4a; background: rgba(38, 10, 48, .92);
     box-shadow: 0 0 28px var(--jewel); pointer-events: none;
   }
   .lottery strong { font-weight: 900; font-size: var(--fs-md); color: #ffe9a3; }
   .cells { display: flex; gap: 5px; width: 100%; }
   .cells span {
-    flex: 1; min-width: 0; height: 46px; display: grid; place-items: center; white-space: nowrap;
+    flex: 1; min-width: 0; height: 34px; display: grid; place-items: center; white-space: nowrap;
     border-radius: 10px; background: #14206b; color: #fff; font-weight: 900; font-size: 14px;
   }
   .cells .at { background: var(--jewel); box-shadow: 0 0 0 3px #fff; color: #fff; text-shadow: 0 1px 3px #000; }
+  /* 円盤の拡大表示の枠。中身は engine.js の renderDiscView が同じ位置に描く */
+  .lens {
+    position: absolute; left: 50%; top: 88px; transform: translateX(-50%); box-sizing: content-box;
+    width: min(170px, 40cqh); aspect-ratio: 1; margin-top: -3px; border: 3px solid #f0be4a; border-radius: 6px;
+    box-shadow: 0 0 22px var(--jewel); pointer-events: none;
+  }
   .done .at { animation: hit .18s steps(2) infinite; }
   @keyframes hit { 50% { filter: brightness(1.7); } }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -272,6 +279,8 @@
     .stage { grid-area: 1 / 1 / -1 / 2; }
     .topbar, .board, .controls { grid-column: 2; }
     .controls { align-self: end; }
+    .topbar { gap: 6px; }
+    .topbar .score { gap: 4px; }
     .topbar .pill { padding: 0 var(--s-2); white-space: nowrap; }
   }
 </style>
