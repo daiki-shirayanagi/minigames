@@ -1,4 +1,5 @@
 <script>
+  import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
   import * as THREE from 'three';
   import RAPIER from '@dimforge/rapier3d-compat';
@@ -1145,6 +1146,7 @@
   <div class="hud">
     <div class="row">
       <a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>
+      <ShareButton {game} class="hshare" />
       <span class="pill"><b>{speed}</b>km/h</span>
       <span class="pill">接触<b>{hits}</b></span>
       <span class="pill gearpill"><b>{gear}</b>{#if pbrake}<i class="pb">Ⓟ</i>{/if}<i class="wk" class:lit={blink && (winker === 'L' || winker === 'H')}>◀</i><i class="wk" class:lit={blink && (winker === 'R' || winker === 'H')}>▶</i></span>
@@ -1212,7 +1214,7 @@
   .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .row.end { justify-content: flex-end; }
   .row > * { pointer-events: auto; }
-  .back { width: 40px; min-height: 40px; }
+  .back, .row :global(.hshare) { width: 40px; min-height: 40px; }
   .pill {
     background: rgba(15, 13, 43, .72); color: #fff; min-height: 36px; padding: 0 12px; gap: 6px;
     white-space: nowrap; font-size: 12px;
