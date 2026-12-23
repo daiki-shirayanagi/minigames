@@ -384,6 +384,9 @@ export function createSim(RAPIER, hooks = {}) {
   function leaveBonus(b) {
     b.upper = false; b.age = 0;
     b.body.setLinearDamping(0.1); b.body.setAngularDamping(1.5);
+    // 勢いあまって台を飛び越え、ペイアウトへ直接落ちないよう、台の中ほどへ向ける
+    const p = b.body.translation(), v = b.body.linvel();
+    b.body.setLinvel({ x: Math.min(v.x, 2.5), y: v.y, z: Math.min(v.z, (4 - p.z) * 1.2) }, true);
     hooks.bonusFall?.(b);
   }
   sim.addBonusCoin = () => { makeCoin(B.drum + sim.bonusX + rnd(0.7, 1.2), B.y + 1.8, B.z + rnd(-1.9, 1.9), { flat: true }); };
@@ -711,10 +714,11 @@ export function createSim(RAPIER, hooks = {}) {
       const p = b.body.translation();
       if (b.exiting) updateExit(b, p);
       if (b.upper && p.y < C.bonus.y) leaveBonus(b);
-      if ((p.y < -1.3 && p.z > C.stageEdge - 0.5) || p.y < -6) {
+      // 当たりになるのは、台の前縁からペイアウトへ落ちた時だけ。それ以外の所へこぼれた物は黙って片づける
+      if (p.y < -1.3 && p.z > C.stageEdge - 0.5 && Math.abs(p.x) < W + 0.8) {
         hooks.ballOut?.(b, p);
         removeBall(b);
-      }
+      } else if (p.y < -6) removeBall(b);
     }
   }
 
