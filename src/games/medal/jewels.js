@@ -4,17 +4,17 @@
 //     ピンク   … ルーレット（メダル / カギ / プッシュ）。カギが7本たまるとメダルタワー
 //     イエロー … キャラバンすごろく。止まったマスの枚数
 //     グリーン … キャラバンすごろく。枚数が2倍
-//     パープル … ボーナスプッシュ（プッシャーが奥まで伸びる）
+//     パープル … ボーナスプッシュ（左の台の押し板が大きく動き、小ジュエルをまとめて落とす）
 //   ビッグジュエル: 落とすとジャックポット
-//     ルビー     … ルーレットで RED JP / 半分 / メダルタワー など
+//     ルビー     … 右の円盤抽選で RED JP / 半分 / メダルタワー など
 //     サファイア … BLUE JP の枚数をそのまま獲得
-//     トパーズ   … すごろくの今のマスの枚数 × 倍率 + 30
+//     トパーズ   … すごろくの今のマスの枚数 × 倍率 + 30。倍率は右の円盤抽選
 
 export const JEWELS = {
   pink: { big: false, color: '#ff2f9a', weight: 38 },
   yellow: { big: false, color: '#ffb400', weight: 30 },
   green: { big: false, color: '#00c45a', weight: 16 },
-  purple: { big: false, color: '#7a22ff', weight: 16 },
+  purple: { big: false, color: '#7a22ff', weight: 12 },
   ruby: { big: true, color: '#ff0a2a', weight: 34, name: 'ルビー' },
   sapphire: { big: true, color: '#0a4dff', weight: 33, name: 'サファイア' },
   topaz: { big: true, color: '#ff8a00', weight: 33, name: 'トパーズ' },
@@ -42,17 +42,20 @@ const DICE = [
   { label: '+3', w: 18, step: 3 },
 ];
 const RED = [
-  { label: 'JP', w: 16, jp: 1 },
-  { label: '30枚', w: 22, coins: 30 },
-  { label: 'タワー', w: 30, tower: 1 },
-  { label: '1/2 JP', w: 18, jp: 0.5 },
-  { label: '50枚', w: 14, coins: 50 },
+  { label: 'JP', c: '#e0122f', jp: 1 },
+  { label: '30枚', c: '#0b7f86', coins: 30 },
+  { label: 'タワー', c: '#c07a10', tower: 1 },
+  { label: '1/2 JP', c: '#c21f7f', jp: 0.5 },
+  { label: '50枚', c: '#1a49c4', coins: 50 },
 ];
 const TIMES = [
-  { label: '×2', w: 50, times: 2 },
-  { label: '×3', w: 32, times: 3 },
-  { label: '×5', w: 18, times: 5 },
+  { label: '×2', c: '#1a49c4', times: 2 },
+  { label: '×3', c: '#0b8f4a', times: 3 },
+  { label: '×5', c: '#e0122f', times: 5 },
 ];
+
+// 円盤の8つの穴に入る賞（上のリストの番号）。どの穴も同じ確率なので、数がそのまま当たりやすさになる
+const RED_HOLES = [0, 1, 2, 4, 3, 1, 2, 4], TIMES_HOLES = [2, 0, 1, 0, 1, 0, 1, 0];
 
 function pick(list, rng) {
   let r = rng() * list.reduce((a, c) => a + c.w, 0);
@@ -85,8 +88,8 @@ export function lotteryFor(kind) {
   if (kind === 'pink') return { title: 'ピンクルーレット', list: PINK };
   if (kind === 'yellow') return { title: 'キャラバンすごろく', list: DICE };
   if (kind === 'green') return { title: 'キャラバンすごろく 2倍', list: DICE };
-  if (kind === 'ruby') return { title: 'RED JACKPOT CHANCE', list: RED };
-  if (kind === 'topaz') return { title: 'トパーズボーナス', list: TIMES };
+  if (kind === 'ruby') return { title: 'RED JACKPOT CHANCE', list: RED, holes: RED_HOLES };
+  if (kind === 'topaz') return { title: 'トパーズボーナス', list: TIMES, holes: TIMES_HOLES };
   return null;
 }
 export const drawLottery = (lot, rng = Math.random) => pick(lot.list, rng);
@@ -114,7 +117,7 @@ export function resolve(p, kind, cell) {
     // ゴールで止まる。ゴールにいる時は次の周に入る
     p.pos = p.pos === TRACK.length - 1 ? cell.step - 1 : Math.min(TRACK.length - 1, p.pos + cell.step);
     const sq = TRACK[p.pos];
-    if (sq.push) { out.push = sq.push * x; out.title = `BONUS PUSH ×${out.push}`; }
+    if (sq.push) { out.push = sq.push; out.title = `BONUS PUSH ×${out.push}`; }
     else medals(sq.coins * x);
     if (p.pos === TRACK.length - 1) { out.big = true; out.sub = out.title; out.title = 'GOAL!'; }
     return out;
