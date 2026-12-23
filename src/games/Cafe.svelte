@@ -10,6 +10,7 @@
   import { makeLook, seeded, STAFF_LOOK } from './cafe/people.js';
   import { createAudio } from './cafe/audio.js';
   import { pwa } from '../pwa.svelte.js';
+  import { countPlay } from '../stats.js';
 
   let { game } = $props();
 
@@ -303,6 +304,7 @@
     else S = G.fixState(saved);
     started = true; paused = false; lastAct = now;
     save();
+    countPlay(game);
   }
   function setMute(m) { muted = m; audio.setMuted(m); }
 

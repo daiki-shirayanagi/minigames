@@ -9,6 +9,7 @@
   import { install, portal, promptInstall, FROST_URL } from '../frost-app/install.svelte.js';
   import InstallDialog from '../InstallDialog.svelte';
   import { COPYRIGHT, unofficial } from '../copyright.js';
+  import { countPlay, statsOn } from '../stats.js';
   const ORDER = ['wood', 'coal', 'meat', 'iron', 'crystal', 'obsidian', 'gear', 'star'];
   const NAME = { wood: '薪', coal: '石炭', meat: '肉', iron: '鉄鉱石', crystal: '氷晶', obsidian: '黒曜石', gear: '歯車', star: '星のかけら' };
 
@@ -109,6 +110,7 @@
     if (reset) { engine.destroy(true); make(); }
     engine.start();
     started = true;
+    countPlay(game);
   }
 
   // ---- 仮想スティック（画面のどこでもドラッグ） ----
@@ -504,7 +506,7 @@
         <li>🕹️ ドラッグ（キーボードは WASD）で移動</li>
         <li>🪓 木や岩のそばに行くと自動で集める</li>
       </ul>
-      <small class="copy">{COPYRIGHT}</small>
+      <small class="copy">{#if statsOn && install.frostOnly}<a href="./stats.html">プレイ数の記録について</a>　{/if}{COPYRIGHT}</small>
       {#if unofficial}
         <a class="inst" href={FROST_URL} target="_blank" rel="noopener">公式版はこちら</a>
       {:else if instMode === 'link'}
@@ -891,6 +893,7 @@
   @media (max-height: 480px) { .instbtn { position: absolute; left: calc(var(--safe-l) + 10px); bottom: calc(var(--safe-b) + 10px); padding: 0 14px; font-size: 13px; } }
   .inst { background: none; border: 0; color: #dfe8ff; font: 700 13px/1 var(--font); padding: 8px 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .copy { position: absolute; right: calc(var(--safe-r, 0px) + 10px); bottom: calc(var(--safe-b, 0px) + 6px); font-size: 10px; color: #cfe0ff; opacity: .6; pointer-events: none; }
+  .copy a { color: inherit; pointer-events: auto; }
   .how { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #dfe8ff; display: grid; gap: 4px; text-align: left; }
 
   /* ---- パソコン・大きな画面（スマホには当たらない） ---- */
