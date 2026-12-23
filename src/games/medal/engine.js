@@ -3,56 +3,22 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { createSim, C, rampPose, floorPieces, towerShaftDepth } from './physics.js';
+import { createSim, C, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth } from './physics.js';
 import { createAudio } from './audio.js';
+import { JEWELS, pickJewel, newProgress, feedJackpot, lotteryFor, drawLottery, resolve } from './jewels.js';
+import { PAL, canvasTex, starTile, coinFace, palaceTex, desertTex, signTex, planarUV, onionDome, magicLamp, archBoard, gemGeometry, gemMaterial, gateLeaf, discTex, slab } from './theme.js';
 
 const MAX_COINS = 1400;
 const START_CREDITS = 50;
-const BEST_KEY = 'medal-best';
+const BEST_KEY = 'medal-best', PROGRESS_KEY = 'medal-progress';
+const DISC_VIEW_TOP = 88;    // 円盤の拡大表示の上端（px）
+const BONUS_JEWELS = 11;     // ボーナスプッシャーの台に載せておく小ジュエルの数
+const SMALL_JEWELS = 9;      // ステージの小ジュエルがこの数になったら、上の台への補充を控える
 const rnd = (a, b) => a + Math.random() * (b - a);
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
-
-// ---------- テクスチャ（canvas で生成） ----------
-function canvasTex(size, draw, { repeat = null, color = true } = {}) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = size;
-  draw(cv.getContext('2d'), size);
-  const t = new THREE.CanvasTexture(cv);
-  if (color) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
-  return t;
-}
-function star(g, cx, cy, r1, r2, n = 5) {
-  g.beginPath();
-  for (let i = 0; i < n * 2; i++) {
-    const r = i % 2 ? r2 : r1, a = -Math.PI / 2 + (i * Math.PI) / n;
-    g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-  }
-  g.closePath();
-}
-function coinFace(bump) {
-  return canvasTex(256, (g, s) => {
-    const c = s / 2;
-    if (bump) {
-      g.fillStyle = '#777'; g.fillRect(0, 0, s, s);
-      g.strokeStyle = '#fff'; g.lineWidth = 14; g.beginPath(); g.arc(c, c, s * 0.44, 0, 7); g.stroke();
-      g.strokeStyle = '#333'; g.lineWidth = 4; g.beginPath(); g.arc(c, c, s * 0.39, 0, 7); g.stroke();
-      g.fillStyle = '#eee'; star(g, c, c, s * 0.26, s * 0.11); g.fill();
-      return;
-    }
-    const grd = g.createRadialGradient(c * 0.8, c * 0.7, 10, c, c, c);
-    grd.addColorStop(0, '#fff1b0'); grd.addColorStop(0.55, '#f2c14e'); grd.addColorStop(1, '#b9831d');
-    g.fillStyle = grd; g.fillRect(0, 0, s, s);
-    g.strokeStyle = '#ffe8a0'; g.lineWidth = 12; g.beginPath(); g.arc(c, c, s * 0.44, 0, 7); g.stroke();
-    g.strokeStyle = '#a5711a'; g.lineWidth = 4; g.beginPath(); g.arc(c, c, s * 0.39, 0, 7); g.stroke();
-    g.fillStyle = '#ffde75'; star(g, c, c, s * 0.26, s * 0.11); g.fill();
-    g.strokeStyle = '#b07a1c'; g.lineWidth = 3; g.stroke();
-  }, { color: !bump });
-}
 
 export async function createGame(canvas, ui) {
   await RAPIER.init();
@@ -67,25 +33,25 @@ export async function createGame(canvas, ui) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#0f0d2b');
-  scene.fog = new THREE.Fog('#0f0d2b', 40, 90);
+  scene.background = desertTex();
+  scene.fog = new THREE.Fog(PAL.night, 40, 90);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.9;
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 200);
 
-  scene.add(new THREE.HemisphereLight('#c9c2ff', '#2a1f55', 0.9));
+  scene.add(new THREE.HemisphereLight('#cfc4ff', '#4a2438', 0.9));
   const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
   sun.position.set(-6, 22, 14);
   sun.target.position.set(0, 0, 3);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 5, far: 50 });
+  sun.shadow.mapSize.set(1536, 1536);
+  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 10, bottom: -10, near: 5, far: 50 });
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
-  const boardLight = new THREE.PointLight('#ff8fd0', 30, 14, 1.6);
+  const boardLight = new THREE.PointLight('#ffb27a', 30, 14, 1.6);
   boardLight.position.set(0, 7, 2.2);
   scene.add(boardLight);
   const stageLight = new THREE.PointLight('#ffd27a', 25, 14, 1.6);
@@ -93,43 +59,23 @@ export async function createGame(canvas, ui) {
   scene.add(stageLight);
 
   // ---------- materials ----------
+  // 城の入口をピン盤の絵の座標に直したもの（絵は幅 halfW*2、高さ boardTop+0.2 の板に貼る）
+  const gateH = C.gateTop - C.pusherTop;
+  const pxX = 1024 / (C.halfW * 2), pxY = 1024 / (C.boardTop + 0.2);
+  const GATE_PX = { half: C.gateHalf * pxX, h: gateH * pxY, sill: 1024 - (C.pusherTop + 0.1) * pxY };
   const M = {
     gold: new THREE.MeshStandardMaterial({ color: '#f0be4a', metalness: 0.9, roughness: 0.28 }),
     face: new THREE.MeshStandardMaterial({ map: coinFace(false), bumpMap: coinFace(true), bumpScale: 1.4, metalness: 0.85, roughness: 0.3 }),
-    felt: new THREE.MeshStandardMaterial({
-      map: canvasTex(256, (g, s) => {
-        g.fillStyle = '#3a1f73'; g.fillRect(0, 0, s, s);
-        for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.05})`; g.fillRect(Math.random() * s, Math.random() * s, 2, 2); }
-        g.fillStyle = 'rgba(255,210,63,.18)'; star(g, s / 2, s / 2, 34, 14); g.fill();
-      }, { repeat: [4, 4] }),
-      roughness: 0.95,
-    }),
-    pusher: new THREE.MeshStandardMaterial({
-      map: canvasTex(256, (g, s) => {
-        g.fillStyle = '#1d6f8f'; g.fillRect(0, 0, s, s);
-        g.strokeStyle = '#5fe1ff'; g.lineWidth = 18;
-        for (let k = -1; k < 3; k++) { g.beginPath(); g.moveTo(0, k * 128 + 100); g.lineTo(s / 2, k * 128 + 30); g.lineTo(s, k * 128 + 100); g.stroke(); }
-      }, { repeat: [5, 3] }),
-      roughness: 0.35, metalness: 0.3,
-    }),
-    chrome: new THREE.MeshStandardMaterial({ color: '#e8e8f4', metalness: 1, roughness: 0.15 }),
-    pinkMetal: new THREE.MeshStandardMaterial({ color: '#ff5d8f', metalness: 0.5, roughness: 0.25, emissive: '#5a0d2a' }),
-    cabinet: new THREE.MeshStandardMaterial({ color: '#1e1852', metalness: 0.2, roughness: 0.6, envMapIntensity: 0.35 }),
+    carpet: new THREE.MeshStandardMaterial({ map: starTile({ bg: PAL.teal, fill: PAL.crimson, inner: '#5c0a26', line: '#e0a53c' }), roughness: 0.85 }),
+    pusher: new THREE.MeshStandardMaterial({ map: starTile({ bg: '#0b4f8a', fill: '#12a3a8', inner: '#0b6f8f', line: '#ffe08a' }), roughness: 0.3, metalness: 0.35 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#ffcf5e', metalness: 1, roughness: 0.2 }),
+    ruby: new THREE.MeshStandardMaterial({ color: '#ff2f55', metalness: 0.4, roughness: 0.15, emissive: '#7a0a24' }),
+    turquoise: new THREE.MeshStandardMaterial({ color: '#13b5b1', metalness: 0.45, roughness: 0.25, emissive: '#04403f' }),
+    cabinet: new THREE.MeshStandardMaterial({ color: PAL.lapis, metalness: 0.25, roughness: 0.5, envMapIntensity: 0.45 }),
+    lattice: new THREE.MeshStandardMaterial({ map: starTile({ bg: PAL.lapisDark, fill: PAL.lapis, inner: PAL.lapisDark, line: '#d9a03a', lw: 9 }), metalness: 0.3, roughness: 0.45, envMapIntensity: 0.5 }),
     dark: new THREE.MeshStandardMaterial({ color: '#0c0a24', roughness: 0.8 }),
     glass: new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.1, metalness: 0.2, roughness: 0.05, depthWrite: false }),
-    backdrop: new THREE.MeshStandardMaterial({
-      map: canvasTex(512, (g, s) => {
-        const grd = g.createLinearGradient(0, 0, 0, s);
-        grd.addColorStop(0, '#2a0f5e'); grd.addColorStop(0.6, '#4a1a7a'); grd.addColorStop(1, '#1b1050');
-        g.fillStyle = grd; g.fillRect(0, 0, s, s);
-        for (let i = 0; i < 160; i++) {
-          g.fillStyle = `rgba(255,255,255,${Math.random() * 0.7})`;
-          g.beginPath(); g.arc(Math.random() * s, Math.random() * s, Math.random() * 2.2, 0, 7); g.fill();
-        }
-        for (let i = 0; i < 7; i++) { g.fillStyle = 'rgba(255,210,63,.25)'; star(g, Math.random() * s, Math.random() * s, 26, 11); g.fill(); }
-      }),
-      emissive: '#ffffff', emissiveIntensity: 0.25, roughness: 0.8,
-    }),
+    backdrop: new THREE.MeshStandardMaterial({ map: palaceTex(GATE_PX), alphaTest: 0.5, emissive: '#ffffff', emissiveIntensity: 0.4, roughness: 0.8 }),
   };
   M.backdrop.emissiveMap = M.backdrop.map;
   const neon = (c) => new THREE.MeshStandardMaterial({ color: '#000', emissive: c, emissiveIntensity: 2.2 });
@@ -143,10 +89,17 @@ export async function createGame(canvas, ui) {
   };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const W = C.halfW;
+  // 正面から見た模様が等倍で並ぶよう、x / y から UV を作り直す
+  const planarFront = (m, scale) => {
+    const p = m.geometry.attributes.position, uv = m.geometry.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + p.getZ(i)) / scale + 0.5, p.getY(i) / scale);
+    return m;
+  };
 
   // ---------- 筐体 ----------
-  // ステージ床
-  for (const [x0, x1, z0, z1] of floorPieces()) add(box(x1 - x0, 0.5, z1 - z0), M.felt, (x0 + x1) / 2, -0.25, (z0 + z1) / 2, { receive: true });
+  // ステージ床（じゅうたん）
+  const CARPET = 1.5;
+  for (const [x0, x1, z0, z1] of floorPieces()) planarUV(add(box(x1 - x0, 0.5, z1 - z0), M.carpet, (x0 + x1) / 2, -0.25, (z0 + z1) / 2, { receive: true }), CARPET);
   // タワーの昇降口: 縦穴、エレベーター台、床下に引っ込む2枚のハッチ
   const hh = C.hatchHalf, shaftD = towerShaftDepth() + 0.6;
   {
@@ -159,82 +112,185 @@ export async function createGame(canvas, ui) {
       add(box(0.05, 0.03, hh * 2 + 0.1), rim, C.towerX + s * (hh + 0.03), 0.012, C.towerZ);
     }
   }
-  const elevator = add(box(hh * 2 - 0.04, 0.2, hh * 2 - 0.04), M.felt, C.towerX, -0.1, C.towerZ, { receive: true });
-  const hatchMat = new THREE.MeshStandardMaterial({ color: '#3a2f7a', metalness: 0.5, roughness: 0.35 });
+  const elevator = add(box(hh * 2 - 0.04, 0.2, hh * 2 - 0.04), M.carpet, C.towerX, -0.1, C.towerZ, { receive: true });
+  const hatchMat = new THREE.MeshStandardMaterial({ color: '#b57a26', metalness: 0.8, roughness: 0.35 });
+  planarUV(elevator, CARPET);
   const hatches = [-1, 1].map((sx) => ({ sx, m: add(box(hh - 0.02, 0.2, hh * 2 - 0.04), hatchMat, C.towerX + sx * hh * 1.55, -0.1, C.towerZ, { receive: true }) }));
   // 前縁の金属リップ + LED
   {
     const r = rampPose();
-    const ramp = add(box(W * 2, r.hy * 2, r.hz * 2), M.felt, r.x, r.y, r.z, { receive: true });
+    const ramp = add(box(W * 2, r.hy * 2, r.hz * 2), M.carpet, r.x, r.y, r.z, { receive: true });
     ramp.rotation.x = r.angle;
+    planarUV(ramp, CARPET);
   }
-  add(box(W * 2 + 0.4, 0.12, 0.25), M.chrome, 0, C.rampH - 0.04, C.stageEdge - 0.08);
+  add(box(W * 2 + 0.4, 0.12, 0.25), M.trim, 0, C.rampH - 0.04, C.stageEdge - 0.08);
   const edgeNeon = add(box(W * 2, 0.06, 0.06), neon('#ffd23f'), 0, -0.2, C.stageEdge + 0.06);
   // 受け皿（暗い穴）とフロントパネル
   add(box(W * 2 + 1.2, 0.3, 2.6), M.dark, 0, -3.0, C.stageEdge + 1.3);
-  const fascia = add(box(W * 2 + 1.6, 3.6, 0.4), M.cabinet, 0, -1.6, C.stageEdge + 2.5);
-  add(box(W * 2 + 1.6, 0.12, 0.12), neon('#5fe1ff'), 0, 0.22, C.stageEdge + 2.72);
+  const fascia = add(box(W * 2 + 1.6, 3.6, 0.4), M.lattice, 0, -1.6, C.stageEdge + 2.5);
+  planarFront(fascia, 1.2);
+  add(box(W * 2 + 1.7, 0.16, 0.16), M.trim, 0, 0.24, C.stageEdge + 2.72);
+  add(box(W * 2 + 1.6, 0.05, 0.05), neon('#ffb52e'), 0, 0.1, C.stageEdge + 2.76);
   {
-    const t = canvasTex(512, (g, s) => {
-      g.fillStyle = '#000'; g.fillRect(0, 0, s, s);
-      g.font = '900 120px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.shadowColor = '#ff5d8f'; g.shadowBlur = 30; g.fillStyle = '#ffd23f';
-      g.fillText('PAYOUT', s / 2, s / 2);
-    });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    t.repeat.set(1, 0.3); t.offset.set(0, 0.35);
-    plane.position.set(0, -0.6, C.stageEdge + 2.71);
-    scene.add(plane);
+    // 払い出し口の札
+    const plate = add(new RoundedBoxGeometry(4.6, 1.0, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: '#6d0f2b', metalness: 0.3, roughness: 0.4 }), 0, -0.45, C.stageEdge + 2.72);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: signTex('PAYOUT', 1024, 256, 150), transparent: true, depthWrite: false }));
+    plane.position.set(0, 0, 0.08);
+    plate.add(plane);
   }
   // ピン盤の背面
   add(box(W * 2, C.boardTop + 0.2, 0.1), M.backdrop, 0, C.boardTop / 2, C.laneZ0 - 0.06);
+  // 城の入口: 灯りのともった通路と、内側へ開く両開きの扉
+  add(box(C.gateHalf * 2 + 0.3, gateH + 0.5, 2.6), new THREE.MeshStandardMaterial({ color: '#5a2410', emissive: '#ff9a3c', emissiveIntensity: 0.55, side: THREE.BackSide }), 0, C.pusherTop + gateH / 2, C.laneZ0 - 1.45);
+  const doorMat = new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.35, roughness: 0.4, side: THREE.DoubleSide });
+  const doors = [-1, 1].map((s) => {
+    const hinge = new THREE.Group();
+    hinge.position.set(s * C.gateHalf, C.pusherTop + 0.02, C.laneZ0 - 0.07);
+    hinge.add(new THREE.Mesh(gateLeaf(s, C.gateHalf, gateH), doorMat));
+    add(new THREE.SphereGeometry(0.08, 12, 8), M.trim, -s * (C.gateHalf - 0.17), gateH * 0.42, 0.04, { parent: hinge });
+    add(box(0.05, gateH * 0.5, 0.03), M.trim, -s * C.gateHalf * 0.5, gateH * 0.3, 0.02, { parent: hinge });
+    scene.add(hinge);
+    return { s, hinge };
+  });
+  let doorOpen = 0;
   // 手前ガラス
   const glassH = C.boardTop - C.boardBottom;
   add(box(W * 2, glassH, 0.06), M.glass, 0, C.boardBottom + glassH / 2, C.laneZ1 + 0.04);
-  add(box(W * 2 + 0.3, 0.14, 0.14), M.chrome, 0, C.boardBottom, C.laneZ1 + 0.08);
-  // 左右の柱
+  add(box(W * 2 + 0.3, 0.14, 0.14), M.trim, 0, C.boardBottom, C.laneZ1 + 0.08);
+  // 左右の柱（上に玉ねぎ形のドーム）
+  const pillarTop = C.boardTop + 1.3;
   for (const s of [-1, 1]) {
-    add(box(0.5, C.boardTop + 1.6, C.laneZ1 - C.laneZ0 + 0.5), M.cabinet, s * (W + 0.25), (C.boardTop + 1.6) / 2 - 0.3, C.laneC, { shadow: true });
-    add(box(0.08, C.boardTop, 0.08), neon(s < 0 ? '#ff5d8f' : '#5fe1ff'), s * (W + 0.02), C.boardTop / 2 + 0.3, C.laneZ1 + 0.2);
+    planarFront(add(box(0.6, C.boardTop + 1.6, C.laneZ1 - C.laneZ0 + 0.5), M.lattice, s * (W + 0.3), pillarTop - (C.boardTop + 1.6) / 2, C.laneC, { shadow: true }), 0.6);
+    add(box(0.09, C.boardTop, 0.09), M.trim, s * (W + 0.02), C.boardTop / 2 + 0.3, C.laneZ1 + 0.24);
+    const dome = onionDome(M.turquoise, M.trim);
+    dome.position.set(s * (W + 0.3), pillarTop, C.laneC + 0.5);
+    scene.add(dome);
   }
-  // 天井とマーキー
-  add(box(W * 2 + 1, 0.5, C.laneZ1 - C.laneZ0 + 0.5), M.cabinet, 0, C.boardTop + 0.25, C.laneC);
+  // 天井と、アーチ形の看板。頂上に魔法のランプ
+  add(box(W * 2, 0.5, C.laneZ1 - C.laneZ0 + 0.5), M.cabinet, 0, C.boardTop + 0.25, C.laneC);
+  const lamp = magicLamp(M.trim, M.ruby);
+  const lampTip = new THREE.Vector3(), orbs = [];
   {
-    const t = canvasTex(1024, (g, s) => {
-      g.clearRect(0, 0, s, s);
-      g.font = '900 118px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 14; g.strokeStyle = '#ff5d8f'; g.shadowColor = '#ff5d8f'; g.shadowBlur = 40;
-      g.strokeText('MEDAL PUSHER', s / 2, s / 2);
-      g.shadowBlur = 0; g.fillStyle = '#fff4c2'; g.fillText('MEDAL PUSHER', s / 2, s / 2);
-    });
-    t.repeat.set(1, 0.25); t.offset.set(0, 0.375);
-    const mq = new THREE.Mesh(new THREE.PlaneGeometry(W * 2 + 1, 1.3), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
-    mq.position.set(0, C.boardTop + 1.0, C.laneZ1 + 0.3);
+    const y = C.boardTop + 0.1, z = C.laneZ1 + 0.12;
+    add(archBoard(W * 2 + 0.3, 1.25, 1.0, 0.16), M.trim, 0, y - 0.06, z - 0.06);
+    add(archBoard(W * 2 + 0.05, 1.1, 0.95, 0.16), new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.25, roughness: 0.45 }), 0, y + 0.02, z);
+    const mq = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, W / 2), new THREE.MeshBasicMaterial({ map: signTex('MEDAL PUSHER', 1024, 256, 110), transparent: true, depthWrite: false }));
+    mq.position.set(0, y + 0.68, z + 0.18);
     scene.add(mq);
+    lamp.position.set(0.2, y + 2.05, C.laneC + 0.6);
+    scene.add(lamp);
+    lampTip.copy(lamp.userData.tip).add(lamp.position);
+    // 看板の上で光る3つの大玉。抽選中のビッグジュエルと同じ色が明滅する
+    for (const [kind, x, dy, r] of [['topaz', -3.3, 2.0, 0.72], ['ruby', 0.2, 4.35, 0.72], ['sapphire', 3.3, 2.0, 0.72]]) {
+      const mat = gemMaterial(JEWELS[kind].color, true);
+      const orb = add(gemGeometry(r, true), mat, x, y + dy, C.laneC + 0.6);
+      orbs.push({ kind, orb, mat });
+    }
   }
   // ステージ横のガラス壁
   const sideLen = C.stageEdge - C.laneZ1;
   for (const s of [-1, 1]) {
     add(box(0.08, 2.4, sideLen), M.glass, s * (W + 0.04), 1.2, C.laneZ1 + sideLen / 2);
-    add(box(0.14, 0.14, sideLen), M.chrome, s * (W + 0.05), 2.4, C.laneZ1 + sideLen / 2);
+    add(box(0.14, 0.14, sideLen), M.trim, s * (W + 0.05), 2.4, C.laneZ1 + sideLen / 2);
   }
+  // ---------- 左: ボーナスプッシャー ----------
+  const BP = C.bonus;
+  const drum = new THREE.Group();
+  {
+    const w = -5.3 - BP.back, cx = (-5.3 + BP.back) / 2, d = BP.halfZ * 2;
+    planarFront(add(box(w, BP.y + 3.2, d + 0.2), M.lattice, cx, (BP.y - 3.5) / 2 - 0.1, BP.z, { shadow: true }), 1.2);
+    const top = add(slab(bonusOutline(), 0.3), [M.carpet, M.trim], 0, BP.y, BP.z, { shadow: true, receive: true });
+    planarUV(top, 1.5);
+    // 前後の低いガラスと金の手すり
+    for (const s of [-1, 1]) {
+      const z = BP.z + s * (BP.halfZ + 0.05), rw = -5.0 - BP.back;
+      add(box(rw, 1.2, 0.05), M.glass, (-5.0 + BP.back) / 2, BP.y + 0.6, z);
+      add(box(rw + 0.1, 0.1, 0.1), M.trim, (-5.0 + BP.back) / 2, BP.y + 1.2, z);
+      add(box(0.1, 1.2, 0.1), M.trim, -5.0, BP.y + 0.6, z);
+    }
+    // 丸い押し板。上には飾りのメダルを敷く
+    drum.position.set(0, BP.y, BP.z);
+    scene.add(drum);
+    // 台の外へはみ出す奥側は切り落として見せる（押し出す分だけ余裕をとる）
+    const o = drumOutline().map(([x, z]) => [Math.max(x, BP.back - 0.05), z]);
+    add(slab(o, BP.drumH - 0.02), [M.dark, new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.4, roughness: 0.35 })], 0, BP.drumH, 0, { parent: drum, shadow: true, receive: true });
+    const rim = drumOutline().slice(1, -1).map(([x, z]) => new THREE.Vector3(x, BP.drumH + 0.1, z));
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), 40, 0.08, 8), M.trim, 0, 0, 0, { parent: drum });
+    const deco = new THREE.InstancedMesh(new THREE.CylinderGeometry(C.coinR * 0.8, C.coinR * 0.8, C.coinHH * 2, 24), [M.gold, M.face, M.face], 34);
+    const dm = new THREE.Matrix4(), de = new THREE.Euler(), dq = new THREE.Quaternion(), ds = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < 34; i++) {
+      const z = rnd(-2.1, 2.1), u = z / BP.halfZ, x = rnd(BP.back + 0.5, BP.drum - BP.drumBulge * u * u - 0.5);
+      deco.setMatrixAt(i, dm.compose(new THREE.Vector3(x, BP.drumH + 0.08 + (i % 3) * 0.12, z), dq.setFromEuler(de.set(rnd(-0.12, 0.12), rnd(0, 6), rnd(-0.12, 0.12))), ds));
+    }
+    deco.receiveShadow = true;
+    drum.add(deco);
+    const sign = add(new RoundedBoxGeometry(w + 0.1, 1.0, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.3, roughness: 0.4 }), cx, BP.y - 0.75, BP.z + BP.halfZ + 0.16);
+    const txt = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: signTex('BONUS PUSHER', 1024, 256, 120), transparent: true, depthWrite: false }));
+    txt.position.z = 0.08; sign.add(txt);
+  }
+
+  // ---------- 右: 円盤抽選機 ----------
+  const DC = C.disc;
+  const discG = new THREE.Group();
+  const discFaces = {};
+  const discMat = new THREE.MeshStandardMaterial({ metalness: 0.2, roughness: 0.4 });
+  const setDiscFace = (kind) => {
+    const t = lotteryFor(kind);
+    discMat.map = discFaces[kind] ??= discTex(t.holes.map((i) => t.list[i]), DC.ring, DC.r);
+    discMat.needsUpdate = true;
+  };
+  setDiscFace('ruby');
+  const discBallMat = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.2, roughness: 0.1, emissive: '#888888' });
+  const discBall = add(new THREE.SphereGeometry(DC.ballR, 20, 14), discBallMat, 0, 0, 0, { shadow: true });
+  discBall.visible = false;
+  {
+    const s = new THREE.Shape(); s.absarc(0, 0, DC.r, 0, Math.PI * 2);
+    for (let i = 0; i < DC.n; i++) {
+      const a = (i / DC.n) * Math.PI * 2, h = new THREE.Path();
+      h.absarc(Math.cos(a) * DC.ring, -Math.sin(a) * DC.ring, DC.holeR, 0, Math.PI * 2, true);
+      s.holes.push(h);
+    }
+    const g = new THREE.ShapeGeometry(s, 40), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / DC.r / 2 + 0.5, p.getY(i) / DC.r / 2 + 0.5);
+    g.rotateX(-Math.PI / 2);
+    discG.position.set(DC.x, DC.y, DC.z);
+    discG.add(new THREE.Mesh(g, discMat));
+    discG.children[0].receiveShadow = true;
+    add(new THREE.ConeGeometry(0.3, 0.42, 24), M.trim, 0, 0.21, 0, { parent: discG });
+    add(new THREE.IcosahedronGeometry(0.14, 0), M.ruby, 0, 0.48, 0, { parent: discG });
+    scene.add(discG);
+    const bowl = new THREE.LatheGeometry([[DC.r - 0.02, 0], [DC.R, DC.rise], [DC.R + 0.12, DC.rise + 0.06], [DC.R + 0.16, -0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 64);
+    add(bowl, new THREE.MeshStandardMaterial({ color: '#ffcf5e', metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), DC.x, DC.y, DC.z, { receive: true });
+    const gl = M.glass.clone(); gl.side = THREE.DoubleSide;
+    add(new THREE.CylinderGeometry(DC.R, DC.R, DC.wall - DC.rise, 48, 1, true), gl, DC.x, DC.y + (DC.wall + DC.rise) / 2, DC.z);
+    add(new THREE.TorusGeometry(DC.R, 0.06, 8, 64).rotateX(Math.PI / 2), M.trim, DC.x, DC.y + DC.wall, DC.z);
+    add(new THREE.CircleGeometry(DC.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#12061f' }), DC.x, DC.y - 0.4, DC.z);
+    const w = 3.7;
+    planarFront(add(box(w, DC.y + 2.9, w), M.lattice, DC.x, (DC.y - 3.9) / 2, DC.z, { shadow: true }), 1.2);
+    add(box(w + 0.15, 0.12, w + 0.15), M.trim, DC.x, DC.y - 0.5, DC.z);
+    const sign = add(new RoundedBoxGeometry(w, 0.9, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.3, roughness: 0.4 }), DC.x, DC.y - 1.15, DC.z + w / 2 + 0.06);
+    const txt = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: signTex('JEWEL SPIN', 1024, 256, 130), transparent: true, depthWrite: false }));
+    txt.position.z = 0.08; sign.add(txt);
+  }
+
   // 床下（昇降口の縦穴を隠すスカート）
   add(box(W * 2 + 0.6, shaftD, C.stageEdge - C.stageBack), M.dark, 0, -shaftD / 2 - 0.5, (C.stageEdge + C.stageBack) / 2);
 
   // プッシャー
-  const pusher = add(box(W * 2 - 0.16, C.pusherTop, 6), [M.cabinet, M.cabinet, M.pusher, M.cabinet, M.chrome, M.cabinet], 0, C.pusherTop / 2, 0, { shadow: true, receive: true });
-  const pusherNeon = add(box(W * 2 - 0.2, 0.05, 0.05), neon('#5fe1ff'), 0, C.pusherTop - 0.04, 0);
+  const pusher = add(box(W * 2 - 0.16, C.pusherTop, 6), [M.cabinet, M.cabinet, M.pusher, M.cabinet, M.trim, M.cabinet], 0, C.pusherTop / 2, 0, { shadow: true, receive: true });
+  planarUV(pusher, 1.2);
+  const pusherNeon = add(box(W * 2 - 0.2, 0.05, 0.05), neon('#25e0d0'), 0, C.pusherTop - 0.04, 0);
 
   // ピン
   {
     const g = new THREE.CylinderGeometry(C.pinR, C.pinR, 1.94, 14);
     g.rotateX(Math.PI / 2);
-    const im = new THREE.InstancedMesh(g, M.chrome, sim0Pins().length);
+    const im = new THREE.InstancedMesh(g, M.trim, sim0Pins().length);
     const m4 = new THREE.Matrix4();
     sim0Pins().forEach((p, i) => im.setMatrixAt(i, m4.makeTranslation(p.x, p.y, C.laneC)));
     im.castShadow = true;
     scene.add(im);
-    const cap = new THREE.InstancedMesh(new THREE.SphereGeometry(C.pinR * 1.5, 12, 8), M.pinkMetal, sim0Pins().length);
+    const cap = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(C.pinR * 1.9, 0), M.turquoise, sim0Pins().length);
     sim0Pins().forEach((p, i) => cap.setMatrixAt(i, m4.makeTranslation(p.x, p.y, C.laneZ1 - 0.08)));
     scene.add(cap);
   }
@@ -253,7 +309,7 @@ export async function createGame(canvas, ui) {
   barPivot.position.set(0, C.pivotY, C.laneC);
   scene.add(barPivot);
   for (const s of [-1, 1]) {
-    const b = add(new RoundedBoxGeometry(0.24, C.barLen, 1.8, 3, 0.1), M.pinkMetal, s * C.barOff, -C.barLen / 2, 0, { shadow: true, parent: barPivot });
+    const b = add(new RoundedBoxGeometry(0.24, C.barLen, 1.8, 3, 0.1), M.ruby, s * C.barOff, -C.barLen / 2, 0, { shadow: true, parent: barPivot });
     b.castShadow = true;
   }
   add(new THREE.CylinderGeometry(0.16, 0.16, 2.0, 16).rotateX(Math.PI / 2), M.chrome, 0, C.pivotY, C.laneC);
@@ -267,12 +323,9 @@ export async function createGame(canvas, ui) {
   coins.count = 0;
   scene.add(coins);
 
-  // ボール
+  // ジュエル
   const ballMeshes = new Map();
-  const ballMat = {
-    small: new THREE.MeshStandardMaterial({ color: '#5fe1ff', metalness: 0.4, roughness: 0.1, emissive: '#0b4a66' }),
-    big: new THREE.MeshStandardMaterial({ color: '#ff3d6e', metalness: 0.5, roughness: 0.1, emissive: '#6a0a24' }),
-  };
+  const gems = Object.fromEntries(Object.entries(JEWELS).map(([k, j]) => [k, { geo: gemGeometry(j.big ? C.ballBig : C.ballSmall, j.big), mat: gemMaterial(j.color, j.big) }]));
 
   // ---------- パーティクル ----------
   const PN = 400;
@@ -323,8 +376,11 @@ export async function createGame(canvas, ui) {
     over: false,
   };
   let combo = 0, comboT = 0, lastPayoutT = 0, flash = 0;
-  let nextBall = 14, hold = false, holdT = 0, simTime = 0;
-  const emit = () => ui.update({ ...state });
+  let nextSmall = 1.5, nextBig = 12, hold = false, holdT = 0, simTime = 0;
+  const progress = newProgress(readProgress());
+  function readProgress() { try { return JSON.parse(store.get(PROGRESS_KEY)); } catch { return null; } }
+  const saveProgress = () => store.set(PROGRESS_KEY, JSON.stringify(progress));
+  const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), keys: progress.keys, pos: progress.pos });
   const pan = (x) => Math.max(-1, Math.min(1, x / 7));
 
   const hooks = {
@@ -350,11 +406,31 @@ export async function createGame(canvas, ui) {
     },
     ballSpawn(b) {
       audio?.ballSpawn(b.big);
-      ui.banner(b.big ? 'BIG BALL!' : 'BALL!', b.big ? 'big' : 'small');
+      if (b.big) ui.banner(`ビッグ${JEWELS[b.kind].name}!`, 'big', '落とせばジャックポットチャンス');
     },
     ballOut(b, p) {
-      burst(p.x, 0.5, C.stageEdge + 0.3, b.big ? 80 : 40, b.big ? '#ff5d8f' : '#5fe1ff', 6, 4);
-      reward(b.big);
+      burst(p.x, 0.5, C.stageEdge + 0.3, b.big ? 90 : 36, JEWELS[b.kind].color, 6, 4);
+      audio?.jewelOut(b.big);
+      lotQueue.push(b.kind);
+      lastPayoutT = simTime;
+      navigator.vibrate?.(b.big ? [30, 40, 30] : 20);
+    },
+    // 左のボーナスプッシャー
+    push() {
+      audio?.push();
+      ui.banner('BONUS PUSH!', 'small', 'ジュエルをまとめて押し出す');
+      flash = Math.max(flash, 0.6);
+    },
+    bonusAdd(b, p) { burst(p.x, p.y, p.z, 10, JEWELS[b.kind].color, 1.5, 1); },
+    bonusFall(b) { audio?.ballSpawn(false); },
+    // 右の円盤抽選
+    discResult(hole) {
+      if (!lot?.table.holes) return;
+      lot.hole = hole; lot.hit = lot.at = lot.table.holes[hole];
+      lot.done = true; lot.t = 1.3;
+      audio?.lotteryHit();
+      burst(C.disc.x, C.disc.y + 0.5, C.disc.z, 50, JEWELS[lot.kind].color, 3, 4);
+      showLottery();
     },
     tower(phase, info) {
       if (phase === 'open') { audio?.door(); }
@@ -372,24 +448,67 @@ export async function createGame(canvas, ui) {
     },
     towerLayer(i) { audio?.towerLayer(i); },
   };
-  // ボールを落とした時のボーナス（デバッグからも直接呼べる）
-  function reward(big) {
-    const n = big ? 30 : 12;
-    audio?.bonus(big);
-    flash = big ? 1.5 : 0.8;
-    if (big) {
-      sim.queueBonus(n, 0.09);
-      // タワーがもう出ていたら、代わりにボーナスを上乗せ
-      if (!sim.towerReady()) { ui.banner('JACKPOT!', 'big', `ボーナス +${n + 25}`); sim.queueBonus(25, 0.09); }
-      else { ui.banner('JACKPOT!', 'big', `ボーナス +${n} ＆ メダルタワー`); setTimeout(() => sim.startTower() || sim.queueBonus(25, 0.09), 900); }
-    } else {
-      ui.banner('BONUS!', 'small', `+${n} メダル`);
-      sim.queueBonus(n);
+  // ---------- ジュエルの抽選（落ちた順に1つずつ） ----------
+  const lotQueue = [];
+  let lot = null, lotWait = 0, towerWant = 0;
+  function startLottery(kind) {
+    const table = lotteryFor(kind);
+    if (!table) { finishLottery(kind, null); return; }
+    if (table.holes) {
+      lot = { kind, table, at: -1, t: 0, done: false };
+      setDiscFace(kind); sim.launchDisc(); showLottery();
+      return;
     }
-    navigator.vibrate?.([30, 40, 30]);
+    const n = table.list.length, hit = drawLottery(table);
+    // 当たりのマスでちょうど止まるコマ送り。だんだん遅くする
+    const start = Math.floor(Math.random() * n), laps = JEWELS[kind].big ? 5 : 3;
+    lot = { kind, table, hit, at: start, left: laps * n + ((hit - start) % n + n) % n, t: 0, done: false };
+    showLottery();
+  }
+  const showLottery = () => ui.lottery(lot && {
+    title: lot.table.title, cells: lot.table.list.map((c) => c.label), at: lot.at, done: lot.done, color: JEWELS[lot.kind].color,
+    disc: !!lot.table.holes, colors: lot.table.holes && lot.table.list.map((c) => c.c),
+  });
+  function updateLottery(dt) {
+    if (lotWait > 0) lotWait -= dt;
+    if (!lot) {
+      if (lotQueue.length && lotWait <= 0) startLottery(lotQueue.shift());
+      return;
+    }
+    if (lot.table.holes && !lot.done) return; // 円盤の玉が落ちるのを待つ
+    lot.t -= dt;
+    if (lot.t > 0) return;
+    if (lot.done) { const { kind, table, hit } = lot; lot = null; showLottery(); finishLottery(kind, table.list[hit]); return; }
+    if (lot.left === 0) { lot.done = true; lot.t = 0.7; audio?.lotteryHit(); showLottery(); return; }
+    lot.left--;
+    lot.at = (lot.at + 1) % lot.table.list.length;
+    lot.t = 0.05 + (lot.left < 8 ? (8 - lot.left) * 0.035 : 0);
+    audio?.tick(lot.left);
+    showLottery();
+  }
+  function finishLottery(kind, cell) {
+    const r = resolve(progress, kind, cell);
+    saveProgress(); emit();
+    ui.banner(r.title, r.big ? 'big' : 'small', r.sub);
+    lotWait = r.big ? 1.6 : 0.8;
+    lastPayoutT = simTime;
+    if (r.coins || r.tower || r.push) audio?.bonus(r.big); else audio?.key(!!cell?.key);
+    if (r.big) {
+      flash = 1.8;
+      burst(lampTip.x, lampTip.y, lampTip.z, 90, '#ffd23f', 5, 5);
+      navigator.vibrate?.([60, 40, 60]);
+    }
+    if (r.coins) sim.queueBonus(r.coins, r.coins > 60 ? 0.06 : 0.09);
+    if (r.push) sim.queuePush(r.push);
+    towerWant += r.tower;
+  }
+  // 待っているタワーを、出せるようになったら出す
+  function updateTowerWant() {
+    if (towerWant > 0 && sim.towerReady() && sim.startTower()) towerWant--;
   }
   const sim = createSim(RAPIER, hooks);
   sim.fillStage(170);
+  sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false)), 18);
   sim.stats.payouts = 0;
 
   // ---------- 入力 ----------
@@ -403,43 +522,68 @@ export async function createGame(canvas, ui) {
     if (state.credits <= 0) return false;
     if (!sim.dropCoin()) return false;
     state.credits--;
+    feedJackpot(progress);
+    if (sim.stats.dropped % 10 === 0) saveProgress();
     emit();
     return true;
   }
 
   // ---------- カメラ ----------
   let vw = 1, vh = 1;
-  const camBase = new THREE.Vector3(), camTarget = new THREE.Vector3();
-  const fitPts = [];
-  for (const sx of [-1, 1]) {
-    fitPts.push(new THREE.Vector3(sx * (W + 0.6), C.boardTop + 1.7, C.laneZ0));
-    fitPts.push(new THREE.Vector3(sx * (W + 0.6), C.boardTop + 1.7, C.laneZ1));
-    fitPts.push(new THREE.Vector3(sx * (W + 0.5), -0.2, C.stageEdge + 2.7));
-    fitPts.push(new THREE.Vector3(sx * (W + 0.5), 0, C.laneZ1));
-  }
-  function fitCamera() {
-    const aspect = vw / vh;
-    camera.aspect = aspect;
-    camera.fov = aspect < 0.8 ? 38 : 34;
-    const elev = THREE.MathUtils.degToRad(aspect < 0.8 ? 36 : 31);
-    camTarget.set(0, 4.8, 3.2);
-    const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
-    const v = new THREE.Vector3();
-    camera.clearViewOffset();
+  // 縦長の画面ではふだん中央の台に寄り、左右の仕掛けが動いたら全体が見えるまで引く。横長なら常に全体を映す
+  const camTarget = new THREE.Vector3(0, 4.4, 3.2);
+  const views = { near: null, wide: null };
+  let zoom = 1;
+  const fitPoints = (x) => [-1, 1].flatMap((s) => [
+    new THREE.Vector3(s * 1.5, C.boardTop + 5.2, C.laneC),
+    new THREE.Vector3(s * (W + 0.6), C.boardTop + 3.2, C.laneZ1),
+    new THREE.Vector3(s * (W + 0.5), -1.05, C.stageEdge + 2.7),
+    new THREE.Vector3(s * x, C.bonus.y, C.bonus.z),
+  ]);
+  function fit(pts) {
+    const elev = THREE.MathUtils.degToRad(vw / vh < 0.8 ? 36 : 31);
+    const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev)), v = new THREE.Vector3();
     let ext;
-    for (let d = 8; d < 140; d += 0.25) {
+    for (let d = 8; d < 160; d += 0.25) {
       camera.position.copy(camTarget).addScaledVector(dir, d);
       camera.lookAt(camTarget);
-      camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      camera.updateMatrixWorld();
       let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
-      for (const p of fitPts) { v.copy(p).project(camera); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
-      ext = { x0, x1, y0, y1 };
+      for (const p of pts) { v.copy(p).project(camera); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+      ext = { x: (x0 + x1) / 4, y: -(y0 + y1) / 4 };
       if (x1 - x0 < 1.94 && y1 - y0 < 1.92) break;
     }
-    camBase.copy(camera.position);
-    // 内容が画面中央に来るようにずらす
-    camera.setViewOffset(vw, vh, ((ext.x0 + ext.x1) / 2) * vw / 2, -((ext.y0 + ext.y1) / 2) * vh / 2, vw, vh);
+    return { pos: camera.position.clone(), ext };
+  }
+  function fitCamera() {
+    camera.aspect = vw / vh;
+    camera.fov = camera.aspect < 0.8 ? 38 : 34;
+    camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    views.wide = fit(fitPoints(9.7));
+    views.near = camera.aspect < 1 ? fit(fitPoints(7.4)) : views.wide;
+    applyCamera();
+  }
+  function applyCamera() {
+    const k = zoom * zoom * (3 - 2 * zoom), { near, wide } = views;
+    camera.position.lerpVectors(near.pos, wide.pos, k);
+    camera.lookAt(camTarget);
+    // 内容が画面中央に来るようにずらす
+    const m = THREE.MathUtils.lerp;
+    camera.setViewOffset(vw, vh, m(near.ext.x, wide.ext.x, k) * vw, m(near.ext.y, wide.ext.y, k) * vh, vw, vh);
+  }
+  // 円盤抽選中だけ、円盤を真上から見た拡大を画面の上側に重ねる（枠は MedalPusher.svelte の .lens）
+  const discCam = new THREE.PerspectiveCamera(30, 1, 0.5, 40);
+  discCam.position.set(C.disc.x, C.disc.y + 7.2, C.disc.z + 1.6);
+  discCam.lookAt(C.disc.x, C.disc.y, C.disc.z);
+  function renderDiscView() {
+    const s = Math.round(Math.min(170, vh * 0.4)), x = Math.round((vw - s) / 2), y = vh - DISC_VIEW_TOP - s;
+    renderer.setScissorTest(true);
+    renderer.setScissor(x, y, s, s); renderer.setViewport(x, y, s, s);
+    const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+    renderer.render(scene, discCam);
+    renderer.shadowMap.autoUpdate = auto;
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, vw, vh);
   }
   function resize(w, h) {
     vw = Math.max(1, w); vh = Math.max(1, h);
@@ -454,6 +598,7 @@ export async function createGame(canvas, ui) {
     m: new THREE.Matrix4().compose(new THREE.Vector3(c.x, c.y, c.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw), new THREE.Vector3(1, 1, 1)),
   }));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  let puffT = 0;
   let last = performance.now(), raf = 0, slowFrames = 0, frames = 0, disposed = false;
 
   function frame(now) {
@@ -478,12 +623,20 @@ export async function createGame(canvas, ui) {
 
     if (hold) { holdT -= dt; if (holdT <= 0 && drop()) holdT = 0.14; }
 
-    // ボール
-    nextBall -= dt;
-    if (nextBall <= 0 && !state.over) {
-      const big = Math.random() < 0.3;
-      nextBall = sim.spawnBall(big) ? rnd(22, 40) : 0.3;
+    // ジュエルの補充。小はボーナスプッシャーの台へ、ビッグは城の入口から
+    if (!state.over) {
+      const bigs = sim.balls.filter((b) => b.big).length, upper = sim.balls.filter((b) => b.upper).length;
+      const onStage = sim.balls.length - bigs - upper;
+      nextSmall -= dt;
+      if (nextSmall <= 0 && upper < BONUS_JEWELS + 2 && onStage < (upper < BONUS_JEWELS - 3 ? SMALL_JEWELS + 5 : SMALL_JEWELS)) {
+        nextSmall = sim.addBonusJewel(pickJewel(false)) ? (upper < BONUS_JEWELS || onStage < 4 ? 2 : rnd(5, 8)) : 0.3;
+        if (Math.random() < 0.6) sim.addBonusCoin();
+      }
+      nextBig = bigs ? Math.max(nextBig - dt, 12) : nextBig - dt;
+      if (nextBig <= 0) nextBig = sim.spawnBall(pickJewel(true)) ? 30 : 0.3;
     }
+    updateLottery(dt);
+    updateTowerWant();
 
     sim.advance(dt);
 
@@ -493,7 +646,8 @@ export async function createGame(canvas, ui) {
         sim.impacts.sort((a, b) => b.v - a.v);
         for (const e of sim.impacts.slice(0, 4)) {
           const k = e.a + '|' + e.b, has = (s) => e.a === s || e.b === s, pn = pan(e.x);
-          if (has('ball')) audio.ballHit(e.v, e.big, pn);
+          if (has('discball')) audio.pin(e.v * 0.6, 1.5, pn);
+          else if (has('ball')) audio.ballHit(e.v, e.big, pn);
           else if (has('pin')) audio.pin(e.v, 0.9 + (e.y / 10) * 0.4, pn);
           else if (has('bar')) audio.bar(e.v, pn);
           else if (k === 'coin|coin') audio.clink(e.v, rnd(0.9, 1.15), pn);
@@ -505,8 +659,9 @@ export async function createGame(canvas, ui) {
     }
     if (comboT > 0) comboT -= dt;
 
-    // ゲームオーバー判定: クレジット0、盤面に何もない、しばらく払い出しなし
-    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !sim.balls.length && !sim.towerBusy() &&
+    // ゲームオーバー判定: クレジット0、抽選や演出が残っていない、しばらく払い出しなし（ステージのジュエルは残っていてよい）
+    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !lot && !lotQueue.length && !sim.pushQueue && !sim.pushing && !towerWant && !sim.towerBusy() &&
+        !sim.balls.some((b) => b.exiting) &&
         sim.coins.every((c) => !c.locked) && simTime - lastPayoutT > 8) {
       state.over = true; emit();
     }
@@ -537,7 +692,7 @@ export async function createGame(canvas, ui) {
     for (const b of sim.balls) {
       let mesh = ballMeshes.get(b.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(new THREE.SphereGeometry(b.r, 32, 20), b.big ? ballMat.big : ballMat.small);
+        mesh = new THREE.Mesh(gems[b.kind].geo, gems[b.kind].mat);
         mesh.castShadow = true;
         scene.add(mesh); ballMeshes.set(b.id, mesh);
       }
@@ -545,11 +700,23 @@ export async function createGame(canvas, ui) {
       mesh.position.set(t.x, t.y, t.z); mesh.quaternion.set(r.x, r.y, r.z, r.w);
     }
     for (const [id, mesh] of ballMeshes) {
-      if (!sim.balls.some((b) => b.id === id)) { scene.remove(mesh); mesh.geometry.dispose(); ballMeshes.delete(id); }
+      if (!sim.balls.some((b) => b.id === id)) { scene.remove(mesh); ballMeshes.delete(id); }
     }
 
     pusher.position.z = sim.pusherZ - 3;
     pusherNeon.position.z = sim.pusherZ - 0.02;
+    drum.position.x = sim.bonusX;
+    discG.rotation.y = sim.discAngle;
+    const db = sim.discBall;
+    discBall.visible = !!db || !!(lot?.table.holes && lot.done);
+    if (db) { const t = db.body.translation(); discBall.position.set(t.x, t.y, t.z); } else if (discBall.visible) {
+      // 落ちた穴に入ったまま、円盤と一緒に回して見せる
+      const a = (lot.hole / DC.n) * Math.PI * 2 - sim.discAngle;
+      discBall.position.set(DC.x + Math.cos(a) * DC.ring, DC.y - 0.08, DC.z + Math.sin(a) * DC.ring);
+    }
+    // 出てくる時だけ扉を開ける
+    doorOpen += ((sim.balls.some((b) => b.exiting) ? 1 : 0) - doorOpen) * Math.min(1, dt * 7);
+    for (const { s, hinge } of doors) hinge.rotation.y = -s * doorOpen * 1.65;
     barPivot.rotation.z = sim.barAngle;
     elevator.position.y = sim.elevY - 0.1;
     for (const { sx, m } of hatches) m.position.x = C.towerX + sx * (hh / 2 + sim.hatchOpen * hh * 1.05);
@@ -560,16 +727,28 @@ export async function createGame(canvas, ui) {
     slotGlow.material.emissiveIntensity = sim.canDrop() && state.credits > 0 ? 2.4 : 0.4;
     flash = Math.max(0, flash - dt);
     const strobe = flash > 0 ? (Math.sin(tt * 40) > 0 ? 1 : 0.2) : 0;
-    edgeNeon.material.emissive.setHSL((tt * 0.15) % 1, 1, 0.55);
+    edgeNeon.material.emissive.setHSL(flash > 0 ? (tt * 1.5) % 1 : 0.1 + Math.sin(tt * 1.6) * 0.025, 1, 0.55);
+    lamp.rotation.z = flash > 0 ? Math.sin(tt * 30) * 0.05 : 0;
+    for (const { kind, orb, mat } of orbs) {
+      orb.rotation.y = tt * 0.6;
+      const on = flash > 0 || lot?.kind === kind;
+      mat.emissiveIntensity = on ? 0.9 + Math.sin(tt * 18) * 0.6 : 0.5 + Math.sin(tt * 2 + orb.position.x) * 0.15;
+    }
+    // ランプの口からこぼれる光の粒
+    puffT -= dt;
+    if (puffT <= 0) { puffT = flash > 0 ? 0.03 : 0.16; burst(lampTip.x, lampTip.y, lampTip.z, 1, flash > 0 ? '#ffd23f' : '#6fd8ff', 0.7, 2.6); }
     boardLight.intensity = 30 + strobe * 120;
-    boardLight.color.setHSL(flash > 0 ? (tt * 2) % 1 : 0.9, 0.8, 0.65);
+    boardLight.color.setHSL(flash > 0 ? (tt * 2) % 1 : 0.08, 0.8, 0.65);
     fascia.material.emissive.setRGB(strobe * 0.3, strobe * 0.1, strobe * 0.25);
 
-    camera.position.copy(camBase);
-    camera.lookAt(camTarget);
+    // 開始直後と、左右の仕掛けが動いている間は引いて全体を見せる
+    const wantWide = tt < 3 || sim.pushing || !!lot?.table.holes;
+    zoom = Math.max(0, Math.min(1, zoom + (wantWide ? dt : -dt) * 1.4));
+    if (views.near) applyCamera();
 
     updateParticles(dt);
     renderer.render(scene, camera);
+    if (lot?.table.holes) renderDiscView();
   }
   raf = requestAnimationFrame(frame);
   emit();
@@ -587,16 +766,18 @@ export async function createGame(canvas, ui) {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(raf);
+      saveProgress();
       audio?.close();
       renderer.dispose();
       pmrem.dispose();
       sim.world.free();
     },
-    sim, state,
+    sim, state, progress,
     debug: {
-      ball: (big) => { ensureAudio(); return sim.spawnBall(big); },
-      tower: () => { ensureAudio(); return sim.startTower(); },
-      reward: (big) => { ensureAudio(); reward(big); },
+      jewel: (kind) => { ensureAudio(); return JEWELS[kind].big ? sim.spawnBall(kind) : sim.addBonusJewel(kind); },
+      win: (kind) => { ensureAudio(); lotQueue.push(kind); },
+      push: () => { ensureAudio(); sim.queuePush(1); },
+      tower: () => { ensureAudio(); towerWant++; },
       bonus: (n) => { ensureAudio(); sim.queueBonus(n); },
       credits: (n) => { state.credits += n; emit(); },
       fill: (n) => sim.fillStage(n, 1.5),

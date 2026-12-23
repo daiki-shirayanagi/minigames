@@ -4,6 +4,7 @@
   import { games, genres } from './games/index.js';
   import { install, promptInstall } from './frost-app/install.svelte.js';
   import InstallDialog from './InstallDialog.svelte';
+  import { statsOn } from './stats.js';
   import { COPYRIGHT, HOME_URL, unofficial } from './copyright.js';
 
   const originals = games.filter((g) => g.original);
@@ -84,7 +85,7 @@
   <footer>
     <a href="#/design">デザインシステム</a>
     <button class="upd" onclick={onCheck} disabled={upd === 'busy'} aria-live="polite">{updLabel}</button>
-    <small class="copy">{#if unofficial}<a href={HOME_URL}>公式版はこちら</a>　{/if}{COPYRIGHT}</small>
+    <small class="copy">{#if unofficial}<a href={HOME_URL}>公式版はこちら</a>　{/if}{COPYRIGHT}{#if statsOn}　<a href="./stats.html">プレイ数の記録について</a>{/if}</small>
   </footer>
 </main>
 {#if instOpen}<InstallDialog name="ゲーム集" onclose={() => (instOpen = false)} />{/if}

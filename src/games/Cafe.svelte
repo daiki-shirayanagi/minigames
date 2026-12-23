@@ -14,6 +14,7 @@
   import Talk from './cafe/Talk.svelte';
   import Person from './cafe/Person.svelte';
   import { pwa } from '../pwa.svelte.js';
+  import { countPlay } from '../stats.js';
 
   let { game } = $props();
   const audio = createAudio(), yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
@@ -53,6 +54,7 @@
     started = true; saved = true;
     if (W.phase === 'finale') beginFinale();
     paused = W.phase === 'open'; pickSel(); save(); step();
+    countPlay(game);
   }
   function pickSel() { sel = goal?.shop && W.shops[goal.shop] ? goal.shop : W.last && W.shops[W.last] ? W.last : 'cafe'; }
   function beginFinale() { fin = finaleState([CAST.kaicho.look, CAST.master.look]); }

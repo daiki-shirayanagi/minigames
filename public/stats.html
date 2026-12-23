@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17143a">
+<meta name="robots" content="noindex">
+<title>プレイ数の記録について</title>
+<style>
+  body { margin: 0; padding: 24px 20px 40px; background: #17143a; color: #fff; font: 16px/1.8 system-ui, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 22px; }
+  dt { margin-top: 20px; font-weight: 700; }
+  dd { margin: 0; color: #cbc8ea; }
+  a { color: #9fd4ff; }
+</style>
+</head>
+<body>
+<main>
+  <a id="back" href="./">← もどる</a>
+  <h1>プレイ数の記録について</h1>
+  <p>どのゲームがどれくらい遊ばれているかを知るために、回数を記録しています。Cookie は使いません。</p>
+  <dl>
+    <dt>送る情報</dt>
+    <dd>開いたページ、遊んだゲームの名前、インストールしたこと、どのサイトから来たか、ブラウザと端末の種類、言語、画面の幅、IPアドレス（国や地域の判定と、同じ人の重複を除くために使われ、保存はされません）</dd>
+    <dt>送り先</dt>
+    <dd>GoatCounter（アクセス数を数えるサービス。<a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener">くわしい説明・英語</a>）</dd>
+    <dt>使いみち</dt>
+    <dd>作者がゲームをよくするための参考にします。GoatCounter は回数の集計のために使います。</dd>
+  </dl>
+</main>
+<script>
+  // 来た画面（ゲーム一覧か極寒キャンプのタイトル）へ戻る
+  document.getElementById('back').onclick = function (e) {
+    if (history.length > 1 && document.referrer.indexOf(location.origin) === 0) { e.preventDefault(); history.back(); }
+  };
+</script>
+</body>
+</html>

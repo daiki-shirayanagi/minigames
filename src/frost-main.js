@@ -6,7 +6,9 @@ import { initInstall } from './frost-app/install.svelte.js';
 import { pwa } from './pwa.svelte.js';
 import FrostApp from './frost-app/FrostApp.svelte';
 import './wakelock.js';
+import { initStats } from './stats.js';
 
 initInstall({ frostOnly: true });
+initStats({ frostOnly: true });
 pwa.frostOnly = true; // 単体版ではタイトル画面でだけアップデートを確認する
 mount(FrostApp, { target: document.getElementById('app') });
