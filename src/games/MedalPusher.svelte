@@ -3,7 +3,9 @@
   import { onMount } from 'svelte';
   import { leave } from '../leave-guard.js';
 
-  import { JEWELS, TRACK, KEYS_MAX } from './medal/jewels.js';
+  import { JEWELS, KEYS_MAX } from './medal/jewels.js';
+  import { CHAPTERS, QUESTS, STAMPS, squareLabel } from './medal/story.js';
+  import Caravan from './medal/Caravan.svelte';
 
   let { game } = $props();
 
@@ -28,11 +30,21 @@
   let dbg = $state(false);
   let red = $state(0), blue = $state(0), keys = $state(0), pos = $state(0);
   let lottery = $state(null);
+  let chapter = $state(0), tours = $state(0), stamps = $state(0), quest = $state({ type: 0, n: 0, left: 0 });
+  let trip = $state.raw(null);         // すごろくの旅（Caravan.svelte が進める）
+  let questMsg = $state('');           // 依頼を達成した時の知らせ
+  let questTimer, bookDialog;
   let bannerTimer, bumpTimer;
   let leaveDialog;
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; stamps = s.stamps; quest = s.quest; },
+    trip(t) { trip = t; if (t) banner = null; },
+    questClear(got) {
+      questMsg = got.bigs.length ? '達成! ビッグジュエル出現' : '達成! 左の台に補充';
+      clearTimeout(questTimer);
+      questTimer = setTimeout(() => (questMsg = ''), 2200);
+    },
     lottery(l) { lottery = l; if (l) banner = null; },
     bump() { bumping = true; clearTimeout(bumpTimer); bumpTimer = setTimeout(() => (bumping = false), 120); },
     banner(title, kind, sub = '') {
@@ -59,7 +71,7 @@
       })
       .catch((e) => { console.error(e); error = String(e?.message || e); loading = false; });
     leave.guard = askLeave;
-    return () => { dead = true; leave.guard = null; ro?.disconnect(); api?.dispose(); clearTimeout(bannerTimer); };
+    return () => { dead = true; leave.guard = null; ro?.disconnect(); api?.dispose(); clearTimeout(bannerTimer); clearTimeout(questTimer); };
   });
 
   function press(e) {
@@ -86,7 +98,8 @@
   function toggleMute() { muted = !muted; store.set('medal-muted', muted ? '1' : '0'); api?.setMuted(muted); }
 
   function onkeydown(e) {
-    if (leaveDialog.open) return; // ダイアログのボタンの操作に使う
+    if (leaveDialog.open || bookDialog.open) return; // ダイアログのボタンの操作に使う
+    if (e.target.closest?.('.stage button')) return; // すごろくのボタンの操作に使う
     if (e.code === 'Space' || e.key === 'Enter') {
       e.preventDefault();
       if (!e.repeat) { api?.drop(); api?.setHold(true); holding = true; }
@@ -117,17 +130,30 @@
         {#each { length: KEYS_MAX } as _, i}<i class:got={i < keys}>🗝️</i>{/each}
       </span>
     </div>
-    <ol class="track" aria-label="キャラバンすごろく">
-      {#each TRACK as sq, i}
-        <li class:here={i === pos} class:push={sq.push} class:goal={i === TRACK.length - 1}>
-          {#if i === pos}<span class="camel">🐪</span>{/if}
-          <span class="sq">{sq.push ? `P${sq.push}` : sq.coins}</span>
-        </li>
-      {/each}
-    </ol>
+    <div class="road">
+      <button class="book" onclick={() => bookDialog.showModal()} aria-label="物語を読む">📖</button>
+      <ol class="track" aria-label="キャラバンすごろく 第{chapter + 1}章 {CHAPTERS[chapter].title}">
+        {#each CHAPTERS[chapter].squares as sq, i}
+          <li class:here={i === pos} class:push={sq.push} class:mini={sq.game} class:goal={sq.goal}>
+            {#if i === pos}<span class="camel">🐪</span>{/if}
+            <span class="sq">{squareLabel(sq)}</span>
+          </li>
+        {/each}
+      </ol>
+    </div>
+    <div class="quest" class:clear={questMsg}>
+      {#if questMsg}<b>{questMsg}</b>
+      {:else if quest.rest}<span class="q wait">次の依頼を待っています…</span>
+      {:else}
+        <span class="q">依頼: {QUESTS[quest.type].text}</span>
+        <span class="bar"><i style:transform="scaleX({Math.min(1, quest.n / QUESTS[quest.type].goal)})"></i></span>
+        <b>{#if quest.left}{quest.left}秒{:else}{Math.min(quest.n, QUESTS[quest.type].goal)}/{QUESTS[quest.type].goal}{/if}</b>
+      {/if}
+      <span class="stamps" role="img" aria-label="達成 {stamps} / {STAMPS}。{STAMPS}回でビッグジュエル">{#each { length: STAMPS } as _, i}<i class:got={i < stamps}>★</i>{/each}</span>
+    </div>
   </div>
 
-  <div class="stage" bind:this={wrap}>
+  <div class="stage" class:touring={trip} bind:this={wrap}>
     <canvas bind:this={canvas}></canvas>
     {#if loading}<div class="cover"><p>宮殿の扉をひらいています…</p></div>{/if}
     {#if error}<div class="cover"><p>読み込みに失敗しました<br /><small>{error}</small></p></div>{/if}
@@ -140,8 +166,11 @@
         {/each}
         <button onclick={() => api?.debug.bonus(50)}>コイン×50</button>
         <button onclick={() => api?.debug.credits(100)}>+100枚</button>
+        <button onclick={() => api?.debug.supply()}>補充</button>
+        <button onclick={() => api?.debug.goto((chapter + 1) % CHAPTERS.length, 0)}>次の章</button>
       </div>
     {/if}
+    {#if trip}{#key trip}<Caravan {trip} {credits} />{/key}{/if}
     {#if lottery}
       <div class="lottery" class:done={lottery.done} style="--jewel:{lottery.color}">
         <strong>{lottery.title}</strong>
@@ -175,8 +204,23 @@
       onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
       oncontextmenu={(e) => e.preventDefault()}
     >メダル投入</button>
-    <p class="hint">押しっぱなしで連続投入 ／ ジュエルを落とすと、色ごとの抽選（Space でも可）<br />コインは自動保存。離れると盤面はリセットされます</p>
+    <p class="hint">長押しで連続投入 ／ 依頼とすごろくでジュエル補充<br />コインは自動保存。離れると盤面はリセットされます</p>
   </div>
+
+  <dialog class="leave book-page" bind:this={bookDialog} aria-labelledby="book-title">
+    <h2 id="book-title">ライラとクーの旅</h2>
+    <div class="pages">
+      {#each CHAPTERS as c, i}
+        {#if i <= chapter || tours}
+          <h3>第{i + 1}章 {c.title}</h3>
+          <p>{c.intro.join('')}</p>
+          {#if i < chapter || tours}<p>{c.outro.join('')}</p>{/if}
+        {:else}<h3>第{i + 1}章 ？？？</h3>{/if}
+      {/each}
+      {#if tours}<p><small>旅を終えた回数 {tours}</small></p>{/if}
+    </div>
+    <div class="leave-act"><button class="btn" onclick={() => bookDialog.close()}>閉じる</button></div>
+  </dialog>
 
   <dialog class="leave" bind:this={leaveDialog} aria-labelledby="leave-title">
     <h2 id="leave-title">ゲームを離れますか？</h2>
@@ -220,12 +264,24 @@
   .keys { display: flex; font-size: 13px; }
   .keys i { font-style: normal; opacity: .28; filter: grayscale(1); }
   .keys i.got { opacity: 1; filter: none; }
-  .track { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
+  .road { display: flex; align-items: center; gap: 6px; }
+  .book { width: 34px; height: 32px; margin: -6px 0; flex: none; padding: 0; border: 0; background: none; font-size: 20px; cursor: pointer; }
+  .quest { display: flex; align-items: center; gap: 8px; min-height: 20px; margin-top: -6px; font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .quest b { color: #ffe9a3; font-variant-numeric: tabular-nums; }
+  .quest .bar { flex: 1; height: 8px; border-radius: 4px; background: #0007; overflow: hidden; }
+  .quest .bar i { display: block; height: 100%; background: #ffd23f; transform-origin: left; transition: transform .2s; }
+  .quest .wait { flex: 1; opacity: .7; }
+  .quest.clear b { flex: 1; color: #ffd23f; font-size: 14px; animation: hit .2s steps(2) 5; }
+  .stamps { letter-spacing: 1px; }
+  .stamps i { font-style: normal; color: #fff4; }
+  .stamps i.got { color: #ffd23f; }
+  .track { flex: 1; min-width: 0; display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
   .track li {
     position: relative; flex: 1; min-width: 0; height: 26px; display: grid; place-items: center;
     border-radius: 6px; background: #14206b; color: #ffe9a3; font-size: 12px; font-weight: 900;
     box-shadow: inset 0 0 0 1px rgba(240, 190, 74, .45);
   }
+  .track li.mini { background: #0b7f86; }
   .track li.push { background: #6a2bc0; color: #fff; }
   .track li.goal { background: #f0be4a; color: #3a0d1e; }
   .track li.here { box-shadow: 0 0 0 2px #ffe9a3, 0 0 12px #ffd23f; }
@@ -282,9 +338,11 @@
     text-shadow: 0 0 18px var(--glow), 0 4px 0 #3a0d1e;
   }
   .banner span { font-weight: 800; font-size: var(--fs-md); color: #fff; background: rgba(15,13,43,.7); padding: 2px 12px; border-radius: var(--r-pill); }
+  /* すごろくの画面と重ならないよう、下に出す */
+  .touring .banner { top: 84%; }
   .banner.small { --glow: #ffb52e; }
   .banner.big { --glow: #ff2f55; animation-duration: 2.6s; }
-  .banner.big strong { color: #ffd23f; font-size: clamp(2.4rem, 12vw, 4.5rem); }
+  .banner.big strong { color: #ffd23f; font-size: clamp(2rem, 9.5vw, 4.5rem); }
   @keyframes pop {
     0% { transform: translate(-50%, -50%) scale(.3); opacity: 0; }
     12% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
@@ -309,6 +367,10 @@
   .leave p { margin-top: var(--s-3); }
   .leave small { display: inline-block; margin-top: var(--s-2); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
   .leave-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-5); }
+  .book-page { max-height: 80dvh; overflow: auto; touch-action: pan-y; }
+  .book-page .pages { text-align: left; }
+  .book-page h3 { margin-top: var(--s-4); font-size: var(--fs-md); font-weight: 900; color: var(--accent); }
+  .book-page p { margin-top: var(--s-2); font-size: var(--fs-sm); line-height: 1.7; }
   .quit { width: auto; padding: 0 var(--s-5); }
   /* 横持ちのスマホ: 台を左いっぱい、表示と操作を右に寄せる */
   @media (orientation: landscape) and (max-height: 560px) {

@@ -133,6 +133,11 @@ export function createAudio() {
       [0, 7, 12, 19].forEach((n, i) => tone((big ? 880 : 1320) * Math.pow(2, n / 12), { vol: 0.08, dec: 0.5, at: i * 0.05 }));
     },
     tick(left) { tone(left % 2 ? 1040 : 1108, { type: 'triangle', vol: 0.09, dec: 0.04 }); },
+    // らくだが1マス進む音（だんだん高く）
+    hop(i = 0) {
+      const f = 392 * Math.pow(2, [0, 1, 4, 5, 7][i % 5] / 12);
+      tone(f, { type: 'triangle', vol: 0.13, dec: 0.16 }); tone(f * 2, { vol: 0.05, dec: 0.1, at: 0.03 });
+    },
     lotteryHit() { tone(1318, { type: 'triangle', vol: 0.14, dec: 0.4 }); tone(1976, { vol: 0.08, dec: 0.5, at: 0.05 }); },
     // カギを手に入れた音 / はずれ
     key(got) {
