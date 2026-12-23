@@ -1,4 +1,5 @@
 <script>
+  import ShareButton from '../ShareButton.svelte';
   let { game } = $props();
 
   const N = 4, KEY = '2048-best';
@@ -87,6 +88,7 @@
 <div class="game" style="--accent:{game.color}">
   <div class="topbar">
     <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
+    <ShareButton {game} />
     <div class="score">
       <span class="pill">スコア <b>{score}</b></span>
       <span class="pill">ベスト <b>{best}</b></span>

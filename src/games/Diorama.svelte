@@ -1,4 +1,5 @@
 <script>
+  import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
 
   let { game, standalone = false } = $props();
@@ -55,6 +56,7 @@
 
   <div class="top">
     {#if !standalone}<a class="btn btn--icon back" href="#/" aria-label="一覧へ戻る">←</a>{/if}
+    <ShareButton {game} />
     <span class="title">{game.title}</span>
     {#if backend}<span class="pill meta">{backend} · {fps}fps · 解像度{res}%</span>{/if}
   </div>
@@ -76,7 +78,7 @@
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .top { position: absolute; top: calc(env(safe-area-inset-top) + 10px); left: 10px; right: 10px; display: flex; align-items: center; gap: 10px; pointer-events: none; }
   .top > * { pointer-events: auto; }
-  .title { font-weight: 700; letter-spacing: 0.08em; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
+  .title { white-space: nowrap; font-weight: 700; letter-spacing: 0.08em; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
   .meta { margin-left: auto; font-size: 12px; opacity: 0.7; }
   .bottom { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; justify-content: center; pointer-events: none; }
   .time { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 999px; background: rgba(10, 12, 16, 0.35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
