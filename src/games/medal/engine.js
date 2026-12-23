@@ -459,7 +459,6 @@ export async function createGame(canvas, ui) {
       flash = Math.max(flash, 0.6);
     },
     bonusAdd(b, p) { burst(p.x, p.y, p.z, 10, JEWELS[b.kind].color, 1.5, 1); },
-    bonusFall(b) { audio?.ballSpawn(false); },
     // 右の円盤抽選
     discResult(hole) {
       if (!lot?.table.holes) return;
