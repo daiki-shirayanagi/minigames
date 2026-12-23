@@ -128,7 +128,9 @@ function snap(W) { // 目標を数えはじめる所
   W.base = { day: W.day };
   for (const id of Object.keys(W.shops)) { const S = W.shops[id]; W.base[id] = { served: S.served, love: S.love || 0, by: { ...S.servedBy } }; }
 }
-export function load(store = localStorage) {
+// 保存が使えない場面（プライベートな枠の中など）では null。保存されないだけで遊べる
+const storage = () => { try { return localStorage; } catch { return null; } };
+export function load(store = storage()) {
   try { for (const k of OLD_KEYS) store.removeItem(k); } catch {}
   try {
     const W = JSON.parse(store.getItem(SAVE_KEY));
@@ -137,8 +139,8 @@ export function load(store = localStorage) {
     return W;
   } catch { return null; }
 }
-export const save = (W, store = localStorage) => { try { store.setItem(SAVE_KEY, JSON.stringify(W)); } catch {} };
-export const erase = (store = localStorage) => { try { store.removeItem(SAVE_KEY); } catch {} };
+export const save = (W, store = storage()) => { try { store.setItem(SAVE_KEY, JSON.stringify(W)); } catch {} };
+export const erase = (store = storage()) => { try { store.removeItem(SAVE_KEY); } catch {} };
 
 // ---------- 目標 ----------
 export function goalOf(W) {
