@@ -114,11 +114,12 @@ export function createAudio() {
     },
     ballSpawn(big) {
       const base = big ? 523 : 784;
-      [0, 4, 7, 12, 16].forEach((s, i) =>
+      [0, 1, 4, 5, 7].forEach((s, i) =>
         tone(base * Math.pow(2, s / 12), { type: 'square', vol: 0.05, dec: 0.1, at: i * 0.06 }));
     },
+    // アラビア風の音階（ダブルハーモニック: 0 1 4 5 7 8 11）
     bonus(big) {
-      const seq = big ? [0, 4, 7, 12, 7, 12, 16, 19, 24] : [0, 4, 7, 12];
+      const seq = big ? [0, 1, 4, 5, 7, 8, 11, 12, 13, 12, 16, 12] : [0, 1, 4, 7];
       const base = big ? 523 : 659;
       seq.forEach((s, i) => {
         const f = base * Math.pow(2, s / 12);
@@ -127,6 +128,17 @@ export function createAudio() {
       });
       for (let i = 0; i < (big ? 14 : 6); i++) clink(6, rnd(1.1, 1.6), rnd(-0.6, 0.6), 0.1 + i * 0.07);
     },
+    // ジュエルが落ちた時の、ガラスのような響き
+    jewelOut(big) {
+      [0, 7, 12, 19].forEach((n, i) => tone((big ? 880 : 1320) * Math.pow(2, n / 12), { vol: 0.08, dec: 0.5, at: i * 0.05 }));
+    },
+    tick(left) { tone(left % 2 ? 1040 : 1108, { type: 'triangle', vol: 0.09, dec: 0.04 }); },
+    lotteryHit() { tone(1318, { type: 'triangle', vol: 0.14, dec: 0.4 }); tone(1976, { vol: 0.08, dec: 0.5, at: 0.05 }); },
+    // カギを手に入れた音 / はずれ
+    key(got) {
+      (got ? [12, 16, 19] : [5, 4, 1, 0]).forEach((n, i) => tone(523 * Math.pow(2, n / 12), { type: 'triangle', vol: 0.1, dec: got ? 0.3 : 0.18, at: i * 0.09 }));
+    },
+    push() { tone(110, { type: 'sawtooth', vol: 0.09, dec: 1.2, slide: 2.2 }); noise({ vol: 0.12, dec: 0.5, type: 'lowpass', freq: 500 }); },
     bonusCoin(pan) { tone(rnd(2600, 3400), { vol: 0.04, dec: 0.08, pan }); },
     towerLayer(i) { clink(7, 0.95 + i * 0.035, 0.6); },
     rumble(dur = 2) {
