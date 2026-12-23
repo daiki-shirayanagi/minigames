@@ -53,8 +53,6 @@ export default defineConfig(({ mode }) => {
               handler: 'CacheFirst',
               options: { cacheName: 'mediapipe', expiration: { maxEntries: 12 }, cacheableResponse: { statuses: [0, 200] } },
             },
-            // 箱庭の写真テクスチャ・モデルは重いので先読みせず、初めて開いた時に保存する
-            { urlPattern: /\.(?:webp|gltf\.json)$/, handler: 'CacheFirst', options: { cacheName: 'diorama-assets', expiration: { maxEntries: 40 } } },
           ],
         },
         manifest: {
