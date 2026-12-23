@@ -3,7 +3,7 @@
 import { install, portal } from './frost-app/install.svelte.js';
 
 // GoatCounter のサイト名（https://<SITE>.goatcounter.com で見られる）。空なら何も送らない
-const SITE = '';
+const SITE = '10hoursgame';
 
 const QUEUE_KEY = 'mg-stats-queue';
 const QUEUE_MAX = 50; // オフラインで貯めておく上限（古いものから捨てる）
