@@ -401,7 +401,7 @@ export async function createGame(canvas, ui, machineId) {
   }
 
   // ---------- ゲーム状態 ----------
-  let audio = null, muted = false;
+  let audio = null;
   // メダルは全台共通。それ以外は台ごとに保存してある
   const saved = loadMachine(machine.id), pending = loadPending(saved);
   const credits = loadCredits();
@@ -600,7 +600,7 @@ export async function createGame(canvas, ui, machineId) {
     }
   }
   // ---------- ボーナスプッシュ: 獲得メダルの演出 → 台の奥へ落とす → 押しながら連チャン抽選 ----------
-  let reading = false; // 全体マップや物語の本を開いている間は、その裏で演出や抽選を始めない
+  let reading = false; // 全体マップや遊び方を開いている間は、その裏で演出や抽選を始めない
   let pushWant = 0, show = null; // 残りの回数 / 進行中の1回
   const showPush = () => ui.push(show && { phase: show.phase, n: PUSH_COINS, left: show.left, chain: show.chain, again: show.chain > 1, win: show.win });
   const pushPhase = (phase, t) => { show.phase = phase; show.t = t; showPush(); };
@@ -784,7 +784,7 @@ export async function createGame(canvas, ui, machineId) {
 
   // ---------- 入力 ----------
   function ensureAudio() {
-    if (!audio) { audio = createAudio(); audio?.setMuted(muted); }
+    if (!audio) audio = createAudio();
     audio?.resume();
   }
   function drop() {
@@ -1031,7 +1031,6 @@ export async function createGame(canvas, ui, machineId) {
   const api = {
     drop,
     setHold(v) { hold = v; holdT = 0; if (v) ensureAudio(); },
-    setMuted(v) { muted = v; audio?.setMuted(v); },
     setReading(v) { reading = v; },
     resize,
     openShop, buy,

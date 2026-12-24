@@ -77,7 +77,6 @@ export function createAudio() {
   const A = {
     ctx,
     resume() { if (ctx.state !== 'running') ctx.resume(); },
-    setMuted(m) { master.gain.setTargetAtTime(m ? 0 : 0.7, ctx.currentTime, 0.02); },
     clink,
     // コインがテーブル / 山に落ちた音
     land(v, pitch, pan) {
