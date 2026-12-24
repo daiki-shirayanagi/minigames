@@ -6,7 +6,7 @@
 //   ・盤面の下をプッシャー(kinematic)が前後し、手前のステージ上のコインを押し出す。
 //   ・ステージ前縁から落ちたコインがペイアウト。
 
-import { JEWELS } from './jewels.js';
+import { JEWELS, lotteryFor } from './jewels.js';
 
 // どの台にも共通の寸法。選んだ台の違いは useMachine で上書きする
 const BASE = {
@@ -36,8 +36,8 @@ const BASE = {
 
   // 左のボーナスプッシャー: 平らな台。押し台はふだん奥の壁の中にしまってあり、プッシュの時だけ台の半分（drum + push）まで出る
   bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -9.35, drumBulge: 0.9, drumH: 0.7, push: 2.55, T: 3.4, wallH: 1.3 },
-  // 右の円盤抽選機: 回る円盤の穴に玉が落ちる
-  disc: { x: 7.7, y: 3.0, z: 4.0, n: 8, ring: 1.02, holeR: 0.29, r: 1.5, R: 1.95, rise: 0.38, wall: 1.1, ballR: 0.2, omega: 1.1 },
+  // 右の円盤抽選機: 台から落ちたビッグジュエルが、回る円盤の穴に落ちる（穴はジュエルよりひと回り大きい）
+  disc: { x: 8.42, y: 3.0, z: 4.0, n: 5, ring: 1.55, holeR: 0.85, r: 2.42, R: 2.92, rise: 0.42, wall: 1.1, omega: 1.1 },
 
   coinR: 0.5, coinHH: 0.065,
   ballSmall: 0.55, ballBig: 0.8,
@@ -59,18 +59,21 @@ export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins }
 const DOOR_GROUPS = 0x0002ffff, EXIT_GROUPS = 0x0001fffd, ALL_GROUPS = 0xffffffff;
 
 // タワーを構成するコインの、タワー中心から見た位置（物理と描画で共用）
-export function towerLayout() {
-  const pitch = C.coinHH * 2 + 0.004, H = C.towerLayers * pitch, coins = [];
-  for (let i = 0; i < C.towerLayers; i++) {
+// n: 枚数。6枚に足りない一番上の段は、偏らないように間をあけて置く
+export const towerMax = () => C.towerLayers * 6;
+export function towerLayout(n = towerMax()) {
+  const pitch = C.coinHH * 2 + 0.004, layers = Math.ceil(n / 6), H = layers * pitch, coins = [];
+  for (let i = 0; i < layers; i++) {
     // 偶数段は六角形の角、奇数段は辺の中点にコインの中心を置く
     const y = -H / 2 + pitch / 2 + i * pitch, odd = i % 2 === 1;
     const r = odd ? C.towerRing * Math.cos(Math.PI / 6) : C.towerRing;
-    for (let j = 0; j < 6; j++) {
-      const a = (j * Math.PI) / 3 + (odd ? Math.PI / 6 : 0);
+    const m = Math.min(6, n - i * 6);
+    for (let k = 0; k < m; k++) {
+      const j = Math.round((k * 6) / m), a = (j * Math.PI) / 3 + (odd ? Math.PI / 6 : 0);
       coins.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, yaw: a, layer: i });
     }
   }
-  return { coins, H };
+  return { coins, H, layers };
 }
 
 // ステージ床を、昇降口の穴を避けて4枚に分けたもの [x0, x1, z0, z1]（物理と描画で共用）
@@ -420,76 +423,121 @@ export function createSim(RAPIER, hooks = {}) {
 
   // ---------- 円盤抽選機 ----------
   const D = C.disc;
-  const disc = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(D.x, D.y, D.z));
-  {
-    // 穴のところだけ抜いた円盤（極座標の格子）
-    const NA = 144, NR = 24, v = [], idx = [];
-    for (let i = 0; i <= NR; i++) for (let j = 0; j < NA; j++) { const r = (D.r * i) / NR, a = (j / NA) * Math.PI * 2; v.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
-    const inHole = (i, j) => {
-      const r = (D.r * (i + 0.5)) / NR, a = ((j + 0.5) / NA) * Math.PI * 2, k = Math.round((a / (Math.PI * 2)) * D.n) * ((Math.PI * 2) / D.n);
-      return Math.hypot(r * Math.cos(a) - D.ring * Math.cos(k), r * Math.sin(a) - D.ring * Math.sin(k)) < D.holeR;
-    };
-    for (let i = 0; i < NR; i++) for (let j = 0; j < NA; j++) {
-      if (inHole(i, j)) continue;
-      const a = i * NA + j, b = i * NA + ((j + 1) % NA), c = a + NA, d = b + NA;
-      idx.push(a, b, c, b, d, c);
-    }
-    info.set(world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(v), new Uint32Array(idx)).setFriction(0.25).setRestitution(0.3), disc).handle, 'disc');
-    info.set(world.createCollider(RAPIER.ColliderDesc.cone(0.2, 0.3).setTranslation(0, 0.2, 0).setFriction(0.1).setRestitution(0.5), disc).handle, 'disc');
-    // 動かない外周のすり鉢と壁
-    // 細かく刻まないと、継ぎ目のたびに玉が減速してしまう
-    const ov = [], oi = [], N = 240, ring = [[D.r - 0.02, 0], [D.R, D.rise], [D.R, D.wall]];
-    for (const [r, y] of ring) for (let j = 0; j < N; j++) { const a = (j / N) * Math.PI * 2; ov.push(Math.cos(a) * r, y, Math.sin(a) * r); }
-    for (let i = 0; i < 2; i++) for (let j = 0; j < N; j++) { const a = i * N + j, b = i * N + ((j + 1) % N); oi.push(a, b, a + N, b, b + N, a + N); }
-    const bowl = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(D.x, D.y, D.z));
-    info.set(world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(ov), new Uint32Array(oi)).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0.3), bowl).handle, 'disc');
-  }
   sim.discAngle = 0;
-  sim.discBall = null;
-  // 玉を外周に打ち出す。結果は hooks.discResult(穴の番号)
-  sim.launchDisc = () => {
-    if (sim.discBall) return false;
-    const a = rnd(0, Math.PI * 2), r = D.R - 0.3, v = rnd(8.5, 10);
-    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(D.x + Math.cos(a) * r, D.y + 0.6, D.z + Math.sin(a) * r)
-      .setLinvel(-Math.sin(a) * v, 0, Math.cos(a) * v).setLinearDamping(0.12).setAngularDamping(0.3).setCcdEnabled(true).setCanSleep(false));
-    const col = world.createCollider(RAPIER.ColliderDesc.ball(D.ballR).setFriction(0.1).setRestitution(0.35).setDensity(2)
-      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body);
-    info.set(col.handle, 'discball');
-    sim.discBall = { body, col, t: 0, slow: 0, rim: rnd(2.2, 3.6), v0: v };
-    return true;
+  // 大きなジュエルを回る網目の当たり判定にのせると弾け飛ぶことがあるので、円盤の上の動きは spin() で直接計算する
+  // 台から落ちたビッグジュエルは消さずに、fly（円盤の後ろへ飛ぶ）→ wait（順番待ち）→ enter（円盤へ入る）→ spin（転がる）→ sit（穴に落ちる）→ rest（結果が出た）と進む
+  sim.spins = [];
+  const waitSpot = (i) => ({ x: D.x, y: D.y + 1 + i * 1.75, z: D.z - D.R - 1.1 });
+  const FLY = 1.5, ENTER = 0.7;
+  function carry(b, phase) {
+    b.phase = phase; b.t = 0; b.from = b.body.translation(); b.exiting = false;
+    b.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    b.col.setCollisionGroups(0); // 運ぶ間は何にも当たらない
+    sim.spins.push(b);
+  }
+  // 落ちたジュエルなしで順番待ちに加える（保存した続きから始める時）
+  sim.addSpin = (kind) => {
+    const p = waitSpot(sim.spins.length), b = makeBall(kind, p.x, p.y, p.z);
+    sim.balls.pop();
+    carry(b, 'wait');
+    return b;
   };
+  // 待っているジュエルを円盤へ入れる。まだ飛んでいる途中なら、着いてから入る。結果は hooks.discResult(穴の番号)
+  sim.launchDisc = (kind) => { (sim.spins.find((b) => b.kind === kind && !b.go) ?? sim.addSpin(kind)).go = true; };
+  // 抽選が終わったジュエルを片づけ、あった場所を返す
+  sim.endDisc = () => {
+    const i = sim.spins.findIndex((b) => b.phase === 'rest');
+    if (i < 0) return null;
+    const [b] = sim.spins.splice(i, 1), p = b.body.translation();
+    info.delete(b.col.handle);
+    world.removeRigidBody(b.body);
+    return p;
+  };
+  const bezier = (a, c, b, u) => { const v = 1 - u, f = (k) => v * v * a[k] + 2 * v * u * c[k] + u * u * b[k]; return { x: f('x'), y: f('y'), z: f('z') }; };
+  const smoothstep = (u) => u * u * (3 - 2 * u);
   function updateDisc(dt) {
     sim.discAngle = (sim.discAngle + D.omega * dt) % (Math.PI * 2);
-    disc.setNextKinematicRotation({ x: 0, y: Math.sin(sim.discAngle / 2), z: 0, w: Math.cos(sim.discAngle / 2) });
-    const b = sim.discBall;
-    if (!b) return;
-    b.t += dt;
-    const p = b.body.translation(), v = b.body.linvel(), dx = p.x - D.x, dz = p.z - D.z;
-    if (b.t < b.rim) {
-      // はじめは縁のレールに沿って、だんだん遅くなりながら周回する
-      const r = Math.hypot(dx, dz) || 1, s = b.v0 * (1 - (0.55 * b.t) / b.rim), pull = (D.R - 0.27 - r) * 12;
-      b.body.setLinvel({ x: (-dz / r) * s + (dx / r) * pull, y: (D.y + 0.55 - p.y) * 12, z: (dx / r) * s + (dz / r) * pull }, true);
-      return;
+    let line = 0; // 順番待ちの列の何番目か
+    for (const b of sim.spins) {
+      b.t += dt;
+      if (b.phase === 'fly' || b.phase === 'wait') {
+        const to = waitSpot(line++);
+        if (b.phase === 'fly') {
+          // 払い出し口から手前へ浮き上がり、円盤の上をこえて後ろへ
+          b.body.setNextKinematicTranslation(bezier(b.from, { x: (b.from.x + D.x) / 2 + 1, y: 10, z: 9 }, to, smoothstep(Math.min(1, b.t / FLY))));
+          if (b.t >= FLY) b.phase = 'wait';
+        } else {
+          const p = b.body.translation(), k = Math.min(1, dt * 6);
+          b.body.setNextKinematicTranslation({ x: p.x + (to.x - p.x) * k, y: p.y + (to.y - p.y) * k, z: p.z + (to.z - p.z) * k });
+          if (b.go) { b.phase = 'enter'; b.t = 0; b.from = p; }
+        }
+      } else if (b.phase === 'enter') {
+        const to = { x: D.x, y: D.y + b.r + 0.1, z: D.z - (D.R - b.r - 0.03) }, u = Math.min(1, b.t / ENTER);
+        b.body.setNextKinematicTranslation(bezier(b.from, { x: D.x, y: Math.max(b.from.y, D.y + 1) + 2, z: (b.from.z + to.z) / 2 }, to, u));
+        if (u === 1) {
+          b.phase = 'spin'; b.t = 0;
+          Object.assign(b, { x: 0, z: to.z - D.z, vx: rnd(8, 11), vz: 0, y: to.y - D.y, vy: 0 }); // 円盤の中心から見た位置と速度
+        }
+      } else if (b.phase === 'spin') spin(b, dt);
+      else if (b.phase === 'sit' || b.phase === 'rest') sit(b, dt);
     }
-    // 円盤と一緒に回って止まっていたら軽くはじく
-    const rel = Math.hypot(v.x - D.omega * dz, v.z + D.omega * dx);
-    b.slow = rel < 0.25 ? b.slow + dt : 0;
-    if (b.slow > 0.4) { b.slow = 0; const m = b.body.mass(); b.body.applyImpulse({ x: rnd(-1.5, 1.5) * m, y: 0.5 * m, z: rnd(-1.5, 1.5) * m }, true); }
+  }
+  // 円盤の上の1刻み。縁の坂を回り、勢いが落ちると円盤へ下りて、穴のふちに当たりながら落ちる
+  const tilt = Math.atan2(D.rise, D.R - D.r);
+  const knock = (b, v) => { const p = b.body.translation(); sim.impacts.push({ a: 'discball', b: 'disc', v, x: p.x, y: p.y, z: p.z, big: true }); };
+  function spin(b, dt) {
+    const g = -C.G * (5 / 7), dist = Math.hypot(b.x, b.z) || 1e-6, ux = b.x / dist, uz = b.z / dist; // 5/7: 転がる球の加速
     // y 軸まわりの回転 θ で、円盤上の角度 a は世界では a - θ に来る
-    const st = (Math.PI * 2) / D.n, near = Math.round((Math.atan2(dz, dx) + sim.discAngle) / st);
-    if (b.t > 8) {
-      // 長引いたら、いちばん近い穴へゆるやかに寄せる
-      const a = near * st - sim.discAngle, hx = Math.cos(a) * D.ring - dx, hz = Math.sin(a) * D.ring - dz, l = Math.hypot(hx, hz) || 1, k = b.body.mass() * 8 * dt;
-      b.body.applyImpulse({ x: (hx / l) * k, y: 0, z: (hz / l) * k }, true);
+    const st = (Math.PI * 2) / D.n, near = Math.round((Math.atan2(b.z, b.x) + sim.discAngle) / st);
+    const a = near * st - sim.discAngle, hx = Math.cos(a) * D.ring - b.x, hz = Math.sin(a) * D.ring - b.z, l = Math.hypot(hx, hz) || 1e-6;
+    const wx = D.omega * b.z, wz = -D.omega * b.x; // 足もとの円盤の速度
+    const slope = dist - (D.r - b.r * Math.sin(tilt)), onSlope = slope > 0 && b.y > b.r - 0.15; // 縁の坂に乗り上げた分
+    let ax = 0, az = 0;
+    const push = (x, z, k) => { ax += x * k; az += z * k; };
+    if (onSlope) push(ux, uz, -g * Math.sin(tilt) * Math.cos(tilt));
+    else if (dist < D.ring - D.holeR) push(ux, uz, dist < 0.4 ? 20 : 2); // 中央は少し高い
+    if (b.t > 3) push(hx / l, hz / l, Math.min(12, b.t - 3)); // いつまでも穴の間に残らないように
+    push(b.vx - (onSlope ? 0 : wx), b.vz - (onSlope ? 0 : wz), onSlope ? -0.25 : -0.5);
+    b.vx += ax * dt; b.vz += az * dt; b.vy += C.G * dt;
+    b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
+    if (onSlope) { b.y = b.r + slope * Math.tan(tilt); b.vy = 0; } else {
+      // いちばん近い支え（穴の外では真下の円盤、穴の上ではふち）に当たったら、めりこみを戻してはね返す
+      const d = Math.max(0, D.holeR - l), len = Math.hypot(d, b.y);
+      if (len < b.r) {
+        const nx = (hx / l) * (d / len), ny = b.y / len, nz = (hz / l) * (d / len), over = b.r - len;
+        b.x += nx * over; b.y += ny * over; b.z += nz * over;
+        const hit = -((b.vx - wx) * nx + b.vy * ny + (b.vz - wz) * nz);
+        if (hit > 0) { b.vx += nx * hit * 1.35; b.vy += ny * hit * 1.35; b.vz += nz * hit * 1.35; }
+        if (hit > 1.2) knock(b, hit);
+      }
     }
-    if (p.y < D.y - 0.15 || b.t > 20) {
-      const hole = ((near % D.n) + D.n) % D.n;
-      info.delete(b.col.handle);
-      world.removeRigidBody(b.body);
-      sim.discBall = null;
-      hooks.discResult?.(hole);
+    // 外の壁
+    const d2 = Math.hypot(b.x, b.z), lim = D.R - b.r - 0.03;
+    if (d2 > lim) {
+      const nx = b.x / d2, nz = b.z / d2, out = b.vx * nx + b.vz * nz;
+      b.x = nx * lim; b.z = nz * lim;
+      if (out > 0) { b.vx -= nx * out * 1.3; b.vz -= nz * out * 1.3; }
+      if (out > 1.5) knock(b, out);
     }
+    place(b, b.y, { x: b.vz / b.r, y: 0, z: -b.vx / b.r }, dt);
+    // 真ん中まで沈んだら、もう出られない
+    if (b.y < 0.3) { b.phase = 'sit'; b.t = 0; b.hole = ((near % D.n) + D.n) % D.n; knock(b, 6); }
+  }
+  // 穴に半分沈んで、円盤と一緒に回る
+  function sit(b, dt) {
+    const a = (b.hole / D.n) * Math.PI * 2 - sim.discAngle, k = Math.min(1, dt * 14);
+    // 円盤と一緒に動かしたうえで、穴の真ん中へ寄せる
+    b.x += D.omega * b.z * dt; b.z -= D.omega * b.x * dt;
+    b.x += (Math.cos(a) * D.ring - b.x) * k; b.z += (Math.sin(a) * D.ring - b.z) * k;
+    b.y -= b.y * k;
+    place(b, b.y, { x: 0, y: D.omega, z: 0 }, dt);
+    if (b.phase === 'sit' && b.t > 0.35) { b.phase = 'rest'; hooks.discResult?.(b.hole); }
+  }
+  // w: 回る速さ
+  function place(b, y, w, dt) {
+    b.body.setNextKinematicTranslation({ x: D.x + b.x, y: D.y + y, z: D.z + b.z });
+    const q = qmul({ x: (w.x * dt) / 2, y: (w.y * dt) / 2, z: (w.z * dt) / 2, w: 1 }, b.body.rotation()), n = Math.hypot(q.x, q.y, q.z, q.w);
+    b.body.setNextKinematicRotation({ x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n });
   }
 
   // 盤面ではなくステージに初期コインを敷く
@@ -568,12 +616,12 @@ export function createSim(RAPIER, hooks = {}) {
   // 普段からテーブル下のエレベーター台にタワーを積んで待機させておき（ハッチは閉じて床と面一）、
   // 出す時はハッチを開けてせり上げる。上がりきったら、台の上面と同じ高さにハッチを瞬時に差し込んで床にし、
   // 空になった台だけを下ろして次のタワーを床下で積み直す。コインは1枚も消さない。
-  const TL = towerLayout();
-  sim.towerLayout = TL;
-  const readyY = -0.28 - TL.H;     // 待機中の台の高さ（タワーの頂上がハッチのすぐ下）
+  const fullTower = towerLayout();
+  let readyY = -0.28 - fullTower.H;     // 待機中の台の高さ（タワーの頂上がハッチのすぐ下）
   sim.rigidTowers = [];             // 剛体モードで立っているタワー
   const rot0 = (yaw) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
-  function makeRigidTower(T) {
+  function makeRigidTower(T, layout = fullTower) {
+    const TL = T.layout = layout;
     const body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(C.towerX, sim.elevY + TL.H / 2 + 0.002, C.towerZ)
         .setLinearDamping(0.05).setAngularDamping(0.4).setCanSleep(true));
@@ -590,7 +638,7 @@ export function createSim(RAPIER, hooks = {}) {
     const t = RT.body.translation(), q = RT.body.rotation(), v = RT.body.linvel(), w = RT.body.angvel();
     info.delete(RT.col.handle);
     world.removeRigidBody(RT.body);
-    for (const c of TL.coins) {
+    for (const c of RT.layout.coins) {
       const r = qrot(q, c);
       const coin = makeCoin(t.x + r.x, t.y + r.y, t.z + r.z, { rot: qmul(q, rot0(c.yaw)) });
       coin.body.setLinvel({ x: v.x + w.y * r.z - w.z * r.y, y: v.y + w.z * r.x - w.x * r.z, z: v.z + w.x * r.y - w.y * r.x }, true);
@@ -602,7 +650,7 @@ export function createSim(RAPIER, hooks = {}) {
   function breakTower(RT) {
     sim.rigidTowers.splice(sim.rigidTowers.indexOf(RT), 1);
     const t = dissolve(RT);
-    hooks.tower?.('break', { x: t.x, y: t.y, z: t.z });
+    hooks.tower?.('break', { x: t.x, y: t.y, z: t.z, n: RT.layout.coins.length });
   }
   // 待機中のタワーを床下に作る。せり上がりきるまでは1つの剛体として動かし、
   // 上がりきったら（towerRigid でなければ）1枚ずつのコインにばらす。
@@ -616,9 +664,17 @@ export function createSim(RAPIER, hooks = {}) {
   sim.tower.phase = 'ready';
 
   sim.towerReady = () => sim.tower.phase === 'ready';
-  sim.startTower = () => {
+  // n 枚のタワーを出す。待機中のタワーは、まだ見えないうちにその枚数で作り直す
+  sim.startTower = (n = towerMax()) => {
     const T = sim.tower;
     if (T.phase !== 'ready') return false;
+    info.delete(T.col.handle);
+    world.removeRigidBody(T.body);
+    const layout = towerLayout(n);
+    readyY = sim.elevY = -0.28 - layout.H;
+    elevator.setTranslation({ x: C.towerX, y: readyY - 0.1, z: C.towerZ }, true);
+    makeRigidTower(T, layout);
+    T.layer = layout.layers;
     T.phase = 'open'; T.t = 0;
     hooks.tower?.('open', T);
     return true;
@@ -632,12 +688,12 @@ export function createSim(RAPIER, hooks = {}) {
       if (T.t > 1.0) { T.phase = 'rise'; T.t = 0; hooks.tower?.('rise', T); }
     } else if (T.phase === 'rise') {
       // ゆっくりせり上げる
-      const D = 4.5;
+      const D = 1.5 + (3 * T.layout.H) / fullTower.H;
       sim.elevY = readyY * (1 - ease(Math.min(1, T.t / D)));
       if (T.t > D + 0.3) {
         sim.elevY = 0;
         hooks.tower?.('placed', T);
-        const RT = { body: T.body, col: T.col };
+        const RT = { body: T.body, col: T.col, layout: T.layout };
         if (T.rigid) sim.rigidTowers.push(RT);
         else dissolve(RT);
         T.body = null;
@@ -648,7 +704,7 @@ export function createSim(RAPIER, hooks = {}) {
       }
     } else if (T.phase === 'lower') {
       sim.elevY = readyY * ease(Math.min(1, T.t / 1.5));
-      if (T.t > 1.6) { T.phase = 'stack'; T.t = 0; makeRigidTower(T); }
+      if (T.t > 1.6) { T.phase = 'stack'; T.t = 0; readyY = sim.elevY = -0.28 - fullTower.H; makeRigidTower(T); }
     } else if (T.phase === 'stack') {
       // 床下で次のタワーを積む（見えないので音は出さない）
       const want = Math.min(C.towerLayers, Math.floor(T.t / 0.06) + 1);
@@ -658,7 +714,7 @@ export function createSim(RAPIER, hooks = {}) {
     for (const RT of sim.rigidTowers.slice()) {
       const q = RT.body.rotation(), p = RT.body.translation();
       const upY = 1 - 2 * (q.x * q.x + q.z * q.z);
-      if (upY < C.towerBreakTilt || p.y < TL.H / 2 - 0.5) breakTower(RT);
+      if (upY < C.towerBreakTilt || p.y < RT.layout.H / 2 - 0.5) breakTower(RT);
     }
     elevator.setNextKinematicTranslation({ x: C.towerX, y: sim.elevY - 0.1, z: C.towerZ });
     for (const { b, sx } of hatches) {
@@ -774,7 +830,8 @@ export function createSim(RAPIER, hooks = {}) {
       // 当たりになるのは、台の前縁からペイアウトへ落ちた時だけ。それ以外の所へこぼれた物は黙って片づける
       if (p.y < -1.3 && p.z > C.stageEdge - 0.5 && Math.abs(p.x) < W + 0.8) {
         hooks.ballOut?.(b, p);
-        removeBall(b);
+        // 右の円盤で抽選するジュエルは、そのまま円盤へ運ぶ
+        if (lotteryFor(b.kind)?.holes) { sim.balls.splice(i, 1); carry(b, 'fly'); } else removeBall(b);
       } else if (p.y < -6) removeBall(b);
     }
   }

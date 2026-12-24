@@ -3,16 +3,16 @@
 // 効果を変えたら、遊び方の説明（Guide.svelte）も直す。
 //
 //   小ジュエル: 落とすと色ごとの抽選
-//     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギがたまるとメダルタワー（本数は台ごと）
+//     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギがたまると、たまった枚数のメダルタワー（カギの本数は台ごと）
 //     イエロー … キャラバンすごろく（story.js）
 //     グリーン … キャラバンすごろく。払い出しの枚数が2倍
 //     パープル … ボーナスプッシュ（獲得したメダルを左の台の奥に落としてから、押し台が出て押す）
 //   ビッグジュエル: 落とすとジャックポット
-//     ルビー     … 右の円盤抽選で RED JP / 半分 / メダルタワー など
+//     ルビー     … 落ちたルビー自身が右の円盤を転がり、止まった穴で RED JP / 半分 / メダル
 //     サファイア … BLUE JP の枚数をそのまま獲得
-//     トパーズ   … すごろくの今のマスの枚数 × 倍率 + 30。倍率は右の円盤抽選
+//     トパーズ   … 同じく右の円盤を転がり、止まった穴の枚数だけタワー枚数が増える。タワーの穴なら、たまった枚数のタワーが出て初期枚数に戻る
 
-import { CHAPTERS, LAST, fromTwelve, pick, squareAt, outcome, supplyText } from './story.js';
+import { CHAPTERS, LAST, fromTwelve, pick, outcome, supplyText } from './story.js';
 
 export const JEWELS = {
   pink: { big: false, color: '#ff2f9a', weight: 38 },
@@ -41,18 +41,21 @@ const PINK = [
 const RED = [
   { label: 'JP', c: '#e0122f', jp: 1 },
   { label: '30枚', c: '#0b7f86', coins: 30 },
-  { label: 'タワー', c: '#c07a10', tower: 1 },
   { label: '1/2 JP', c: '#c21f7f', jp: 0.5 },
   { label: '50枚', c: '#1a49c4', coins: 50 },
 ];
-const TIMES = [
-  { label: '×2', c: '#1a49c4', times: 2 },
-  { label: '×3', c: '#0b8f4a', times: 3 },
-  { label: '×5', c: '#e0122f', times: 5 },
+const TOPAZ = [
+  { label: '+15枚', c: '#1a49c4', grow: 15 },
+  { label: '+30枚', c: '#0b8f4a', grow: 30 },
+  { label: '+50枚', c: '#c21f7f', grow: 50 },
+  { label: 'タワー', c: '#e0122f', tower: 1 },
 ];
 
-// 円盤の8つの穴に入る賞（上のリストの番号）。どの穴も同じ確率なので、数がそのまま当たりやすさになる
-const RED_HOLES = [0, 1, 2, 4, 3, 1, 2, 4], TIMES_HOLES = [2, 0, 1, 0, 1, 0, 1, 0];
+// 円盤の5つの穴に入る賞（上のリストの番号）。どの穴も同じ確率なので、数がそのまま当たりやすさになる
+const RED_HOLES = [0, 1, 3, 2, 1], TOPAZ_HOLES = [3, 0, 2, 1, 2];
+
+// メダルタワーの枚数。start: 初期枚数。トパーズで増え、タワーが出ると戻る / first: はじめて遊ぶ時に置いておくタワー
+export const TOWER = { start: 30, max: 9999, first: 144 };
 
 // weights: 台ごとの色の出やすさ（machines.js）
 export function pickJewel(big, weights = {}, rng = Math.random) {
@@ -66,6 +69,7 @@ export function newProgress(saved, m) {
   return {
     red: num(saved?.red, m.red.start, m.red.max, m.red.start),
     blue: num(saved?.blue, m.blue.start, m.blue.max, m.blue.start),
+    tower: Math.floor(num(saved?.tower, TOWER.start, TOWER.max, TOWER.start)), // トパーズでたまったタワー枚数
     keys: Math.floor(num(saved?.keys, 0, m.keys - 1, 0)),
     // squares がないのは12マスだった頃の保存データ。前の版ではゴールに止まったまま保存されることもあった
     pos: Math.min(LAST - 1, saved?.squares ? Math.floor(num(saved.pos, 0, LAST, 0)) : fromTwelve(Math.floor(num(saved?.pos, 0, 11, 0)))),
@@ -81,7 +85,9 @@ export function loadPending(saved) {
   const w = saved?.pending, s = w?.show;
   return {
     lots: Array.isArray(w?.lots) ? w.lots.filter((k) => Object.hasOwn(JEWELS, k)) : [],
-    coins: int(w?.coins, 0, 5000), push: int(w?.push, 0, 100), tower: int(w?.tower, 0, 100),
+    coins: int(w?.coins, 0, 5000), push: int(w?.push, 0, 100), 
+    // これから出すタワーの枚数の列。前の版では本数だけを保存していた
+    towers: Array.isArray(w?.towers) ? w.towers.filter((n) => int(n, 0, TOWER.max)) : Array(int(w?.tower, 0, 100)).fill(TOWER.first),
     // 進行中だったボーナスプッシュ（盤面に落とし終えたメダルを二重に出さないため、残りの枚数から続ける）
     show: ['show', 'drop', 'push', 'result'].includes(s?.phase)
       ? { phase: s.phase, chain: Math.max(1, int(s.chain, 1, PUSH_CHAIN)), left: int(s.left, 0, PUSH_COINS), win: s.win === true, rang: true } : null,
@@ -102,12 +108,15 @@ export function feedJackpot(p, m) {
 export function lotteryFor(kind) {
   if (kind === 'pink') return { title: 'ピンクルーレット', list: PINK };
   if (kind === 'ruby') return { title: 'RED JACKPOT CHANCE', list: RED, holes: RED_HOLES };
-  if (kind === 'topaz') return { title: 'トパーズボーナス', list: TIMES, holes: TIMES_HOLES };
+  if (kind === 'topaz') return { title: 'タワーチャンス', list: TOPAZ, holes: TOPAZ_HOLES };
   return null;
 }
 export const drawLottery = (lot, rng = Math.random) => pick(lot.list, rng);
 
-// 結果を p に反映し、払い出す内容を返す: { coins, push, tower, title, sub, big, supply }（すごろくは story.js の settleTrip）
+// たまった枚数のタワーを出し、初期枚数に戻す
+function popTower(p, out) { out.tower = p.tower; out.sub = `たまった ${p.tower} 枚のタワーが出現`; p.tower = TOWER.start; }
+
+// 結果を p に反映し、払い出す内容を返す（tower はタワーの枚数）: { coins, push, tower, title, sub, big, supply }（すごろくは story.js の settleTrip）
 export function resolve(p, kind, cell, m) {
   const out = outcome();
   const medals = (n) => { out.coins = n; out.title ||= `+${n} 枚`; };
@@ -118,15 +127,16 @@ export function resolve(p, kind, cell, m) {
     return out;
   }
   if (kind === 'topaz') {
-    const base = squareAt(p).coins || 10;
-    out.big = true; out.title = 'TOPAZ BONUS!'; medals(base * cell.times + 30);
-    out.sub = `${base}枚 ×${cell.times} ＋ 30枚`;
+    out.big = true;
+    if (cell.tower) { out.title = 'メダルタワー!'; popTower(p, out); return out; }
+    p.tower = Math.min(TOWER.max, p.tower + cell.grow);
+    out.title = `タワー +${cell.grow}枚`; out.sub = `タワー枚数 ${p.tower} 枚`;
     return out;
   }
   if (cell.key) {
     p.keys++;
     out.title = `カギ ${p.keys} / ${m.keys}`;
-    if (p.keys >= m.keys) { p.keys = 0; out.tower = 1; out.big = true; out.title = '宝の扉がひらいた!'; out.sub = 'メダルタワー出現'; }
+    if (p.keys >= m.keys) { p.keys = 0; out.big = true; out.title = '宝の扉がひらいた!'; popTower(p, out); }
     return out;
   }
   if (cell.jp) {
@@ -135,7 +145,6 @@ export function resolve(p, kind, cell, m) {
     if (cell.jp === 1) p.red = m.red.start;
     return out;
   }
-  if (cell.tower) { out.tower = 1; out.big = true; out.title = 'メダルタワー!'; return out; }
   if (cell.jewels) { out.supply = { jewels: cell.jewels, coins: 0, bigs: [] }; out.title = 'ジュエル獲得!'; out.sub = supplyText(out.supply); return out; }
   if (cell.push) { out.push = cell.push; out.title = 'BONUS PUSH!'; return out; }
   medals(cell.coins);
