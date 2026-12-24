@@ -15,11 +15,6 @@
 
   let { game } = $props();
 
-  const store = {
-    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-  };
-
   let canvas = $state(), wrap = $state();
   let machine = $state.raw(null);      // 遊んでいる台。null なら台えらび
   let api = null;
@@ -29,12 +24,10 @@
   let best = $state(0);
   let won = $state(0);
   let over = $state(false);
-  let muted = $state(store.get('medal-muted') === '1');
   let bumping = $state(false);
   let banner = $state(null);
   let bannerKey = $state(0);
   let holding = $state(false);
-  let dbg = $state(false);
   let red = $state(0), blue = $state(0), keys = $state(0), pos = $state(0);
   let lottery = $state(null);
   let chapter = $state(0), tours = $state(0);
@@ -76,14 +69,13 @@
       dead = true; stop = () => {};
       ro?.disconnect(); api?.dispose(); api = null;
       clearTimeout(bannerTimer);
-      trip = push = gift = lottery = banner = shop = null; holding = dbg = false;
+      trip = push = gift = lottery = banner = shop = null; holding = false;
     };
     import('./medal/engine.js')
       .then(({ createGame }) => createGame(canvas, { ...ui, cancelled: () => dead }, id))
       .then((g) => {
         if (dead) return g?.dispose();
         api = g;
-        api.setMuted(muted);
         const r = wrap.getBoundingClientRect();
         api.resize(r.width, r.height);
         ro = new ResizeObserver(([e]) => api.resize(e.contentRect.width, e.contentRect.height));
@@ -104,8 +96,6 @@
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
   function release() { holding = false; api?.setHold(false); }
-
-  function toggleMute() { muted = !muted; store.set('medal-muted', muted ? '1' : '0'); api?.setMuted(muted); }
 
   function onkeydown(e) {
     if (!machine || bookDialog.open) return; // ダイアログのボタンの操作に使う
@@ -129,8 +119,7 @@
       <span class="pill credits" class:bump={bumping}>🪙 <b>{credits}</b></span>
       <span class="pill">最高 <b>{best}</b></span>
     </div>
-    <button class="btn btn--icon" class:on={dbg} onclick={() => (dbg = !dbg)} aria-label="デバッグ">🛠</button>
-    <button class="btn btn--icon" onclick={toggleMute} aria-label={muted ? '音を出す' : 'ミュート'}>{muted ? '🔇' : '🔊'}</button>
+    <button class="btn change" onclick={choose} aria-label="台をかえる。今は{machine.name}"><span>🎰</span>台をかえる</button>
     {/if}
   </div>
 
@@ -163,22 +152,6 @@
     <canvas bind:this={canvas}></canvas>
     {#if loading}<div class="cover"><p>宮殿の扉をひらいています…</p></div>{/if}
     {#if error}<div class="cover"><p>読み込みに失敗しました<br /><small>{error}</small></p></div>{/if}
-    {#if dbg}
-      <div class="debug">
-        <button onclick={() => api?.debug.tower()}>タワー</button>
-        <button onclick={() => api?.debug.push()}>プッシュ</button>
-        <button onclick={() => api?.debug.genie()}>ランプの精</button>
-        {#each Object.entries(JEWELS) as [kind, j]}
-          <button style="border-color:{j.color}" onclick={() => api?.debug.win(kind)}>{kind}</button>
-        {/each}
-        <button onclick={() => api?.debug.bonus(50)}>コイン×50</button>
-        <button onclick={() => api?.debug.credits(100)}>+100枚</button>
-        <button onclick={() => api?.debug.yen(5000)}>+5000円</button>
-        <button onclick={() => api?.debug.broke()}>詰み</button>
-        <button onclick={() => api?.debug.supply()}>補充</button>
-        <button onclick={() => api?.debug.goto((chapter + 1) % CHAPTERS.length, 0)}>次の章</button>
-      </div>
-    {/if}
     {#if gift}<GenieGift {gift} />{/if}
     {#if dry && !gift}<div class="dry" role="status">🧞 あと<b>{dry}</b>枚でジュエルが届く</div>{/if}
     {#if push}<PushShow show={push} />{/if}
@@ -232,8 +205,6 @@
       onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
       oncontextmenu={(e) => e.preventDefault()}
     >メダル投入</button>
-    <p class="hint">長押しで連続投入 ／ ジュエルを落とすと色ごとの抽選<br />メダルは全台共通。盤面も台ごとに自動で保存されます</p>
-    <button class="change" onclick={choose}>🎰 台をかえる（{machine.name}）</button>
   </div>
 
   <dialog class="book-page" bind:this={bookDialog} aria-labelledby="book-title">
@@ -263,10 +234,16 @@
   .score { display: flex; gap: var(--s-2); }
   .score .pill { min-height: 44px; padding: 0 var(--s-4); }
   .score b { font-size: var(--fs-lg); font-weight: 900; }
+  .change { flex: none; min-height: 44px; padding: 0 var(--s-3); background: var(--surface); color: var(--text); font-size: var(--fs-xs); white-space: nowrap; }
   /* スマホ幅で、4桁になっても1段に収める */
   @media (max-width: 480px) {
     .topbar > .btn--icon { width: 40px; }
     .topbar .score b { font-size: 1rem; }
+  }
+  /* 幅が足りない画面では、絵文字の下に小さく文字を置く */
+  @media (max-width: 480px), (orientation: landscape) and (max-height: 560px) {
+    .change { flex-direction: column; gap: 3px; padding: 0 var(--s-2); font-size: 11px; }
+    .change span { font-size: 16px; }
   }
   .credits { transition: transform .12s; }
   .credits.bump { transform: scale(1.12); }
@@ -326,17 +303,6 @@
   .done .at { animation: hit .18s steps(2) infinite; }
   @keyframes hit { 50% { filter: brightness(1.7); } }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .debug {
-    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 2;
-    display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none;
-  }
-  .debug button {
-    pointer-events: auto; font: inherit; font-size: var(--fs-xs); font-weight: 800;
-    padding: 6px 10px; border-radius: var(--r-pill); border: 2px solid var(--accent);
-    background: rgba(15, 13, 43, .82); color: #fff; cursor: pointer;
-  }
-  .debug button:active { transform: translateY(2px); }
-  .on { filter: brightness(1.3); box-shadow: 0 0 0 2px var(--accent); }
   .cover {
     position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: var(--s-3); text-align: center; padding: var(--s-4);
@@ -391,8 +357,6 @@
   }
   .drop.holding { transform: translateY(4px); box-shadow: 0 0 0 var(--bg-deep); filter: brightness(1.1); }
   .drop:disabled { opacity: .5; }
-  .hint { grid-column: 1 / -1; text-align: center; color: var(--text-dim); font-size: var(--fs-xs); }
-  .change { grid-column: 1 / -1; justify-self: center; min-height: 40px; padding: 0 var(--s-4); border: 2px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font: 800 var(--fs-sm)/1 var(--font); cursor: pointer; }
   .book-page {
     margin: auto; width: min(360px, calc(100% - 2 * var(--s-4))); padding: var(--s-5); text-align: center;
     border-radius: var(--r-lg); border: 2px solid var(--line); background: var(--surface); color: var(--text);
