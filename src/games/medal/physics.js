@@ -8,7 +8,8 @@
 
 import { JEWELS } from './jewels.js';
 
-export const C = {
+// どの台にも共通の寸法。選んだ台の違いは useMachine で上書きする
+const BASE = {
   G: -32,
   DT: 1 / 120,
 
@@ -27,8 +28,7 @@ export const C = {
   slotX: 0, slotY: 10.35,          // コイン吐き出し位置
   pivotY: 10.5, barOff: 0.8, barLen: 2.2, barSwing: 0.5, barPeriod: 2.7,
 
-  pinRows: [7.0, 5.9, 4.8, 3.7],
-  pinPitch: 2.1,
+  pins: [],             // 台ごとのピン [x, y, 半径]（machines.js）
   pinR: 0.12,
 
   gateHalf: 1.05, gateTop: 2.5,    // 城の入口（奥の壁の中央、プッシャーの上面から）。ジュエルはここから出る
@@ -51,9 +51,12 @@ export const C = {
   hatchHalf: 1.8,                       // 昇降口（正方形）の半幅
   towerBreakTilt: 0.93,                  // 剛体の時: 上向きベクトルの y がこれ未満になったら崩れる（約22°）
 };
+// 今の台の寸法。動かすのは1度に1台だけなので、共有して書きかえる
+export const C = { ...BASE };
+export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins }); }
+
 // 衝突グループ（上位16bit=所属, 下位16bit=当たる相手）
 const DOOR_GROUPS = 0x0002ffff, EXIT_GROUPS = 0x0001fffd, ALL_GROUPS = 0xffffffff;
-const PUSHER_MAX = C.pusherC + C.pusherA;
 
 // タワーを構成するコインの、タワー中心から見た位置（物理と描画で共用）
 export function towerLayout() {
@@ -181,18 +184,12 @@ export function createSim(RAPIER, hooks = {}) {
   addStatic('wall', 0.1, 1.2, stageLen / 2, W + 0.1, 1.2, C.laneZ1 + stageLen / 2);
 
   // ピン
-  const pins = [];
-  C.pinRows.forEach((y, i) => {
-    const xs = i % 2 === 0 ? [-1, 0, 1].map((k) => k * C.pinPitch) : [-1.5, -0.5, 0.5, 1.5].map((k) => k * C.pinPitch);
-    for (const x of xs) {
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, y, C.laneC));
-      const col = world.createCollider(
-        RAPIER.ColliderDesc.cylinder(0.97, C.pinR).setRotation(rotX90).setRestitution(0.55).setFriction(0.1), body);
-      info.set(col.handle, 'pin');
-      pins.push({ x, y });
-    }
-  });
-  sim.pins = pins;
+  for (const [x, y, r = C.pinR] of C.pins) {
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, y, C.laneC));
+    const col = world.createCollider(
+      RAPIER.ColliderDesc.cylinder(0.97, r).setRotation(rotX90).setRestitution(0.55).setFriction(0.1), body);
+    info.set(col.handle, 'pin');
+  }
 
   // バー（ピボットから吊られた2本）
   const bars = [-1, 1].map((s) => {
@@ -372,7 +369,9 @@ export function createSim(RAPIER, hooks = {}) {
   }
   // 足す物は、押し台が届く奥の半分に落とす
   const bonusDropX = () => B.back + rnd(0.7, 2.2);
-  // 小ジュエルを足す。台の上では転がりにくくしておく
+  // 台の上では転がりにくくしておく
+  function toUpper(b) { b.upper = true; b.body.setLinearDamping(2.5); b.body.setAngularDamping(4); }
+  // 小ジュエルを足す
   sim.addBonusJewel = (kind) => {
     if (sim.pushing) return null;
     const probe = new RAPIER.Ball(C.ballSmall + 0.05);
@@ -380,8 +379,7 @@ export function createSim(RAPIER, hooks = {}) {
       const x = bonusDropX(), z = B.z + rnd(-1.9, 1.9), y = B.y + 2;
       if (!isFree(x, y, probe, { x: 0, y: 0, z: 0, w: 1 }, z)) continue;
       const b = makeBall(kind, x, y, z);
-      b.upper = true;
-      b.body.setLinearDamping(2.5); b.body.setAngularDamping(4);
+      toUpper(b);
       hooks.bonusAdd?.(b, { x, y, z });
       return b;
     }
@@ -532,6 +530,40 @@ export function createSim(RAPIER, hooks = {}) {
     sim.impacts.length = 0;
   };
 
+  // ---------- 盤面の保存と復元 ----------
+  // メダルとジュエルの位置と向きを 1/1000 の整数で並べる。床下のタワーは含めない（出ている途中なら、engine.js が出し直す）
+  const pose = (b) => { const p = b.translation(), q = b.rotation(); return [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1000)); };
+  sim.snapshot = () => ({
+    t: +(sim.t % 1e5).toFixed(3),
+    coins: sim.coins.flatMap((c) => [...pose(c.body), c.locked ? 1 : 0]),
+    balls: sim.balls.map((b) => [b.kind, ...pose(b.body), b.upper ? 1 : b.exiting ? 2 : 0]),
+  });
+  // 復元できない内容なら、何もせず false を返す
+  sim.restore = (s) => {
+    const nums = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isInteger(v) && Math.abs(v) < 2e4);
+    if (!Number.isFinite(s?.t) || !Array.isArray(s.coins) || s.coins.length % 8 || !nums(s.coins, s.coins.length)) return false;
+    if (!Array.isArray(s.balls) || !s.balls.every((b) => Array.isArray(b) && Object.hasOwn(JEWELS, b[0]) && nums(b.slice(1), 8))) return false;
+    const read = (a) => {
+      const [x, y, z, qx, qy, qz, qw] = a.map((v) => v / 1000), l = Math.hypot(qx, qy, qz, qw);
+      // 昇降口の中にあった物は、床の上へ出す
+      return { x, y: y < -0.05 && z < C.stageEdge ? 1.5 : y, z, rot: l > 0.5 ? { x: qx / l, y: qy / l, z: qz / l, w: qw / l } : { x: 0, y: 0, z: 0, w: 1 } };
+    };
+    // 押し台とバーを、保存した時の位置に置いてから並べる（最初の1歩で盤面をはじき飛ばさないように）
+    sim.t = s.t;
+    moveMachine(true);
+    for (let i = 0; i < s.coins.length; i += 8) {
+      const p = read(s.coins.slice(i, i + 7));
+      makeCoin(p.x, p.y, p.z, { rot: p.rot, locked: s.coins[i + 7] === 1 });
+    }
+    for (const [kind, ...v] of s.balls) {
+      const p = read(v.slice(0, 7)), b = makeBall(kind, p.x, p.y, p.z);
+      b.body.setRotation(p.rot, true);
+      if (v[7] === 1) toUpper(b);
+      if (v[7] === 2) { b.exiting = true; b.col.setCollisionGroups(EXIT_GROUPS); }
+    }
+    return true;
+  };
+
   // ---------- タワー ----------
   // 普段からテーブル下のエレベーター台にタワーを積んで待機させておき（ハッチは閉じて床と面一）、
   // 出す時はハッチを開けてせり上げる。上がりきったら、台の上面と同じ高さにハッチを瞬時に差し込んで床にし、
@@ -646,17 +678,13 @@ export function createSim(RAPIER, hooks = {}) {
     return sim[k] - d * (1 - Math.min(1, sim.acc / C.DT));
   };
 
-  // ---------- 1ステップ ----------
-  function step() {
-    const dt = C.DT;
-    for (const k of SMOOTH) prev[k] = sim[k];
-    sim.t += dt;
-    sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
-
-    // プッシャー
+  // プッシャーとバーを sim.t の位置へ動かす。jump: 途中の物を押さずに、その場所へ置く
+  function moveMachine(jump = false) {
     const pz = C.pusherC + C.pusherA * Math.sin((sim.t / C.pusherT) * Math.PI * 2);
     sim.pusherZ = pz;
-    pusher.setNextKinematicTranslation({ x: 0, y: C.pusherTop / 2, z: pz - 3.0 });
+    const pp = { x: 0, y: C.pusherTop / 2, z: pz - 3.0 };
+    if (jump) pusher.setTranslation(pp, true);
+    pusher.setNextKinematicTranslation(pp);
     // バー
     const th = C.barSwing * Math.sin((sim.t / C.barPeriod) * Math.PI * 2);
     sim.barAngle = th;
@@ -664,9 +692,20 @@ export function createSim(RAPIER, hooks = {}) {
     const q = { x: 0, y: 0, z: Math.sin(th / 2), w: Math.cos(th / 2) };
     for (const b of bars) {
       const lx = b.s * C.barOff, ly = -C.barLen / 2;
-      b.body.setNextKinematicTranslation({ x: lx * cs - ly * sn, y: C.pivotY + lx * sn + ly * cs, z: C.laneC });
+      const bp = { x: lx * cs - ly * sn, y: C.pivotY + lx * sn + ly * cs, z: C.laneC };
+      if (jump) { b.body.setTranslation(bp, true); b.body.setRotation(q, true); }
+      b.body.setNextKinematicTranslation(bp);
       b.body.setNextKinematicRotation(q);
     }
+  }
+
+  // ---------- 1ステップ ----------
+  function step() {
+    const dt = C.DT;
+    for (const k of SMOOTH) prev[k] = sim[k];
+    sim.t += dt;
+    sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
+    moveMachine();
     updateTower(dt);
     updateBonus(dt);
     updateDisc(dt);
@@ -748,6 +787,5 @@ export function createSim(RAPIER, hooks = {}) {
   sim.step = step;
   sim.removeCoin = removeCoin;
   sim.makeCoin = makeCoin;
-  sim.PUSHER_MAX = PUSHER_MAX;
   return sim;
 }

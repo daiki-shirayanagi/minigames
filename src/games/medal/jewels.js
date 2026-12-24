@@ -1,7 +1,7 @@
 // ジュエルの種類と抽選のルール。DOM / three / 物理に依存しないので Node でも回せる。
 //
 //   小ジュエル: 落とすと色ごとの抽選
-//     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギが7本たまるとメダルタワー
+//     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギがたまるとメダルタワー（本数は台ごと）
 //     イエロー … キャラバンすごろく（story.js）
 //     グリーン … キャラバンすごろく。払い出しの枚数が2倍
 //     パープル … ボーナスプッシュ（獲得したメダルを左の台の奥に落としてから、押し台が出て押す）
@@ -24,9 +24,6 @@ export const JEWELS = {
 
 // ボーナスプッシュ1回で左の台の奥に落とすメダルの枚数と、同じ枚数でもう1回押せる（連チャン）確率と上限
 export const PUSH_COINS = 15, PUSH_AGAIN = 0.25, PUSH_CHAIN = 10;
-export const KEYS_MAX = 7;
-export const RED_START = 100, BLUE_START = 50;
-const RED_MAX = 500, BLUE_MAX = 300;
 
 const PINK = [
   { label: '3枚', w: 24, coins: 3 },
@@ -51,18 +48,19 @@ const TIMES = [
 // 円盤の8つの穴に入る賞（上のリストの番号）。どの穴も同じ確率なので、数がそのまま当たりやすさになる
 const RED_HOLES = [0, 1, 2, 4, 3, 1, 2, 4], TIMES_HOLES = [2, 0, 1, 0, 1, 0, 1, 0];
 
-export function pickJewel(big, rng = Math.random) {
+// weights: 台ごとの色の出やすさ（machines.js）
+export function pickJewel(big, weights = {}, rng = Math.random) {
   const ks = Object.keys(JEWELS).filter((k) => JEWELS[k].big === big);
-  return ks[pick(ks.map((k) => ({ w: JEWELS[k].weight })), rng)];
+  return ks[pick(ks.map((k) => ({ w: weights[k] ?? JEWELS[k].weight })), rng)];
 }
 
 // 保存データを読み込む（壊れた値は初期値に戻す）
-export function newProgress(saved) {
+export function newProgress(saved, m) {
   const num = (v, lo, hi, d) => (Number.isFinite(v) && v >= lo && v <= hi ? v : d);
   return {
-    red: num(saved?.red, RED_START, RED_MAX, RED_START),
-    blue: num(saved?.blue, BLUE_START, BLUE_MAX, BLUE_START),
-    keys: Math.floor(num(saved?.keys, 0, KEYS_MAX - 1, 0)),
+    red: num(saved?.red, m.red.start, m.red.max, m.red.start),
+    blue: num(saved?.blue, m.blue.start, m.blue.max, m.blue.start),
+    keys: Math.floor(num(saved?.keys, 0, m.keys - 1, 0)),
     // 前の版ではゴールに止まったまま保存されることがあった
     pos: Math.min(LAST - 1, Math.floor(num(saved?.pos, 0, LAST, 0))),
     chapter: Math.floor(num(saved?.chapter, 0, CHAPTERS.length - 1, 0)),
@@ -70,28 +68,26 @@ export function newProgress(saved) {
     tours: Math.floor(num(saved?.tours, 0, 1e6, 0)), // 物語を最後まで終えた回数
   };
 }
-// 持っているメダルと、まだ払い出していない当たりを読み込む（盤面は保存しない）。前の版のデータや壊れた値は初期値にする
-export function newWallet(saved, startCredits) {
+// まだ払い出していない当たりを読み込む。前の版のデータや壊れた値は初期値にする
+export function loadPending(saved) {
   const int = (v, d = 0, hi = 1e9) => (Number.isInteger(v) && v >= 0 && v <= hi ? v : d);
-  const w = saved?.pending;
-  // 勝負の途中で閉じた時は、賭けたメダルを返す
-  const credits = int(saved?.credits, startCredits) + int(w?.stake, 0, 1000);
+  const w = saved?.pending, s = w?.show;
   return {
-    credits, won: int(saved?.won), over: saved?.over === true && credits === 0,
-    pending: {
-      lots: Array.isArray(w?.lots) ? w.lots.filter((k) => Object.hasOwn(JEWELS, k)) : [],
-      coins: int(w?.coins, 0, 5000), push: int(w?.push, 0, 100), tower: int(w?.tower, 0, 100),
-      supply: {
-        jewels: int(w?.supply?.jewels, 0, 200), coins: int(w?.supply?.coins, 0, 200),
-        bigs: Array.isArray(w?.supply?.bigs) ? w.supply.bigs.filter((k) => k === 'any' || JEWELS[k]?.big).slice(0, 20) : [],
-      },
+    lots: Array.isArray(w?.lots) ? w.lots.filter((k) => Object.hasOwn(JEWELS, k)) : [],
+    coins: int(w?.coins, 0, 5000), push: int(w?.push, 0, 100), tower: int(w?.tower, 0, 100),
+    // 進行中だったボーナスプッシュ（盤面に落とし終えたメダルを二重に出さないため、残りの枚数から続ける）
+    show: ['show', 'drop', 'push', 'result'].includes(s?.phase)
+      ? { phase: s.phase, chain: Math.max(1, int(s.chain, 1, PUSH_CHAIN)), left: int(s.left, 0, PUSH_COINS), win: s.win === true, rang: true, rescue: s.rescue === true } : null,
+    supply: {
+      jewels: int(w?.supply?.jewels, 0, 200), coins: int(w?.supply?.coins, 0, 200),
+      bigs: Array.isArray(w?.supply?.bigs) ? w.supply.bigs.filter((k) => k === 'any' || JEWELS[k]?.big).slice(0, 20) : [],
     },
   };
 }
 // メダルを1枚入れるごとにジャックポットが育つ
-export function feedJackpot(p) {
-  p.red = Math.min(RED_MAX, p.red + 0.15);
-  p.blue = Math.min(BLUE_MAX, p.blue + 0.06);
+export function feedJackpot(p, m) {
+  p.red = Math.min(m.red.max, p.red + m.red.rate);
+  p.blue = Math.min(m.blue.max, p.blue + m.blue.rate);
 }
 
 // 抽選の台。null ならルーレットなしで即決まる
@@ -104,13 +100,13 @@ export function lotteryFor(kind) {
 export const drawLottery = (lot, rng = Math.random) => pick(lot.list, rng);
 
 // 結果を p に反映し、払い出す内容を返す: { coins, push, tower, title, sub, big, supply }（すごろくは story.js の settleTrip）
-export function resolve(p, kind, cell) {
+export function resolve(p, kind, cell, m) {
   const out = outcome();
   const medals = (n) => { out.coins = n; out.title ||= `+${n} 枚`; };
   if (kind === 'purple') { out.push = 1; return out; } // 知らせは演出（PushShow.svelte）が兼ねる
   if (kind === 'sapphire') {
     out.big = true; out.title = 'BLUE JACKPOT!'; medals(Math.floor(p.blue)); out.sub = `+${out.coins} 枚`;
-    p.blue = BLUE_START;
+    p.blue = m.blue.start;
     return out;
   }
   if (kind === 'topaz') {
@@ -121,14 +117,14 @@ export function resolve(p, kind, cell) {
   }
   if (cell.key) {
     p.keys++;
-    out.title = `カギ ${p.keys} / ${KEYS_MAX}`;
-    if (p.keys >= KEYS_MAX) { p.keys = 0; out.tower = 1; out.big = true; out.title = '宝の扉がひらいた!'; out.sub = 'メダルタワー出現'; }
+    out.title = `カギ ${p.keys} / ${m.keys}`;
+    if (p.keys >= m.keys) { p.keys = 0; out.tower = 1; out.big = true; out.title = '宝の扉がひらいた!'; out.sub = 'メダルタワー出現'; }
     return out;
   }
   if (cell.jp) {
     out.big = true; out.title = cell.jp === 1 ? 'RED JACKPOT!!' : 'HALF JACKPOT!';
     medals(Math.floor(p.red * cell.jp)); out.sub = `+${out.coins} 枚`;
-    if (cell.jp === 1) p.red = RED_START;
+    if (cell.jp === 1) p.red = m.red.start;
     return out;
   }
   if (cell.tower) { out.tower = 1; out.big = true; out.title = 'メダルタワー!'; return out; }
