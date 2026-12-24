@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { ITEMS, newPurse, earn, nextMinutes } from './shop.js';
+import { createShop } from './shop3d.js';
 import { mergeStatic } from './merge.js';
 import { createSim, C, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth } from './physics.js';
 import { createAudio } from './audio.js';
@@ -11,7 +13,7 @@ import { PAL, canvasTex, starTile, coinFace, palaceTex, desertTex, signTex, plan
 
 const MAX_COINS = 1400;
 const START_CREDITS = 50;
-const BEST_KEY = 'medal-best', PROGRESS_KEY = 'medal-progress';
+const BEST_KEY = 'medal-best', PROGRESS_KEY = 'medal-progress', PURSE_KEY = 'medal-purse';
 const DISC_VIEW_TOP = 88;    // 円盤の拡大表示の上端（px）
 const BONUS_JEWELS = 10;     // ボーナスプッシャーの台に載せる小ジュエルの数
 const START_STAGE_JEWELS = 4; // 開始時にステージに置いておく小ジュエルの数
@@ -404,24 +406,33 @@ export async function createGame(canvas, ui) {
   let combo = 0, comboT = 0, lastPayoutT = 0, flash = 0;
   let hold = false, holdT = 0, simTime = 0;
   const progress = newProgress(saved);
-  function readSave() { try { return JSON.parse(store.get(PROGRESS_KEY)); } catch { return null; } }
+  // お金と、買ったコイン。carry は支払い済みでまだ手持ちに足していない枚数（途中で閉じても失わない）
+  const purse = newPurse(readSave(PURSE_KEY));
+  let shop = null, carry = 0, carryRate = 0, arrived = false;
+  function readSave(key = PROGRESS_KEY) { try { return JSON.parse(store.get(key)); } catch { return null; } }
   // 盤面以外を保存する。抽選中のジュエルや払い出し途中の当たりは、次に開いたとき続きから出す
   let savedJson = '', saveT = 0;
   function save() {
     const json = JSON.stringify({
-      ...progress, credits: state.credits, won: state.won, over: state.over,
+      ...progress, credits: state.credits + carry, won: state.won, over: state.over && !carry,
       pending: {
         lots: lot ? [lot.kind, ...lotQueue] : [...lotQueue],
         coins: sim.bonusQueue.length, push: pushWant + (show ? 1 : 0), tower: towerWant + (sim.towerBusy() ? 1 : 0),
         supply, stake,
       },
     });
+    store.set(PURSE_KEY, JSON.stringify(purse));
     if (json !== savedJson) store.set(PROGRESS_KEY, (savedJson = json));
   }
   const onHide = () => { if (document.visibilityState === 'hidden') save(); };
   const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
     supply: { jewels: supply.jewels, coins: supply.coins, full },
   });
+  let purseKey = '';
+  function emitPurse() {
+    const next = nextMinutes(purse), k = `${purse.yen}|${next}`;
+    if (k !== purseKey) { purseKey = k; ui.purse({ yen: purse.yen, next }); }
+  }
   const pan = (x) => Math.max(-1, Math.min(1, x / 7));
 
   const hooks = {
@@ -668,6 +679,42 @@ export async function createGame(canvas, ui) {
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', onHide);
 
+  // ---------- コイン購入 ----------
+  function openShop() {
+    if (shop?.active || lot?.trip || carry) return;
+    ensureAudio();
+    hold = false;
+    if (!shop) {
+      shop = createShop({
+        RAPIER, renderer, M, coinGeo, environment: scene.environment, burst, audio: () => audio,
+        main: { scene, camera, target: camTarget, pose: applyCamera, render: () => renderer.render(scene, camera) },
+        onPhase: (phase) => ui.shop(phase),
+        onArrive: () => { arrived = true; },
+      });
+      shop.resize(vw, vh);
+    }
+    shop.open();
+  }
+  function buy(i) {
+    const it = ITEMS[i];
+    if (!it || shop?.phase !== 'menu' || purse.yen < it.yen) return;
+    purse.yen -= it.yen; carry = it.medals; carryRate = it.medals / 0.9; arrived = false;
+    emitPurse(); save();
+    shop.play(i);
+  }
+  // 台に着いたら、手持ちの枚数へ流し込む
+  let pourT = 0;
+  function updateCarry(dt) {
+    if (!carry || !arrived) return;
+    if (state.over) { state.over = false; state.won = 0; }
+    const n = Math.min(carry, Math.ceil(carryRate * dt));
+    carry -= n; state.credits += n; lastPayoutT = simTime;
+    pourT -= dt;
+    if (pourT <= 0) { pourT = 0.07; audio?.clink(6, rnd(1, 1.5), rnd(-0.4, 0.4)); ui.bump?.(); }
+    if (!carry) { ui.banner(`+${ITEMS.find((it) => it.medals / 0.9 === carryRate).medals} 枚`, 'small'); save(); }
+    emit();
+  }
+
   // ---------- 入力 ----------
   function ensureAudio() {
     if (!audio) { audio = createAudio(); audio?.setMuted(muted); }
@@ -675,7 +722,7 @@ export async function createGame(canvas, ui) {
   }
   function drop() {
     ensureAudio();
-    if (state.over) return false;
+    if (state.over || shop?.active) return false;
     if (state.credits <= 0) return false;
     if (!sim.dropCoin()) return false;
     state.credits--;
@@ -744,6 +791,7 @@ export async function createGame(canvas, ui) {
     vw = Math.max(1, w); vh = Math.max(1, h);
     renderer.setSize(vw, vh, false);
     fitCamera();
+    shop?.resize(vw, vh);
   }
 
   // ---------- ループ ----------
@@ -760,8 +808,14 @@ export async function createGame(canvas, ui) {
     raf = requestAnimationFrame(frame);
     // 初回は now が準備中の時刻になり、差が負になることがある
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+    // お金は、画面を開いている実際の時間でたまる（隠れている間は数えない）
+    const got = earn(purse, Math.max(0, Math.min(1, (now - last) / 1000)));
+    if (got) { audio?.bonus(false); ui.banner(`+${got}円`, 'small', '30分遊んだごほうび'); save(); }
+    emitPurse();
     last = now;
+    if (shop?.active) { shop.frame(dt); return; } // 購入中は台の時間を止める
     simTime += dt;
+    updateCarry(dt);
 
     // 影の描き直しは2フレームに1回で足りる
     if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = ++shadowTick % 2 === 0;
@@ -909,10 +963,9 @@ export async function createGame(canvas, ui) {
     setHold(v) { hold = v; holdT = 0; if (v) ensureAudio(); },
     setMuted(v) { muted = v; audio?.setMuted(v); },
     resize,
-    restart() {
-      state.credits = START_CREDITS; state.over = false; state.won = 0; lastPayoutT = simTime;
-      emit();
-    },
+    openShop, buy,
+    closeShop() { if (shop?.phase === 'menu') shop.end(); },
+    skipShop() { if (carry && shop?.active) { shop.end(); arrived = true; } },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -925,7 +978,7 @@ export async function createGame(canvas, ui) {
       pmrem.dispose();
       sim.world.free();
     },
-    sim, state, progress,
+    sim, state, progress, purse,
     debug: {
       jewel: (kind) => { ensureAudio(); return JEWELS[kind].big ? sim.spawnBall(kind) : sim.addBonusJewel(kind); },
       win: (kind) => { ensureAudio(); lotQueue.push(kind); },
@@ -935,6 +988,8 @@ export async function createGame(canvas, ui) {
       tower: () => { ensureAudio(); towerWant++; },
       bonus: (n) => { ensureAudio(); sim.queueBonus(n); },
       credits: (n) => { state.credits += n; emit(); },
+      yen: (n) => { purse.yen += n; },
+      broke: () => { state.credits = 0; state.over = true; emit(); },
       fill: (n) => sim.fillStage(n, 1.5),
     },
   };
