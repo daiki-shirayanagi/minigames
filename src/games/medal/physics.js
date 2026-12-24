@@ -36,8 +36,8 @@ const BASE = {
 
   // 左のボーナスプッシャー: 平らな台。押し台はふだん奥の壁の中にしまってあり、プッシュの時だけ台の半分（drum + push）まで出る
   bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -9.35, drumBulge: 0.9, drumH: 0.7, push: 2.55, T: 3.4, wallH: 1.3 },
-  // 右の円盤抽選機: 台から落ちたビッグジュエルが、回る円盤の穴にはまって止まる（穴はジュエルより小さく、上に顔を出したまま座る）
-  disc: { x: 8.15, y: 3.0, z: 4.0, n: 8, ring: 1.36, holeR: 0.46, r: 1.86, R: 2.65, rise: 0.38, wall: 1.1, omega: 1.1 },
+  // 右の円盤抽選機: 台から落ちたビッグジュエルが、回る円盤の穴に落ちる（穴はジュエルよりひと回り大きい）
+  disc: { x: 8.42, y: 3.0, z: 4.0, n: 5, ring: 1.55, holeR: 0.85, r: 2.42, R: 2.92, rise: 0.42, wall: 1.1, omega: 1.1 },
 
   coinR: 0.5, coinHH: 0.065,
   ballSmall: 0.55, ballBig: 0.8,
@@ -425,7 +425,7 @@ export function createSim(RAPIER, hooks = {}) {
   const D = C.disc;
   sim.discAngle = 0;
   // 大きなジュエルを回る網目の当たり判定にのせると弾け飛ぶことがあるので、円盤の上の動きは spin() で直接計算する
-  // 台から落ちたビッグジュエルは消さずに、fly（円盤の後ろへ飛ぶ）→ wait（順番待ち）→ enter（円盤へ入る）→ spin（転がる）→ sit（穴にはまる）→ rest（結果が出た）と進む
+  // 台から落ちたビッグジュエルは消さずに、fly（円盤の後ろへ飛ぶ）→ wait（順番待ち）→ enter（円盤へ入る）→ spin（転がる）→ sit（穴に落ちる）→ rest（結果が出た）と進む
   sim.spins = [];
   const waitSpot = (i) => ({ x: D.x, y: D.y + 1 + i * 1.75, z: D.z - D.R - 1.1 });
   const FLY = 1.5, ENTER = 0.7;
@@ -476,35 +476,41 @@ export function createSim(RAPIER, hooks = {}) {
         b.body.setNextKinematicTranslation(bezier(b.from, { x: D.x, y: Math.max(b.from.y, D.y + 1) + 2, z: (b.from.z + to.z) / 2 }, to, u));
         if (u === 1) {
           b.phase = 'spin'; b.t = 0;
-          Object.assign(b, { x: 0, z: to.z - D.z, vx: rnd(8, 11), vz: 0, over: -1 }); // 円盤の中心から見た位置と速度
+          Object.assign(b, { x: 0, z: to.z - D.z, vx: rnd(8, 11), vz: 0, y: to.y - D.y, vy: 0 }); // 円盤の中心から見た位置と速度
         }
       } else if (b.phase === 'spin') spin(b, dt);
       else if (b.phase === 'sit' || b.phase === 'rest') sit(b, dt);
     }
   }
-  // 円盤の上の1刻み。縁の坂、穴のくぼみ、円盤に引きずられる力で転がす
+  // 円盤の上の1刻み。縁の坂を回り、勢いが落ちると円盤へ下りて、穴のふちに当たりながら落ちる
   const tilt = Math.atan2(D.rise, D.R - D.r);
   const knock = (b, v) => { const p = b.body.translation(); sim.impacts.push({ a: 'discball', b: 'disc', v, x: p.x, y: p.y, z: p.z, big: true }); };
   function spin(b, dt) {
     const g = -C.G * (5 / 7), dist = Math.hypot(b.x, b.z) || 1e-6, ux = b.x / dist, uz = b.z / dist; // 5/7: 転がる球の加速
     // y 軸まわりの回転 θ で、円盤上の角度 a は世界では a - θ に来る
-    const st = (Math.PI * 2) / D.n, near = Math.round((Math.atan2(b.z, b.x) + sim.discAngle) / st), hole = ((near % D.n) + D.n) % D.n;
+    const st = (Math.PI * 2) / D.n, near = Math.round((Math.atan2(b.z, b.x) + sim.discAngle) / st);
     const a = near * st - sim.discAngle, hx = Math.cos(a) * D.ring - b.x, hz = Math.sin(a) * D.ring - b.z, l = Math.hypot(hx, hz) || 1e-6;
-    const wx = D.omega * b.z, wz = -D.omega * b.x, rel = Math.hypot(b.vx - wx, b.vz - wz); // 足もとの円盤の速度
-    let ax = 0, az = 0, y = b.r;
+    const wx = D.omega * b.z, wz = -D.omega * b.x; // 足もとの円盤の速度
+    const slope = dist - (D.r - b.r * Math.sin(tilt)), onSlope = slope > 0 && b.y > b.r - 0.15; // 縁の坂に乗り上げた分
+    let ax = 0, az = 0;
     const push = (x, z, k) => { ax += x * k; az += z * k; };
-    const slope = dist - (D.r - b.r * Math.sin(tilt)); // 縁の坂に乗り上げた分
-    if (slope > 0) { push(ux, uz, -g * Math.sin(tilt) * Math.cos(tilt)); y += slope * Math.tan(tilt); }
-    if (dist < D.ring - D.holeR) push(ux, uz, dist < 0.4 ? 20 : 2); // 中央は少し高い
-    let drag = slope > 0 ? 0.25 : 0.5;
-    if (l < D.holeR) {
-      const s = (D.holeR - l) / b.r;
-      push(hx / l, hz / l, g * s * Math.sqrt(1 - s * s)); y = Math.sqrt(b.r ** 2 - (D.holeR - l) ** 2); drag = 2.5;
-      if (b.over !== hole) { b.over = hole; knock(b, 2 + rel); }
-    } else b.over = -1;
+    if (onSlope) push(ux, uz, -g * Math.sin(tilt) * Math.cos(tilt));
+    else if (dist < D.ring - D.holeR) push(ux, uz, dist < 0.4 ? 20 : 2); // 中央は少し高い
     if (b.t > 3) push(hx / l, hz / l, Math.min(12, b.t - 3)); // いつまでも穴の間に残らないように
-    push(b.vx - (slope > 0 ? 0 : wx), b.vz - (slope > 0 ? 0 : wz), -drag);
-    b.vx += ax * dt; b.vz += az * dt; b.x += b.vx * dt; b.z += b.vz * dt;
+    push(b.vx - (onSlope ? 0 : wx), b.vz - (onSlope ? 0 : wz), onSlope ? -0.25 : -0.5);
+    b.vx += ax * dt; b.vz += az * dt; b.vy += C.G * dt;
+    b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
+    if (onSlope) { b.y = b.r + slope * Math.tan(tilt); b.vy = 0; } else {
+      // いちばん近い支え（穴の外では真下の円盤、穴の上ではふち）に当たったら、めりこみを戻してはね返す
+      const d = Math.max(0, D.holeR - l), len = Math.hypot(d, b.y);
+      if (len < b.r) {
+        const nx = (hx / l) * (d / len), ny = b.y / len, nz = (hz / l) * (d / len), over = b.r - len;
+        b.x += nx * over; b.y += ny * over; b.z += nz * over;
+        const hit = -((b.vx - wx) * nx + b.vy * ny + (b.vz - wz) * nz);
+        if (hit > 0) { b.vx += nx * hit * 1.35; b.vy += ny * hit * 1.35; b.vz += nz * hit * 1.35; }
+        if (hit > 1.2) knock(b, hit);
+      }
+    }
     // 外の壁
     const d2 = Math.hypot(b.x, b.z), lim = D.R - b.r - 0.03;
     if (d2 > lim) {
@@ -513,17 +519,18 @@ export function createSim(RAPIER, hooks = {}) {
       if (out > 0) { b.vx -= nx * out * 1.3; b.vz -= nz * out * 1.3; }
       if (out > 1.5) knock(b, out);
     }
-    place(b, y, { x: b.vz / b.r, y: 0, z: -b.vx / b.r }, dt);
-    if (l < 0.2 && rel < 1.2) { b.phase = 'sit'; b.t = 0; b.hole = hole; }
+    place(b, b.y, { x: b.vz / b.r, y: 0, z: -b.vx / b.r }, dt);
+    // 真ん中まで沈んだら、もう出られない
+    if (b.y < 0.3) { b.phase = 'sit'; b.t = 0; b.hole = ((near % D.n) + D.n) % D.n; knock(b, 6); }
   }
-  // 穴のふちに支えられて、円盤と一緒に回る
+  // 穴に半分沈んで、円盤と一緒に回る
   function sit(b, dt) {
     const a = (b.hole / D.n) * Math.PI * 2 - sim.discAngle, k = Math.min(1, dt * 14);
     // 円盤と一緒に動かしたうえで、穴の真ん中へ寄せる
     b.x += D.omega * b.z * dt; b.z -= D.omega * b.x * dt;
     b.x += (Math.cos(a) * D.ring - b.x) * k; b.z += (Math.sin(a) * D.ring - b.z) * k;
-    const y = b.body.translation().y - D.y, rest = Math.sqrt(b.r ** 2 - D.holeR ** 2);
-    place(b, y + (rest - y) * k, { x: 0, y: D.omega, z: 0 }, dt);
+    b.y -= b.y * k;
+    place(b, b.y, { x: 0, y: D.omega, z: 0 }, dt);
     if (b.phase === 'sit' && b.t > 0.35) { b.phase = 'rest'; hooks.discResult?.(b.hole); }
   }
   // w: 回る速さ

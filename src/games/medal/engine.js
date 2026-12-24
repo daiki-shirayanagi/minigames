@@ -280,8 +280,8 @@ export async function createGame(canvas, ui, machineId) {
     discG.position.set(DC.x, DC.y, DC.z);
     discG.add(new THREE.Mesh(g, discMat));
     discG.children[0].receiveShadow = true;
-    add(new THREE.ConeGeometry(0.3, 0.42, 48), M.trim, 0, 0.21, 0, { parent: discG });
-    add(new THREE.SphereGeometry(0.13, 24, 16), M.ruby, 0, 0.48, 0, { parent: discG });
+    add(new THREE.ConeGeometry(0.24, 0.34, 48), M.trim, 0, 0.17, 0, { parent: discG });
+    add(new THREE.SphereGeometry(0.11, 24, 16), M.ruby, 0, 0.39, 0, { parent: discG });
     scene.add(discG);
     const bowl = new THREE.LatheGeometry(new THREE.SplineCurve([[DC.r - 0.02, 0], [DC.r + 0.24, DC.rise * 0.5], [DC.R, DC.rise], [DC.R + 0.09, DC.rise + 0.07], [DC.R + 0.16, DC.rise - 0.04], [DC.R + 0.17, -0.5]].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(28), 96);
     add(bowl, new THREE.MeshStandardMaterial({ color: '#ffcf5e', metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), DC.x, DC.y, DC.z, { receive: true });
@@ -735,7 +735,7 @@ export async function createGame(canvas, ui, machineId) {
     sim.fillStage(coins);
     for (let i = 0; i < jewels; i++) sim.placeJewel(pickJewel(false, machine.weights), -3 + (i * 6) / (jewels - 1) + rnd(-0.4, 0.4), rnd(3, 5.4));
     sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false, machine.weights)), 34);
-    if (!saved) for (let i = 0; i < tower; i++) addTower(TOWER.key);
+    if (!saved) for (let i = 0; i < tower; i++) addTower(TOWER.first);
   }
   sim.stats.payouts = 0;
   // 前回の払い残しを引き継ぐ
@@ -849,7 +849,7 @@ export async function createGame(canvas, ui, machineId) {
   }
   // 円盤抽選中だけ、円盤を真上から見た拡大を画面の上側に重ねる（枠は MedalPusher.svelte の .lens）
   const discCam = new THREE.PerspectiveCamera(30, 1, 0.5, 40);
-  discCam.position.set(C.disc.x, C.disc.y + 9.8, C.disc.z + 2.2);
+  discCam.position.set(C.disc.x, C.disc.y + 10.8, C.disc.z + 2.4);
   discCam.lookAt(C.disc.x, C.disc.y, C.disc.z);
   function renderDiscView() {
     const s = Math.round(Math.min(210, vh * 0.4)), x = Math.round((vw - s) / 2), y = vh - DISC_VIEW_TOP - s;
@@ -1060,7 +1060,7 @@ export async function createGame(canvas, ui, machineId) {
       goto: (chapter, pos) => { Object.assign(progress, { chapter, pos, seen: pos > 0 }); emit(); },
       genie: () => { ensureAudio(); if (!gift) callGenie(); },
       push: () => { ensureAudio(); pushWant++; },
-      tower: (n = TOWER.key) => { ensureAudio(); addTower(n); },
+      tower: (n = TOWER.first) => { ensureAudio(); addTower(n); },
       bonus: (n) => { ensureAudio(); sim.queueBonus(n); },
       credits: (n) => { state.credits += n; emit(); },
       yen: (n) => { purse.yen += n; },

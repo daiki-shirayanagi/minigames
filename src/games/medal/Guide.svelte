@@ -11,7 +11,7 @@
 
   const prizes = (kind) => lotteryFor(kind).list.map((c) => c.label);
   const small = $derived([
-    { kind: 'pink', name: 'ピンク', what: 'ルーレット', text: `止まった所の賞をゲット！ 🗝️を${machine.keys}本集めると、${TOWER.key}枚のメダルタワーが出現。BP はボーナスプッシュ。`, prizes: prizes('pink') },
+    { kind: 'pink', name: 'ピンク', what: 'ルーレット', text: `止まった所の賞をゲット！ 🗝️を${machine.keys}本集めると、たまった枚数のメダルタワーが出現。BP はボーナスプッシュ。`, prizes: prizes('pink') },
     { kind: 'yellow', name: 'イエロー', what: 'すごろく', text: 'さいころを振って進み、止まったマスのごほうびをゲット！' },
     { kind: 'green', name: 'グリーン', what: 'すごろく・メダル2倍', text: 'マスとゴールで払い出されるメダルが、イエローの2倍！' },
     { kind: 'purple', name: 'パープル', what: 'ボーナスプッシュ（BP）確定', text: `左の台にメダル${PUSH_COINS}枚を足して、まとめてプッシュ！ 最大${PUSH_CHAIN}連チャン。` },
