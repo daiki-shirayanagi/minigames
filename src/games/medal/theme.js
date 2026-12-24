@@ -2,10 +2,18 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export const PAL = {
-  night: '#0b0a2a', lapis: '#3d1a94', lapisDark: '#210c5a', teal: '#0c7c86', crimson: '#8c1230',
-  gold: '#f0be4a', goldLight: '#ffe9a3', goldDark: '#a26a14',
+const BASE = {
+  night: '#0b0a2a', gold: '#f0be4a', goldLight: '#ffe9a3', goldDark: '#a26a14',
+  lapis: '#3d1a94', lapisDark: '#210c5a',                   // 筐体
+  teal: '#0c7c86', crimson: '#8c1230', inner: '#5c0a26',    // 台のじゅうたん
+  pusher: ['#0b4f8a', '#12a3a8', '#0b6f8f'],                // 押し台の上面
+  sign: '#a8125f',                                          // 看板と扉
+  sky: ['#0a0a34', '#2a1a70', '#8a2f7c', '#f08a4b'], far: '#7c2f66', // ピン盤の空と砂丘
+  bg: ['#080724', '#1c1450', '#43205c', '#2a1238'],         // 筐体のうしろ
 };
+// 今の台の色（physics.js の C と同じく、1度に1台だけ）
+export const PAL = { ...BASE };
+export function usePalette(pal) { Object.assign(PAL, BASE, pal); }
 
 export function canvasTex(w, draw, { h = w, repeat = null, color = true } = {}) {
   const cv = document.createElement('canvas');
@@ -87,7 +95,7 @@ function domePath(g, x, y, w, h) {
 }
 function sky(g, w, h, horizon) {
   const grd = g.createLinearGradient(0, 0, 0, h * horizon);
-  grd.addColorStop(0, '#0a0a34'); grd.addColorStop(0.45, '#2a1a70'); grd.addColorStop(0.78, '#8a2f7c'); grd.addColorStop(1, '#f08a4b');
+  [0, 0.45, 0.78, 1].forEach((at, i) => grd.addColorStop(at, PAL.sky[i]));
   g.fillStyle = grd; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 170; i++) {
     g.fillStyle = `rgba(255,246,214,${Math.random() * 0.8})`;
@@ -149,7 +157,7 @@ export function palaceTex(gate) {
     mg.addColorStop(0, 'rgba(255,236,180,.55)'); mg.addColorStop(1, 'rgba(255,236,180,0)');
     g.fillStyle = mg; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffeebb'; crescent(g, 700, 330, 74); g.fill();
-    dunes(g, w, h, 860, 22, '#7c2f66', 1);
+    dunes(g, w, h, 860, 22, PAL.far, 1);
     palace(g, w / 2, gate.sill, 165, '#1b1250', '#ffc65a');
     // アーチの外側（スパンドレル）
     const arch = () => {
@@ -182,7 +190,7 @@ export function palaceTex(gate) {
 export function desertTex() {
   return canvasTex(512, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h);
-    grd.addColorStop(0, '#080724'); grd.addColorStop(0.5, '#1c1450'); grd.addColorStop(0.8, '#43205c'); grd.addColorStop(1, '#2a1238');
+    [0, 0.5, 0.8, 1].forEach((at, i) => grd.addColorStop(at, PAL.bg[i]));
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 260; i++) {
       g.fillStyle = `rgba(255,240,200,${Math.random() * 0.65})`;

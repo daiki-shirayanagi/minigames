@@ -3,18 +3,18 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeStatic } from './merge.js';
-import { createSim, C, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth } from './physics.js';
+import { createSim, useMachine, C, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth } from './physics.js';
 import { createAudio } from './audio.js';
-import { JEWELS, pickJewel, newProgress, newWallet, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_CHAIN } from './jewels.js';
+import { JEWELS, pickJewel, newProgress, loadPending, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_CHAIN } from './jewels.js';
 import { planTrip, settleTrip } from './story.js';
-import { PAL, canvasTex, starTile, coinFace, palaceTex, desertTex, signTex, planarUV, onionDome, magicLamp, archBoard, gemGeometry, gemMaterial, gateLeaf, discTex, slab } from './theme.js';
+import { machineOf } from './machines.js';
+import { START_CREDITS, loadCredits, saveCredits, loadMachine, saveMachine } from './save.js';
+import { PAL, usePalette, canvasTex, starTile, coinFace, palaceTex, desertTex, signTex, planarUV, onionDome, magicLamp, archBoard, gemGeometry, gemMaterial, gateLeaf, discTex, slab } from './theme.js';
 
 const MAX_COINS = 1400;
-const START_CREDITS = 50;
-const BEST_KEY = 'medal-best', PROGRESS_KEY = 'medal-progress';
+const BEST_KEY = 'medal-best';
 const DISC_VIEW_TOP = 88;    // 円盤の拡大表示の上端（px）
 const BONUS_JEWELS = 10;     // ボーナスプッシャーの台に載せる小ジュエルの数
-const START_STAGE_JEWELS = 4; // 開始時にステージに置いておく小ジュエルの数
 const RESCUE_DROPS = 20;     // ステージに小ジュエルがないままこの枚数を投入したら、ランプの精が1回プッシュしてくれる
 const MAX_SMALL = 26;        // 小ジュエルが台全体でこの数になったら、補充を待たせる
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -32,8 +32,13 @@ async function loadPhysics() {
   return R;
 }
 
-export async function createGame(canvas, ui) {
+// 選んだ台を作る。読み込みを待つ間に ui.cancelled() が true になったら、作らずに null を返す
+export async function createGame(canvas, ui, machineId) {
   const RAPIER = await loadPhysics();
+  if (ui.cancelled?.()) return null;
+  const machine = machineOf(machineId);
+  useMachine(machine);
+  usePalette(machine.pal);
 
   // ---------- renderer ----------
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -80,8 +85,8 @@ export async function createGame(canvas, ui) {
   const M = {
     gold: new THREE.MeshStandardMaterial({ color: '#f0be4a', metalness: 0.9, roughness: 0.28 }),
     face: new THREE.MeshStandardMaterial({ map: coinFace(false), bumpMap: coinFace(true), bumpScale: 1.4, metalness: 0.85, roughness: 0.3 }),
-    carpet: new THREE.MeshStandardMaterial({ map: starTile({ bg: PAL.teal, fill: PAL.crimson, inner: '#5c0a26', line: '#e0a53c' }), roughness: 0.85 }),
-    pusher: new THREE.MeshStandardMaterial({ map: starTile({ bg: '#0b4f8a', fill: '#12a3a8', inner: '#0b6f8f', line: '#ffe08a' }), roughness: 0.3, metalness: 0.35 }),
+    carpet: new THREE.MeshStandardMaterial({ map: starTile({ bg: PAL.teal, fill: PAL.crimson, inner: PAL.inner, line: '#e0a53c' }), roughness: 0.85 }),
+    pusher: new THREE.MeshStandardMaterial({ map: starTile({ bg: PAL.pusher[0], fill: PAL.pusher[1], inner: PAL.pusher[2], line: '#ffe08a' }), roughness: 0.3, metalness: 0.35 }),
     trim: new THREE.MeshStandardMaterial({ color: '#ffcf5e', metalness: 1, roughness: 0.2 }),
     ruby: new THREE.MeshStandardMaterial({ color: '#ff2f55', metalness: 0.4, roughness: 0.15, emissive: '#7a0a24' }),
     turquoise: new THREE.MeshStandardMaterial({ color: '#13b5b1', metalness: 0.45, roughness: 0.25, emissive: '#04403f' }),
@@ -164,7 +169,7 @@ export async function createGame(canvas, ui) {
   add(box(W * 2, C.boardTop + 0.2, 0.1), M.backdrop, 0, C.boardTop / 2, C.laneZ0 - 0.06);
   // 城の入口: 灯りのともった通路と、内側へ開く両開きの扉
   add(box(C.gateHalf * 2 + 0.3, gateH + 0.5, 2.6), new THREE.MeshStandardMaterial({ color: '#5a2410', emissive: '#ff9a3c', emissiveIntensity: 0.55, side: THREE.BackSide }), 0, C.pusherTop + gateH / 2, C.laneZ0 - 1.45);
-  const doorMat = new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.35, roughness: 0.4, side: THREE.DoubleSide });
+  const doorMat = new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.35, roughness: 0.4, side: THREE.DoubleSide });
   const doors = [-1, 1].map((s) => {
     const hinge = new THREE.Group();
     hinge.position.set(s * C.gateHalf, C.pusherTop + 0.02, C.laneZ0 - 0.07);
@@ -195,8 +200,8 @@ export async function createGame(canvas, ui) {
   {
     const y = C.boardTop + 0.1, z = C.laneZ1 + 0.12;
     add(archBoard(W * 2 + 0.3, 1.25, 1.0, 0.16), M.trim, 0, y - 0.06, z - 0.06);
-    add(archBoard(W * 2 + 0.05, 1.1, 0.95, 0.16), new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.25, roughness: 0.45 }), 0, y + 0.02, z);
-    const mq = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, W / 2), new THREE.MeshBasicMaterial({ map: signTex('MEDAL PUSHER', 1024, 256, 110), transparent: true, depthWrite: false }));
+    add(archBoard(W * 2 + 0.05, 1.1, 0.95, 0.16), new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.25, roughness: 0.45 }), 0, y + 0.02, z);
+    const mq = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, W / 2), new THREE.MeshBasicMaterial({ map: signTex(machine.sign, 1024, 256, 110), transparent: true, depthWrite: false }));
     mq.position.set(0, y + 0.68, z + 0.18);
     scene.add(mq);
     lamp.position.set(0.2, y + 2.05, C.laneC + 0.6);
@@ -239,11 +244,11 @@ export async function createGame(canvas, ui) {
     scene.add(drum);
     const clippingPlanes = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -(BP.back + 0.02))];
     const clip = (m) => Object.assign(m.clone(), { clippingPlanes, clipShadows: true });
-    const block = add(slab(drumOutline(48), BP.drumH - 0.02), [clip(M.pusher), clip(new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.4, roughness: 0.35 }))], 0, BP.drumH, 0, { parent: drum, shadow: true, receive: true });
+    const block = add(slab(drumOutline(48), BP.drumH - 0.02), [clip(M.pusher), clip(new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.4, roughness: 0.35 }))], 0, BP.drumH, 0, { parent: drum, shadow: true, receive: true });
     planarUV(block, 1.2);
     const rim = drumOutline().slice(1, -1).map(([x, z]) => new THREE.Vector3(x, BP.drumH, z));
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), 64, 0.08, 12), clip(M.trim), 0, 0, 0, { parent: drum });
-    const sign = add(new RoundedBoxGeometry(w + 0.1, 1.0, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.3, roughness: 0.4 }), cx, BP.y - 0.75, BP.z + BP.halfZ + 0.16);
+    const sign = add(new RoundedBoxGeometry(w + 0.1, 1.0, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.3, roughness: 0.4 }), cx, BP.y - 0.75, BP.z + BP.halfZ + 0.16);
     const txt = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: signTex('BONUS PUSHER', 1024, 256, 120), transparent: true, depthWrite: false }));
     txt.position.z = 0.08; sign.add(txt);
   }
@@ -287,7 +292,7 @@ export async function createGame(canvas, ui) {
     const w = 3.7;
     planarFront(add(rbox(w, DC.y + 2.9, w, 0.3), M.lattice, DC.x, (DC.y - 3.9) / 2, DC.z, { shadow: true }), 1.2);
     add(rbox(w + 0.15, 0.14, w + 0.15, 0.065), M.trim, DC.x, DC.y - 0.5, DC.z);
-    const sign = add(new RoundedBoxGeometry(w, 0.9, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.3, roughness: 0.4 }), DC.x, DC.y - 1.15, DC.z + w / 2 + 0.06);
+    const sign = add(new RoundedBoxGeometry(w, 0.9, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.3, roughness: 0.4 }), DC.x, DC.y - 1.15, DC.z + w / 2 + 0.06);
     const txt = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: signTex('JEWEL SPIN', 1024, 256, 130), transparent: true, depthWrite: false }));
     txt.position.z = 0.08; sign.add(txt);
   }
@@ -302,24 +307,20 @@ export async function createGame(canvas, ui) {
 
   // ピン
   {
-    const g = new THREE.CylinderGeometry(C.pinR, C.pinR, 1.94, 20);
+    // 半径 1 で作り、ピンごとの太さに伸ばす
+    const g = new THREE.CylinderGeometry(1, 1, 1.94, 32);
     g.rotateX(Math.PI / 2);
-    const im = new THREE.InstancedMesh(g, M.trim, sim0Pins().length);
-    const m4 = new THREE.Matrix4();
-    sim0Pins().forEach((p, i) => im.setMatrixAt(i, m4.makeTranslation(p.x, p.y, C.laneC)));
-    im.castShadow = true;
-    scene.add(im);
-    const cap = new THREE.InstancedMesh(new THREE.SphereGeometry(C.pinR * 1.7, 18, 12), M.turquoise, sim0Pins().length);
-    sim0Pins().forEach((p, i) => cap.setMatrixAt(i, m4.makeTranslation(p.x, p.y, C.laneZ1 - 0.08)));
-    scene.add(cap);
-  }
-  function sim0Pins() {
-    const out = [];
-    C.pinRows.forEach((y, i) => {
-      const xs = i % 2 === 0 ? [-1, 0, 1] : [-1.5, -0.5, 0.5, 1.5];
-      xs.forEach((k) => out.push({ x: k * C.pinPitch, y }));
+    const im = new THREE.InstancedMesh(g, M.trim, C.pins.length);
+    const cap = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 24, 16), M.turquoise, C.pins.length);
+    const m4 = new THREE.Matrix4(), rot = new THREE.Quaternion(), size = new THREE.Vector3(), at = new THREE.Vector3();
+    C.pins.forEach(([x, y, r = C.pinR], i) => {
+      im.setMatrixAt(i, m4.compose(at.set(x, y, C.laneC), rot, size.set(r, r, 1)));
+      // 大玉はガラスから出ないよう平たくする
+      const k = r > 0.3 ? r * 0.86 : r * 1.7;
+      cap.setMatrixAt(i, m4.compose(at.set(x, y, C.laneZ1 - 0.08), rot, size.set(k, k, Math.min(k, 0.22))));
     });
-    return out;
+    im.castShadow = true;
+    scene.add(im, cap);
   }
   // 吐き出し口とバー
   add(new RoundedBoxGeometry(2.4, 0.7, 2.0, 2, 0.12), M.cabinet, C.slotX, C.slotY + 1.05, C.laneC);
@@ -398,25 +399,29 @@ export async function createGame(canvas, ui) {
 
   // ---------- ゲーム状態 ----------
   let audio = null, muted = false;
-  const saved = readSave();
-  const { pending, ...wallet } = newWallet(saved, START_CREDITS);
-  const state = { ...wallet, best: Math.max(START_CREDITS, +store.get(BEST_KEY) || 0) };
+  // メダルは全台共通。それ以外は台ごとに保存してある
+  const saved = loadMachine(machine.id), pending = loadPending(saved);
+  const credits = loadCredits();
+  const state = {
+    credits, won: Number.isInteger(saved?.won) ? saved.won : 0, over: saved?.over === true && credits === 0,
+    best: Math.max(START_CREDITS, +store.get(BEST_KEY) || 0),
+  };
   let combo = 0, comboT = 0, lastPayoutT = 0, flash = 0;
   let hold = false, holdT = 0, simTime = 0;
-  const progress = newProgress(saved);
-  function readSave() { try { return JSON.parse(store.get(PROGRESS_KEY)); } catch { return null; } }
-  // 盤面以外を保存する。抽選中のジュエルや払い出し途中の当たりは、次に開いたとき続きから出す
-  let savedJson = '', saveT = 0;
+  const progress = newProgress(saved, machine);
+  // 盤面ごと保存する。抽選中のジュエルや払い出し途中の当たりは、次に開いたとき続きから出す
+  let saveT = 0;
   function save() {
-    const json = JSON.stringify({
-      ...progress, credits: state.credits, won: state.won, over: state.over,
+    saveCredits(state.credits, stake);
+    saveMachine(machine.id, {
+      ...progress, won: state.won, over: state.over, board: sim.snapshot(),
       pending: {
         lots: lot ? [lot.kind, ...lotQueue] : [...lotQueue],
-        coins: sim.bonusQueue.length, push: pushWant + (show ? 1 : 0), tower: towerWant + (sim.towerBusy() ? 1 : 0),
-        supply, stake,
+        coins: sim.bonusQueue.length, push: pushWant, tower: towerWant + (sim.towerBusy() ? 1 : 0),
+        show: show && { phase: show.phase, chain: show.chain, left: show.left, win: show.win, rescue: show.rescue },
+        supply,
       },
     });
-    if (json !== savedJson) store.set(PROGRESS_KEY, (savedJson = json));
   }
   const onHide = () => { if (document.visibilityState === 'hidden') save(); };
   const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
@@ -549,7 +554,7 @@ export async function createGame(canvas, ui) {
     supplyT -= dt; coinT -= dt; bigT -= dt;
     if (supply.jewels && supplyT <= 0) {
       const small = sim.balls.filter((b) => !b.big), upper = small.filter((b) => b.upper).length;
-      const ok = upper < BONUS_JEWELS && small.length < MAX_SMALL && sim.addBonusJewel(pickJewel(false));
+      const ok = upper < BONUS_JEWELS && small.length < MAX_SMALL && sim.addBonusJewel(pickJewel(false, machine.weights));
       if (ok) supply.jewels--;
       if (ok || full !== (upper >= BONUS_JEWELS)) { full = upper >= BONUS_JEWELS; emit(); }
       supplyT = ok ? 0.7 : 0.4;
@@ -632,7 +637,7 @@ export async function createGame(canvas, ui) {
     audio?.tick(lot.left);
     showLottery();
   }
-  const finishLottery = (kind, cell) => award(resolve(progress, kind, cell), cell);
+  const finishLottery = (kind, cell) => award(resolve(progress, kind, cell, machine), cell);
   function award(r, cell) {
     addSupply(r.supply);
     emit();
@@ -655,16 +660,21 @@ export async function createGame(canvas, ui) {
     if (towerWant > 0 && sim.towerReady() && sim.startTower()) towerWant--;
   }
   const sim = createSim(RAPIER, hooks);
-  sim.fillStage(170);
-  for (let i = 0; i < START_STAGE_JEWELS; i++) sim.placeJewel(pickJewel(false), -3 + i * 2 + rnd(-0.4, 0.4), rnd(3, 5.4));
-  sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false)), 34);
+  if (!sim.restore(saved?.board)) {
+    const { coins, jewels, tower } = machine.stage;
+    sim.fillStage(coins);
+    for (let i = 0; i < jewels; i++) sim.placeJewel(pickJewel(false, machine.weights), -3 + (i * 6) / (jewels - 1) + rnd(-0.4, 0.4), rnd(3, 5.4));
+    sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false, machine.weights)), 34);
+    if (!saved) towerWant = tower;
+  }
   sim.stats.payouts = 0;
   // 前回の払い残しを引き継ぐ
   lotQueue.push(...pending.lots);
   if (pending.coins) sim.queueBonus(pending.coins, pending.coins > 60 ? 0.06 : 0.09);
   pushWant = pending.push;
-  towerWant = pending.tower;
+  towerWant += pending.tower;
   addSupply(pending.supply);
+  if (pending.show) { show = pending.show; if (show.phase === 'push') sim.queuePush(1); pushPhase(show.phase, show.phase !== 'show' ? 0 : show.chain > 1 ? 1.7 : 3); }
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', onHide);
 
@@ -679,7 +689,7 @@ export async function createGame(canvas, ui) {
     if (state.credits <= 0) return false;
     if (!sim.dropCoin()) return false;
     state.credits--;
-    feedJackpot(progress);
+    feedJackpot(progress, machine);
     helpWhenDry();
     emit();
     return true;
@@ -792,7 +802,7 @@ export async function createGame(canvas, ui) {
 
     sim.advance(dt);
     saveT += dt;
-    if (saveT >= 1) { saveT = 0; save(); }
+    if (saveT >= 2) { saveT = 0; save(); }
 
     // 衝突音（大きいものから数個だけ）
     if (sim.impacts.length) {
@@ -922,6 +932,7 @@ export async function createGame(canvas, ui) {
       document.removeEventListener('visibilitychange', onHide);
       audio?.close();
       renderer.dispose();
+      renderer.forceContextLoss(); // 台を替えるたびに作り直すので、描画の資源をすぐ返す
       pmrem.dispose();
       sim.world.free();
     },

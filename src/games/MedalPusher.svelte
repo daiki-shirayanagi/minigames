@@ -1,12 +1,14 @@
 <script>
   import ShareButton from '../ShareButton.svelte';
-  import { onMount } from 'svelte';
-  import { leave } from '../leave-guard.js';
+  import { onMount, tick } from 'svelte';
 
-  import { JEWELS, KEYS_MAX } from './medal/jewels.js';
+  import { JEWELS } from './medal/jewels.js';
   import { CHAPTERS, squareLabel } from './medal/story.js';
   import PushShow from './medal/PushShow.svelte';
   import Caravan from './medal/Caravan.svelte';
+  import MachineSelect from './medal/MachineSelect.svelte';
+  import { machineOf } from './medal/machines.js';
+  import { setLastMachine } from './medal/save.js';
 
   let { game } = $props();
 
@@ -15,7 +17,8 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   };
 
-  let canvas, wrap;
+  let canvas = $state(), wrap = $state();
+  let machine = $state.raw(null);      // 遊んでいる台。null なら台えらび
   let api = null;
   let loading = $state(true);
   let error = $state('');
@@ -37,7 +40,6 @@
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
   let bookDialog;
   let bannerTimer, bumpTimer;
-  let leaveDialog;
 
   const ui = {
     update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; },
@@ -52,12 +54,24 @@
     },
   };
 
-  onMount(() => {
+  // 選んだ台を動かす。台えらびに戻る時と画面を離れる時は stop で保存して片づける
+  let stop = () => {};
+  async function play(id) {
+    machine = machineOf(id);
+    setLastMachine(id);
+    loading = true; error = '';
+    await tick(); // canvas ができるのを待つ
     let ro, dead = false;
+    stop = () => {
+      dead = true; stop = () => {};
+      ro?.disconnect(); api?.dispose(); api = null;
+      clearTimeout(bannerTimer);
+      trip = push = lottery = banner = null; holding = dbg = false;
+    };
     import('./medal/engine.js')
-      .then(({ createGame }) => createGame(canvas, ui))
+      .then(({ createGame }) => createGame(canvas, { ...ui, cancelled: () => dead }, id))
       .then((g) => {
-        if (dead) return g.dispose();
+        if (dead) return g?.dispose();
         api = g;
         api.setMuted(muted);
         const r = wrap.getBoundingClientRect();
@@ -67,10 +81,10 @@
         if (new URLSearchParams(location.search).has('debug')) window.__medal = api;
         loading = false;
       })
-      .catch((e) => { console.error(e); error = String(e?.message || e); loading = false; });
-    leave.guard = askLeave;
-    return () => { dead = true; leave.guard = null; ro?.disconnect(); api?.dispose(); clearTimeout(bannerTimer); };
-  });
+      .catch((e) => { if (dead) return; console.error(e); error = String(e?.message || e); loading = false; });
+  }
+  function choose() { stop(); machine = null; }
+  onMount(() => () => stop());
 
   function press(e) {
     e.preventDefault();
@@ -81,23 +95,11 @@
   }
   function release() { holding = false; api?.setHold(false); }
 
-  // 離脱の確認。画面内の移動は自前のダイアログ、タブを閉じる・再読み込みはブラウザの確認を出す
-  const playing = () => !loading && !error;
-  function askLeave() {
-    if (!playing()) return false;
-    release();
-    if (!leaveDialog.open) leaveDialog.showModal();
-    return true;
-  }
-  function onback(e) { if (askLeave()) e.preventDefault(); }
-  function leaveNow() { leave.guard = null; leaveDialog.close(); location.hash = '#/'; }
-  function onbeforeunload(e) { if (playing()) { e.preventDefault(); e.returnValue = ''; } }
-
   function toggleMute() { muted = !muted; store.set('medal-muted', muted ? '1' : '0'); api?.setMuted(muted); }
 
   function onkeydown(e) {
-    if (leaveDialog.open || bookDialog.open) return; // ダイアログのボタンの操作に使う
-    if (e.target.closest?.('.stage button')) return; // すごろくのボタンの操作に使う
+    if (!machine || bookDialog.open) return; // ダイアログのボタンの操作に使う
+    if (e.target.closest?.('button:not(.drop), a')) return; // ほかのボタンの操作に使う
     if (e.code === 'Space' || e.key === 'Enter') {
       e.preventDefault();
       if (!e.repeat) { api?.drop(); api?.setHold(true); holding = true; }
@@ -106,26 +108,32 @@
   function onkeyup(e) { if (e.code === 'Space' || e.key === 'Enter') release(); }
 </script>
 
-<svelte:window {onkeydown} {onkeyup} {onbeforeunload} />
+<svelte:window {onkeydown} {onkeyup} />
 
-<div class="game" style="--accent:{game.color}">
+<div class="game" class:choosing={!machine} style="--accent:{game.color}">
   <div class="topbar">
-    <a class="btn btn--icon" href="#/" onclick={onback} aria-label="一覧へ戻る">←</a>
+    <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
     <ShareButton {game} />
+    {#if machine}
     <div class="score">
       <span class="pill credits" class:bump={bumping}>🪙 <b>{credits}</b></span>
       <span class="pill">最高 <b>{best}</b></span>
     </div>
     <button class="btn btn--icon" class:on={dbg} onclick={() => (dbg = !dbg)} aria-label="デバッグ">🛠</button>
     <button class="btn btn--icon" onclick={toggleMute} aria-label={muted ? '音を出す' : 'ミュート'}>{muted ? '🔇' : '🔊'}</button>
+    {/if}
   </div>
+
+  {#if !machine}
+    <MachineSelect onplay={play} />
+  {:else}
 
   <div class="board">
     <div class="jps">
       <span class="jp red">RED JP <b>{red}</b></span>
       <span class="jp blue">BLUE JP <b>{blue}</b></span>
-      <span class="keys" role="img" aria-label="カギ {keys} / {KEYS_MAX}">
-        {#each { length: KEYS_MAX } as _, i}<i class:got={i < keys}>🗝️</i>{/each}
+      <span class="keys" role="img" aria-label="カギ {keys} / {machine.keys}">
+        {#each { length: machine.keys } as _, i}<i class:got={i < keys}>🗝️</i>{/each}
       </span>
     </div>
     <div class="road">
@@ -199,10 +207,11 @@
       onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
       oncontextmenu={(e) => e.preventDefault()}
     >メダル投入</button>
-    <p class="hint">長押しで連続投入 ／ ジュエルを落とすと色ごとの抽選<br />コインは自動保存。離れると盤面はリセットされます</p>
+    <p class="hint">長押しで連続投入 ／ ジュエルを落とすと色ごとの抽選<br />メダルは全台共通。盤面も台ごとに自動で保存されます</p>
+    <button class="change" onclick={choose}>🎰 台をかえる（{machine.name}）</button>
   </div>
 
-  <dialog class="leave book-page" bind:this={bookDialog} aria-labelledby="book-title">
+  <dialog class="book-page" bind:this={bookDialog} aria-labelledby="book-title">
     <h2 id="book-title">ライラとクーの旅</h2>
     <div class="pages">
       {#each CHAPTERS as c, i}
@@ -214,17 +223,9 @@
       {/each}
       {#if tours}<p><small>旅を終えた回数 {tours}</small></p>{/if}
     </div>
-    <div class="leave-act"><button class="btn" onclick={() => bookDialog.close()}>閉じる</button></div>
+    <div class="book-act"><button class="btn" onclick={() => bookDialog.close()}>閉じる</button></div>
   </dialog>
-
-  <dialog class="leave" bind:this={leaveDialog} aria-labelledby="leave-title">
-    <h2 id="leave-title">ゲームを離れますか？</h2>
-    <p>盤面のメダルとジュエルはリセットされます。<br /><small>持っているコイン（{credits} 枚）、JP、カギ、すごろくの位置は保存されます。</small></p>
-    <div class="leave-act">
-      <button class="btn" onclick={() => leaveDialog.close()}>続ける</button>
-      <button class="btn btn--icon quit" onclick={leaveNow}>離れる</button>
-    </div>
-  </dialog>
+  {/if}
 </div>
 
 <style>
@@ -350,23 +351,22 @@
   .drop.holding { transform: translateY(4px); box-shadow: 0 0 0 var(--bg-deep); filter: brightness(1.1); }
   .drop:disabled { opacity: .5; }
   .hint { text-align: center; color: var(--text-dim); font-size: var(--fs-xs); }
-  .leave {
+  .change { min-height: 40px; padding: 0 var(--s-4); border: 2px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font: 800 var(--fs-sm)/1 var(--font); cursor: pointer; }
+  .book-page {
     margin: auto; width: min(360px, calc(100% - 2 * var(--s-4))); padding: var(--s-5); text-align: center;
     border-radius: var(--r-lg); border: 2px solid var(--line); background: var(--surface); color: var(--text);
   }
-  .leave::backdrop { background: rgb(15 13 43 / .75); }
-  .leave h2 { font-size: var(--fs-lg); font-weight: 900; }
-  .leave p { margin-top: var(--s-3); }
-  .leave small { display: inline-block; margin-top: var(--s-2); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.5; }
-  .leave-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-5); }
+  .book-page::backdrop { background: rgb(15 13 43 / .75); }
+  .book-page h2 { font-size: var(--fs-lg); font-weight: 900; }
+  .book-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-5); }
   .book-page { max-height: 80dvh; overflow: auto; touch-action: pan-y; }
   .book-page .pages { text-align: left; }
   .book-page h3 { margin-top: var(--s-4); font-size: var(--fs-md); font-weight: 900; color: var(--accent); }
   .book-page p { margin-top: var(--s-2); font-size: var(--fs-sm); line-height: 1.7; }
-  .quit { width: auto; padding: 0 var(--s-5); }
   /* 横持ちのスマホ: 台を左いっぱい、表示と操作を右に寄せる */
   @media (orientation: landscape) and (max-height: 560px) {
     .game { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 380px); }
+    .game.choosing { display: flex; }
     .stage { grid-area: 1 / 1 / -1 / 2; }
     .topbar, .board, .controls { grid-column: 2; }
     .controls { align-self: end; }
