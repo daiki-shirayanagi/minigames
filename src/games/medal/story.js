@@ -132,8 +132,8 @@ export function settleTrip(p, trip, r = {}) {
   if (sq.goal) {
     if (!r.clear) { p.pos = LAST - 1; out.title = 'あと一歩…'; out.sub = 'もう一度ゴールに挑戦しよう'; return out; }
     const ch = CHAPTERS[p.chapter];
-    out.big = true; out.title = `第${p.chapter + 1}章 クリア!`; out.sub = 'ビッグジュエル出現';
-    out.coins = sq.coins * x;
+    out.big = true; out.title = `第${p.chapter + 1}章 クリア!`; out.coins = sq.coins * x;
+    out.sub = `メダル${out.coins}枚 ＋ ビッグジュエル`;
     out.supply = { jewels: 1, coins: 6, bigs: ch.gem === 'all' ? ['topaz', 'sapphire', 'ruby'] : [ch.gem] };
     p.pos = 0; p.seen = false; p.chapter = (p.chapter + 1) % CHAPTERS.length;
     if (p.chapter === 0) p.tours++;

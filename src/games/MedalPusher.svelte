@@ -42,6 +42,7 @@
   let push = $state.raw(null);         // ボーナスプッシュの演出
   let gift = $state.raw(null);         // ランプの精が届けるジュエル
   let dry = $state(0);                 // 下の台が空の時、ランプの精が来るまでの枚数
+  let reward = $state.raw(null);       // 台に出ている途中のごほうび { from, medals }
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
   let bookDialog;
   let bannerTimer, bumpTimer;
@@ -49,7 +50,7 @@
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; reward = s.reward; },
     gift(g) { gift = g; if (g) banner = null; },
     push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
@@ -182,6 +183,9 @@
     {#if gift}<GenieGift {gift} />{/if}
     {#if dry && !gift}<div class="dry" role="status">🧞 あと<b>{dry}</b>枚でジュエルが届く</div>{/if}
     {#if push}<PushShow show={push} />{/if}
+    {#if reward && !trip && !push && !gift && !lottery && (reward.from || reward.medals)}
+      <div class="reward" role="status">{reward.from || 'ごほうび'}{#if reward.medals}<span>🪙 あと<b>{reward.medals}</b>枚</span>{/if}</div>
+    {/if}
     {#if !trip && !push && (supply.coins || (supply.jewels && !supply.full))}
       <div class="supply" role="status">
         <b>ごほうび</b>
@@ -350,7 +354,7 @@
     animation: pop 1.8s ease-out forwards;
   }
   .banner strong {
-    font-size: clamp(2rem, 9vw, 3.5rem); font-weight: 900; letter-spacing: .04em;
+    font-size: min(3.5rem, 9cqw); font-weight: 900; letter-spacing: .04em;
     color: #fff; -webkit-text-stroke: 2px #3a0d1e;
     text-shadow: 0 0 18px var(--glow), 0 4px 0 #3a0d1e;
   }
@@ -366,12 +370,19 @@
     border-radius: var(--r-pill); border: 2px solid #25e0d0; background: rgba(20, 16, 74, .92); color: #fff; font-size: 14px; font-weight: 800;
   }
   .dry b { margin: 0 3px; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
+  /* 台に出ている途中のごほうび。落ちるメダルを隠さないよう、上の端に細く出す */
+  .reward {
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 16px; white-space: nowrap; pointer-events: none;
+    border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #ffe9a3; font-size: 14px; font-weight: 900;
+  }
+  .reward span { color: #fff; }
+  .reward b { display: inline-block; min-width: 2ch; margin: 0 3px; text-align: center; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
   .supply b { color: #ffe9a3; }
   /* すごろくの画面と重ならないよう、下に出す */
   .touring .banner { top: 84%; }
   .banner.small { --glow: #ffb52e; }
   .banner.big { --glow: #ff2f55; animation-duration: 2.6s; }
-  .banner.big strong { color: #ffd23f; font-size: clamp(2rem, 9.5vw, 4.5rem); }
+  .banner.big strong { color: #ffd23f; font-size: min(4.5rem, 9.5cqw); }
   @keyframes pop {
     0% { transform: translate(-50%, -50%) scale(.3); opacity: 0; }
     12% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
