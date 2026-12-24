@@ -4,7 +4,7 @@
   import { GIFTS } from './jewels.js';
   let { gift } = $props(); // phase: call（せりふ）→ spin（ルーレット）→ hit（決定）→ drop（届ける）
   const says = $derived(
-    gift.phase === 'call' ? 'ジュエルがな〜い!' : gift.phase === 'spin' ? '何個とどけよう？' : gift.phase === 'hit' ? `${gift.n}個 とどけるよ!` : `あと${gift.left}個!`);
+    gift.phase === 'call' ? 'ジュエルがな〜い!' : gift.phase === 'spin' ? '何個とどけよう？' : gift.phase === 'hit' ? `${gift.n}個 とどけるよ!` : (gift.left ? `あと${gift.left}個!` : 'さあ、どうぞ!'));
 </script>
 
 <div class="gift {gift.phase}" role="status" aria-label="ランプの精 {says}">
