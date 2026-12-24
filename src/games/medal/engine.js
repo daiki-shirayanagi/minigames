@@ -674,12 +674,11 @@ export async function createGame(canvas, ui, machineId) {
         audio?.tick(gift.steps);
       }
     } else if (gift.phase === 'hit') { gift.phase = 'drop'; gift.t = 0; } else if (gift.left > 0) {
-      const b = sim.giveJewel(pickJewel(false, machine.weights));
+      const b = sim.spawnBall(pickJewel(false, machine.weights));
       gift.t = b ? 0.5 : 0.2;
       if (b) {
-        const p = b.body.translation();
-        gift.left--; burst(p.x, p.y, p.z, 24, JEWELS[b.kind].color, 2.5, 2); audio?.jewelOut(false);
-        if (!gift.left) gift.t = 0.9;
+        gift.left--; burst(0, C.pusherTop + 0.8, C.laneZ0 + 0.3, 24, JEWELS[b.kind].color, 2.5, 2);
+        if (!gift.left) gift.t = 1.6; // 最後の1個が入口から出てくるまで
       }
     } else { gift = null; lastPayoutT = simTime; save(); }
     showGift();

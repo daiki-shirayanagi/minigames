@@ -312,10 +312,10 @@ export function createSim(RAPIER, hooks = {}) {
     }
     return false; // 空きがなければ次のステップで出し直す
   }
-  // ビッグジュエルは必ず城の入口から出す。扉の奥で作り、壁を抜けるまで前へ歩かせる
+  // ビッグジュエルと、ランプの精が届ける小ジュエルは、城の入口から出す。扉の奥で作り、壁を抜けるまで前へ歩かせる
   sim.spawnBall = (kind) => {
     if (sim.balls.some((b) => b.exiting)) return null; // 前のジュエルが出終わるまで待つ
-    const r = C.ballBig;
+    const r = JEWELS[kind].big ? C.ballBig : C.ballSmall;
     const b = makeBall(kind, 0, C.pusherTop + r + 0.05, C.laneZ0 - r - 0.4);
     b.exiting = true;
     b.col.setCollisionGroups(EXIT_GROUPS);
@@ -407,15 +407,6 @@ export function createSim(RAPIER, hooks = {}) {
   };
   // 開始時にステージへ小ジュエルを置く
   sim.placeJewel = (kind, x, z) => { makeBall(kind, x, 1.2, z); };
-  // 下の台の空いている所へ、上からジュエルを落とす
-  sim.giveJewel = (kind) => {
-    const probe = new RAPIER.Ball(C.ballSmall + 0.05), y = 3;
-    for (let i = 0; i < 12; i++) {
-      const x = rnd(-3.4, 3.4), z = rnd(2.2, 4.8);
-      if (isFree(x, y, probe, { x: 0, y: 0, z: 0, w: 1 }, z)) return makeBall(kind, x, y, z);
-    }
-    return null;
-  };
   // 開始時に台の上へジュエルとメダルを並べる
   sim.fillBonus = (kinds, coins) => {
     const saved = [hooks.payout, hooks.bonusAdd, hooks.bonusFall];
