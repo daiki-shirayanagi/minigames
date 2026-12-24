@@ -28,7 +28,7 @@
     </svg>
     <span class="genie">🧞</span>
     {#each COINS as c}<span class="coin" style="--x:{c.x}px; --y:{c.y}px; animation-delay:{show.again ? c.d - 1.1 : c.d}s">🪙</span>{/each}
-    <div class="get"><small>{show.again ? `${show.chain}連チャン!` : show.rescue ? 'ランプの精の助け!' : 'BONUS PUSH!'}</small><b>{count}<i>枚</i></b></div>
+    <div class="get"><small>{show.again ? `${show.chain}連チャン!` : 'BONUS PUSH!'}</small><b>{count}<i>枚</i></b></div>
   </div>
 {:else}
   <div class="strip {show.phase}ing" class:win={show.phase === 'result' && show.win} role="status">

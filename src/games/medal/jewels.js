@@ -25,6 +25,10 @@ export const JEWELS = {
 // ボーナスプッシュ1回で左の台の奥に落とすメダルの枚数と、同じ枚数でもう1回押せる（連チャン）確率と上限
 export const PUSH_COINS = 15, PUSH_AGAIN = 0.5, PUSH_CHAIN = 10;
 
+// 下の台からジュエルが無くなった時に、ランプの精が届ける数。ルーレットのマスの並び
+export const GIFTS = [{ n: 1, w: 35 }, { n: 3, w: 22 }, { n: 2, w: 33 }, { n: 5, w: 10 }];
+export const pickGift = (rng = Math.random) => pick(GIFTS, rng);
+
 const PINK = [
   { label: '3枚', w: 24, coins: 3 },
   { label: '🗝️', w: 26, key: 1 },
@@ -77,7 +81,8 @@ export function loadPending(saved) {
     coins: int(w?.coins, 0, 5000), push: int(w?.push, 0, 100), tower: int(w?.tower, 0, 100),
     // 進行中だったボーナスプッシュ（盤面に落とし終えたメダルを二重に出さないため、残りの枚数から続ける）
     show: ['show', 'drop', 'push', 'result'].includes(s?.phase)
-      ? { phase: s.phase, chain: Math.max(1, int(s.chain, 1, PUSH_CHAIN)), left: int(s.left, 0, PUSH_COINS), win: s.win === true, rang: true, rescue: s.rescue === true } : null,
+      ? { phase: s.phase, chain: Math.max(1, int(s.chain, 1, PUSH_CHAIN)), left: int(s.left, 0, PUSH_COINS), win: s.win === true, rang: true } : null,
+    dry: int(w?.dry, 0, 100), gift: int(w?.gift, 0, 5), // ランプの精が来るまでに入れた枚数 / 届け終えていないジュエル
     supply: {
       jewels: int(w?.supply?.jewels, 0, 200), coins: int(w?.supply?.coins, 0, 200),
       bigs: Array.isArray(w?.supply?.bigs) ? w.supply.bigs.filter((k) => k === 'any' || JEWELS[k]?.big).slice(0, 20) : [],
