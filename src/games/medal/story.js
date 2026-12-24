@@ -3,7 +3,7 @@
 //   1周が1章。ゴールのミニゲームに勝つと章が終わり、その章の大宝石（ビッグジュエル）が台に現れる。
 //   左の台へのメダルとジュエルの補充、ビッグジュエルの出現は、ここと jewels.js が返す supply だけで起きる。
 //
-// マス: coins 払い出し / push ボーナスプッシュ / jewels 左の台へのジュエル / game ミニゲーム
+// マス: coins 払い出し / push ボーナスプッシュ / jewels 左の台へのジュエル（ごほうびのジュエルはいつも1個。多いとプッシュなしで台からあふれる） / game ミニゲーム
 export const GAMES = {
   cups: { name: '水がめ当て', rule: '宝石が入った水がめを目で追って、選ぼう' },
   stop: { name: '月の門', rule: '光が金色の所に来たら止めよう。真ん中なら大成功' },
@@ -31,11 +31,11 @@ export const CHAPTERS = [
       { text: '旅立ちの町' },
       { coins: 5, text: '市場のおばさんが、せんべつをくれた' },
       { game: 'rub', text: '砂に半分うまったランプを見つけた' },
-      { jewels: 2, text: '砂の中で何かが光っている' },
+      { jewels: 1, text: '砂の中で何かが光っている' },
       { push: 1, text: '追い風だ！ 砂丘をいっきにすべり降りる' },
       { game: 'race', text: '遊牧民のレース大会に出くわした' },
       { coins: 10, text: '迷子の子らくだを送り届けて、お礼をもらった' },
-      { jewels: 3, text: '流れ星のかけらを拾った' },
+      { jewels: 1, text: '流れ星のかけらを拾った' },
       { game: 'cups', text: '水売りが、にやりと笑って勝負をもちかけてきた' },
       { push: 2, text: 'ザフィが大きなくしゃみ！ 突風が吹いた' },
       { coins: 20, text: '古い井戸の底に、メダルの山' },
@@ -48,14 +48,14 @@ export const CHAPTERS = [
     outro: ['泉の精がほほえみ、水の底からサファイアを差し出した。', '南の空に星がもどり、水面いっぱいに映った。'],
     squares: [
       { text: '泉へ続く道' },
-      { jewels: 2, text: '夜つゆが宝石に変わった' },
+      { jewels: 1, text: '夜つゆが宝石に変わった' },
       { coins: 8, text: 'やしの実を割ったら、メダルが出てきた' },
       { game: 'stop', text: '月あかりの橋。光に合わせて渡ろう' },
       { coins: 10, text: '旅の楽団と歌って、おひねりをもらった' },
       { game: 'cards', text: '木かげで、あやしい男がカードを切っている' },
       { push: 1, text: 'クーが水音に気づいて走り出した！' },
       { game: 'cups', text: '泉の番人が、三つの水がめを並べた' },
-      { jewels: 3, text: 'ほたるの群れが、宝石の場所を教えてくれた' },
+      { jewels: 1, text: 'ほたるの群れが、宝石の場所を教えてくれた' },
       { coins: 20, text: '沈んだ舟の中に宝箱があった' },
       { push: 2, text: '泉の水があふれて、流される！' },
       { goal: true, coins: 50, game: 'rub', text: '泉のほとりの銀のランプ。みがいて泉の精を呼ぼう' },
@@ -69,13 +69,13 @@ export const CHAPTERS = [
       { text: '谷の入口' },
       { game: 'cards', text: '見張りの盗賊が、カードで勝負しろと言う' },
       { coins: 10, text: '落とし穴！ 底に誰かのへそくりがあった' },
-      { jewels: 3, text: '盗賊の荷車から宝石がこぼれている' },
+      { jewels: 1, text: '盗賊の荷車から宝石がこぼれている' },
       { game: 'rub', text: 'ザフィがランプの中でねてしまった。起こそう' },
       { push: 1, text: '大岩が転がってきた！ 走れ！' },
       { coins: 15, text: '盗賊の子どもに読み書きを教えて、お礼をもらった' },
       { game: 'race', text: '盗賊たちの、らくだレースにまぎれこんだ' },
       { push: 2, text: 'つり橋が切れる！ 飛びこえろ！' },
-      { jewels: 3, text: '秘密の宝物庫を見つけた' },
+      { jewels: 1, text: '秘密の宝物庫を見つけた' },
       { coins: 30, text: 'ガラムの部屋の前に、メダルが積んである' },
       { goal: true, coins: 60, game: 'cups', text: 'ガラムの早わざ勝負。ルビーのかめを見やぶれ' },
     ],
@@ -86,12 +86,12 @@ export const CHAPTERS = [
     outro: ['星の炉に火がともり、空いっぱいに星があふれ出した！', '「ありがとう、ライラ。きみの旅の話は、星座になって残るよ」', 'クーが、次の道のほうへ鼻を向けている。旅はまだ続きそうだ。'],
     squares: [
       { text: '雲のきざはし' },
-      { jewels: 3, text: '雲をちぎると、中から宝石が出てきた' },
+      { jewels: 1, text: '雲をちぎると、中から宝石が出てきた' },
       { game: 'stop', text: '空とぶじゅうたんに、うまく飛び乗ろう' },
       { coins: 15, text: '雲の上の茶屋で、福引きに当たった' },
       { push: 1, text: 'じゅうたんが、全速力で飛び出した！' },
       { game: 'race', text: '天馬ならぬ、天らくだのレースが始まる' },
-      { jewels: 3, text: '星の子どもたちが、宝石を分けてくれた' },
+      { jewels: 1, text: '星の子どもたちが、宝石を分けてくれた' },
       { game: 'cups', text: '宮殿の門番は、いたずら好きの双子' },
       { coins: 30, text: '王さまの間で、旅のほうびをもらった' },
       { game: 'cards', text: '月の女王が、カードのお相手をお望みだ' },
@@ -120,6 +120,8 @@ export function planTrip(p, kind, rng = Math.random) {
 }
 
 export const noSupply = () => ({ jewels: 0, coins: 0, bigs: [] });
+// 左の台に足すものの説明
+export const supplyText = (s) => `左の台に ジュエル${s.jewels}個${s.coins ? `＋メダル${s.coins}枚` : ''}`;
 export const outcome = () => ({ coins: 0, push: 0, tower: 0, title: '', sub: '', big: false, supply: noSupply() });
 
 // 旅の結果を p に反映し、払い出す内容を返す。r: ミニゲームの結果 { clear, great, skip }
@@ -132,7 +134,7 @@ export function settleTrip(p, trip, r = {}) {
     const ch = CHAPTERS[p.chapter];
     out.big = true; out.title = `第${p.chapter + 1}章 クリア!`; out.sub = 'ビッグジュエル出現';
     out.coins = sq.coins * x;
-    out.supply = { jewels: 4, coins: 6, bigs: ch.gem === 'all' ? ['topaz', 'sapphire', 'ruby'] : [ch.gem] };
+    out.supply = { jewels: 1, coins: 6, bigs: ch.gem === 'all' ? ['topaz', 'sapphire', 'ruby'] : [ch.gem] };
     p.pos = 0; p.seen = false; p.chapter = (p.chapter + 1) % CHAPTERS.length;
     if (p.chapter === 0) p.tours++;
     return out;
@@ -140,11 +142,11 @@ export function settleTrip(p, trip, r = {}) {
   if (sq.game) {
     if (!r.clear) { out.title = r.skip ? '先を急いだ' : 'ざんねん…'; return out; }
     out.title = r.great ? '大成功!' : 'クリア!'; out.big = !!r.great;
-    out.supply = { jewels: 3 * x, coins: 4, bigs: r.great ? ['any'] : [] };
-    out.sub = r.great ? 'ビッグジュエル出現' : `左の台にジュエル +${out.supply.jewels}`;
+    out.supply = { jewels: 1, coins: 4, bigs: r.great ? ['any'] : [] };
+    out.sub = r.great ? `ビッグジュエル出現 ／ ${supplyText(out.supply)}` : supplyText(out.supply);
   } else if (sq.jewels) {
-    out.supply = { jewels: sq.jewels * x, coins: 3, bigs: [] };
-    out.title = `ジュエル +${out.supply.jewels}`; out.sub = '左の台に追加';
+    out.supply = { jewels: sq.jewels, coins: 3, bigs: [] };
+    out.title = 'ジュエル獲得!'; out.sub = supplyText(out.supply);
   } else if (sq.push) {
     out.push = sq.push; out.title = `BONUS PUSH ×${sq.push}`;
   } else if (sq.coins) {
@@ -169,8 +171,10 @@ export function questPayout(p, combo) {
   q.n = d.combo ? combo : q.n + 1;
   if (q.n < d.goal) return null;
   p.stamps++;
-  const supply = { jewels: 2, coins: 3, bigs: [] };
-  if (p.stamps >= STAMPS) { p.stamps = 0; supply.bigs.push('any'); }
+  // メダルを落とすだけで達成するので、左の台へのメダルは付けない（きっかけなしで増えたように見える）
+  const supply = { jewels: 1, coins: 0, bigs: [], push: 0 };
+  // 左の台がいっぱいのまま補充が止まらないよう、プッシュも付ける
+  if (p.stamps >= STAMPS) { p.stamps = 0; supply.bigs.push('any'); supply.push = 1; }
   p.quest = { type: (q.type + 1) % QUESTS.length, n: 0, left: 0, rest: QUEST_REST };
   return supply;
 }

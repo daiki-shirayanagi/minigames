@@ -3,14 +3,14 @@
 //   小ジュエル: 落とすと色ごとの抽選
 //     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギが7本たまるとメダルタワー
 //     イエロー … キャラバンすごろく（story.js）
-//     グリーン … キャラバンすごろく。ごほうびが2倍
+//     グリーン … キャラバンすごろく。払い出しの枚数が2倍
 //     パープル … ボーナスプッシュ（左の台の押し板が大きく動き、小ジュエルをまとめて落とす）
 //   ビッグジュエル: 落とすとジャックポット
 //     ルビー     … 右の円盤抽選で RED JP / 半分 / メダルタワー など
 //     サファイア … BLUE JP の枚数をそのまま獲得
 //     トパーズ   … すごろくの今のマスの枚数 × 倍率 + 30。倍率は右の円盤抽選
 
-import { CHAPTERS, LAST, QUESTS, STAMPS, pick, squareAt, outcome } from './story.js';
+import { CHAPTERS, LAST, QUESTS, STAMPS, pick, squareAt, outcome, supplyText } from './story.js';
 
 export const JEWELS = {
   pink: { big: false, color: '#ff2f9a', weight: 38 },
@@ -30,7 +30,7 @@ const PINK = [
   { label: '3枚', w: 32, coins: 3 },
   { label: '🗝️', w: 26, key: 1 },
   { label: '8枚', w: 14, coins: 8 },
-  { label: '💎×3', w: 18, jewels: 3 },
+  { label: '💎', w: 18, jewels: 1 },
   { label: 'PUSH', w: 10, push: 1 },
 ];
 const RED = [
@@ -132,7 +132,7 @@ export function resolve(p, kind, cell) {
     return out;
   }
   if (cell.tower) { out.tower = 1; out.big = true; out.title = 'メダルタワー!'; return out; }
-  if (cell.jewels) { out.supply = { jewels: cell.jewels, coins: 3, bigs: [] }; out.title = `ジュエル +${cell.jewels}`; out.sub = '左の台に追加'; return out; }
+  if (cell.jewels) { out.supply = { jewels: cell.jewels, coins: 0, bigs: [] }; out.title = 'ジュエル獲得!'; out.sub = supplyText(out.supply); return out; }
   if (cell.push) { out.push = cell.push; out.title = 'BONUS PUSH!'; return out; }
   medals(cell.coins);
   return out;

@@ -32,16 +32,17 @@
   let lottery = $state(null);
   let chapter = $state(0), tours = $state(0), stamps = $state(0), quest = $state({ type: 0, n: 0, left: 0 });
   let trip = $state.raw(null);         // すごろくの旅（Caravan.svelte が進める）
+  let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
   let questMsg = $state('');           // 依頼を達成した時の知らせ
   let questTimer, bookDialog;
   let bannerTimer, bumpTimer;
   let leaveDialog;
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; stamps = s.stamps; quest = s.quest; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; stamps = s.stamps; quest = s.quest; supply = s.supply; },
     trip(t) { trip = t; if (t) banner = null; },
     questClear(got) {
-      questMsg = got.bigs.length ? '達成! ビッグジュエル出現' : '達成! 左の台に補充';
+      questMsg = got.bigs.length ? '達成! ビッグジュエル＋プッシュ' : '達成! 左の台にジュエル1個';
       clearTimeout(questTimer);
       questTimer = setTimeout(() => (questMsg = ''), 2200);
     },
@@ -168,6 +169,12 @@
         <button onclick={() => api?.debug.credits(100)}>+100枚</button>
         <button onclick={() => api?.debug.supply()}>補充</button>
         <button onclick={() => api?.debug.goto((chapter + 1) % CHAPTERS.length, 0)}>次の章</button>
+      </div>
+    {/if}
+    {#if !trip && (supply.jewels || supply.coins)}
+      <div class="supply" role="status">
+        <b>{supply.jewels && supply.full && !supply.coins ? 'プッシュ待ち' : 'ごほうび'}</b>
+        {#if supply.jewels}<span>💎{supply.jewels}</span>{/if}{#if supply.coins}<span>🪙{supply.coins}</span>{/if}
       </div>
     {/if}
     {#if trip}{#key trip}<Caravan {trip} {credits} />{/key}{/if}
@@ -338,6 +345,12 @@
     text-shadow: 0 0 18px var(--glow), 0 4px 0 #3a0d1e;
   }
   .banner span { font-weight: 800; font-size: var(--fs-md); color: #fff; background: rgba(15,13,43,.7); padding: 2px 12px; border-radius: var(--r-pill); }
+  /* 左の台の上に、これから届くごほうびを出す */
+  .supply {
+    position: absolute; left: 8px; top: 42%; display: flex; gap: 6px; padding: 4px 10px; pointer-events: none;
+    border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #fff; font-size: 13px; font-weight: 900;
+  }
+  .supply b { color: #ffe9a3; }
   /* すごろくの画面と重ならないよう、下に出す */
   .touring .banner { top: 84%; }
   .banner.small { --glow: #ffb52e; }
