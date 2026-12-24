@@ -253,9 +253,7 @@
   .tnext { position: absolute; inset: 0; border: 0; background: none; cursor: pointer; width: 100%; }
   .place { position: absolute; top: calc(var(--safe-t) + 16px); left: 16px; background: #2b1a10cc; color: #ffe9c0; font-size: 13px; font-weight: 800; border-radius: 999px; padding: 6px 14px; animation: cf-plin .6s ease-out; max-width: 60%; pointer-events: none; }
   .skip { position: absolute; top: calc(var(--safe-t) + 10px); right: 12px; min-height: 40px; background: #0006; color: #fff; box-shadow: none; font-size: 12px; padding: 0 12px; }
-  .cast { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 158px); transform: translateX(-50%); width: min(100%, 520px); height: 170px; pointer-events: none; }
-  .ch { position: absolute; bottom: 0; transition: filter .25s, transform .25s; filter: drop-shadow(0 3px 0 #0003); } .ch.r { right: 20px; animation: cf-chin .3s ease-out; } .ch.l { left: 16px; }
-  .ch.dim { filter: brightness(.62); transform: scale(.94); transform-origin: bottom; }
+  .cast { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 150px); transform: translateX(-50%); width: min(100%, 560px); height: min(48%, 380px); pointer-events: none; } .cast canvas { display: block; width: 100%; height: 100%; }
   .tbox { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 14px); width: min(calc(100% - 20px), 540px); height: 146px; background: #fffaf0f5; border-radius: 20px; padding: 22px 20px 14px; box-shadow: 0 5px 0 #2e1b10; pointer-events: none; }
   .tbox p { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.7; } .tbox .rest { visibility: hidden; }
   .tbox.nar { background: #2b1a10ec; color: #fff3dc; }
@@ -269,5 +267,4 @@
 }
 @keyframes cf-hotp { to { transform: translate(-50%, -115%); } }
 @keyframes cf-plin { from { opacity: 0; transform: translateX(-20px); } }
-@keyframes cf-chin { from { opacity: 0; transform: translateX(24px); } }
 .cafe .top .clock > span { white-space: nowrap; }
