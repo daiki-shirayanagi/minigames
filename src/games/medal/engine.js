@@ -7,7 +7,7 @@ import { createShop } from './shop3d.js';
 import { mergeStatic } from './merge.js';
 import { createSim, useMachine, C, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth } from './physics.js';
 import { createAudio } from './audio.js';
-import { JEWELS, pickJewel, newProgress, loadPending, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_CHAIN } from './jewels.js';
+import { JEWELS, pickJewel, newProgress, loadPending, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_CHAIN, GIFTS, pickGift } from './jewels.js';
 import { planTrip, settleTrip } from './story.js';
 import { machineOf } from './machines.js';
 import { START_CREDITS, loadCredits, saveCredits, loadMachine, saveMachine } from './save.js';
@@ -17,7 +17,7 @@ const MAX_COINS = 1400;
 const BEST_KEY = 'medal-best', PURSE_KEY = 'medal-purse';
 const DISC_VIEW_TOP = 88;    // 円盤の拡大表示の上端（px）
 const BONUS_JEWELS = 10;     // ボーナスプッシャーの台に載せる小ジュエルの数
-const RESCUE_DROPS = 20;     // ステージに小ジュエルがないままこの枚数を投入したら、ランプの精が1回プッシュしてくれる
+const GIFT_DROPS = 10;       // 下の台にジュエルがないままこの枚数を投入したら、ランプの精がジュエルを届ける
 const MAX_SMALL = 26;        // 小ジュエルが台全体でこの数になったら、補充を待たせる
 const rnd = (a, b) => a + Math.random() * (b - a);
 const store = {
@@ -424,8 +424,8 @@ export async function createGame(canvas, ui, machineId) {
       pending: {
         lots: lot ? [lot.kind, ...lotQueue] : [...lotQueue],
         coins: sim.bonusQueue.length, push: pushWant, tower: towerWant + (sim.towerBusy() ? 1 : 0),
-        show: show && { phase: show.phase, chain: show.chain, left: show.left, win: show.win, rescue: show.rescue },
-        supply,
+        show: show && { phase: show.phase, chain: show.chain, left: show.left, win: show.win },
+        supply, dry, gift: gift?.left ?? 0,
       },
     });
     store.set(PURSE_KEY, JSON.stringify(purse));
@@ -433,6 +433,7 @@ export async function createGame(canvas, ui, machineId) {
   const onHide = () => { if (document.visibilityState === 'hidden') save(); };
   const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
     supply: { jewels: supply.jewels, coins: supply.coins, full },
+    dry: empty ? GIFT_DROPS - dry : 0, // ランプの精が来るまでの枚数。0 なら出さない
   });
   let purseKey = '';
   function emitPurse() {
@@ -583,16 +584,14 @@ export async function createGame(canvas, ui, machineId) {
     }
   }
   // ---------- ボーナスプッシュ: 獲得メダルの演出 → 台の奥へ落とす → 押しながら連チャン抽選 ----------
-  let rescue = false; // 次のプッシュはランプの精の助け
   let pushWant = 0, show = null; // 残りの回数 / 進行中の1回
-  const showPush = () => ui.push(show && { phase: show.phase, n: PUSH_COINS, left: show.left, chain: show.chain, again: show.chain > 1, rescue: show.rescue, win: show.win });
+  const showPush = () => ui.push(show && { phase: show.phase, n: PUSH_COINS, left: show.left, chain: show.chain, again: show.chain > 1, win: show.win });
   const pushPhase = (phase, t) => { show.phase = phase; show.t = t; showPush(); };
   function updatePush(dt) {
     if (!show) {
-      if (!pushWant || lot || lotWait > 0) return;
+      if (!pushWant || lot || gift || lotWait > 0) return;
       pushWant--;
-      show = { chain: 1, left: PUSH_COINS, win: false, rang: false, rescue };
-      rescue = false;
+      show = { chain: 1, left: PUSH_COINS, win: false, rang: false };
       audio?.jewelOut(true);
       pushPhase('show', 3);
       return;
@@ -622,19 +621,54 @@ export async function createGame(canvas, ui, machineId) {
       else { show = null; showPush(); save(); }
     }
   }
-  // ジュエルは落とした時のごほうびでしか増えないので、ステージから無くなったまま遊びが止まらないようにする
-  let dry = 0;
+  // ---------- ランプの精の助け: 下の台からジュエルが無くなったら、メダルを何枚か入れると届けに来る ----------
+  // ジュエルは落とした時のごほうびでしか増えないので、無くなったまま遊びが止まらないようにする
+  let dry = pending.dry, gift = null, empty = false;
+  const showGift = () => ui.gift(gift && { phase: gift.phase, at: gift.at, n: gift.n, left: gift.left });
+  // 下の台にジュエルがなく、これから落ちてくる当てもない
+  const isEmpty = () => !gift && !show && !pushWant && !lot && !lotQueue.length && !supply.bigs.length && !sim.balls.some((b) => !b.upper);
+  function updateEmpty() {
+    const e = isEmpty();
+    if (e === empty) return;
+    empty = e;
+    if (!e) dry = 0;
+    emit();
+  }
   function helpWhenDry() {
-    const busy = show || pushWant || lot || lotQueue.length || sim.balls.some((b) => !b.big && !b.upper);
-    dry = busy ? 0 : dry + 1;
-    if (dry < RESCUE_DROPS) return;
-    dry = 0; pushWant++; rescue = true;
-    addSupply({ jewels: 1, coins: 0, bigs: [] });
+    if (!empty || ++dry < GIFT_DROPS) return;
+    dry = 0;
+    callGenie();
+  }
+  function callGenie() {
+    const hit = pickGift(), n = GIFTS[hit].n;
+    // 当たりのマスでちょうど止まるコマ数
+    gift = { phase: 'call', t: 1.9, at: 0, steps: GIFTS.length * 4 + hit, n, left: n };
+    audio?.ballSpawn(true);
+    showGift(); updateEmpty(); save();
+  }
+  function updateGift(dt) {
+    if (!gift || (gift.t -= dt) > 0) return;
+    if (gift.phase === 'call') { gift.phase = 'spin'; gift.t = 0.1; } else if (gift.phase === 'spin') {
+      if (gift.steps === 0) { gift.phase = 'hit'; gift.t = 1.2; audio?.lotteryHit(); } else {
+        gift.steps--; gift.at = (gift.at + 1) % GIFTS.length;
+        gift.t = 0.06 + (gift.steps < 7 ? (7 - gift.steps) * 0.045 : 0) + (gift.steps ? 0 : 0.3);
+        audio?.tick(gift.steps);
+      }
+    } else if (gift.phase === 'hit') { gift.phase = 'drop'; gift.t = 0; } else if (gift.left > 0) {
+      const b = sim.giveJewel(pickJewel(false, machine.weights));
+      gift.t = b ? 0.5 : 0.2;
+      if (b) {
+        const p = b.body.translation();
+        gift.left--; burst(p.x, p.y, p.z, 24, JEWELS[b.kind].color, 2.5, 2); audio?.jewelOut(false);
+        if (!gift.left) gift.t = 0.9;
+      }
+    } else { gift = null; lastPayoutT = simTime; save(); }
+    showGift();
   }
   function updateLottery(dt) {
     if (lotWait > 0) lotWait -= dt;
     if (!lot) {
-      if (lotQueue.length && lotWait <= 0 && !pushWant && !show) startLottery(lotQueue.shift());
+      if (lotQueue.length && lotWait <= 0 && !pushWant && !show && !gift) startLottery(lotQueue.shift());
       return;
     }
     if (lot.trip) return; // すごろくが終わるのを待つ
@@ -687,6 +721,7 @@ export async function createGame(canvas, ui, machineId) {
   towerWant += pending.tower;
   addSupply(pending.supply);
   if (pending.show) { show = pending.show; if (show.phase === 'push') sim.queuePush(1); pushPhase(show.phase, show.phase !== 'show' ? 0 : show.chain > 1 ? 1.7 : 3); }
+  if (pending.gift) { gift = { phase: 'drop', t: 0.5, at: GIFTS.findIndex((g) => g.n === pending.gift), n: pending.gift, left: pending.gift }; showGift(); }
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', onHide);
 
@@ -852,6 +887,8 @@ export async function createGame(canvas, ui, machineId) {
 
     updateSupply(dt);
     updatePush(dt);
+    updateGift(dt);
+    updateEmpty();
     updateLottery(dt);
     updateTowerWant();
 
@@ -879,7 +916,7 @@ export async function createGame(canvas, ui, machineId) {
     if (comboT > 0) comboT -= dt;
 
     // ゲームオーバー判定: クレジット0、抽選や演出が残っていない、しばらく払い出しなし（ステージのジュエルは残っていてよい）
-    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !lot && !lotQueue.length && !pushWant && !show && !towerWant && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
+    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !lot && !lotQueue.length && !pushWant && !show && !gift && !towerWant && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
         !sim.balls.some((b) => b.exiting) &&
         sim.coins.every((c) => !c.locked) && simTime - lastPayoutT > 8) {
       state.over = true; emit();
@@ -996,6 +1033,7 @@ export async function createGame(canvas, ui, machineId) {
       win: (kind) => { ensureAudio(); lotQueue.push(kind); },
       supply: () => { ensureAudio(); addSupply({ jewels: 1, coins: 3, bigs: ['any'] }); },
       goto: (chapter, pos) => { Object.assign(progress, { chapter, pos, seen: pos > 0 }); emit(); },
+      genie: () => { ensureAudio(); if (!gift) callGenie(); },
       push: () => { ensureAudio(); pushWant++; },
       tower: () => { ensureAudio(); towerWant++; },
       bonus: (n) => { ensureAudio(); sim.queueBonus(n); },

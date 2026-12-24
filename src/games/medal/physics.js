@@ -407,6 +407,15 @@ export function createSim(RAPIER, hooks = {}) {
   };
   // 開始時にステージへ小ジュエルを置く
   sim.placeJewel = (kind, x, z) => { makeBall(kind, x, 1.2, z); };
+  // 下の台の空いている所へ、上からジュエルを落とす
+  sim.giveJewel = (kind) => {
+    const probe = new RAPIER.Ball(C.ballSmall + 0.05), y = 3;
+    for (let i = 0; i < 12; i++) {
+      const x = rnd(-3.4, 3.4), z = rnd(2.2, 4.8);
+      if (isFree(x, y, probe, { x: 0, y: 0, z: 0, w: 1 }, z)) return makeBall(kind, x, y, z);
+    }
+    return null;
+  };
   // 開始時に台の上へジュエルとメダルを並べる
   sim.fillBonus = (kinds, coins) => {
     const saved = [hooks.payout, hooks.bonusAdd, hooks.bonusFall];

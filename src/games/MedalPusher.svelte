@@ -4,6 +4,7 @@
 
   import { JEWELS } from './medal/jewels.js';
   import { CHAPTERS, squareLabel } from './medal/story.js';
+  import GenieGift from './medal/GenieGift.svelte';
   import PushShow from './medal/PushShow.svelte';
   import Caravan from './medal/Caravan.svelte';
   import MachineSelect from './medal/MachineSelect.svelte';
@@ -39,6 +40,8 @@
   let chapter = $state(0), tours = $state(0);
   let trip = $state.raw(null);         // すごろくの旅（Caravan.svelte が進める）
   let push = $state.raw(null);         // ボーナスプッシュの演出
+  let gift = $state.raw(null);         // ランプの精が届けるジュエル
+  let dry = $state(0);                 // 下の台が空の時、ランプの精が来るまでの枚数
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
   let bookDialog;
   let bannerTimer, bumpTimer;
@@ -46,7 +49,8 @@
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; },
+    gift(g) { gift = g; if (g) banner = null; },
     push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
     lottery(l) { lottery = l; if (l) banner = null; },
@@ -72,7 +76,7 @@
       dead = true; stop = () => {};
       ro?.disconnect(); api?.dispose(); api = null;
       clearTimeout(bannerTimer);
-      trip = push = lottery = banner = shop = null; holding = dbg = false;
+      trip = push = gift = lottery = banner = shop = null; holding = dbg = false;
     };
     import('./medal/engine.js')
       .then(({ createGame }) => createGame(canvas, { ...ui, cancelled: () => dead }, id))
@@ -155,7 +159,7 @@
     </div>
   </div>
 
-  <div class="stage" class:touring={trip || push} bind:this={wrap}>
+  <div class="stage" class:touring={trip || push || gift} bind:this={wrap}>
     <canvas bind:this={canvas}></canvas>
     {#if loading}<div class="cover"><p>宮殿の扉をひらいています…</p></div>{/if}
     {#if error}<div class="cover"><p>読み込みに失敗しました<br /><small>{error}</small></p></div>{/if}
@@ -163,6 +167,7 @@
       <div class="debug">
         <button onclick={() => api?.debug.tower()}>タワー</button>
         <button onclick={() => api?.debug.push()}>プッシュ</button>
+        <button onclick={() => api?.debug.genie()}>ランプの精</button>
         {#each Object.entries(JEWELS) as [kind, j]}
           <button style="border-color:{j.color}" onclick={() => api?.debug.win(kind)}>{kind}</button>
         {/each}
@@ -174,6 +179,8 @@
         <button onclick={() => api?.debug.goto((chapter + 1) % CHAPTERS.length, 0)}>次の章</button>
       </div>
     {/if}
+    {#if gift}<GenieGift {gift} />{/if}
+    {#if dry && !gift}<div class="dry" role="status">🧞 あと<b>{dry}</b>枚でジュエルが届く</div>{/if}
     {#if push}<PushShow show={push} />{/if}
     {#if !trip && !push && (supply.coins || (supply.jewels && !supply.full))}
       <div class="supply" role="status">
@@ -353,6 +360,12 @@
     position: absolute; left: 8px; top: 42%; display: flex; gap: 6px; padding: 4px 10px; pointer-events: none;
     border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #fff; font-size: 13px; font-weight: 900;
   }
+  /* 下の台にジュエルがない時の案内 */
+  .dry {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 5px 16px; white-space: nowrap; pointer-events: none;
+    border-radius: var(--r-pill); border: 2px solid #25e0d0; background: rgba(20, 16, 74, .92); color: #fff; font-size: 14px; font-weight: 800;
+  }
+  .dry b { margin: 0 3px; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
   .supply b { color: #ffe9a3; }
   /* すごろくの画面と重ならないよう、下に出す */
   .touring .banner { top: 84%; }
