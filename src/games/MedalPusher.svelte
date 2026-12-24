@@ -3,7 +3,8 @@
   import { onMount, tick } from 'svelte';
 
   import { JEWELS } from './medal/jewels.js';
-  import { CHAPTERS, squareLabel } from './medal/story.js';
+  import { CHAPTERS, LAST, squareLabel } from './medal/story.js';
+  import RoadMap from './medal/RoadMap.svelte';
   import GenieGift from './medal/GenieGift.svelte';
   import PushShow from './medal/PushShow.svelte';
   import Caravan from './medal/Caravan.svelte';
@@ -44,7 +45,10 @@
   let dry = $state(0);                 // 下の台が空の時、ランプの精が来るまでの枚数
   let reward = $state.raw(null);       // 台に出ている途中のごほうび { from, medals }
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
-  let bookDialog;
+  let bookDialog, mapDialog = $state();
+  let mapOpen = $state(false);
+  const read = (d) => { release(); api?.setReading(true); d.showModal(); };
+  const readEnd = () => { mapOpen = false; api?.setReading(false); };
   let bannerTimer, bumpTimer;
   let yen = $state(0), nextMin = $state(30); // 持っているお金と、次にもらえるまでの分
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
@@ -109,7 +113,7 @@
   function toggleMute() { muted = !muted; store.set('medal-muted', muted ? '1' : '0'); api?.setMuted(muted); }
 
   function onkeydown(e) {
-    if (!machine || bookDialog.open) return; // ダイアログのボタンの操作に使う
+    if (!machine || bookDialog.open || mapDialog.open) return; // ダイアログのボタンの操作に使う
     if (e.target.closest?.('button:not(.drop), a')) return; // ほかのボタンの操作に使う
     if (e.code === 'Space' || e.key === 'Enter') {
       e.preventDefault();
@@ -148,15 +152,15 @@
       </span>
     </div>
     <div class="road">
-      <button class="book" onclick={() => bookDialog.showModal()} aria-label="物語を読む">📖</button>
-      <ol class="track" aria-label="キャラバンすごろく 第{chapter + 1}章 {CHAPTERS[chapter].title}">
+      <button class="book" onclick={() => read(bookDialog)} aria-label="物語を読む">📖</button>
+      <button class="track" disabled={!!trip || !!shop || loading} onclick={() => { mapOpen = true; read(mapDialog); }} aria-label="すごろくの全体マップを開く。第{chapter + 1}章 {CHAPTERS[chapter].title}、ゴールまであと{LAST - pos}マス">
         {#each CHAPTERS[chapter].squares as sq, i}
-          <li class:here={i === pos} class:push={sq.push} class:mini={sq.game} class:goal={sq.goal}>
+          <span class="cell" class:here={i === pos} class:push={sq.push} class:mini={sq.game} class:goal={sq.goal}>
             {#if i === pos}<span class="camel">🐪</span>{/if}
             <span class="sq">{squareLabel(sq)}</span>
-          </li>
+          </span>
         {/each}
-      </ol>
+      </button>
     </div>
   </div>
 
@@ -240,7 +244,7 @@
     <button class="change" onclick={choose}>🎰 台をかえる（{machine.name}）</button>
   </div>
 
-  <dialog class="book-page" bind:this={bookDialog} aria-labelledby="book-title">
+  <dialog class="book-page" bind:this={bookDialog} aria-labelledby="book-title" onclose={readEnd}>
     <h2 id="book-title">ライラとクーの旅</h2>
     <div class="pages">
       {#each CHAPTERS as c, i}
@@ -253,6 +257,10 @@
       {#if tours}<p><small>旅を終えた回数 {tours}</small></p>{/if}
     </div>
     <div class="book-act"><button class="btn" onclick={() => bookDialog.close()}>閉じる</button></div>
+  </dialog>
+
+  <dialog class="map-page" bind:this={mapDialog} aria-label="すごろくの全体マップ" onclose={readEnd} onclick={(e) => e.target === mapDialog && mapDialog.close()}>
+    {#if mapOpen}<RoadMap {chapter} {pos} {tours} close={() => mapDialog.close()} />{/if}
   </dialog>
   {/if}
 </div>
@@ -296,16 +304,17 @@
   .keys i.got { opacity: 1; filter: none; }
   .road { display: flex; align-items: center; gap: 6px; }
   .book { width: 34px; height: 32px; margin: -6px 0; flex: none; padding: 0; border: 0; background: none; font-size: 20px; cursor: pointer; }
-  .track { flex: 1; min-width: 0; display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
-  .track li {
+  .track { flex: 1; min-width: 0; display: flex; gap: 2px; margin: -8px 0; padding: 8px 0; border: 0; background: none; font: inherit; cursor: pointer; }
+  .track:disabled { cursor: default; }
+  .track .cell {
     position: relative; flex: 1; min-width: 0; height: 26px; display: grid; place-items: center;
-    border-radius: 6px; background: #14206b; color: #ffe9a3; font-size: 12px; font-weight: 900;
+    border-radius: 6px; background: #14206b; color: #ffe9a3; font-size: 11px; letter-spacing: -.03em; font-weight: 900;
     box-shadow: inset 0 0 0 1px rgba(240, 190, 74, .45);
   }
-  .track li.mini { background: #0b7f86; }
-  .track li.push { background: #6a2bc0; color: #fff; }
-  .track li.goal { background: #f0be4a; color: #3a0d1e; }
-  .track li.here { box-shadow: 0 0 0 2px #ffe9a3, 0 0 12px #ffd23f; }
+  .track .cell.mini { background: #0b7f86; }
+  .track .cell.push { background: #6a2bc0; color: #fff; }
+  .track .cell.goal { background: #f0be4a; color: #3a0d1e; }
+  .track .cell.here { box-shadow: 0 0 0 2px #ffe9a3, 0 0 12px #ffd23f; }
   .camel { position: absolute; top: -13px; left: 50%; transform: translateX(-50%) scaleX(-1); font-size: 17px; line-height: 1; }
   .lottery {
     position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
@@ -408,7 +417,11 @@
     margin: auto; width: min(360px, calc(100% - 2 * var(--s-4))); padding: var(--s-5); text-align: center;
     border-radius: var(--r-lg); border: 2px solid var(--line); background: var(--surface); color: var(--text);
   }
-  .book-page::backdrop { background: rgb(15 13 43 / .75); }
+  .map-page {
+    margin: auto; width: min(460px, calc(100% - 16px)); max-height: calc(100dvh - 16px); padding: 0; overflow: hidden auto; touch-action: pan-y;
+    border-radius: var(--r-md); border: 3px solid #f0be4a; background: #2a0d3f; color: #fff;
+  }
+  .book-page::backdrop, .map-page::backdrop { background: rgb(15 13 43 / .75); }
   .book-page h2 { font-size: var(--fs-lg); font-weight: 900; }
   .book-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-5); }
   .book-page { max-height: 80dvh; overflow: auto; touch-action: pan-y; }
@@ -417,6 +430,7 @@
   .book-page p { margin-top: var(--s-2); font-size: var(--fs-sm); line-height: 1.7; }
   /* 横持ちのスマホ: 台を左いっぱい、表示と操作を右に寄せる */
   @media (orientation: landscape) and (max-height: 560px) {
+    .map-page { width: min(700px, calc(100% - 16px)); }
     .game { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 380px); }
     .game.choosing { display: flex; }
     .stage { grid-area: 1 / 1 / -1 / 2; }

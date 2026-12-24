@@ -600,12 +600,13 @@ export async function createGame(canvas, ui, machineId) {
     }
   }
   // ---------- ボーナスプッシュ: 獲得メダルの演出 → 台の奥へ落とす → 押しながら連チャン抽選 ----------
+  let reading = false; // 全体マップや物語の本を開いている間は、その裏で演出や抽選を始めない
   let pushWant = 0, show = null; // 残りの回数 / 進行中の1回
   const showPush = () => ui.push(show && { phase: show.phase, n: PUSH_COINS, left: show.left, chain: show.chain, again: show.chain > 1, win: show.win });
   const pushPhase = (phase, t) => { show.phase = phase; show.t = t; showPush(); };
   function updatePush(dt) {
     if (!show) {
-      if (!pushWant || lot || gift || lotWait > 0 || rewarding()) return;
+      if (!pushWant || lot || gift || lotWait > 0 || rewarding() || reading) return;
       pushWant--;
       show = { chain: 1, left: PUSH_COINS, win: false, rang: false };
       audio?.jewelOut(true);
@@ -686,7 +687,7 @@ export async function createGame(canvas, ui, machineId) {
   function updateLottery(dt) {
     if (lotWait > 0) lotWait -= dt;
     if (!lot) {
-      if (lotQueue.length && lotWait <= 0 && !pushWant && !show && !gift && !rewarding()) startLottery(lotQueue.shift());
+      if (lotQueue.length && lotWait <= 0 && !pushWant && !show && !gift && !rewarding() && !reading) startLottery(lotQueue.shift());
       return;
     }
     if (lot.trip) return; // すごろくが終わるのを待つ
@@ -1031,6 +1032,7 @@ export async function createGame(canvas, ui, machineId) {
     drop,
     setHold(v) { hold = v; holdT = 0; if (v) ensureAudio(); },
     setMuted(v) { muted = v; audio?.setMuted(v); },
+    setReading(v) { reading = v; },
     resize,
     openShop, buy,
     closeShop() { if (shop?.phase === 'menu') shop.end(); },

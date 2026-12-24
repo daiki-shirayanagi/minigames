@@ -31,15 +31,19 @@ export const CHAPTERS = [
       { text: '旅立ちの町' },
       { coins: 5, text: '市場のおばさんが、せんべつをくれた' },
       { game: 'rub', text: '砂に半分うまったランプを見つけた' },
+      { coins: 8, text: '砂丘のてっぺんで、落とし物の財布を届けた' },
       { jewels: 1, text: '砂の中で何かが光っている' },
       { push: 1, text: '追い風だ！ 砂丘をいっきにすべり降りる' },
       { game: 'race', text: '遊牧民のレース大会に出くわした' },
+      { game: 'cards', text: 'たき火を囲む隊商が、カード遊びに誘ってきた' },
       { coins: 10, text: '迷子の子らくだを送り届けて、お礼をもらった' },
       { jewels: 1, text: '流れ星のかけらを拾った' },
       { game: 'cups', text: '水売りが、にやりと笑って勝負をもちかけてきた' },
+      { jewels: 1, text: 'クーが砂を掘ると、宝石が出てきた' },
       { push: 2, text: 'ザフィが大きなくしゃみ！ 突風が吹いた' },
       { coins: 20, text: '古い井戸の底に、メダルの山' },
-      { goal: true, coins: 40, game: 'stop', text: '砂に立つ月の門。月の光がそろう一瞬をねらえ' },
+      { game: 'rub', text: '砂嵐の跡から、もうひとつランプが顔を出した' },
+      { goal: true, coins: 50, game: 'stop', text: '砂に立つ月の門。月の光がそろう一瞬をねらえ' },
     ],
   },
   {
@@ -50,15 +54,19 @@ export const CHAPTERS = [
       { text: '泉へ続く道' },
       { jewels: 1, text: '夜つゆが宝石に変わった' },
       { coins: 8, text: 'やしの実を割ったら、メダルが出てきた' },
+      { game: 'race', text: '水辺まで競走だと、旅の少年が言い出した' },
       { game: 'stop', text: '月あかりの橋。光に合わせて渡ろう' },
       { coins: 10, text: '旅の楽団と歌って、おひねりをもらった' },
       { game: 'cards', text: '木かげで、あやしい男がカードを切っている' },
+      { coins: 12, text: '釣り人を手伝って、分け前をもらった' },
       { push: 1, text: 'クーが水音に気づいて走り出した！' },
       { game: 'cups', text: '泉の番人が、三つの水がめを並べた' },
       { jewels: 1, text: 'ほたるの群れが、宝石の場所を教えてくれた' },
+      { game: 'rub', text: 'こけむしたランプが、水辺で光っている' },
       { coins: 20, text: '沈んだ舟の中に宝箱があった' },
       { push: 2, text: '泉の水があふれて、流される！' },
-      { goal: true, coins: 50, game: 'rub', text: '泉のほとりの銀のランプ。みがいて泉の精を呼ぼう' },
+      { jewels: 1, text: 'ぬれた砂の上に、宝石が打ち上げられていた' },
+      { goal: true, coins: 60, game: 'rub', text: '泉のほとりの銀のランプ。みがいて泉の精を呼ぼう' },
     ],
   },
   {
@@ -69,15 +77,19 @@ export const CHAPTERS = [
       { text: '谷の入口' },
       { game: 'cards', text: '見張りの盗賊が、カードで勝負しろと言う' },
       { coins: 10, text: '落とし穴！ 底に誰かのへそくりがあった' },
+      { game: 'stop', text: '仕掛けとびらだ。光がそろう時に開くらしい' },
       { jewels: 1, text: '盗賊の荷車から宝石がこぼれている' },
       { game: 'rub', text: 'ザフィがランプの中でねてしまった。起こそう' },
       { push: 1, text: '大岩が転がってきた！ 走れ！' },
+      { coins: 12, text: '盗賊の忘れた弁当箱に、メダルが入っていた' },
       { coins: 15, text: '盗賊の子どもに読み書きを教えて、お礼をもらった' },
       { game: 'race', text: '盗賊たちの、らくだレースにまぎれこんだ' },
       { push: 2, text: 'つり橋が切れる！ 飛びこえろ！' },
+      { game: 'cups', text: 'かくれ家の番人が、水がめを三つ並べて待っていた' },
       { jewels: 1, text: '秘密の宝物庫を見つけた' },
       { coins: 30, text: 'ガラムの部屋の前に、メダルが積んである' },
-      { goal: true, coins: 60, game: 'cups', text: 'ガラムの早わざ勝負。ルビーのかめを見やぶれ' },
+      { game: 'race', text: 'ガラムの手下と、最後のらくだ勝負' },
+      { goal: true, coins: 70, game: 'cups', text: 'ガラムの早わざ勝負。ルビーのかめを見やぶれ' },
     ],
   },
   {
@@ -88,24 +100,32 @@ export const CHAPTERS = [
       { text: '雲のきざはし' },
       { jewels: 1, text: '雲をちぎると、中から宝石が出てきた' },
       { game: 'stop', text: '空とぶじゅうたんに、うまく飛び乗ろう' },
+      { coins: 12, text: '雲の郵便屋を手伝って、お礼をもらった' },
       { coins: 15, text: '雲の上の茶屋で、福引きに当たった' },
       { push: 1, text: 'じゅうたんが、全速力で飛び出した！' },
       { game: 'race', text: '天馬ならぬ、天らくだのレースが始まる' },
+      { game: 'rub', text: '雲の間で、金色のランプがねむっている' },
       { jewels: 1, text: '星の子どもたちが、宝石を分けてくれた' },
       { game: 'cups', text: '宮殿の門番は、いたずら好きの双子' },
       { coins: 30, text: '王さまの間で、旅のほうびをもらった' },
+      { jewels: 1, text: '宮殿の庭で、宝石の花がさいていた' },
       { game: 'cards', text: '月の女王が、カードのお相手をお望みだ' },
       { push: 2, text: '星の風が、背中を押してくれる' },
-      { goal: true, coins: 100, game: 'stop', text: '星の炉の前。三つの光が重なる時に、宝石を返そう' },
+      { coins: 20, text: '星くずを集めたら、メダルに変わった' },
+      { goal: true, coins: 120, game: 'stop', text: '星の炉の前。三つの光が重なる時に、宝石を返そう' },
     ],
   },
 ];
-export const LAST = 11; // ゴールのマス
+export const LAST = 15; // ゴールのマス
+// 12マスだった頃の位置を、同じできごとのマスに直す（4か所にマスを足した）
+export const fromTwelve = (pos) => pos + [2, 5, 8, 10].filter((i) => pos > i).length;
 export const squareAt = (p) => CHAPTERS[p.chapter].squares[p.pos];
+// 全体マップに書く、マスの名前
+export const squareName = (s) => (s.goal ? 'ゴール' : s.game ? GAMES[s.game].name : s.push ? `プッシュ×${s.push}` : s.jewels ? 'ジュエル' : s.coins ? `メダル${s.coins}枚` : 'スタート');
 export const squareLabel = (s) => (s.goal ? '👑' : s.game ? (GAMES[s.game].coin ? '🎲' : '🎮') : s.push ? `P${s.push}` : s.jewels ? '💎' : s.coins ?? '🏠');
 
 const BACK = 3; // 砂嵐でもどるマス
-const DICE = [{ w: 40, step: 1 }, { w: 26, step: 2 }, { w: 18, step: 3 }, { w: 16, storm: true }];
+const DICE = [{ w: 30, step: 1 }, { w: 32, step: 2 }, { w: 24, step: 3 }, { w: 14, storm: true }];
 export function pick(list, rng = Math.random) {
   let r = rng() * list.reduce((a, c) => a + c.w, 0);
   for (let i = 0; i < list.length; i++) if ((r -= list[i].w) < 0) return i;
