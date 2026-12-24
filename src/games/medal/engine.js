@@ -13,7 +13,7 @@ const MAX_COINS = 1400;
 const START_CREDITS = 50;
 const BEST_KEY = 'medal-best', PROGRESS_KEY = 'medal-progress';
 const DISC_VIEW_TOP = 88;    // 円盤の拡大表示の上端（px）
-const BONUS_JEWELS = 5;      // ボーナスプッシャーの台に載せる小ジュエルの数。これより多いと、プッシュがなくても縁から落ちる
+const BONUS_JEWELS = 10;     // ボーナスプッシャーの台に載せる小ジュエルの数
 const START_STAGE_JEWELS = 4; // 開始時にステージに置いておく小ジュエルの数
 const MAX_SMALL = 26;        // 小ジュエルが台全体でこの数になったら、補充を待たせる
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -43,6 +43,7 @@ export async function createGame(canvas, ui) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  renderer.localClippingEnabled = true; // ボーナスプッシャーの押し台を壁の所で切る
 
   const scene = new THREE.Scene();
   scene.background = desertTex();
@@ -228,22 +229,19 @@ export async function createGame(canvas, ui) {
       add(bar(rw + 0.1, 0.1, 0.1), M.trim, (-5.0 + BP.back) / 2, BP.y + 1.2, z);
       add(bar(0.1, 1.2, 0.1), M.trim, -5.0, BP.y + 0.6, z);
     }
-    // 丸い押し板。上には飾りのメダルを敷く
+    // 奥の壁と、押し台が出てくる口
+    add(rbox(0.3, BP.wallH + 0.3, d + 0.2, 0.08), M.lattice, BP.back - 0.16, BP.y + BP.wallH / 2 - 0.1, BP.z, { shadow: true, receive: true });
+    add(bar(0.14, 0.14, d + 0.2), M.trim, BP.back - 0.12, BP.y + BP.wallH + 0.05, BP.z);
+    add(box(0.04, BP.drumH + 0.08, d - 0.1), M.dark, BP.back, BP.y + BP.drumH / 2 + 0.04, BP.z);
+    // 押し台。壁より奥にある部分は描かない
     drum.position.set(0, BP.y, BP.z);
     scene.add(drum);
-    // 台の外へはみ出す奥側は切り落として見せる（押し出す分だけ余裕をとる）
-    const o = drumOutline(48).map(([x, z]) => [Math.max(x, BP.back - 0.05), z]);
-    add(slab(o, BP.drumH - 0.02), [M.dark, new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.4, roughness: 0.35 })], 0, BP.drumH, 0, { parent: drum, shadow: true, receive: true });
-    const rim = drumOutline().slice(1, -1).map(([x, z]) => new THREE.Vector3(x, BP.drumH + 0.1, z));
-    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), 64, 0.08, 12), M.trim, 0, 0, 0, { parent: drum });
-    const deco = new THREE.InstancedMesh(new THREE.CylinderGeometry(C.coinR * 0.8, C.coinR * 0.8, C.coinHH * 2, 24), [M.gold, M.face, M.face], 34);
-    const dm = new THREE.Matrix4(), de = new THREE.Euler(), dq = new THREE.Quaternion(), ds = new THREE.Vector3(1, 1, 1);
-    for (let i = 0; i < 34; i++) {
-      const z = rnd(-2.1, 2.1), u = z / BP.halfZ, x = rnd(BP.back + 0.5, BP.drum - BP.drumBulge * u * u - 0.5);
-      deco.setMatrixAt(i, dm.compose(new THREE.Vector3(x, BP.drumH + 0.08 + (i % 3) * 0.12, z), dq.setFromEuler(de.set(rnd(-0.12, 0.12), rnd(0, 6), rnd(-0.12, 0.12))), ds));
-    }
-    deco.receiveShadow = true;
-    drum.add(deco);
+    const clippingPlanes = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -(BP.back + 0.02))];
+    const clip = (m) => Object.assign(m.clone(), { clippingPlanes, clipShadows: true });
+    const block = add(slab(drumOutline(48), BP.drumH - 0.02), [clip(M.pusher), clip(new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.4, roughness: 0.35 }))], 0, BP.drumH, 0, { parent: drum, shadow: true, receive: true });
+    planarUV(block, 1.2);
+    const rim = drumOutline().slice(1, -1).map(([x, z]) => new THREE.Vector3(x, BP.drumH, z));
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), 64, 0.08, 12), clip(M.trim), 0, 0, 0, { parent: drum });
     const sign = add(new RoundedBoxGeometry(w + 0.1, 1.0, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: '#a8125f', metalness: 0.3, roughness: 0.4 }), cx, BP.y - 0.75, BP.z + BP.halfZ + 0.16);
     const txt = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: signTex('BONUS PUSHER', 1024, 256, 120), transparent: true, depthWrite: false }));
     txt.position.z = 0.08; sign.add(txt);
@@ -559,7 +557,7 @@ export async function createGame(canvas, ui) {
       if (ok || full !== (upper >= BONUS_JEWELS)) { full = upper >= BONUS_JEWELS; emit(); }
       supplyT = ok ? 0.7 : 0.4;
     }
-    if (supply.coins && coinT <= 0) {
+    if (supply.coins && coinT <= 0 && !sim.pushing) {
       supply.coins--; coinT = 0.45; emit();
       const p = sim.addBonusCoin().body.translation();
       burst(p.x, p.y, p.z, 6, '#ffd23f', 1.2, 1); audio?.bonusCoin(-0.6);
@@ -613,7 +611,7 @@ export async function createGame(canvas, ui) {
   const sim = createSim(RAPIER, hooks);
   sim.fillStage(170);
   for (let i = 0; i < START_STAGE_JEWELS; i++) sim.placeJewel(pickJewel(false), -3 + i * 2 + rnd(-0.4, 0.4), rnd(3, 5.4));
-  sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false)), 18);
+  sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false)), 34);
   sim.stats.payouts = 0;
   // 前回の払い残しを引き継ぐ
   lotQueue.push(...pending.lots);

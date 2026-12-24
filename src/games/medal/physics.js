@@ -34,8 +34,8 @@ export const C = {
   gateHalf: 1.05, gateTop: 2.5,    // 城の入口（奥の壁の中央、プッシャーの上面から）。ジュエルはここから出る
   gateSpeed: 1.3,                  // 入口から出てくる速さ
 
-  // 左のボーナスプッシャー: 一段高い台。丸い押し板が小ジュエルを縁から下のステージへ落とす
-  bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -7.2, drumBulge: 1.0, drumH: 0.7, idle: 0.4, push: 2.3, T: 5 },
+  // 左のボーナスプッシャー: 平らな台。押し台はふだん奥の壁の中にしまってあり、プッシュの時だけ台の半分（drum + push）まで出る
+  bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -9.35, drumBulge: 0.9, drumH: 0.7, push: 2.55, T: 3.4, wallH: 1.3 },
   // 右の円盤抽選機: 回る円盤の穴に玉が落ちる
   disc: { x: 7.7, y: 3.0, z: 4.0, n: 8, ring: 1.02, holeR: 0.29, r: 1.5, R: 1.95, rise: 0.38, wall: 1.1, ballR: 0.2, omega: 1.1 },
 
@@ -344,6 +344,8 @@ export function createSim(RAPIER, hooks = {}) {
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, B.y, B.z));
     info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
     addStatic('wall', (-5.3 - B.back) / 2, B.y / 2, B.halfZ, (-5.3 + B.back) / 2, B.y / 2 - 0.05, B.z);
+    // 奥の壁。押し台はここを通り抜けて出てくる（上に乗った物は、戻る時に壁で止まって台に残る）
+    addStatic('wall', 0.1, 1.2, B.halfZ, B.back - 0.1, B.y + 1.2, B.z);
     for (const s of [-1, 1]) addStatic('wall', (-5.0 - B.back) / 2, 0.8, 0.05, (-5.0 + B.back) / 2, B.y + 0.8, B.z + s * (B.halfZ + 0.05));
   }
   const drum = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, B.y, B.z));
@@ -358,20 +360,24 @@ export function createSim(RAPIER, hooks = {}) {
   sim.queuePush = (n) => { sim.pushQueue += n; };
   let bonusT = 0;
   function updateBonus(dt) {
-    bonusT += dt / (sim.pushing ? 3 : B.T);
-    if (bonusT >= 1) {
+    // 続けて押す時は、少し間をあける
+    bonusT += dt;
+    if (sim.pushing ? bonusT >= B.T : bonusT >= 0.8 && sim.pushQueue > 0) {
       bonusT = 0;
-      sim.pushing = sim.pushQueue > 0;
+      sim.pushing = !sim.pushing;
       if (sim.pushing) { sim.pushQueue--; hooks.push?.(); }
     }
-    sim.bonusX = (sim.pushing ? B.push : B.idle) * (0.5 - Math.cos(bonusT * Math.PI * 2) / 2);
+    sim.bonusX = sim.pushing ? B.push * (0.5 - Math.cos((bonusT / B.T) * Math.PI * 2) / 2) : 0;
     drum.setNextKinematicTranslation({ x: sim.bonusX, y: B.y, z: B.z });
   }
-  // 小ジュエルを押し板のすぐ前に足す。台の上では転がりにくくしておく
+  // 足す物は、押し台が届く奥の半分に落とす
+  const bonusDropX = () => B.back + rnd(0.7, 2.2);
+  // 小ジュエルを足す。台の上では転がりにくくしておく
   sim.addBonusJewel = (kind) => {
+    if (sim.pushing) return null;
     const probe = new RAPIER.Ball(C.ballSmall + 0.05);
     for (let i = 0; i < 8; i++) {
-      const x = B.drum + sim.bonusX + rnd(0.6, 1.0), z = B.z + rnd(-1.9, 1.9), y = B.y + 2;
+      const x = bonusDropX(), z = B.z + rnd(-1.9, 1.9), y = B.y + 2;
       if (!isFree(x, y, probe, { x: 0, y: 0, z: 0, w: 1 }, z)) continue;
       const b = makeBall(kind, x, y, z);
       b.upper = true;
@@ -394,14 +400,14 @@ export function createSim(RAPIER, hooks = {}) {
     b.body.setLinvel({ x: Math.min(v.x, 2.5), y: v.y, z: Math.min(v.z, (4 - p.z) * 1.2) }, true);
     hooks.bonusFall?.(b);
   }
-  sim.addBonusCoin = () => makeCoin(B.drum + sim.bonusX + rnd(0.7, 1.2), B.y + 1.8, B.z + rnd(-1.9, 1.9), { flat: true });
+  sim.addBonusCoin = () => makeCoin(bonusDropX(), B.y + 1.8, B.z + rnd(-1.9, 1.9), { flat: true });
   // 開始時にステージへ小ジュエルを置く
   sim.placeJewel = (kind, x, z) => { makeBall(kind, x, 1.2, z); };
   // 開始時に台の上へジュエルとメダルを並べる
   sim.fillBonus = (kinds, coins) => {
     const saved = [hooks.payout, hooks.bonusAdd, hooks.bonusFall];
     hooks.payout = hooks.bonusAdd = hooks.bonusFall = null;
-    for (let i = 0; i < coins; i++) { makeCoin(rnd(-6.6, -5.0), B.y + 0.3 + (i % 6) * 0.2, B.z + rnd(-2, 2), { flat: true }); if (i % 6 === 5) for (let s = 0; s < 30; s++) step(); }
+    for (let i = 0; i < coins; i++) { makeCoin(rnd(B.back + 0.6, -5.4), B.y + 0.3 + (i % 6) * 0.2, B.z + rnd(-2, 2), { flat: true }); if (i % 6 === 5) for (let s = 0; s < 30; s++) step(); }
     for (const k of kinds) { sim.addBonusJewel(k); for (let s = 0; s < 70; s++) step(); }
     [hooks.payout, hooks.bonusAdd, hooks.bonusFall] = saved;
     sim.stats.payouts = 0;

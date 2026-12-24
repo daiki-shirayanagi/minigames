@@ -162,7 +162,7 @@ export const QUESTS = [
   { goal: 8, combo: true, text: 'メダルを8枚続けて落とす' },
 ];
 const QUEST_REST = 15; // 達成してから次の依頼が出るまでの秒数
-export const STAMPS = 5; // 依頼をこの数だけ達成するごとに、ビッグジュエルが出る
+export const STAMPS = 3; // 依頼をこの数だけ達成するごとに、ビッグジュエルが出る
 // メダルが1枚落ちた時。combo: 続けて落ちた枚数。達成したら払い出す内容を返す
 export function questPayout(p, combo) {
   const q = p.quest, d = QUESTS[q.type];
