@@ -1,5 +1,5 @@
 <script>
-  // すごろくの全体マップ。左下のスタートから、折り返しながら上のゴールへ進む
+  // すごろくの全体マップ。左上のスタートから、列ごとに下と上へ折り返しながら、右上のゴールへ進む（列の数は偶数にする）
   import { CHAPTERS, LAST, squareLabel, squareName } from './story.js';
   import { JEWELS } from './jewels.js';
   import Scene from './Scene.svelte';
@@ -16,8 +16,8 @@
   const cols = $derived(vw > vh && vh <= 560 ? 8 : 4);
   const rows = $derived((LAST + 1) / cols), W = $derived(cols * 86 + 12), H = $derived(rows * 96 + 26);
   const nodes = $derived(ch.squares.map((_, i) => {
-    const r = Math.floor(i / cols), k = r % 2 ? cols - 1 - (i % cols) : i % cols;
-    return { x: 49 + k * 86, y: H - 64 - r * 96 };
+    const k = Math.floor(i / rows), r = k % 2 ? rows - 1 - (i % rows) : i % rows;
+    return { x: 49 + k * 86, y: 58 + r * 96 };
   }));
   const road = $derived(nodes.map((n, i) => `${i ? 'L' : 'M'}${n.x} ${n.y}`).join(' '));
 </script>
@@ -41,11 +41,12 @@
       <g transform="translate({nodes[i].x} {nodes[i].y})" class:past={shown === chapter && i < pos}>
         <circle r={i === LAST ? 29 : 25} class="node" class:here={shown === chapter && i === pos} class:game={sq.game} class:push={sq.push} class:goal={sq.goal} />
         <text y="1" class="icon">{squareLabel(sq)}</text>
+        <rect x="-41" y="29" width="82" height="18" rx="9" class="plate" />
         <text y="42" class="name">{squareName(sq)}</text>
       </g>
     {/each}
     {#if shown === chapter}
-      <g transform="translate({nodes[pos].x} {nodes[pos].y - 24})"><text class="camel" transform="scale({Math.floor(pos / cols) % 2 ? 1 : -1} 1)">🐪</text></g>
+      <g transform="translate({nodes[pos].x} {nodes[pos].y - 24})"><text class="camel" transform="scale(-1 1)">🐪</text></g>
     {/if}
   </svg>
 </div>
@@ -74,7 +75,8 @@
   .past { filter: brightness(.6); }
   text { text-anchor: middle; font-weight: 900; fill: #ffe9a3; }
   .icon { font-size: 21px; dominant-baseline: central; }
-  .name { font-size: 12.5px; fill: #fff; stroke: #2a0d3f; stroke-width: 4; paint-order: stroke; stroke-linejoin: round; }
+  .plate { fill: #2a0d3f; opacity: .9; } /* 縦の道の点線が、名前に重ならないように */
+  .name { font-size: 12.5px; fill: #fff; }
   .camel { font-size: 36px; }
   footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; padding: 8px 14px 10px; font-size: var(--fs-sm); font-weight: 800; }
   footer p { margin: 0; }
