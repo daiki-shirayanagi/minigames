@@ -1,6 +1,6 @@
 // パン屋・花屋・洋食屋・本屋の 3D 表示。店の決まり（shops/*.js）の view(S) が返す「何を、どこに」を並べるだけで、店ごとの表示コードはない
 // 物の形は mkItem(k)。まずコードの形で出し、Meshy のモデル（models/*.glb）が読めたら差しかえる
-import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, pad, steamFx, mkCup, mkTrash, overTrash, besideTrash, mkPerson, setMood } from './scene3d.js';
+import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, pad, steamFx, mkCup, mkTrash, mkMark, overTrash, besideTrash, mkPerson, setMood } from './scene3d.js';
 import * as C from './shops/core.js';
 import { FLOWERS } from './shops/flower.js';
 import { BOOKS, GENRE, MOOD } from './shops/book.js';
@@ -215,7 +215,7 @@ export function createShopScene(canvas, D) {
   const items = new Map(), people = new Map(), flying = new Map(), zones = new Map(), anchors = {}, carries = new Map(), staff = new Map();
   function zone(id, x, y, z, w, h, d) {
     let Z = zones.get(id);
-    if (!Z) { const box = new THREE.Mesh(geo(THREE.BoxGeometry, 1, 1, 1), new THREE.MeshBasicMaterial({ visible: false })); box.userData.drop = id; const mark = new THREE.Mesh(geo(THREE.CircleGeometry, 0.5, 28), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.45, depthWrite: false })); mark.rotation.x = -Math.PI / 2; scene.add(box, mark); zones.set(id, (Z = { box, mark })); }
+    if (!Z) { const box = new THREE.Mesh(geo(THREE.BoxGeometry, 1, 1, 1), new THREE.MeshBasicMaterial({ visible: false })); box.userData.drop = id; const mark = mkMark(); scene.add(box, mark); zones.set(id, (Z = { box, mark })); }
     Z.used = true; Z.box.position.set(x, y + h / 2, z); Z.box.scale.set(w, h, d); Z.mark.position.set(x, 0.035, z); Z.mark.scale.set(Math.min(w, d * 1.3), Math.min(d, w * 1.3), 1);
   }
   const fx = { steam: () => steamFx(), flame: () => { const g = new THREE.Group(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.add(at(mesh(geo(THREE.ConeGeometry, 0.035, 0.1, 8), toon(0x4aa8ff, { emissive: 0x1a5aff })), Math.cos(a) * 0.24, 0.12, Math.sin(a) * 0.24)); } return g; },
@@ -248,7 +248,11 @@ export function createShopScene(canvas, D) {
       const fl = giveFx(it, 'flame', v.flame); if (fl) fl.children.forEach((c, i) => (c.scale.y = (v.flame > 1 ? 1.5 : 0.6) + Math.sin(t * 20 + i) * 0.25));
       const fr = giveFx(it, 'fire', v.fire); if (fr) fr.children.forEach((c, i) => (c.scale.y = 1 + Math.sin(t * 16 + i * 2) * 0.35));
       if (v.k === 'pan' && it.inn) it.inn.position.x = v.flame ? Math.sin(t * 22) * 0.004 : 0;
-      if (v.drop) zone(v.id, v.x, 0, v.z, ...v.drop);
+      if (v.drop) {
+        zone(v.id, v.x, 0, v.z, ...v.drop); const mk = zones.get(v.id).mark, kind = v.k.split(':')[0];
+        if (kind === 'rack' || kind === 'board') mk.position.y = 0.1; // 平たい台は、丸が隠れないよう台の上に
+        if (kind === 'pan' || kind === 'pot' || kind === 'potE') { mk.scale.x *= 1.12; mk.scale.y *= 1.2; } // コンロからはみ出す大きさに
+      }
       const h = v.k === 'kiln' ? 0.5 : v.k.startsWith('bucket') ? 0.45 : 0.22;
       anchors['src:' + v.id] = new THREE.Vector3(v.x, h, v.z); anchors['drop:' + v.id] = anchors['src:' + v.id];
       anchors['lab:' + v.id] = new THREE.Vector3(v.x, 0, v.z + (v.lz ?? 0.36));
@@ -285,7 +289,7 @@ export function createShopScene(canvas, D) {
     for (const [id, Z] of zones) {
       if (!Z.used) { Z.box.position.y = -99; Z.mark.visible = false; continue; }
       const on = DR.some((d) => V.can(d.src, id)); Z.mark.visible = on;
-      if (on) { Z.mark.material.color.set(DR.some((d) => d.over === id) ? 0x7fe0b8 : 0xffe08a); Z.mark.material.opacity = 0.4 + Math.sin(t * 6) * 0.12; }
+      if (on) Z.mark.userData.glow(DR.some((d) => d.over === id), t);
     }
     if (trash.visible) bin.tick(DR, V.can, dt);
     // 持っている物
