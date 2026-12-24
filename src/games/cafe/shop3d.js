@@ -272,8 +272,8 @@ export function createShopScene(canvas, D) {
       const r = c.pat / c.patMax, mood = c.mood === 'angry' ? 'angry' : c.mood === 'meh' ? 'meh' : c.mood ? 'happy' : r > 0.5 ? 'ok' : r > 0.25 ? 'meh' : 'bad';
       if (c.leave) { const a = 1 - c.leave / 1.4; y -= Math.max(0, a - 0.4) * 2.2; if (mood === 'happy') y += Math.abs(Math.sin(a * Math.PI * 3)) * 0.12 * (1 - a); } else y += Math.abs(Math.sin(t * 2 + p.seed)) * 0.015;
       p.P.g.position.set(x, y, CZ); p.P.g.scale.setScalar(s * p.P.size); setMood(p.P, mood, t, p.seed);
-      if (!c.leave) zone('cust:' + c.id, x, -0.2, CZ + 0.1, 1.0, 1.5, 0.95);
-      anchors['cust:' + c.id] = new THREE.Vector3(x, y + 1.28, CZ); anchors['drop:cust:' + c.id] = anchors['src:cust:' + c.id] = new THREE.Vector3(x, y + 0.45, CZ);
+      if (!c.leave) zone('cust:' + c.id, x, -0.2, CZ + 0.1, 1.0, 1.7, 0.95);
+      anchors['cust:' + c.id] = new THREE.Vector3(x, y + 1.5, CZ); anchors['drop:cust:' + c.id] = anchors['src:cust:' + c.id] = new THREE.Vector3(x, y + 0.45, CZ);
     }
     for (const [id, p] of people) if (!alive.has(id)) { scene.remove(p.P.g); people.delete(id); }
     // スタッフが運んでいる物

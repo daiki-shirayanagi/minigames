@@ -359,8 +359,8 @@ function wear(parent, old, name, o, mat) {
 // 人物。体（服ごとに1つのモデル。首から足先までつながっていて、肩と脚の付け根で動く）＋頭＋髪＋小物。
 // g の原点は胸のあたりで、足の裏は y = -FOOT。頭の中は、頭の幅を 0.7 とした大きさで組み、HEAD 倍して体にのせる
 export const FOOT = 0.92;
-// 店の中のお客さん: 上から見下ろすカメラでも顔が見えるように、少し大きくして、体と顔をこちらへ向ける
-export function mkGuest(look) { const P = mkPerson(look); P.tilt = 0.42; P.size = 1.22; P.g.rotation.x = -0.2; P.g.traverse((m) => (m.castShadow = false)); return P; }
+// 店の中のお客さん: 上から見下ろすカメラだと縦に縮んで太って見えるので、体ごとカメラのほうへ倒して、ほぼ正面から見せる
+export function mkGuest(look) { const P = mkPerson(look); P.tilt = 0.06; P.size = 1.02; P.g.rotation.x = -0.76; P.g.traverse((m) => (m.castShadow = false)); return P; }
 const BODY = 1.28, HEAD = 0.55;
 const HEAD_K = 0.467, HEAD_Y = 0.12; // 頭のモデルの倍率と、中心の高さ
 export function mkPerson(L) {
@@ -1067,8 +1067,8 @@ export function createScene(canvas) {
       else y += Math.abs(Math.sin(t * 2 + p.seed)) * 0.015;
       p.P.g.position.set(x, y, CZ); p.P.g.scale.setScalar(s * p.P.size);
       setMood(p.P, mood, t, p.seed);
-      if (!c.leave) setZone('cust:' + c.id, x, -0.2, CZ + 0.1, 1.0, 1.5, 0.9).mark.position.set(x, 0.03, CZ + 0.5);
-      anchors['cust:' + c.id] = new THREE.Vector3(x, y + 1.28, CZ);
+      if (!c.leave) setZone('cust:' + c.id, x, -0.2, CZ + 0.1, 1.0, 1.7, 0.9).mark.position.set(x, 0.03, CZ + 0.5);
+      anchors['cust:' + c.id] = new THREE.Vector3(x, y + 1.5, CZ);
       anchors['drop:cust:' + c.id] = new THREE.Vector3(x, y + 0.45, CZ);
     }
     for (const [id, p] of people) if (!alive.has(id)) { scene.remove(p.P.g); people.delete(id); }

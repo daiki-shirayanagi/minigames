@@ -12,6 +12,7 @@
   import MiniShop from './cafe/MiniShop.svelte';
   import Grow from './cafe/Grow.svelte';
   import Talk from './cafe/Talk.svelte';
+  import { castOf } from './cafe/script.js';
   import Person from './cafe/Person.svelte';
   import { pwa } from '../pwa.svelte.js';
   import { countPlay } from '../stats.js';
@@ -41,6 +42,7 @@
     roof: new Set(W.roof), frost: W.lv < 12, sota: !!W.flags.sota,
     tod: scene && !scene.startsWith('ch:') ? St.todOf(place, W.phase === 'night' ? 'night' : 'day') : W.phase === 'night' ? 'night' : ['ending', 'credits'].includes(W.phase) ? 'eve' : 'day',
     rain: St.isRain(W), fest: St.isFest(W), ladder: !!scene && St.ladderIn(scene),
+    cast: scene && !scene.startsWith('ch:') ? castOf(scene) : null, // 話している人は、後ろの通りには立たせない
     focus: !started ? null : scene ? (scene.startsWith('ch:') ? null : St.focusOf(scene)) : W.phase === 'credits' ? null : sel, wide: !started, bare: !!scene?.startsWith('ch:') || W.phase === 'credits',
   });
 

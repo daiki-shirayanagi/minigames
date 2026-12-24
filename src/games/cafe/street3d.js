@@ -118,7 +118,7 @@ export function createStreet(canvas) {
       s.drip.visible = !!V.rain && v < 0.5;
       if (s.drip.visible) for (const d of s.drip.children) { const a = (t * 0.7 + d.userData.o) % 1; d.position.y = 3.6 * (1 - a * a); }
       // 店の人
-      const who = OWNER[s.id], show = op && V.tod !== 'night' && !(s.id === 'cafe' && !V.sota) && !(s.id === 'book' && V.frost && !V.roof.has('book'));
+      const who = OWNER[s.id], show = op && !V.cast?.has(who) && V.tod !== 'night' && !(s.id === 'cafe' && !V.sota) && !(s.id === 'book' && V.frost && !V.roof.has('book'));
       if (show && !owners[s.id]) { const o = stand(CAST[who].look); o.g.position.set(s.s * 1.95, 0, s.z - 1.15); o.g.rotation.y = -s.s * 0.45; owners[s.id] = o; }
       if (owners[s.id]) { owners[s.id].g.visible = show && owners[s.id].g.position.distanceTo(cam.position) > 2.9; if (show) { setMood(owners[s.id].P, V.rain && lit < 0.6 ? 'ok' : 'happy', t, i); owners[s.id].g.position.y = Math.abs(Math.sin(t * 1.6 + i)) * 0.02; } }
     });

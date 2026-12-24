@@ -663,6 +663,7 @@ export function parse(id) {
     return m ? { who: m[1], mood: m[2] || 'ok', text: m[3] } : { text: l };
   });
 }
+export const castOf = (id) => new Set(parse(id).map((l) => l.who).filter(Boolean)); // 場面に出る人
 export const SCENE_IDS = Object.keys(SCENES_RAW);
 
 // 朝の通りで聞ける、ひとこと話 [章, 開いている店の数がこれ以上, だれ, ことば...]。1日に1つ
