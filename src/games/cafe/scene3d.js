@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { clone as skinClone } from 'three/addons/utils/SkeletonUtils.js';
 import * as G from './engine.js';
 
 // ---------- 材質（トゥーン調） ----------
@@ -272,24 +273,20 @@ function mkScoop(full) {
 // 髪・服・小物は Meshy のパーツ（灰色で作って、人ごとの色をかける）。読み込むまでは手作りの形
 // 置き方: w|h で大きさ、x/y/z と ay（'min' | 'max' | 'c'）・az（'max' | 'c'）で位置、rx/rz で傾き、sy で縦だけ縮める
 const HAIR_PART = {
-  short: { w: 0.86, y: 0.44, sy: 0.92, ay: 'max', z: -0.02 },
-  bob: { w: 0.88, y: 0.47, sy: 0.86, ay: 'max', z: -0.02 },
-  long: { w: 0.98, y: 0.47, sy: 0.9, ay: 'max', z: -0.03 },
-  bun: { w: 0.84, y: 0.61, ay: 'max', z: -0.03 },
-  curly: { w: 1.02, y: 0.5, ay: 'max', z: -0.04 },
-  pony: { w: 0.92, y: 0.46, sy: 0.92, ay: 'max', z: -0.05, ry: 0.7 },
-};
-const BODY_PART = {
-  tee: { h: 0.56 }, shirt: { h: 0.58 }, hoodie: { h: 0.6 }, suit: { h: 0.6, mask: true }, knit: { h: 0.58 },
-  apron: { h: 0.62, fixed: true }, chef: { h: 0.6, fixed: true },
+  short: { w: 0.86, y: 0.46, ay: 'max', z: -0.03 },
+  spiky: { w: 0.84, y: 0.58, ay: 'max', z: -0.03 },
+  bob: { w: 0.87, y: 0.45, sy: 0.9, ay: 'max', z: -0.02 },
+  long: { w: 0.94, y: 0.45, ay: 'max', z: -0.02 },
+  bun: { w: 0.84, y: 0.62, ay: 'max', z: -0.02 },
+  curly: { w: 0.98, y: 0.52, ay: 'max', z: -0.04 },
 };
 const ACC_PART = {
-  glasses: { w: 0.5, y: 0.0, ay: 'c', z: 0.42, az: 'max', fixed: true },
-  beret: { w: 0.8, y: 0.24, ay: 'min', x: -0.04, z: -0.04, rz: 0.2 },
-  cap: { w: 0.72, y: 0.14, ay: 'min', z: 0.1, rx: -0.12 },
-  phones: { w: 0.9, y: 0.44, ay: 'max', sy: 0.78, fixed: true },
-  ribbon: { w: 0.3, y: 0.3, ay: 'c', x: 0.2, z: 0.06, rz: -0.35, fixed: true },
-  toque: { w: 0.44, y: 0.2, ay: 'min', fixed: true },
+  glasses: { w: 0.54, y: -0.065, ay: 'c', z: 0.4, az: 'max' },
+  beret: { w: 0.86, y: 0.24, ay: 'min', x: -0.04, z: -0.04, rz: 0.2 },
+  cap: { w: 0.86, y: 0.1, sy: 0.9, ay: 'min', z: 0.08, rx: -0.12 },
+  phones: { w: 0.94, y: 0.5, ay: 'max', sy: 0.85, fixed: true },
+  ribbon: { w: 0.3, y: 0.32, ay: 'c', x: 0.2, z: 0.08, rz: -0.35, fixed: true },
+  toque: { w: 0.6, y: 0.24, sy: 0.55, ay: 'min', fixed: true },
 };
 const partCache = new Map();
 const getPart = (name) => {
@@ -297,10 +294,10 @@ const getPart = (name) => {
   if (!e) { e = { src: null }; e.p = loadModel(name).then((s) => (e.src = s), () => null); partCache.set(name, e); }
   return e;
 };
-// 灰色の所にだけ色をのせる（mask: 白に近い所＝シャツなども残す）
+// 小物: 灰色の所にだけ色をのせる
 const tintCache = new Map();
-function tintMat(map, color, mask) {
-  const k = `${map?.uuid}|${color}|${mask ? 1 : 0}`;
+function tintMat(map, color) {
+  const k = `${map?.uuid}|${color}`;
   let m = tintCache.get(k);
   if (!m) {
     m = new THREE.MeshToonMaterial({ map, gradientMap: grad });
@@ -309,91 +306,114 @@ function tintMat(map, color, mask) {
       sh.uniforms.uTint = { value: tint };
       sh.fragmentShader = 'uniform vec3 uTint;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         { vec3 t = diffuseColor.rgb; float mx = max(t.r, max(t.g, t.b)), mn = min(t.r, min(t.g, t.b));
-          float w = smoothstep(0.16, 0.05, mx - mn)${mask ? ' * smoothstep(0.82, 0.66, mx)' : ''};
+          float w = smoothstep(0.16, 0.05, mx - mn);
           diffuseColor.rgb = mix(t, min(t / max(0.42, mx) * 0.95, vec3(1.2)) * uTint, w); }`);
     };
-    m.customProgramCacheKey = () => 'tint' + (mask ? 1 : 0);
+    m.customProgramCacheKey = () => 'tint';
     tintCache.set(k, m);
   }
   return m;
 }
-function wear(parent, old, name, o, tint) {
-  const e = getPart(name);
-  const go = () => {
-    if (!e.src) return;
-    const m = e.src.clone(true);
+// メガネ: レンズ（明るい所）は抜いて、目が見えるように
+let rim = null;
+function rimMat(map) {
+  if (!rim) { rim = new THREE.MeshToonMaterial({ map, gradientMap: grad, side: THREE.DoubleSide }); rim.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)) > 0.14) discard;'); }; rim.customProgramCacheKey = () => 'rim'; }
+  return rim;
+}
+// 体と髪: 画像の緑は肌の色、赤紫は服（髪）の色に置きかえる。明るさはそのまま残る
+function dyeMat(map, color, skin) {
+  if (!map) return toon(hex(color), { side: THREE.DoubleSide });
+  const k = `dye|${map.uuid}|${color}|${skin}`;
+  let m = tintCache.get(k);
+  if (!m) {
+    m = new THREE.MeshToonMaterial({ map, gradientMap: grad, side: THREE.DoubleSide });
+    const uC = { value: new THREE.Color(color) }, uS = { value: new THREE.Color(skin || color) };
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uC, uS });
+      sh.fragmentShader = 'uniform vec3 uC, uS;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { vec3 t = diffuseColor.rgb; float s = max(0.0, t.g - max(t.r, t.b)), c = max(0.0, min(t.r, t.b) - t.g);
+          diffuseColor.rgb = ${skin ? 't - vec3(c, s, c) + s * uS + c * 1.25 * uC' : 'max(t.r, t.b) * 1.25 * uC'}; }`);
+    };
+    m.customProgramCacheKey = () => (skin ? 'dye' : 'dyeHair');
+    tintCache.set(k, m);
+  }
+  return m;
+}
+function onPart(name, f) { const e = getPart(name); if (e.src) f(e.src); else e.p.then((s) => s && f(s)); }
+function wear(parent, old, name, o, mat) {
+  onPart(name, (src) => {
+    const m = src.clone(true);
     m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0); m.updateMatrixWorld(true);
     const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3());
     const k = o.w ? o.w / s.x : o.h / s.y;
     m.scale.set(k, k * (o.sy || 1), k); m.updateMatrixWorld(true); b.setFromObject(m);
     const c = b.getCenter(new THREE.Vector3());
-    const y = o.ay === 'max' ? b.max.y : o.ay === 'c' ? c.y : o.ay === 'min' ? b.min.y : b.max.y;
+    const y = o.ay === 'c' ? c.y : o.ay === 'min' ? b.min.y : b.max.y;
     const z = o.az === 'max' ? b.max.z : c.z;
     m.position.set((o.x || 0) - c.x, (o.y ?? 0) - y, (o.z || 0) - z);
-    m.traverse((c) => { if (!c.isMesh) return; c.castShadow = c.receiveShadow = false; if (!o.fixed) c.material = tintMat(c.material.map, tint, o.mask); });
+    m.traverse((c) => { if (!c.isMesh) return; c.castShadow = c.receiveShadow = false; if (!o.fixed) c.material = mat(c.material.map); });
     for (const p of old) p.removeFromParent();
     parent.add(m);
-  };
-  if (e.src) go(); else e.p.then(go);
+  });
 }
+// 人物。体（服ごとに1つのモデル。首から足先までつながっていて、肩と脚の付け根で動く）＋頭＋髪＋小物。
+// g の原点は胸のあたりで、足の裏は y = -FOOT。頭の中は、頭の幅を 0.7 とした大きさで組み、HEAD 倍して体にのせる
+export const FOOT = 0.92;
+// 店の中のお客さん: 上から見下ろすカメラでも顔が見えるように、少し大きくして、体と顔をこちらへ向ける
+export function mkGuest(look) { const P = mkPerson(look); P.tilt = 0.42; P.size = 1.22; P.g.rotation.x = -0.2; P.g.traverse((m) => (m.castShadow = false)); return P; }
+const BODY = 1.28, HEAD = 0.55;
+const HEAD_K = 0.467, HEAD_Y = 0.12; // 頭のモデルの倍率と、中心の高さ
 export function mkPerson(L) {
-  const g = new THREE.Group();
-  const skin = toon(hex(L.skin)), hair = toon(hex(L.hair)), top = toon(hex(L.top === 'apron' || L.top === 'chef' ? '#fbfbf8' : L.color));
-  const body = mesh(geo(THREE.CapsuleGeometry, 0.27, 0.3, 6, 16), top, 0, -0.18, 0); body.scale.set(1.1, 1, 0.85); g.add(body);
-  if (L.top === 'apron') { const a = rbox(0.4, 0.4, 0.05, 0.02, hex(L.color)); a.position.set(0, -0.15, 0.24); g.add(a); }
-  if (L.top === 'suit' || L.top === 'shirt') { const c = mesh(geo(THREE.ConeGeometry, 0.08, 0.14, 3), toon(0xffffff), 0, 0.08, 0.2); c.rotation.x = Math.PI; g.add(c); }
-  if (L.top === 'suit') { const t = rbox(0.04, 0.14, 0.02, 0.01, 0xc0392b); t.position.set(0, 0.01, 0.24); g.add(t); }
-  if (L.top === 'hoodie') { const h = tor(0.17, 0.05, hex(L.color)); h.rotation.x = Math.PI / 2.4; h.position.set(0, 0.14, -0.05); g.add(h); }
-  const bodyOld = [...g.children];
-  const head = new THREE.Group(); head.position.y = 0.45; g.add(head);
-  const face = sph(0.36, skin); face.scale.set(1, 0.94, 0.95); head.add(face);
-  for (const s of [-1, 1]) head.add(sph(0.07, skin).translateX(0.35 * s).translateY(-0.02));
+  const g = new THREE.Group(), skin = toon(hex(L.skin)), hair = toon(hex(L.hair));
+  const P = { g, bones: null, step: null };
+  // 体（読み込めるまでは、簡単な形で立っている）
+  const torso = new THREE.Group(); torso.position.y = -FOOT; torso.scale.setScalar(BODY * (L.kid ? 0.86 : 1)); g.add(torso);
+  const stub = mesh(geo(THREE.CapsuleGeometry, 0.17, 0.55, 6, 16), toon(hex(L.top === 'chef' ? '#fbfbf8' : L.color)), 0, 0.5, 0); torso.add(stub);
+  onPart('body_' + L.top, (src) => {
+    const m = skinClone(src);
+    P.bones = {};
+    m.traverse((o) => { if (o.isBone) { P.bones[o.name] = o; } if (o.isMesh) { o.material = dyeMat(o.material.map, L.color, L.skin); o.castShadow = o.receiveShadow = false; o.frustumCulled = false; } });
+    stub.removeFromParent(); torso.add(m);
+  });
+  const head = new THREE.Group(); head.position.y = 1.135; head.scale.setScalar(HEAD * (L.kid ? 1.1 : 1)); torso.add(head);
+  const face = sph(0.36, skin); head.add(face);
+  onPart('head', (src) => { const m = src.clone(true); m.scale.setScalar(HEAD_K); m.position.y = -HEAD_Y * HEAD_K; m.traverse((o) => { if (o.isMesh) { o.material = skin; o.castShadow = o.receiveShadow = false; } }); face.removeFromParent(); head.add(m); });
   // 髪
-  const h0 = head.children.length;
-  const cap = sph(0.385, hair, 0, Math.PI * 2, 0, Math.PI * 0.52); cap.rotation.x = -0.42; cap.position.set(0, 0.02, -0.02); cap.scale.set(1, 0.95, 1);
   if (L.style === 'bald') {
-    for (const s of [-1, 1]) { const t = sph(0.11, hair); t.position.set(0.31 * s, 0.05, -0.08); head.add(t); }
-  } else if (L.style === 'curly') {
-    for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI - Math.PI / 2; const c = sph(0.13, hair); c.position.set(Math.sin(a) * 0.3, 0.2 + Math.cos(a) * 0.12, -0.05 - Math.abs(Math.cos(a)) * 0.02); head.add(c); }
-    head.add(cap);
+    for (const s of [-1, 1]) for (const [y, z, r] of [[0.02, -0.12, 0.1], [-0.06, -0.2, 0.1], [0.09, -0.2, 0.09]]) { const t = sph(r, hair); t.position.set(0.31 * s, y, z); t.scale.set(0.6, 1, 1.1); head.add(t); }
   } else {
-    head.add(cap);
-    if (L.style === 'spiky') for (let i = 0; i < 5; i++) { const c = mesh(geo(THREE.ConeGeometry, 0.08, 0.22, 8), hair); c.position.set(-0.24 + i * 0.12, 0.36, -0.06); c.rotation.z = (2 - i) * 0.3; head.add(c); }
-    if (L.style === 'bun') head.add(sph(0.13, hair).translateY(0.42).translateZ(-0.08));
-    if (L.style === 'pony') { const p = sph(0.13, hair); p.scale.set(0.9, 1.6, 0.9); p.position.set(0, -0.05, -0.38); head.add(p); }
-    if (L.style === 'bob' || L.style === 'long') { const b = sph(0.39, hair, Math.PI, Math.PI, Math.PI * 0.4, Math.PI * 0.6); b.position.set(0, L.style === 'long' ? -0.12 : -0.02, -0.05); b.scale.set(1.02, L.style === 'long' ? 1.5 : 1.05, 0.95); b.material = toon(hex(L.hair), { side: THREE.DoubleSide }); head.add(b);
-      for (const sx of [-1, 1]) { const f = sph(0.12, hair); f.scale.set(0.6, L.style === 'long' ? 2.2 : 1.4, 0.9); f.position.set(0.33 * sx, L.style === 'long' ? -0.15 : -0.05, 0.02); head.add(f); } }
+    const cap = sph(0.375, hair, 0, Math.PI * 2, 0, Math.PI * 0.5); cap.rotation.x = L.style === 'spiky' ? -0.22 : -0.5; cap.scale.set(1.02, 1.08, 1.03); head.add(cap); // 髪のすき間から地肌が見えないよう、下に残しておく
+    const st = L.style === 'pony' ? 'short' : L.style;
+    wear(head, [], 'hair_' + st, HAIR_PART[st], (map) => dyeMat(map, L.hair));
+    if (L.style === 'pony') { // 後ろで結んだ髪
+      const tie = tor(0.06, 0.025, 0xd95d5d); tie.position.set(0, 0.1, -0.42); head.add(tie);
+      for (const [y, z, q] of [[0.1, -0.48, 0.09], [0.04, -0.56, 0.115], [-0.07, -0.6, 0.12], [-0.18, -0.59, 0.1], [-0.27, -0.56, 0.07]]) { const b = sph(q, hair); b.position.set(0, y, z); b.scale.y = 1.2; head.add(b); }
+    }
   }
-  const hairOld = head.children.slice(h0);
-  if (L.beard) { const b = sph(0.3, hair, 0, Math.PI, Math.PI * 0.66, Math.PI * 0.34); b.position.set(0, -0.02, 0.07); head.add(b); }
-  // 顔
+  if (L.beard) for (const [x, y, z, sx, sy, r] of [[0, -0.34, 0.2, 1.5, 0.9, 0.12], [-0.17, -0.28, 0.17, 0.9, 1.2, 0.1], [0.17, -0.28, 0.17, 0.9, 1.2, 0.1], [-0.055, -0.19, 0.335, 1.6, 0.7, 0.042], [0.055, -0.19, 0.335, 1.6, 0.7, 0.042]]) { const b = sph(r, hair); b.position.set(x, y, z); b.scale.set(sx, sy, 1); b.rotation.z = r < 0.05 ? -Math.sign(x) * 0.35 : 0; head.add(b); }
+  // 顔（頭のモデルは目と口のない形。表情はここで動かす）
   const eyes = [];
   for (const s of [-1, 1]) {
-    const e = sph(0.045, 0x2b1d16); e.position.set(0.13 * s, 0.0, 0.325); e.scale.set(1, 1.3, 0.5); head.add(e); eyes.push(e);
-    const hl = sph(0.014, 0xffffff); hl.position.set(0.13 * s + 0.015, 0.025, 0.348); head.add(hl); e.userData.hl = hl;
+    const e = sph(0.043, 0x2b1d16); e.position.set(0.135 * s, -0.065, 0.32); e.scale.set(1, 1.3, 0.5); head.add(e); eyes.push(e);
+    const hl = sph(0.014, 0xffffff); hl.position.set(0.135 * s + 0.014, -0.043, 0.343); head.add(hl); e.userData.hl = hl;
   }
   const blush = [];
-  for (const s of [-1, 1]) { const b = mesh(geo(THREE.CircleGeometry, 0.055, 16), toon(0xff7b7b, { transparent: true, opacity: 0.4 })); b.position.set(0.21 * s, -0.08, 0.3); b.rotation.y = 0.55 * s; head.add(b); blush.push(b); }
-  const mouth = tor(0.045, 0.012, 0x7a3a2c, Math.PI); mouth.position.set(0, -0.1, 0.33); mouth.rotation.z = Math.PI; head.add(mouth);
+  for (const s of [-1, 1]) { const b = mesh(geo(THREE.CircleGeometry, 0.052, 16), toon(0xff7b7b, { transparent: true, opacity: 0.4 })); b.position.set(0.225 * s, -0.16, 0.305); b.rotation.y = 0.6 * s; head.add(b); blush.push(b); }
+  const mouth = tor(0.04, 0.011, 0x7a3a2c, Math.PI); mouth.position.set(0, MOUTH_Y, 0.335); mouth.rotation.z = Math.PI; head.add(mouth);
   const brows = [];
-  for (const s of [-1, 1]) { const b = rbox(0.09, 0.02, 0.02, 0.008, 0x2b1d16); b.position.set(0.13 * s, 0.11, 0.32); head.add(b); brows.push(b); }
-  const sweat = sph(0.04, 0x7cc4ff); sweat.scale.set(0.8, 1.2, 0.8); sweat.position.set(0.33, 0.2, 0.15); head.add(sweat);
-  // 小物
-  const a0 = head.children.length;
-  const A = L.acc;
-  if (A === 'glasses') { for (const s of [-1, 1]) head.add(tor(0.075, 0.011, 0x3a3330).translateX(0.13 * s).translateZ(0.34)); }
-  if (A === 'beret') { const b = sph(0.34, hex(L.beretColor || '#3d405b')); b.scale.set(1.08, 0.3, 1.08); b.position.set(-0.04, 0.4, -0.04); b.rotation.z = 0.2; head.add(b); }
-  if (A === 'cap') { const cc = hex(L.capColor || L.color); const c = sph(0.39, cc, 0, Math.PI * 2, 0, Math.PI / 2); c.position.y = 0.06; c.scale.y = 0.85; head.add(c); const br = cyl(0.2, 0.2, 0.025, cc); br.scale.z = 0.7; br.position.set(0, 0.1, 0.32); head.add(br); }
-  if (A === 'phones') { const p = tor(0.38, 0.03, 0x33363d, Math.PI); p.position.y = 0.02; head.add(p); for (const s of [-1, 1]) head.add(cyl(0.09, 0.09, 0.07, 0xe0892f).rotateZ(Math.PI / 2).translateY(-0.38 * s)); }
-  if (A === 'ribbon') { for (const s of [-1, 1]) { const r = mesh(geo(THREE.ConeGeometry, 0.07, 0.12, 4), toon(0xff6f91)); r.rotation.z = (Math.PI / 2) * s; r.position.set(0.18 + 0.07 * s, 0.32, 0.08); head.add(r); } }
-  if (A === 'toque') { const t = cyl(0.25, 0.22, 0.28, 0xffffff); t.position.y = 0.42; head.add(t); for (const x of [-0.13, 0, 0.13]) head.add(sph(0.14, 0xffffff).translateX(x).translateY(0.58)); }
-  const accOld = head.children.slice(a0);
-  // Meshy のパーツに着せかえ（読み込めたら）
-  if (HAIR_PART[L.style]) wear(head, hairOld, 'hair_' + L.style, HAIR_PART[L.style], L.hair);
-  else if (L.style === 'spiky') wear(head, [cap], 'hair_short', { ...HAIR_PART.short, y: 0.42 }, L.hair); // とげとげは短髪＋角
-  if (BODY_PART[L.top]) wear(g, bodyOld, 'body_' + L.top, { y: 0.2, ay: 'max', ...BODY_PART[L.top] }, L.color);
-  if (ACC_PART[A]) wear(head, accOld, 'acc_' + A, ACC_PART[A], A === 'beret' ? L.beretColor || '#3d405b' : L.capColor || L.color);
-  return { g, head, eyes, mouth, brows, sweat, blush };
+  for (const s of [-1, 1]) { const b = rbox(0.09, 0.02, 0.02, 0.008, 0x2b1d16); b.position.set(0.135 * s, 0.04, 0.34); head.add(b); brows.push(b); }
+  const sweat = sph(0.04, 0x7cc4ff); sweat.scale.set(0.8, 1.2, 0.8); sweat.position.set(0.36, 0.14, 0.2); head.add(sweat);
+  if (ACC_PART[L.acc]) wear(head, [], 'acc_' + L.acc, ACC_PART[L.acc], (map) => L.acc === 'glasses' ? rimMat(map) : tintMat(map, L.acc === 'beret' ? L.beretColor || '#3d405b' : L.capColor || L.color));
+  return Object.assign(P, { head, eyes, mouth, brows, sweat, blush });
+}
+const MOUTH_Y = -0.225;
+// 手足: 立っているとき・歩くとき（step は歩きの位相）。よろこぶと両手を上げる
+function pose(P, mood, t, seed) {
+  const b = P.bones; if (!b) return;
+  const w = P.step, up = mood === 'happy' ? 1 : 0; P.up = (P.up ?? up) + (up - (P.up ?? up)) * 0.12;
+  const sw = w == null ? 0 : Math.sin(w) * 0.55, br = Math.sin(t * 1.8 + seed) * 0.03, wave = P.up * (P.calm ? 0.25 : 1);
+  for (const [k, s] of [['armL', 1], ['armR', -1]]) { b[k].rotation.z = s * (-0.45 + br + wave * (0.95 + Math.sin(t * 7 + seed) * 0.12)); b[k].rotation.x = -sw * s - wave * 0.5 - (mood === 'angry' ? 0.5 : 0); }
+  b.legL.rotation.x = sw; b.legR.rotation.x = -sw;
 }
 export function setMood(P, mood, t, seed) {
   const blink = (t * 0.9 + seed) % 4.2 < 0.12;
@@ -401,12 +421,14 @@ export function setMood(P, mood, t, seed) {
   for (const e of P.eyes) { e.scale.y = happy ? 0.35 : blink ? 0.15 : 1.3; e.userData.hl.visible = !happy && !blink; }
   P.mouth.rotation.z = happy || mood === 'ok' ? Math.PI : 0;
   P.mouth.scale.set(happy ? 1.5 : mood === 'meh' ? 0.8 : 1, happy ? 1.4 : mood === 'meh' ? 0.2 : 1, 1);
-  P.mouth.position.y = mood === 'bad' || mood === 'angry' ? -0.13 : -0.1;
+  P.mouth.position.y = MOUTH_Y - (mood === 'bad' || mood === 'angry' ? 0.03 : 0);
   for (const [i, b] of P.brows.entries()) { b.visible = mood === 'angry' || mood === 'bad'; b.rotation.z = (mood === 'angry' ? 0.45 : -0.3) * (i ? -1 : 1); }
   P.sweat.visible = mood === 'bad';
-  if (P.sweat.visible) P.sweat.position.y = 0.2 - ((t * 0.8) % 1) * 0.12;
+  if (P.sweat.visible) P.sweat.position.y = 0.14 - ((t * 0.8) % 1) * 0.12;
   for (const b of P.blush) b.material = toon(mood === 'angry' ? 0xff3b3b : 0xff7b7b, { transparent: true, opacity: happy || mood === 'angry' ? 0.75 : 0.4 });
+  P.head.rotation.x = -(P.tilt || 0);
   P.head.rotation.z = mood === 'angry' ? Math.sin(t * 40) * 0.06 : mood === 'bad' ? Math.sin(t * 9) * 0.04 : Math.sin(t * 1.3 + seed) * 0.03;
+  pose(P, mood, t, seed);
 }
 
 // ---------- 道具 ----------
@@ -1035,7 +1057,7 @@ export function createScene(canvas) {
     for (const c of S.cust) {
       alive.add(c.id);
       let p = people.get(c.id);
-      if (!p) { p = { P: mkPerson(c.look), born: t, seed: (c.id * 1.37) % 4 }; p.P.g.traverse((m) => (m.castShadow = false)); people.set(c.id, p); scene.add(p.P.g); }
+      if (!p) { p = { P: mkGuest(c.look), born: t, seed: (c.id * 1.37) % 4 }; people.set(c.id, p); scene.add(p.P.g); }
       const x = seatX(c.slot);
       const age = t - p.born;
       let y = 0.05, s = 1;
@@ -1043,10 +1065,10 @@ export function createScene(canvas) {
       const mood = c.mood === 'angry' ? 'angry' : c.mood ? 'happy' : c.pat / c.patMax > 0.5 ? 'ok' : c.pat / c.patMax > 0.25 ? 'meh' : 'bad';
       if (c.leave) { const a = 1 - c.leave / 1.4; y -= Math.max(0, a - 0.4) * 2.2; if (mood === 'happy') y += Math.abs(Math.sin(a * Math.PI * 3)) * 0.12 * (1 - a); }
       else y += Math.abs(Math.sin(t * 2 + p.seed)) * 0.015;
-      p.P.g.position.set(x, y, CZ); p.P.g.scale.setScalar(s);
+      p.P.g.position.set(x, y, CZ); p.P.g.scale.setScalar(s * p.P.size);
       setMood(p.P, mood, t, p.seed);
       if (!c.leave) setZone('cust:' + c.id, x, -0.2, CZ + 0.1, 1.0, 1.5, 0.9).mark.position.set(x, 0.03, CZ + 0.5);
-      anchors['cust:' + c.id] = new THREE.Vector3(x, y + 1.05, CZ);
+      anchors['cust:' + c.id] = new THREE.Vector3(x, y + 1.28, CZ);
       anchors['drop:cust:' + c.id] = new THREE.Vector3(x, y + 0.45, CZ);
     }
     for (const [id, p] of people) if (!alive.has(id)) { scene.remove(p.P.g); people.delete(id); }

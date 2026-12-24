@@ -1,5 +1,5 @@
 // ひだまり通りの 3D。左右6軒ずつの商店街と、12枚の屋根。店が開くと、その店の上の屋根だけが透きとおって、足もとに日だまりができる
-import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood } from './scene3d.js';
+import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood, FOOT } from './scene3d.js';
 import { STREET } from './story.js';
 import { CAST, makeLook, seeded } from './people.js';
 
@@ -77,10 +77,9 @@ export function createStreet(canvas) {
     return { id: x.id, g, s, z, open, shut, mat, beam, pool, lamp, drip, v: null, load() { if (asked) return; asked = true; loadModel('front_' + FRONT[x.id]).then((m) => open.add(fit(m, s, LEN - 0.15, 3.2)), () => { const b = rbox(0.6, 2.6, LEN - 0.4, 0.05, 0xe0a060); b.position.set(s * (HALF + 0.3), 1.3, 0); open.add(b); }); } };
   });
 
-  // 人（立ち姿: 上半身の下にズボンと足）
+  // 人（立ち姿: 足の裏を地面に合わせる）
   function stand(look) {
-    const P = mkPerson(look), legs = grp(...[-0.12, 0.12].map((x) => { const l = cyl(0.1, 0.09, 0.42, 0x4a4a5a, 12); l.position.set(x, 0.27, 0); return l; }), ...[-0.12, 0.12].map((x) => { const f = sph(0.11, 0x3b2416); f.scale.set(1, 0.6, 1.4); f.position.set(x, 0.07, 0.05); return f; }));
-    P.g.position.y = 0.95; const g = grp(P.g, legs); g.scale.setScalar(0.72); scene.add(g); return { P, g, legs };
+    const P = mkPerson(look); P.calm = true; P.g.position.y = FOOT; const g = grp(P.g); g.scale.setScalar(0.72); scene.add(g); return { P, g };
   }
   const owners = {}, walkers = [], r = seeded(5);
   for (let i = 0; i < 9; i++) walkers.push({ look: makeLook(r), at: 1.5 + i * 1.3, sp: (i % 2 ? 1 : -1) * (0.35 + r() * 0.25), x: (i % 2 ? 1 : -1) * (0.35 + r() * 0.5), seed: i * 1.7, o: null });
@@ -129,7 +128,7 @@ export function createStreet(canvas) {
       if (i < n && !w.o) w.o = stand(w.look);
       if (!w.o) return; w.o.g.visible = i < n; if (i >= n) return;
       w.at = (w.at + w.sp * dt + L + 4) % (L + 4); w.o.g.position.set(w.x, Math.abs(Math.sin(t * 5 + w.seed)) * 0.05, 2 - w.at); w.o.g.rotation.y = w.sp > 0 ? Math.PI : 0; { const near = w.o.g.position.distanceTo(cam.position); if (near < 3.4 || w.o.g.position.z > cam.position.z) w.o.g.visible = false; }
-      w.o.legs.children.slice(0, 2).forEach((l, j) => (l.rotation.x = Math.sin(t * 5 + w.seed + j * Math.PI) * 0.5)); setMood(w.o.P, 'ok', t, w.seed);
+      w.o.P.step = t * 5 + w.seed; setMood(w.o.P, 'ok', t, w.seed);
     });
     rain.visible = !!V.rain; if (V.rain) { const p = rain.geometry.attributes.position; for (let i = 0; i < p.count; i += 2) { let y = p.getY(i) - dt * 11; if (y < (Math.abs(p.getX(i)) < HALF ? 4.2 : 0.3)) y += 5; p.setY(i, y); p.setY(i + 1, y - 0.45); } p.needsUpdate = true; }
     fest.visible = !!V.fest; sign.visible = !V.wide && !V.bare;

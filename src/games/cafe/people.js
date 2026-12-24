@@ -47,7 +47,7 @@ export const CAST = {
   bike: { name: '自転車店の姉さん', look: { skin: '#dca57c', hair: '#a8442f', style: 'pony', top: 'tee', color: '#2f9a95', acc: 'cap', capColor: '#f2cc3f' } },
   photo: { name: '写真館の先生', look: { skin: '#fbd3b1', hair: '#5a3825', style: 'curly', top: 'suit', color: '#8a3a4a', acc: 'beret', beretColor: '#8a3a4a' } },
   bath: { name: '銭湯の番台さん', look: { skin: '#fbd3b1', hair: '#c9c9cf', style: 'bun', top: 'knit', color: '#5b8bd9', acc: '', elder: true } },
-  kid: { name: '近所の子', look: { skin: '#ffe3cc', hair: '#5a3825', style: 'spiky', top: 'hoodie', color: '#f2cc8f', acc: '' } },
+  kid: { name: '近所の子', look: { skin: '#ffe3cc', hair: '#5a3825', style: 'spiky', top: 'hoodie', color: '#f2cc8f', acc: '', kid: true } },
 };
 // お店を育てる画面のスタッフの絵（育てる物の id → 見た目）
 export const STAFF_LOOK = { hall: CAST.sota.look, dripStaff: CAST.nagi.look, patissier: CAST.koharu.look };
