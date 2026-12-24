@@ -49,6 +49,47 @@ function applySkin(o, src, opt) {
   o.skin = m; o.top = new THREE.Box3().setFromObject(m).max.y - o.g.position.y; // 上面の高さ（g の中で）
   opt.after?.(o, m);
 }
+// ---------- ゴミ箱（ここで離せば捨てられる、という所まで持ってくると蓋が開く） ----------
+// モデルは箱と蓋が1つのメッシュなので、ふちのすぐ上の面で三角形を2つに分ける
+let trashGeo = null;
+function splitTrash(m) {
+  let me = null; m.traverse((x) => { if (x.isMesh) me ??= x; });
+  if (!trashGeo) {
+    const g = me.geometry, P = g.attributes.position, ix = g.index, body = [], lid = [];
+    for (let i = 0; i < ix.count; i += 3) {
+      const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)];
+      const y = (P.getY(t[0]) + P.getY(t[1]) + P.getY(t[2])) / 3, z = (P.getZ(t[0]) + P.getZ(t[1]) + P.getZ(t[2])) / 3;
+      (y > 0.695 + z * 0.09 ? lid : body).push(...t); // 蓋は手前が少し浮いた形なので、面も手前を高くする
+    }
+    const part = (idx) => { const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(idx); return n; };
+    trashGeo = [part(body), part(lid)];
+  }
+  const hinge = new THREE.Group(), lid = new THREE.Mesh(trashGeo[1], me.material);
+  lid.castShadow = lid.receiveShadow = true;
+  hinge.position.set(0, 0.67, -0.56); lid.position.copy(hinge.position).negate(); hinge.add(lid);
+  const under = new THREE.Mesh(geo(THREE.CircleGeometry, 0.53, 28), toon(0xb9ada0)); under.rotation.x = Math.PI / 2 - 0.09; under.position.set(0, 0.03, 0.56); hinge.add(under); // 蓋の裏（モデルの裏は模様が乱れているので隠す）
+  const hole = new THREE.Mesh(geo(THREE.CircleGeometry, 0.54, 28), toon(0x2f3338)); hole.rotation.x = -Math.PI / 2; hole.position.y = 0.6;
+  me.geometry = trashGeo[0]; me.add(hinge, hole);
+  return hinge;
+}
+export const overTrash = (d, can) => d.over === 'trash' && (d.dumped || can(d.src, 'trash')); // dumped: ドリッパーの中身を捨てた直後
+export const besideTrash = (p, a) => p.lerp(new THREE.Vector3(a.x - 0.55, 0.75, a.z - 0.05), 0.8); // 持っている物はゴミ箱の左上へよけて、開いた蓋を隠さない
+export function mkTrash() {
+  const b = cyl(0.2, 0.16, 0.42, 0x6e7680); b.position.y = 0.21;
+  const l = cyl(0.22, 0.22, 0.05, 0x8a929c); l.position.set(0, 0.02, 0.2); const k = rbox(0.1, 0.04, 0.04, 0.015, 0x8a929c); k.position.set(0, 0.06, 0.2);
+  const o = { g: grp(b), hinge: grp(l, k), a: 0, wait: 0 };
+  o.hinge.position.set(0, 0.42, -0.2); o.g.add(o.hinge);
+  o.onSkin = (m) => { o.hinge = splitTrash(m); };
+  // DR: 持っている物 / can(src, id): 置けるか
+  o.tick = (DR, can, dt) => {
+    const on = DR.some((d) => overTrash(d, can));
+    if (on) o.wait = 0.25; else o.wait = DR.length ? 0 : o.wait - dt; // 離したときは、入るのを見せてから閉じる
+    o.a += ((on || o.wait > 0 ? 1 : 0) - o.a) * Math.min(1, dt * 16);
+    o.hinge.rotation.x = -1.75 * o.a;
+    o.g.scale.setScalar(1 + 0.4 * o.a); // 小さくて指に隠れやすいので、開いている間は大きくする
+  };
+  return o;
+}
 const allBut = (o, ...keep) => o.g.children.filter((c) => !keep.includes(c));
 const glassMat = () => new THREE.MeshToonMaterial({ color: 0xdff1ff, gradientMap: grad, transparent: true, opacity: 0.32, depthWrite: false });
 const mesh = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m; };
@@ -525,7 +566,7 @@ function build(scene) {
   B.case = (() => { const base = rbox(0.74, 0.06, 0.5, 0.02, 0x8a5a3b); base.position.y = 0.03; const glass = rbox(0.72, 0.4, 0.48, 0.04, glassMat()); glass.position.y = 0.26; glass.castShadow = false;
     const cakes = []; for (let i = 0; i < 8; i++) { const c = mkCup('cake'); c.scale.setScalar(0.7); c.position.set(-0.24 + (i % 4) * 0.16, 0.06 + (i < 4 ? 0 : 0.0), i < 4 ? 0.1 : -0.1); cakes.push(c); }
     const g = grp(base, ...cakes, glass); g.userData.src = 'case'; return { g, cakes }; })();
-  B.trash = (() => { const b = cyl(0.2, 0.16, 0.42, 0x6e7680); b.position.y = 0.21; const l = cyl(0.22, 0.22, 0.05, 0x8a929c); l.position.y = 0.44; const k = rbox(0.1, 0.04, 0.04, 0.015, 0x8a929c); k.position.y = 0.48; return { g: grp(b, l, k) }; })();
+  B.trash = mkTrash();
   for (const id of ['beans', 'paper', 'cups', 'glasses', 'ice', 'milk', 'choco', 'dough', 'bread', 'veg']) B[id].g.userData.src = id;
   for (const k of Object.keys(B)) scene.add(B[k].g);
   skinAll(B);
@@ -534,7 +575,7 @@ let carton = null; // 持っているときのミルク
 // どの道具を、どのモデルに、どう差しかえるか
 const SKINS = {
   beans: { file: 'beans', h: 0.55 }, cups: { file: 'cups', w: 0.52 }, choco: { file: 'choco', h: 0.5 }, dough: { file: 'dough', w: 0.5 },
-  stand: { file: 'stand', h: 0.42 }, trash: { file: 'trash', h: 0.5 },
+  stand: { file: 'stand', h: 0.42 }, trash: { file: 'trash', h: 0.5, after: (o, m) => o.onSkin(m) },
   ice: { file: 'icepail', h: 0.5 }, milk: { file: 'milk', h: 0.44 },
   grinder: { file: 'grinder', h: 0.95, hide: (o) => allBut(o, o.dose, o.dose2), after: (o) => { o.beansIn = new THREE.Group(); } },
   stove: { file: 'stove', w: 0.6, hide: (o) => allBut(o, o.flame), after: (o) => { o.flame.position.y = o.top - 0.04; } },
@@ -811,7 +852,7 @@ export function createScene(canvas) {
     for (const id of [...L.row1, ...L.row2]) { const p = P[id]; setZone(id, p.x, p.y, p.z, 0.92, 1.1, 0.95); anchors['lab:' + id] = p.clone().add(back.has(id) ? new THREE.Vector3(0, 0.95, 0.15) : new THREE.Vector3(0, 0, 0.45)); }
     for (const id of L.shelf) anchors['lab:' + id] = P[id].clone().add(new THREE.Vector3(0, 0, 0.3));
     // ゴミ箱は受け渡し台の右端
-    B.trash.g.position.set(2.1, 0, PZ); setZone('trash', 2.1, 0, PZ, 0.6, 0.7, 0.7);
+    B.trash.g.position.set(2.1, 0, PZ); setZone('trash', 2.1, 0, PZ, 0.6, 0.7, 0.7).mark.position.y = 0.04; // 受け渡し台の板より上に
 
     // グラインダー
     const gr = B.grinder;
@@ -1026,6 +1067,7 @@ export function createScene(canvas) {
       if (!id.startsWith('cust:') && !id.startsWith('slot:')) anchors['drop:' + id] = Z.box.position.clone();
     }
 
+    B.trash.tick(DR, V.can, dt);
     // 持ち運び中の物
     updateCarry(S, V, t);
     // 空の色
@@ -1095,6 +1137,8 @@ export function createScene(canvas) {
       const a = anchors['drop:' + dg.over];
       tilt = dg.pouring ? 1.15 : 0.35;
       if (a) goal = new THREE.Vector3(a.x + 0.62, 0.95, a.z + 0.15);
+    } else if (overTrash(dg, V.can)) {
+      goal = besideTrash(p.clone(), B.trash.g.position);
     } else if (canHere) {
       const a = anchors['drop:' + dg.over];
       if (a) goal = p.clone().lerp(new THREE.Vector3(a.x, Math.max(0.6, a.y + 0.3), a.z), 0.5);
