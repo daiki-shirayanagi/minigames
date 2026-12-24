@@ -11,6 +11,7 @@
   import { machineOf } from './medal/machines.js';
   import { setLastMachine } from './medal/save.js';
   import CoinShop from './medal/CoinShop.svelte';
+  import Guide from './medal/Guide.svelte';
   import { ITEMS, EARN_YEN } from './medal/shop.js';
 
   let { game } = $props();
@@ -37,7 +38,7 @@
   let dbg = $state(false);
   let red = $state(0), blue = $state(0), keys = $state(0), pos = $state(0);
   let lottery = $state(null);
-  let chapter = $state(0), tours = $state(0);
+  let chapter = $state(0);
   let trip = $state.raw(null);         // すごろくの旅（Caravan.svelte が進める）
   let push = $state.raw(null);         // ボーナスプッシュの演出
   let gift = $state.raw(null);         // ランプの精が届けるジュエル
@@ -49,7 +50,7 @@
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; supply = s.supply; dry = s.dry; },
     gift(g) { gift = g; if (g) banner = null; },
     push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
@@ -147,7 +148,7 @@
       </span>
     </div>
     <div class="road">
-      <button class="book" onclick={() => bookDialog.showModal()} aria-label="物語を読む">📖</button>
+      <button class="book" onclick={() => bookDialog.showModal()} aria-label="遊び方を見る">📖</button>
       <ol class="track" aria-label="キャラバンすごろく 第{chapter + 1}章 {CHAPTERS[chapter].title}">
         {#each CHAPTERS[chapter].squares as sq, i}
           <li class:here={i === pos} class:push={sq.push} class:mini={sq.game} class:goal={sq.goal}>
@@ -237,17 +238,9 @@
   </div>
 
   <dialog class="book-page" bind:this={bookDialog} aria-labelledby="book-title">
-    <h2 id="book-title">ライラとクーの旅</h2>
-    <div class="pages">
-      {#each CHAPTERS as c, i}
-        {#if i <= chapter || tours}
-          <h3>第{i + 1}章 {c.title}</h3>
-          <p>{c.intro.join('')}</p>
-          {#if i < chapter || tours}<p>{c.outro.join('')}</p>{/if}
-        {:else}<h3>第{i + 1}章 ？？？</h3>{/if}
-      {/each}
-      {#if tours}<p><small>旅を終えた回数 {tours}</small></p>{/if}
-    </div>
+    <h2 id="book-title">遊び方</h2>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (キーボードでもスクロールできるように) -->
+    <div class="pages" tabindex="0" role="region" aria-labelledby="book-title"><Guide {machine} /></div>
     <div class="book-act"><button class="btn" onclick={() => bookDialog.close()}>閉じる</button></div>
   </dialog>
   {/if}
@@ -399,11 +392,10 @@
   }
   .book-page::backdrop { background: rgb(15 13 43 / .75); }
   .book-page h2 { font-size: var(--fs-lg); font-weight: 900; }
-  .book-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-5); }
-  .book-page { max-height: 80dvh; overflow: auto; touch-action: pan-y; }
-  .book-page .pages { text-align: left; }
-  .book-page h3 { margin-top: var(--s-4); font-size: var(--fs-md); font-weight: 900; color: var(--accent); }
-  .book-page p { margin-top: var(--s-2); font-size: var(--fs-sm); line-height: 1.7; }
+  .book-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-4); }
+  /* 説明だけをスクロールさせ、閉じるボタンはいつも見せる */
+  .book-page[open] { display: flex; flex-direction: column; max-height: 80dvh; }
+  .book-page .pages { flex: 1; min-height: 0; margin-top: var(--s-4); overflow: auto; touch-action: pan-y; text-align: left; }
   /* 横持ちのスマホ: 台を左いっぱい、表示と操作を右に寄せる */
   @media (orientation: landscape) and (max-height: 560px) {
     .game { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 380px); }
@@ -412,6 +404,9 @@
     .topbar, .board, .controls { grid-column: 2; }
     .controls { align-self: end; }
     .topbar { gap: 6px; }
+    .book-page { width: min(600px, calc(100% - 2 * var(--s-4))); padding: var(--s-3) var(--s-5); }
+    .book-page[open] { max-height: 94dvh; }
+    .book-page .pages, .book-act { margin-top: var(--s-2); }
     .topbar .score { gap: 4px; }
     .topbar .pill { padding: 0 var(--s-2); white-space: nowrap; }
   }
