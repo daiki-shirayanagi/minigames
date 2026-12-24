@@ -36,7 +36,7 @@ const PINK = [
   { label: '🗝️', w: 26, key: 1 },
   { label: '8枚', w: 14, coins: 8 },
   { label: '💎', w: 26, jewels: 1 },
-  { label: 'PUSH', w: 10, push: 1 },
+  { label: 'BP', w: 10, push: 1 },
 ];
 const RED = [
   { label: 'JP', c: '#e0122f', jp: 1 },
