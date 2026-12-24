@@ -3,7 +3,8 @@
   import { onMount, tick } from 'svelte';
 
   import { JEWELS } from './medal/jewels.js';
-  import { CHAPTERS, squareLabel } from './medal/story.js';
+  import { CHAPTERS, LAST, squareLabel } from './medal/story.js';
+  import RoadMap from './medal/RoadMap.svelte';
   import GenieGift from './medal/GenieGift.svelte';
   import PushShow from './medal/PushShow.svelte';
   import Caravan from './medal/Caravan.svelte';
@@ -31,19 +32,23 @@
   let holding = $state(false);
   let red = $state(0), blue = $state(0), keys = $state(0), pos = $state(0);
   let lottery = $state(null);
-  let chapter = $state(0);
+  let chapter = $state(0), tours = $state(0);
   let trip = $state.raw(null);         // すごろくの旅（Caravan.svelte が進める）
   let push = $state.raw(null);         // ボーナスプッシュの演出
   let gift = $state.raw(null);         // ランプの精が届けるジュエル
   let dry = $state(0);                 // 下の台が空の時、ランプの精が来るまでの枚数
+  let reward = $state.raw(null);       // 台に出ている途中のごほうび { from, medals }
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
-  let bookDialog;
+  let bookDialog, mapDialog = $state();
+  let mapOpen = $state(false);
+  const read = (d) => { release(); api?.setReading(true); d.showModal(); };
+  const readEnd = () => { mapOpen = false; api?.setReading(false); };
   let bannerTimer, bumpTimer;
   let yen = $state(0), nextMin = $state(30); // 持っているお金と、次にもらえるまでの分
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; supply = s.supply; dry = s.dry; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; reward = s.reward; },
     gift(g) { gift = g; if (g) banner = null; },
     push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
@@ -99,7 +104,7 @@
   function release() { holding = false; api?.setHold(false); }
 
   function onkeydown(e) {
-    if (!machine || bookDialog.open) return; // ダイアログのボタンの操作に使う
+    if (!machine || bookDialog.open || mapDialog.open) return; // ダイアログのボタンの操作に使う
     if (e.target.closest?.('button:not(.drop), a')) return; // ほかのボタンの操作に使う
     if (e.code === 'Space' || e.key === 'Enter') {
       e.preventDefault();
@@ -137,15 +142,15 @@
       </span>
     </div>
     <div class="road">
-      <button class="book" onclick={() => bookDialog.showModal()} aria-label="遊び方を見る">📖</button>
-      <ol class="track" aria-label="キャラバンすごろく 第{chapter + 1}章 {CHAPTERS[chapter].title}">
+      <button class="book" onclick={() => read(bookDialog)} aria-label="遊び方を見る">📖</button>
+      <button class="track" disabled={!!trip || !!shop || loading} onclick={() => { mapOpen = true; read(mapDialog); }} aria-label="すごろくの全体マップを開く。第{chapter + 1}章 {CHAPTERS[chapter].title}、ゴールまであと{LAST - pos}マス">
         {#each CHAPTERS[chapter].squares as sq, i}
-          <li class:here={i === pos} class:push={sq.push} class:mini={sq.game} class:goal={sq.goal}>
+          <span class="cell" class:here={i === pos} class:push={sq.push} class:mini={sq.game} class:goal={sq.goal}>
             {#if i === pos}<span class="camel">🐪</span>{/if}
             <span class="sq">{squareLabel(sq)}</span>
-          </li>
+          </span>
         {/each}
-      </ol>
+      </button>
     </div>
   </div>
 
@@ -156,6 +161,9 @@
     {#if gift}<GenieGift {gift} />{/if}
     {#if dry && !gift}<div class="dry" role="status">🧞 あと<b>{dry}</b>枚でジュエルが届く</div>{/if}
     {#if push}<PushShow show={push} />{/if}
+    {#if reward && !trip && !push && !gift && !lottery && (reward.from || reward.medals)}
+      <div class="reward" role="status">{reward.from || 'ごほうび'}{#if reward.medals}<span>🪙 あと<b>{reward.medals}</b>枚</span>{/if}</div>
+    {/if}
     {#if !trip && !push && (supply.coins || (supply.jewels && !supply.full))}
       <div class="supply" role="status">
         <b>ごほうび</b>
@@ -208,10 +216,14 @@
     >メダル投入</button>
   </div>
 
-  <dialog class="book-page" bind:this={bookDialog} aria-labelledby="book-title">
+  <dialog class="book-page" bind:this={bookDialog} aria-labelledby="book-title" onclose={readEnd}>
     <h2 id="book-title">遊び方</h2>
     <Guide {machine} />
     <div class="book-act"><button class="btn" onclick={() => bookDialog.close()}>閉じる</button></div>
+  </dialog>
+
+  <dialog class="map-page" bind:this={mapDialog} aria-label="すごろくの全体マップ" onclose={readEnd} onclick={(e) => e.target === mapDialog && mapDialog.close()}>
+    {#if mapOpen}<RoadMap {chapter} {pos} {tours} close={() => mapDialog.close()} />{/if}
   </dialog>
   {/if}
 </div>
@@ -261,16 +273,17 @@
   .keys i.got { opacity: 1; filter: none; }
   .road { display: flex; align-items: center; gap: 6px; }
   .book { width: 34px; height: 32px; margin: -6px 0; flex: none; padding: 0; border: 0; background: none; font-size: 20px; cursor: pointer; }
-  .track { flex: 1; min-width: 0; display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
-  .track li {
+  .track { flex: 1; min-width: 0; display: flex; gap: 2px; margin: -8px 0; padding: 8px 0; border: 0; background: none; font: inherit; cursor: pointer; }
+  .track:disabled { cursor: default; }
+  .track .cell {
     position: relative; flex: 1; min-width: 0; height: 26px; display: grid; place-items: center;
-    border-radius: 6px; background: #14206b; color: #ffe9a3; font-size: 12px; font-weight: 900;
+    border-radius: 6px; background: #14206b; color: #ffe9a3; font-size: 11px; letter-spacing: -.03em; font-weight: 900;
     box-shadow: inset 0 0 0 1px rgba(240, 190, 74, .45);
   }
-  .track li.mini { background: #0b7f86; }
-  .track li.push { background: #6a2bc0; color: #fff; }
-  .track li.goal { background: #f0be4a; color: #3a0d1e; }
-  .track li.here { box-shadow: 0 0 0 2px #ffe9a3, 0 0 12px #ffd23f; }
+  .track .cell.mini { background: #0b7f86; }
+  .track .cell.push { background: #6a2bc0; color: #fff; }
+  .track .cell.goal { background: #f0be4a; color: #3a0d1e; }
+  .track .cell.here { box-shadow: 0 0 0 2px #ffe9a3, 0 0 12px #ffd23f; }
   .camel { position: absolute; top: -13px; left: 50%; transform: translateX(-50%) scaleX(-1); font-size: 17px; line-height: 1; }
   .lottery {
     position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
@@ -308,7 +321,7 @@
     animation: pop 1.8s ease-out forwards;
   }
   .banner strong {
-    font-size: clamp(2rem, 9vw, 3.5rem); font-weight: 900; letter-spacing: .04em;
+    font-size: min(3.5rem, 9cqw); font-weight: 900; letter-spacing: .04em;
     color: #fff; -webkit-text-stroke: 2px #3a0d1e;
     text-shadow: 0 0 18px var(--glow), 0 4px 0 #3a0d1e;
   }
@@ -324,12 +337,19 @@
     border-radius: var(--r-pill); border: 2px solid #25e0d0; background: rgba(20, 16, 74, .92); color: #fff; font-size: 14px; font-weight: 800;
   }
   .dry b { margin: 0 3px; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
+  /* 台に出ている途中のごほうび。落ちるメダルを隠さないよう、上の端に細く出す */
+  .reward {
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 16px; white-space: nowrap; pointer-events: none;
+    border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #ffe9a3; font-size: 14px; font-weight: 900;
+  }
+  .reward span { color: #fff; }
+  .reward b { display: inline-block; min-width: 2ch; margin: 0 3px; text-align: center; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
   .supply b { color: #ffe9a3; }
   /* すごろくの画面と重ならないよう、下に出す */
   .touring .banner { top: 84%; }
   .banner.small { --glow: #ffb52e; }
   .banner.big { --glow: #ff2f55; animation-duration: 2.6s; }
-  .banner.big strong { color: #ffd23f; font-size: clamp(2rem, 9.5vw, 4.5rem); }
+  .banner.big strong { color: #ffd23f; font-size: min(4.5rem, 9.5cqw); }
   @keyframes pop {
     0% { transform: translate(-50%, -50%) scale(.3); opacity: 0; }
     12% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
@@ -353,12 +373,17 @@
     margin: auto; width: min(420px, calc(100% - 2 * var(--s-3))); padding: var(--s-4) var(--s-5); text-align: center;
     border-radius: var(--r-lg); border: 2px solid var(--line); background: var(--surface); color: var(--text);
   }
-  .book-page::backdrop { background: rgb(15 13 43 / .75); }
+  .map-page {
+    margin: auto; width: min(460px, calc(100% - 16px)); max-height: calc(100dvh - 16px); padding: 0; overflow: hidden auto; touch-action: pan-y;
+    border-radius: var(--r-md); border: 3px solid #f0be4a; background: #2a0d3f; color: #fff;
+  }
+  .book-page::backdrop, .map-page::backdrop { background: rgb(15 13 43 / .75); }
   .book-page h2 { font-size: var(--fs-lg); font-weight: 900; }
   .book-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-3); }
   .book-page[open] { display: flex; flex-direction: column; max-height: 86dvh; }
   /* 横持ちのスマホ: 台を左いっぱい、表示と操作を右に寄せる */
   @media (orientation: landscape) and (max-height: 560px) {
+    .map-page { width: min(700px, calc(100% - 16px)); }
     .game { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 380px); }
     .game.choosing { display: flex; }
     .stage { grid-area: 1 / 1 / -1 / 2; }

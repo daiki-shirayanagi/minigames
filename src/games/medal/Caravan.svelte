@@ -20,11 +20,12 @@
   const stars = $derived((trip.chapter + (gem ? 1 : 0)) / CHAPTERS.length);
 
   // マスの位置: 下の段を右へ、上の段を左へ進む
+  const ROW = (LAST + 1) / 2;
   const NODES = Array.from({ length: LAST + 1 }, (_, i) => {
-    const up = i > 5, k = up ? LAST - i : i;
-    return { x: 34 + k * 58, y: (up ? 84 : 158) + (k % 2 ? -7 : 5) };
+    const up = i >= ROW, k = up ? LAST - i : i;
+    return { x: 28 + (k * 304) / (ROW - 1), y: (up ? 84 : 158) + (k % 2 ? -7 : 5) };
   });
-  const ROAD = NODES.map((n, i) => `${i ? (i === 6 ? 'C352 158 352 84 ' : 'L') : 'M'}${n.x} ${n.y}`).join(' ');
+  const ROAD = NODES.map((n, i) => `${i ? (i === ROW ? 'C356 158 356 84 ' : 'L') : 'M'}${n.x} ${n.y}`).join(' ');
   // さいころの面: 1 2 3 1 2 砂嵐。出た目が正面に来る回転
   const FACES = ['1', '2', '3', '1', '2', '🌪️'];
   const TURN = ['', 'rotateY(-90deg)', 'rotateX(-90deg)', '', '', 'rotateY(180deg)'];
@@ -95,7 +96,7 @@
           </g>
         {/each}
         <g class="camel" style:transform="translate({NODES[here].x}px, {NODES[here].y - 17}px)">
-          {#key moved}<g class:hop={moved > 0}><text text-anchor="middle" font-size="32" transform="scale({here > 5 ? 1 : -1} 1)">🐪</text></g>{/key}
+          {#key moved}<g class:hop={moved > 0}><text text-anchor="middle" font-size="32" transform="scale({here >= ROW ? 1 : -1} 1)">🐪</text></g>{/key}
         </g>
       </Scene>
       {#if storming}<div class="sand"></div>{/if}

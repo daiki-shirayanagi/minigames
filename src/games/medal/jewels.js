@@ -12,7 +12,7 @@
 //     サファイア … BLUE JP の枚数をそのまま獲得
 //     トパーズ   … すごろくの今のマスの枚数 × 倍率 + 30。倍率は右の円盤抽選
 
-import { CHAPTERS, LAST, pick, squareAt, outcome, supplyText } from './story.js';
+import { CHAPTERS, LAST, fromTwelve, pick, squareAt, outcome, supplyText } from './story.js';
 
 export const JEWELS = {
   pink: { big: false, color: '#ff2f9a', weight: 38 },
@@ -67,8 +67,9 @@ export function newProgress(saved, m) {
     red: num(saved?.red, m.red.start, m.red.max, m.red.start),
     blue: num(saved?.blue, m.blue.start, m.blue.max, m.blue.start),
     keys: Math.floor(num(saved?.keys, 0, m.keys - 1, 0)),
-    // 前の版ではゴールに止まったまま保存されることがあった
-    pos: Math.min(LAST - 1, Math.floor(num(saved?.pos, 0, LAST, 0))),
+    // squares がないのは12マスだった頃の保存データ。前の版ではゴールに止まったまま保存されることもあった
+    pos: Math.min(LAST - 1, saved?.squares ? Math.floor(num(saved.pos, 0, LAST, 0)) : fromTwelve(Math.floor(num(saved?.pos, 0, 11, 0)))),
+    squares: LAST + 1,
     chapter: Math.floor(num(saved?.chapter, 0, CHAPTERS.length - 1, 0)),
     seen: saved?.seen === true,            // 今の章の始まりの話を見たか
     tours: Math.floor(num(saved?.tours, 0, 1e6, 0)), // 物語を最後まで終えた回数
