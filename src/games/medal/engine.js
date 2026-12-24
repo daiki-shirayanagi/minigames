@@ -400,7 +400,7 @@ export async function createGame(canvas, ui, machineId) {
   }
 
   // ---------- ゲーム状態 ----------
-  let audio = null, muted = false;
+  let audio = null;
   // メダルは全台共通。それ以外は台ごとに保存してある
   const saved = loadMachine(machine.id), pending = loadPending(saved);
   const credits = loadCredits();
@@ -763,7 +763,7 @@ export async function createGame(canvas, ui, machineId) {
 
   // ---------- 入力 ----------
   function ensureAudio() {
-    if (!audio) { audio = createAudio(); audio?.setMuted(muted); }
+    if (!audio) audio = createAudio();
     audio?.resume();
   }
   function drop() {
@@ -1009,7 +1009,6 @@ export async function createGame(canvas, ui, machineId) {
   const api = {
     drop,
     setHold(v) { hold = v; holdT = 0; if (v) ensureAudio(); },
-    setMuted(v) { muted = v; audio?.setMuted(v); },
     resize,
     openShop, buy,
     closeShop() { if (shop?.phase === 'menu') shop.end(); },
