@@ -6,6 +6,8 @@
   import { JEWELS, KEYS_MAX } from './medal/jewels.js';
   import { CHAPTERS, QUESTS, STAMPS, squareLabel } from './medal/story.js';
   import Caravan from './medal/Caravan.svelte';
+  import CoinShop from './medal/CoinShop.svelte';
+  import { ITEMS, EARN_YEN } from './medal/shop.js';
 
   let { game } = $props();
 
@@ -36,6 +38,8 @@
   let questMsg = $state('');           // 依頼を達成した時の知らせ
   let questTimer, bookDialog;
   let bannerTimer, bumpTimer;
+  let yen = $state(0), nextMin = $state(30); // 持っているお金と、次にもらえるまでの分
+  let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
   let leaveDialog;
 
   const ui = {
@@ -47,6 +51,8 @@
       questTimer = setTimeout(() => (questMsg = ''), 2200);
     },
     lottery(l) { lottery = l; if (l) banner = null; },
+    purse(p) { yen = p.yen; nextMin = p.next; },
+    shop(phase) { shop = phase; if (phase) banner = null; },
     bump() { bumping = true; clearTimeout(bumpTimer); bumpTimer = setTimeout(() => (bumping = false), 120); },
     banner(title, kind, sub = '') {
       banner = { title, kind, sub }; bannerKey++;
@@ -111,7 +117,7 @@
 
 <svelte:window {onkeydown} {onkeyup} {onbeforeunload} />
 
-<div class="game" style="--accent:{game.color}">
+<div class="game" class:shopping={shop} style="--accent:{game.color}">
   <div class="topbar">
     <a class="btn btn--icon" href="#/" onclick={onback} aria-label="一覧へ戻る">←</a>
     <ShareButton {game} />
@@ -167,6 +173,8 @@
         {/each}
         <button onclick={() => api?.debug.bonus(50)}>コイン×50</button>
         <button onclick={() => api?.debug.credits(100)}>+100枚</button>
+        <button onclick={() => api?.debug.yen(5000)}>+5000円</button>
+        <button onclick={() => api?.debug.broke()}>詰み</button>
         <button onclick={() => api?.debug.supply()}>補充</button>
         <button onclick={() => api?.debug.goto((chapter + 1) % CHAPTERS.length, 0)}>次の章</button>
       </div>
@@ -199,15 +207,25 @@
       <div class="cover">
         <h2>メダルがなくなった</h2>
         <p>今回の払い出し {won} 枚 ／ 最高 {best} 枚</p>
-        <button class="btn" onclick={() => api?.restart()}>50枚で再開</button>
+        {#if yen >= ITEMS[0].yen}
+          <button class="btn" onclick={() => api?.openShop()}>コインを買って復活</button>
+          <p>所持金 {yen.toLocaleString()}円</p>
+        {:else}
+          <p><b>あと{nextMin}分で{EARN_YEN}円もらえます</b><br /><small>この画面を開いている間に時間が進みます</small></p>
+          <p>所持金 {yen}円</p>
+        {/if}
       </div>
     {/if}
+    {#if shop}<CoinShop phase={shop} {yen} {nextMin} buy={(i) => api?.buy(i)} close={() => api?.closeShop()} skip={() => api?.skipShop()} />{/if}
   </div>
 
   <div class="controls">
+    <button class="btn buy" disabled={loading || !!error || !!trip || !!shop} onclick={() => { release(); api?.openShop(); }} aria-label="コインを買う。所持金 {yen}円">
+      <span>コインを買う</span><b>{yen.toLocaleString()}円</b>
+    </button>
     <button
       class="btn drop" class:holding
-      disabled={loading || !!error}
+      disabled={loading || !!error || !!shop}
       onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
       oncontextmenu={(e) => e.preventDefault()}
     >メダル投入</button>
@@ -231,7 +249,7 @@
 
   <dialog class="leave" bind:this={leaveDialog} aria-labelledby="leave-title">
     <h2 id="leave-title">ゲームを離れますか？</h2>
-    <p>盤面のメダルとジュエルはリセットされます。<br /><small>持っているコイン（{credits} 枚）、JP、カギ、すごろくの位置は保存されます。</small></p>
+    <p>盤面のメダルとジュエルはリセットされます。<br /><small>持っているコイン（{credits} 枚）、お金、JP、カギ、すごろくの位置は保存されます。</small></p>
     <div class="leave-act">
       <button class="btn" onclick={() => leaveDialog.close()}>続ける</button>
       <button class="btn btn--icon quit" onclick={leaveNow}>離れる</button>
@@ -249,6 +267,11 @@
   .score { display: flex; gap: var(--s-2); }
   .score .pill { min-height: 44px; padding: 0 var(--s-4); }
   .score b { font-size: var(--fs-lg); font-weight: 900; }
+  /* スマホ幅で、4桁になっても1段に収める */
+  @media (max-width: 480px) {
+    .topbar > .btn--icon { width: 40px; }
+    .topbar .score b { font-size: 1rem; }
+  }
   .credits { transition: transform .12s; }
   .credits.bump { transform: scale(1.12); }
   .credits.bump b { color: var(--accent); }
@@ -363,14 +386,19 @@
     80% { opacity: 1; }
     100% { transform: translate(-50%, -70%) scale(1); opacity: 0; }
   }
-  .controls { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+  .controls { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-2); width: min(100%, 480px); margin: 0 auto; }
+  .buy { flex-direction: column; gap: 4px; padding: 0 var(--s-4); background: var(--surface); color: var(--text); font-size: var(--fs-xs); }
+  .buy b { color: var(--accent); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+  .buy:disabled { opacity: .5; }
+  /* 購入の画面の間は、台に重ねた表示を隠す */
+  .shopping .stage > :global(:not(canvas, .coin-shop)) { visibility: hidden; }
   .drop {
-    width: min(100%, 360px); min-height: 64px; font-size: var(--fs-lg);
+    min-height: 64px; font-size: var(--fs-lg);
     touch-action: none;
   }
   .drop.holding { transform: translateY(4px); box-shadow: 0 0 0 var(--bg-deep); filter: brightness(1.1); }
   .drop:disabled { opacity: .5; }
-  .hint { text-align: center; color: var(--text-dim); font-size: var(--fs-xs); }
+  .hint { grid-column: 1 / -1; text-align: center; color: var(--text-dim); font-size: var(--fs-xs); }
   .leave {
     margin: auto; width: min(360px, calc(100% - 2 * var(--s-4))); padding: var(--s-5); text-align: center;
     border-radius: var(--r-lg); border: 2px solid var(--line); background: var(--surface); color: var(--text);

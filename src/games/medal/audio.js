@@ -161,6 +161,14 @@ export function createAudio() {
       tone(55, { type: 'sawtooth', vol: 0.05, dec: dur, attack: 0.2 });
     },
     door() { tone(90, { type: 'sawtooth', vol: 0.08, dec: 0.5, slide: 1.6 }); noise({ vol: 0.1, dec: 0.4, type: 'lowpass', freq: 400 }); },
+    // コイン購入: 硬貨が落ちる / 紙幣が吸い込まれる / カップを置く / 足音
+    payCoin() { clink(8, 0.75); clink(5, 0.6, 0, 0.14); clink(4, 0.52, 0, 0.24); noise({ vol: 0.12, dec: 0.06, freq: 1400, at: 0.3 }); },
+    payBill(dur) {
+      for (let i = 0; i < 9; i++) noise({ vol: 0.07, dec: 0.06, freq: 2600 + i * 120, q: 2, at: (i / 9) * dur });
+      tone(190, { type: 'sawtooth', vol: 0.035, dec: dur, slide: 1.4, attack: 0.03 });
+    },
+    cupSet() { tone(330, { type: 'triangle', vol: 0.2, dec: 0.08, slide: 0.5 }); noise({ vol: 0.18, dec: 0.05, type: 'lowpass', freq: 1400 }); },
+    step() { tone(85, { vol: 0.2, dec: 0.09, slide: 0.6 }); noise({ vol: 0.05, dec: 0.05, type: 'lowpass', freq: 700 }); },
   };
 
   // プッシャーのモーター音（ごく小さく）
