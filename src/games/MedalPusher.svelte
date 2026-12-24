@@ -30,7 +30,7 @@
   let banner = $state(null);
   let bannerKey = $state(0);
   let holding = $state(false);
-  let red = $state(0), blue = $state(0), keys = $state(0), pos = $state(0);
+  let red = $state(0), blue = $state(0), tower = $state(0), keys = $state(0), pos = $state(0);
   let lottery = $state(null);
   let chapter = $state(0), tours = $state(0);
   let trip = $state.raw(null);         // すごろくの旅（Caravan.svelte が進める）
@@ -48,7 +48,7 @@
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; reward = s.reward; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; tower = s.tower; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; reward = s.reward; },
     gift(g) { gift = g; if (g) banner = null; },
     push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
@@ -137,8 +137,9 @@
     <div class="jps">
       <span class="jp red">RED JP <b>{red}</b></span>
       <span class="jp blue">BLUE JP <b>{blue}</b></span>
+      <span class="jp tower">TOWER <b>{tower}</b></span>
       <span class="keys" role="img" aria-label="カギ {keys} / {machine.keys}">
-        {#each { length: machine.keys } as _, i}<i class:got={i < keys}>🗝️</i>{/each}
+        🗝️<b>{keys}</b>/{machine.keys}
       </span>
     </div>
     <div class="road">
@@ -264,13 +265,12 @@
     background: linear-gradient(#4d1033, #2a0d3f);
   }
   .jps { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--fs-xs); font-weight: 800; white-space: nowrap; }
-  .jp { padding: 2px 10px; border-radius: var(--r-pill); color: #fff; }
+  .jp { padding: 2px 8px; border-radius: var(--r-pill); color: #fff; }
   .jp b { font-size: var(--fs-md); font-weight: 900; color: #ffe9a3; font-variant-numeric: tabular-nums; }
   .jp.red { background: #b3122f; }
   .jp.blue { background: #1a49c4; }
-  .keys { display: flex; font-size: 13px; }
-  .keys i { font-style: normal; opacity: .28; filter: grayscale(1); }
-  .keys i.got { opacity: 1; filter: none; }
+  .jp.tower { background: #a85a00; }
+  .keys b { margin-left: 2px; font-size: var(--fs-md); font-weight: 900; color: #ffe9a3; }
   .road { display: flex; align-items: center; gap: 6px; }
   .book { width: 34px; height: 32px; margin: -6px 0; flex: none; padding: 0; border: 0; background: none; font-size: 20px; cursor: pointer; }
   .track { flex: 1; min-width: 0; display: flex; gap: 2px; margin: -8px 0; padding: 8px 0; border: 0; background: none; font: inherit; cursor: pointer; }
@@ -302,7 +302,7 @@
   /* 円盤の拡大表示の枠。中身は engine.js の renderDiscView が同じ位置に描く */
   .lens {
     position: absolute; left: 50%; top: 88px; transform: translateX(-50%); box-sizing: content-box;
-    width: min(170px, 40cqh); aspect-ratio: 1; margin-top: -3px; border: 3px solid #f0be4a; border-radius: 6px;
+    width: min(210px, 40cqh); aspect-ratio: 1; margin-top: -3px; border: 3px solid #f0be4a; border-radius: 6px;
     box-shadow: 0 0 22px var(--jewel); pointer-events: none;
   }
   .done .at { animation: hit .18s steps(2) infinite; }

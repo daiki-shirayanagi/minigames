@@ -292,7 +292,7 @@ export function gemMaterial(color, big) {
 }
 
 // 円盤抽選機の盤面: 穴ごとに色分けし、内側に賞の名前を書く。穴は別に黒く抜く
-export function discTex(prizes, ring, R) {
+export function discTex(prizes, ring, R, holeR) {
   return canvasTex(1024, (g, w) => {
     const c = w / 2, k = c / R, n = prizes.length, st = (Math.PI * 2) / n;
     g.translate(c, c);
@@ -301,10 +301,10 @@ export function discTex(prizes, ring, R) {
       g.save(); g.rotate(i * st);
       g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, c, -st / 2, st / 2); g.closePath();
       g.fillStyle = p.c; g.fill(); g.lineWidth = 8; g.strokeStyle = PAL.goldLight; g.stroke();
-      g.beginPath(); g.arc(ring * k, 0, 0.33 * k, 0, 7); g.fillStyle = PAL.gold; g.fill();
-      g.translate(0.54 * k, 0); g.rotate(-Math.PI / 2);
-      const t = p.label.replace('枚', '').replace(' JP', '');
-      g.font = `900 ${t.length > 2 ? 62 : 92}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.beginPath(); g.arc(ring * k, 0, (holeR + 0.04) * k, 0, 7); g.fillStyle = PAL.gold; g.fill();
+      g.translate((ring - holeR) * 0.7 * k, 0); g.rotate(-Math.PI / 2);
+      const t = p.label.replace(/[+枚]/g, '').replace(' JP', '');
+      g.font = `900 ${t.length > 2 ? 60 : 96}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = 12; g.strokeStyle = 'rgba(20,5,40,.8)'; g.strokeText(t, 0, 0); g.fillStyle = '#fff'; g.fillText(t, 0, 0);
       g.restore();
     });

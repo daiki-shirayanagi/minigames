@@ -1,6 +1,6 @@
 <script>
   // 📖 で開く遊び方の説明。数字と当たりの一覧は、できるだけルールの値から作る
-  import { JEWELS, PUSH_COINS, PUSH_CHAIN, lotteryFor } from './jewels.js';
+  import { JEWELS, PUSH_COINS, PUSH_CHAIN, TOWER, lotteryFor } from './jewels.js';
   import { EARN_YEN, EARN_SEC } from './shop.js';
 
   let { machine } = $props();
@@ -11,15 +11,15 @@
 
   const prizes = (kind) => lotteryFor(kind).list.map((c) => c.label);
   const small = $derived([
-    { kind: 'pink', name: 'ピンク', what: 'ルーレット', text: `止まった所の賞をゲット！ 🗝️を${machine.keys}本集めると、メダルタワーが出現。BP はボーナスプッシュ。`, prizes: prizes('pink') },
+    { kind: 'pink', name: 'ピンク', what: 'ルーレット', text: `止まった所の賞をゲット！ 🗝️を${machine.keys}本集めると、${TOWER.key}枚のメダルタワーが出現。BP はボーナスプッシュ。`, prizes: prizes('pink') },
     { kind: 'yellow', name: 'イエロー', what: 'すごろく', text: 'さいころを振って進み、止まったマスのごほうびをゲット！' },
     { kind: 'green', name: 'グリーン', what: 'すごろく・メダル2倍', text: 'マスとゴールで払い出されるメダルが、イエローの2倍！' },
     { kind: 'purple', name: 'パープル', what: 'ボーナスプッシュ（BP）確定', text: `左の台にメダル${PUSH_COINS}枚を足して、まとめてプッシュ！ 最大${PUSH_CHAIN}連チャン。` },
   ]);
   const big = [
-    { kind: 'ruby', name: 'ルビー', what: 'RED JP チャンス', text: '右の円盤で抽選。JP に入れば、RED JP を全部獲得！', prizes: prizes('ruby') },
+    { kind: 'ruby', name: 'ルビー', what: 'RED JP チャンス', text: '落としたルビーが、そのまま右の円盤へ。JP の穴に止まれば、RED JP を全部獲得！', prizes: prizes('ruby') },
     { kind: 'sapphire', name: 'サファイア', what: 'BLUE JP 確定', text: '落とすだけで、BLUE JP の枚数を全部獲得！' },
-    { kind: 'topaz', name: 'トパーズ', what: 'トパーズボーナス', text: '右の円盤で倍率を抽選。すごろくの今のマスの枚数 × 倍率 ＋ 30枚を獲得！', note: '枚数のないマスにいる時は、10枚で計算', prizes: prizes('topaz') },
+    { kind: 'topaz', name: 'トパーズ', what: 'タワーチャンス', text: `落としたトパーズが、そのまま右の円盤へ。止まった穴の枚数だけ、タワー枚数がアップ！ タワーの穴に止まれば、たまった枚数のメダルタワーが出現。`, note: `タワー枚数は${TOWER.start}枚から。タワーが出ると${TOWER.start}枚に戻る`, prizes: prizes('topaz') },
   ];
   const squares = [
     ['数字', '', 'メダル払い出し', '書いてある枚数。ジュエル1個つき'],
@@ -65,13 +65,13 @@
       <dt>下の台のジュエルがなくなった</dt><dd>そのままメダルを入れよう。ランプの精が来て、宮殿の入口からジュエルを届けてくれる。</dd>
       <dt>メダルが足りない</dt><dd>「コインを買う」で増やせる。お金はゲームの中だけのもので、{EARN_SEC / 60}分遊ぶごとに{EARN_YEN}円もらえる。</dd>
     </dl>
-    <p class="note">※メダルとお金は全台共通。盤面、JP、カギ、すごろくは台ごとに自動で保存</p>
+    <p class="note">※メダルとお金は全台共通。盤面、JP、タワー枚数、カギ、すごろくは台ごとに自動で保存</p>
   {:else if tab === 1}
     <h3>スモールジュエル</h3>
     {@render jewels(small)}
     <h3>ビッグジュエル</h3>
     {@render jewels(big)}
-    <p class="note">※RED JP と BLUE JP は、メダルを入れるほど増える<br />※当たったメダルは、台の上から降ってくる</p>
+    <p class="note">※RED JP と BLUE JP は、メダルを入れるほど増える<br />※画面の上の TOWER が、今のタワー枚数<br />※当たったメダルは、台の上から降ってくる</p>
   {:else}
     <p class="lead">マスを進んで、<wbr />ゴールの👑をめざせ！</p>
     <p>イエローかグリーンのジュエルを落とすと、さいころを1回振る。出た目は1〜3か、砂嵐。砂嵐が出たら、マスをもどる…</p>

@@ -5,9 +5,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { ITEMS, newPurse, earn, nextMinutes } from './shop.js';
 import { createShop } from './shop3d.js';
 import { mergeStatic } from './merge.js';
-import { createSim, useMachine, C, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth } from './physics.js';
+import { createSim, useMachine, C, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth, towerMax } from './physics.js';
 import { createAudio } from './audio.js';
-import { JEWELS, pickJewel, newProgress, loadPending, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_CHAIN, GIFTS, pickGift } from './jewels.js';
+import { JEWELS, pickJewel, newProgress, loadPending, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_CHAIN, GIFTS, pickGift, TOWER } from './jewels.js';
 import { planTrip, settleTrip } from './story.js';
 import { machineOf } from './machines.js';
 import { START_CREDITS, loadCredits, saveCredits, loadMachine, saveMachine } from './save.js';
@@ -263,13 +263,10 @@ export async function createGame(canvas, ui, machineId) {
   const discMat = new THREE.MeshStandardMaterial({ metalness: 0.2, roughness: 0.4 });
   const setDiscFace = (kind) => {
     const t = lotteryFor(kind);
-    discMat.map = discFaces[kind] ??= discTex(t.holes.map((i) => t.list[i]), DC.ring, DC.r);
+    discMat.map = discFaces[kind] ??= discTex(t.holes.map((i) => t.list[i]), DC.ring, DC.r, DC.holeR);
     discMat.needsUpdate = true;
   };
   setDiscFace('ruby');
-  const discBallMat = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.2, roughness: 0.1, emissive: '#888888' });
-  const discBall = add(new THREE.SphereGeometry(DC.ballR, 28, 20), discBallMat, 0, 0, 0, { shadow: true });
-  discBall.visible = false;
   {
     const s = new THREE.Shape(); s.absarc(0, 0, DC.r, 0, Math.PI * 2);
     for (let i = 0; i < DC.n; i++) {
@@ -292,11 +289,11 @@ export async function createGame(canvas, ui, machineId) {
     add(new THREE.CylinderGeometry(DC.R, DC.R, DC.wall - DC.rise, 96, 1, true), gl, DC.x, DC.y + (DC.wall + DC.rise) / 2, DC.z);
     add(new THREE.TorusGeometry(DC.R, 0.06, 12, 96).rotateX(Math.PI / 2), M.trim, DC.x, DC.y + DC.wall, DC.z);
     add(new THREE.CircleGeometry(DC.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#12061f' }), DC.x, DC.y - 0.4, DC.z);
-    const w = 3.7;
+    const w = DC.R * 2 - 0.2, tw = 3.9;
     planarFront(add(rbox(w, DC.y + 2.9, w, 0.3), M.lattice, DC.x, (DC.y - 3.9) / 2, DC.z, { shadow: true }), 1.2);
     add(rbox(w + 0.15, 0.14, w + 0.15, 0.065), M.trim, DC.x, DC.y - 0.5, DC.z);
     const sign = add(new RoundedBoxGeometry(w, 0.9, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.3, roughness: 0.4 }), DC.x, DC.y - 1.15, DC.z + w / 2 + 0.06);
-    const txt = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: signTex('JEWEL SPIN', 1024, 256, 130), transparent: true, depthWrite: false }));
+    const txt = new THREE.Mesh(new THREE.PlaneGeometry(tw, tw / 4), new THREE.MeshBasicMaterial({ map: signTex('JEWEL SPIN', 1024, 256, 130), transparent: true, depthWrite: false }));
     txt.position.z = 0.08; sign.add(txt);
   }
 
@@ -358,7 +355,7 @@ export async function createGame(canvas, ui, machineId) {
 
   // 動かない部品をまとめる
   for (const g of [lamp, drum, discG, barPivot]) mergeStatic(g);
-  mergeStatic(scene, [lamp, drum, discG, barPivot, discBall, elevator, pusher, pusherNeon, ...hatches.map((h) => h.m), ...doors.map((d) => d.hinge), ...orbs.map((o) => o.orb)]);
+  mergeStatic(scene, [lamp, drum, discG, barPivot, elevator, pusher, pusherNeon, ...hatches.map((h) => h.m), ...doors.map((d) => d.hinge), ...orbs.map((o) => o.orb)]);
 
   // ---------- パーティクル ----------
   const PN = 400;
@@ -424,7 +421,7 @@ export async function createGame(canvas, ui, machineId) {
       ...progress, won: state.won, over: state.over && !carry, board: sim.snapshot(),
       pending: {
         lots: lot ? [lot.kind, ...lotQueue] : [...lotQueue],
-        coins: sim.bonusQueue.length, push: pushWant, tower: towerWant + (sim.towerBusy() ? 1 : 0),
+        coins: sim.bonusQueue.length, push: pushWant, towers: sim.towerBusy() ? [sim.tower.layout.coins.length, ...towerWant] : [...towerWant],
         show: show && { phase: show.phase, chain: show.chain, left: show.left, win: show.win },
         supply, dry, gift: gift?.left ?? 0,
       },
@@ -432,7 +429,7 @@ export async function createGame(canvas, ui, machineId) {
     store.set(PURSE_KEY, JSON.stringify(purse));
   }
   const onHide = () => { if (document.visibilityState === 'hidden') save(); };
-  const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
+  const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), tower: progress.tower, keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
     supply: { jewels: supply.jewels, coins: supply.coins, full },
     reward: rewarding() ? { from: rewardFrom, medals: sim.bonusQueue.length } : null,
     dry: empty ? GIFT_DROPS - dry : 0, // ランプの精が来るまでの枚数。0 なら出さない
@@ -485,7 +482,7 @@ export async function createGame(canvas, ui, machineId) {
     // 右の円盤抽選
     discResult(hole) {
       if (!lot?.table.holes) return;
-      lot.hole = hole; lot.hit = lot.at = lot.table.holes[hole];
+      lot.hit = lot.at = lot.table.holes[hole];
       lot.done = true; lot.t = 1.3;
       audio?.lotteryHit();
       burst(C.disc.x, C.disc.y + 0.5, C.disc.z, 50, JEWELS[lot.kind].color, 3, 4);
@@ -493,11 +490,11 @@ export async function createGame(canvas, ui, machineId) {
     },
     tower(phase, info) {
       if (phase === 'open') { audio?.door(); }
-      if (phase === 'rise') { audio?.rumble(4.8); ui.banner('MEDAL TOWER!', 'big', 'テーブルの下からせり上がる！'); }
+      if (phase === 'rise') { audio?.rumble(1.8 + sim.tower.layout.coins.length / 48); ui.banner('MEDAL TOWER!', 'big', `${sim.tower.layout.coins.length} 枚がテーブルの下からせり上がる！`); }
       if (phase === 'placed') { audio?.clink(10, 1.4); burst(C.towerX, 2.5, C.towerZ, 40, '#ffd23f', 3, 3); }
       if (phase === 'break') {
         const p = info;
-        ui.banner('TOWER BREAK!!', 'big', `${sim.towerLayout.coins.length} 枚のメダルが崩れ落ちる！`);
+        ui.banner('TOWER BREAK!!', 'big', `${info.n} 枚のメダルが崩れ落ちる！`);
         audio?.bonus(true); audio?.rumble(1.6);
         for (let i = 0; i < 18; i++) audio?.clink(10, rnd(0.8, 1.4), rnd(-0.6, 0.6), i * 0.04);
         burst(p.x, p.y, p.z, 120, '#ffd23f', 6, 4);
@@ -509,14 +506,15 @@ export async function createGame(canvas, ui, machineId) {
   };
   // ---------- ジュエルの抽選（落ちた順に1つずつ） ----------
   const lotQueue = [];
-  let lot = null, lotWait = 0, towerWant = 0;
+  let lot = null, lotWait = 0;
+  const towerWant = []; // これから出すタワーの枚数
   function startLottery(kind) {
     if (kind === 'yellow' || kind === 'green') { startTrip(kind); return; }
     const table = lotteryFor(kind);
     if (!table) { finishLottery(kind, null); return; }
     if (table.holes) {
       lot = { kind, table, at: -1, t: 0, done: false };
-      setDiscFace(kind); sim.launchDisc(); showLottery();
+      setDiscFace(kind); sim.launchDisc(kind); showLottery();
       return;
     }
     const n = table.list.length, hit = drawLottery(table);
@@ -574,7 +572,7 @@ export async function createGame(canvas, ui, machineId) {
     const was = rewarding(), key = [sim.bonusQueue.length, supply.jewels, supply.coins, supply.bigs.length].join();
     rewardT -= dt;
     if (key !== rewardKey) { rewardKey = key; if (!show) rewardT = Math.max(rewardT, supply.bigs.length ? 3.4 : REWARD_REST); }
-    else if (sim.bonusQueue.length || sim.towerBusy() || sim.balls.some((b) => b.exiting)) rewardT = Math.max(rewardT, 1);
+    else if (sim.bonusQueue.length || towerWant.length || sim.towerBusy() || sim.balls.some((b) => b.exiting)) rewardT = Math.max(rewardT, 1);
     else if (was === rewarding()) return;
     emit();
   }
@@ -690,10 +688,14 @@ export async function createGame(canvas, ui, machineId) {
       return;
     }
     if (lot.trip) return; // すごろくが終わるのを待つ
-    if (lot.table.holes && !lot.done) return; // 円盤の玉が落ちるのを待つ
+    if (lot.table.holes && !lot.done) return; // ジュエルが円盤の穴に止まるのを待つ
     lot.t -= dt;
     if (lot.t > 0) return;
-    if (lot.done) { const { kind, table, hit } = lot; lot = null; showLottery(); finishLottery(kind, table.list[hit]); return; }
+    if (lot.done) {
+      const { kind, table, hit } = lot, p = table.holes && sim.endDisc();
+      if (p) burst(p.x, p.y, p.z, 40, JEWELS[kind].color, 3, 3);
+      lot = null; showLottery(); finishLottery(kind, table.list[hit]); return;
+    }
     if (lot.left === 0) { lot.done = true; lot.t = 0.7; audio?.lotteryHit(); showLottery(); return; }
     lot.left--;
     lot.at = (lot.at + 1) % lot.table.list.length;
@@ -718,27 +720,30 @@ export async function createGame(canvas, ui, machineId) {
     }
     if (r.coins) sim.queueBonus(r.coins, r.coins > 60 ? 0.06 : 0.09);
     pushWant += r.push;
-    towerWant += r.tower;
+    addTower(r.tower);
     save();
   }
   // 待っているタワーを、出せるようになったら出す
   function updateTowerWant() {
-    if (towerWant > 0 && sim.towerReady() && sim.startTower()) towerWant--;
+    if (towerWant.length && sim.towerReady() && sim.startTower(towerWant[0])) towerWant.shift();
   }
+  // 1本に積みきれない枚数は、何本かに分けて続けて出す
+  function addTower(n) { for (; n > 0; n -= towerMax()) towerWant.push(Math.min(n, towerMax())); }
   const sim = createSim(RAPIER, hooks);
   if (!sim.restore(saved?.board)) {
     const { coins, jewels, tower } = machine.stage;
     sim.fillStage(coins);
     for (let i = 0; i < jewels; i++) sim.placeJewel(pickJewel(false, machine.weights), -3 + (i * 6) / (jewels - 1) + rnd(-0.4, 0.4), rnd(3, 5.4));
     sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false, machine.weights)), 34);
-    if (!saved) towerWant = tower;
+    if (!saved) for (let i = 0; i < tower; i++) addTower(TOWER.key);
   }
   sim.stats.payouts = 0;
   // 前回の払い残しを引き継ぐ
   lotQueue.push(...pending.lots);
+  for (const k of pending.lots) if (lotteryFor(k)?.holes) sim.addSpin(k);
   if (pending.coins) sim.queueBonus(pending.coins, pending.coins > 60 ? 0.06 : 0.09);
   pushWant = pending.push;
-  towerWant += pending.tower;
+  pending.towers.forEach(addTower);
   addSupply(pending.supply);
   if (pending.show) { show = pending.show; if (show.phase === 'push') sim.queuePush(1); pushPhase(show.phase, show.phase !== 'show' ? 0 : show.chain > 1 ? 1.7 : 3); }
   if (pending.gift) { gift = { phase: 'drop', t: 0.5, at: GIFTS.findIndex((g) => g.n === pending.gift), n: pending.gift, left: pending.gift }; showGift(); }
@@ -804,11 +809,11 @@ export async function createGame(canvas, ui, machineId) {
   const camTarget = new THREE.Vector3(0, 4.4, 3.2);
   const views = { near: null, wide: null };
   let zoom = 1;
-  const fitPoints = (x) => [-1, 1].flatMap((s) => [
+  const fitPoints = (x, right = x) => [-1, 1].flatMap((s) => [
     new THREE.Vector3(s * 1.5, C.boardTop + 5.2, C.laneC),
     new THREE.Vector3(s * (W + 0.6), C.boardTop + 3.2, C.laneZ1),
     new THREE.Vector3(s * (W + 0.5), -1.05, C.stageEdge + 2.7),
-    new THREE.Vector3(s * x, C.bonus.y, C.bonus.z),
+    new THREE.Vector3(s < 0 ? -x : Math.max(x, right), C.bonus.y, C.bonus.z),
   ]);
   function fit(pts) {
     const elev = THREE.MathUtils.degToRad(vw / vh < 0.8 ? 36 : 31);
@@ -830,7 +835,7 @@ export async function createGame(canvas, ui, machineId) {
     camera.fov = camera.aspect < 0.8 ? 38 : 34;
     camera.clearViewOffset();
     camera.updateProjectionMatrix();
-    views.wide = fit(fitPoints(9.7));
+    views.wide = fit(fitPoints(9.7, C.disc.x + C.disc.R + 0.1));
     views.near = camera.aspect < 1 ? fit(fitPoints(7.4)) : views.wide;
     applyCamera();
   }
@@ -844,10 +849,10 @@ export async function createGame(canvas, ui, machineId) {
   }
   // 円盤抽選中だけ、円盤を真上から見た拡大を画面の上側に重ねる（枠は MedalPusher.svelte の .lens）
   const discCam = new THREE.PerspectiveCamera(30, 1, 0.5, 40);
-  discCam.position.set(C.disc.x, C.disc.y + 7.2, C.disc.z + 1.6);
+  discCam.position.set(C.disc.x, C.disc.y + 9.8, C.disc.z + 2.2);
   discCam.lookAt(C.disc.x, C.disc.y, C.disc.z);
   function renderDiscView() {
-    const s = Math.round(Math.min(170, vh * 0.4)), x = Math.round((vw - s) / 2), y = vh - DISC_VIEW_TOP - s;
+    const s = Math.round(Math.min(210, vh * 0.4)), x = Math.round((vw - s) / 2), y = vh - DISC_VIEW_TOP - s;
     renderer.setScissorTest(true);
     renderer.setScissor(x, y, s, s); renderer.setViewport(x, y, s, s);
     renderer.render(scene, discCam);
@@ -862,10 +867,12 @@ export async function createGame(canvas, ui, machineId) {
 
   // ---------- ループ ----------
   const towerM = new THREE.Matrix4();
-  const towerLocal = sim.towerLayout.coins.map((c) => ({
+  // タワーのコインの、中心から見た行列（タワーの形ごとに1度だけ作る）
+  const towerLocals = new WeakMap();
+  const towerLocalOf = (layout) => towerLocals.get(layout) ?? towerLocals.set(layout, layout.coins.map((c) => ({
     layer: c.layer,
     m: new THREE.Matrix4().compose(new THREE.Vector3(c.x, c.y, c.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw), new THREE.Vector3(1, 1, 1)),
-  }));
+  }))).get(layout);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   let puffT = 0, shadowTick = 0, quality = 0;
   let last = performance.now(), raf = 0, slowFrames = 0, frames = 0, disposed = false;
@@ -937,7 +944,7 @@ export async function createGame(canvas, ui, machineId) {
     if (comboT > 0) comboT -= dt;
 
     // ゲームオーバー判定: クレジット0、抽選や演出が残っていない、しばらく払い出しなし（ステージのジュエルは残っていてよい）
-    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !lot && !lotQueue.length && !pushWant && !show && !gift && !towerWant && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
+    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !lot && !lotQueue.length && !pushWant && !show && !gift && !towerWant.length && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
         !sim.balls.some((b) => b.exiting) &&
         sim.coins.every((c) => !c.locked) && simTime - lastPayoutT > 8) {
       state.over = true; emit();
@@ -953,7 +960,8 @@ export async function createGame(canvas, ui, machineId) {
     }
     // 立っているタワー（剛体）を構成するコイン。積み上げ中は積んだ段まで描く
     const T = sim.tower;
-    const drawTower = (body, layers) => {
+    const drawTower = ({ body, layout }, layers) => {
+      const towerLocal = towerLocalOf(layout);
       const tp = body.translation(), tq = body.rotation();
       towerM.compose(pv.set(tp.x, tp.y, tp.z), q.set(tq.x, tq.y, tq.z, tq.w), one);
       for (let i = 0; i < towerLocal.length && n < MAX_COINS; i++) {
@@ -961,17 +969,20 @@ export async function createGame(canvas, ui, machineId) {
         coins.setMatrixAt(n++, m4.multiplyMatrices(towerM, towerLocal[i].m));
       }
     };
-    if (T.body) drawTower(T.body, T.layer);
-    for (const RT of sim.rigidTowers) drawTower(RT.body, C.towerLayers);
+    if (T.body) drawTower(T, T.layer);
+    for (const RT of sim.rigidTowers) drawTower(RT, RT.layout.layers);
     coins.count = n;
     coins.instanceMatrix.needsUpdate = true;
 
     for (const k in gems) gems[k].count = 0;
-    for (const b of sim.balls) {
+    for (const b of [...sim.balls, ...sim.spins]) {
       const im = gems[b.kind];
       if (im.count >= GEM_MAX) continue;
       const t = b.body.translation(), r = b.body.rotation();
-      im.setMatrixAt(im.count++, m4.compose(pv.set(t.x, t.y, t.z), q.set(r.x, r.y, r.z, r.w), one));
+      pv.set(t.x, t.y, t.z);
+      if (b.phase) { const v = b.body.linvel(), back = C.DT - sim.acc; pv.x -= v.x * back; pv.y -= v.y * back; pv.z -= v.z * back; } // 刻みの間を補う
+      if (b.phase === 'fly' || b.phase === 'enter') burst(t.x, t.y, t.z, 1, JEWELS[b.kind].color, 0.8, 0.3);
+      im.setMatrixAt(im.count++, m4.compose(pv, q.set(r.x, r.y, r.z, r.w), one));
     }
     for (const k in gems) gems[k].instanceMatrix.needsUpdate = true;
 
@@ -981,13 +992,6 @@ export async function createGame(canvas, ui, machineId) {
     pusherNeon.position.z = pz - 0.02;
     drum.position.x = sim.smooth('bonusX');
     discG.rotation.y = discA;
-    const db = sim.discBall;
-    discBall.visible = !!db || !!(lot?.table.holes && lot.done);
-    if (db) { const t = db.body.translation(), v = db.body.linvel(), back = C.DT - sim.acc; discBall.position.set(t.x - v.x * back, t.y - v.y * back, t.z - v.z * back); } else if (discBall.visible) {
-      // 落ちた穴に入ったまま、円盤と一緒に回して見せる
-      const a = (lot.hole / DC.n) * Math.PI * 2 - discA;
-      discBall.position.set(DC.x + Math.cos(a) * DC.ring, DC.y - 0.08, DC.z + Math.sin(a) * DC.ring);
-    }
     // 出てくる時だけ扉を開ける
     doorOpen += ((sim.balls.some((b) => b.exiting) ? 1 : 0) - doorOpen) * Math.min(1, dt * 7);
     for (const { s, hinge } of doors) hinge.rotation.y = -s * doorOpen * 1.65;
@@ -1016,7 +1020,7 @@ export async function createGame(canvas, ui, machineId) {
     fascia.material.emissive.setRGB(strobe * 0.3, strobe * 0.1, strobe * 0.25);
 
     // 開始直後と、左右の仕掛けが動いている間は引いて全体を見せる
-    const wantWide = tt < 3 || !!show || (supply.jewels > 0 && !full) || supply.coins > 0 || !!lot?.table.holes;
+    const wantWide = tt < 3 || !!show || (supply.jewels > 0 && !full) || supply.coins > 0 || !!lot?.table?.holes || sim.spins.some((b) => b.phase === 'fly');
     zoom = Math.max(0, Math.min(1, zoom + (wantWide ? dt : -dt) * 1.4));
     if (views.near) applyCamera();
 
@@ -1051,12 +1055,12 @@ export async function createGame(canvas, ui, machineId) {
     sim, state, progress, purse,
     debug: {
       jewel: (kind) => { ensureAudio(); return JEWELS[kind].big ? sim.spawnBall(kind) : sim.addBonusJewel(kind); },
-      win: (kind) => { ensureAudio(); lotQueue.push(kind); },
+      win: (kind) => { ensureAudio(); if (lotteryFor(kind)?.holes) sim.addSpin(kind); lotQueue.push(kind); },
       supply: () => { ensureAudio(); addSupply({ jewels: 1, coins: 3, bigs: ['any'] }); },
       goto: (chapter, pos) => { Object.assign(progress, { chapter, pos, seen: pos > 0 }); emit(); },
       genie: () => { ensureAudio(); if (!gift) callGenie(); },
       push: () => { ensureAudio(); pushWant++; },
-      tower: () => { ensureAudio(); towerWant++; },
+      tower: (n = TOWER.key) => { ensureAudio(); addTower(n); },
       bonus: (n) => { ensureAudio(); sim.queueBonus(n); },
       credits: (n) => { state.credits += n; emit(); },
       yen: (n) => { purse.yen += n; },
