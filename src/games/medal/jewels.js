@@ -4,13 +4,13 @@
 //     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギが7本たまるとメダルタワー
 //     イエロー … キャラバンすごろく（story.js）
 //     グリーン … キャラバンすごろく。払い出しの枚数が2倍
-//     パープル … ボーナスプッシュ（左の台の押し板が大きく動き、小ジュエルをまとめて落とす）
+//     パープル … ボーナスプッシュ（獲得したメダルを左の台の奥に落としてから、押し台が出て押す）
 //   ビッグジュエル: 落とすとジャックポット
 //     ルビー     … 右の円盤抽選で RED JP / 半分 / メダルタワー など
 //     サファイア … BLUE JP の枚数をそのまま獲得
 //     トパーズ   … すごろくの今のマスの枚数 × 倍率 + 30。倍率は右の円盤抽選
 
-import { CHAPTERS, LAST, QUESTS, STAMPS, pick, squareAt, outcome, supplyText } from './story.js';
+import { CHAPTERS, LAST, pick, squareAt, outcome, supplyText } from './story.js';
 
 export const JEWELS = {
   pink: { big: false, color: '#ff2f9a', weight: 38 },
@@ -22,15 +22,17 @@ export const JEWELS = {
   topaz: { big: true, color: '#ff8a00', weight: 33, name: 'トパーズ' },
 };
 
+// ボーナスプッシュ1回で左の台の奥に落とすメダルの枚数と、同じ枚数でもう1回押せる（連チャン）確率と上限
+export const PUSH_COINS = 15, PUSH_AGAIN = 0.25, PUSH_CHAIN = 10;
 export const KEYS_MAX = 7;
 export const RED_START = 100, BLUE_START = 50;
 const RED_MAX = 500, BLUE_MAX = 300;
 
 const PINK = [
-  { label: '3枚', w: 32, coins: 3 },
+  { label: '3枚', w: 24, coins: 3 },
   { label: '🗝️', w: 26, key: 1 },
   { label: '8枚', w: 14, coins: 8 },
-  { label: '💎', w: 18, jewels: 1 },
+  { label: '💎', w: 26, jewels: 1 },
   { label: 'PUSH', w: 10, push: 1 },
 ];
 const RED = [
@@ -66,8 +68,6 @@ export function newProgress(saved) {
     chapter: Math.floor(num(saved?.chapter, 0, CHAPTERS.length - 1, 0)),
     seen: saved?.seen === true,            // 今の章の始まりの話を見たか
     tours: Math.floor(num(saved?.tours, 0, 1e6, 0)), // 物語を最後まで終えた回数
-    stamps: Math.floor(num(saved?.stamps, 0, STAMPS - 1, 0)),
-    quest: { type: Math.floor(num(saved?.quest?.type, 0, QUESTS.length - 1, 0)), n: 0, left: 0, rest: 0 },
   };
 }
 // 持っているメダルと、まだ払い出していない当たりを読み込む（盤面は保存しない）。前の版のデータや壊れた値は初期値にする
@@ -107,7 +107,7 @@ export const drawLottery = (lot, rng = Math.random) => pick(lot.list, rng);
 export function resolve(p, kind, cell) {
   const out = outcome();
   const medals = (n) => { out.coins = n; out.title ||= `+${n} 枚`; };
-  if (kind === 'purple') { out.push = 1; out.title = 'BONUS PUSH!'; return out; }
+  if (kind === 'purple') { out.push = 1; return out; } // 知らせは演出（PushShow.svelte）が兼ねる
   if (kind === 'sapphire') {
     out.big = true; out.title = 'BLUE JACKPOT!'; medals(Math.floor(p.blue)); out.sub = `+${out.coins} 枚`;
     p.blue = BLUE_START;
