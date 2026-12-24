@@ -72,6 +72,17 @@ function splitTrash(m) {
   me.geometry = trashGeo[0]; me.add(hinge, hole);
   return hinge;
 }
+// 置ける所の丸: 物を持つと黄色、離せば置ける所まで来ると緑。ふちどりを付けて、台の色にまぎれないようにする
+export function mkMark() {
+  const mat = (opacity) => new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false });
+  const m = new THREE.Mesh(geo(THREE.CircleGeometry, 0.5, 40), mat(0.4)), rim = new THREE.Mesh(geo(THREE.RingGeometry, 0.455, 0.5, 40), mat(0.9));
+  m.rotation.x = -Math.PI / 2; rim.position.z = 0.002; m.add(rim); m.visible = false;
+  m.userData.glow = (over, t) => {
+    m.material.color.set(over ? 0x7fe0b8 : 0xffe08a); m.material.opacity = (over ? 0.6 : 0.4) + Math.sin(t * 6) * 0.1;
+    rim.material.color.set(over ? 0x2fbf8a : 0xffc93a);
+  };
+  return m;
+}
 export const overTrash = (d, can) => d.over === 'trash' && (d.dumped || can(d.src, 'trash')); // dumped: ドリッパーの中身を捨てた直後
 export const besideTrash = (p, a) => p.lerp(new THREE.Vector3(a.x - 0.55, 0.75, a.z - 0.05), 0.8); // 持っている物はゴミ箱の左上へよけて、開いた蓋を隠さない
 export function mkTrash() {
@@ -771,8 +782,7 @@ export function createScene(canvas) {
   function zone(id) {
     if (!zones.has(id)) {
       const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()); box.visible = false; box.userData.drop = id;
-      const mark = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.45, depthWrite: false }));
-      mark.visible = false;
+      const mark = mkMark();
       zoneRoot.add(box, mark); zones.set(id, { box, mark, used: true });
     }
     const z = zones.get(id); z.used = true; return z;
@@ -849,7 +859,7 @@ export function createScene(canvas) {
     }
     // ラベルは道具の手前。2段のときの奥の段は、手前の段に重ならないよう道具の上に
     const back = new Set(L.row2.length ? L.row2 : []);
-    for (const id of [...L.row1, ...L.row2]) { const p = P[id]; setZone(id, p.x, p.y, p.z, 0.92, 1.1, 0.95); anchors['lab:' + id] = p.clone().add(back.has(id) ? new THREE.Vector3(0, 0.95, 0.15) : new THREE.Vector3(0, 0, 0.45)); }
+    for (const id of [...L.row1, ...L.row2]) { const p = P[id]; const Z = setZone(id, p.x, p.y, p.z, 0.92, 1.1, 0.95); if (['espresso', 'stove', 'oven', 'case'].includes(id)) Z.mark.scale.multiplyScalar(1.15); anchors['lab:' + id] = p.clone().add(back.has(id) ? new THREE.Vector3(0, 0.95, 0.15) : new THREE.Vector3(0, 0, 0.45)); }
     for (const id of L.shelf) anchors['lab:' + id] = P[id].clone().add(new THREE.Vector3(0, 0, 0.3));
     // ゴミ箱は受け渡し台の右端
     B.trash.g.position.set(2.1, 0, PZ); setZone('trash', 2.1, 0, PZ, 0.6, 0.7, 0.7).mark.position.y = 0.04; // 受け渡し台の板より上に
@@ -910,7 +920,7 @@ export function createScene(canvas) {
       const R = B.rack;
       R.tray.scale.z = pads.length > 2 ? 1.75 : 1; R.tray.scale.x = pads.length > 1 ? 1 : 0.55;
       R.rings.forEach((r, i) => { r.visible = i < pads.length; if (r.visible) r.position.copy(pads[i]).sub(P.rack).divideScalar(R.g.userData.base || 1.22).setY(0.06); });
-      setZone('rack', P.rack.x, 0, P.rack.z, pads.length > 1 ? 1.0 : 0.6, 0.8, pads.length > 2 ? 1.1 : 0.6);
+      setZone('rack', P.rack.x, 0, P.rack.z, pads.length > 1 ? 1.0 : 0.6, 0.8, pads.length > 2 ? 1.1 : 0.6).mark.position.y = 0.1; // 台の板より上に
     }
     // ケトル
     const K = B.kettle, ks = st.kettle;
@@ -1007,7 +1017,7 @@ export function createScene(canvas) {
       }
       if (on) {
         const wz = G.isWorkI(i);
-        setZone('slot:' + i, slotX(j), 0, zOf(i) + (wz ? 0.05 : 0), gap - 0.02, 0.6, wz ? 0.5 : 0.7);
+        setZone('slot:' + i, slotX(j), 0, zOf(i) + (wz ? 0.05 : 0), gap - 0.02, 0.6, wz ? 0.5 : 0.7).mark.position.y = 0.04; // 台の板より上に
         anchors['src:slot:' + i] = new THREE.Vector3(slotX(j), 0.25, zOf(i)); anchors['drop:slot:' + i] = anchors['src:slot:' + i];
       }
     }
@@ -1062,7 +1072,7 @@ export function createScene(canvas) {
       if (!Z.used) { Z.box.position.y = -99; Z.mark.visible = false; continue; }
       const on = DR.some((d) => V.can(d.src, id));
       Z.mark.visible = on;
-      if (on) { Z.mark.material.color.set(DR.some((d) => d.over === id) ? 0x7fe0b8 : 0xffe08a); Z.mark.material.opacity = 0.35 + Math.sin(t * 6) * 0.1; }
+      if (on) Z.mark.userData.glow(DR.some((d) => d.over === id), t);
       if (Z.box.position.y !== -99) anchors['drop:' + id] ??= Z.box.position.clone();
       if (!id.startsWith('cust:') && !id.startsWith('slot:')) anchors['drop:' + id] = Z.box.position.clone();
     }
