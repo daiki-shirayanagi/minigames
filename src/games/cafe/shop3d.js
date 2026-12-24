@@ -1,6 +1,6 @@
 // パン屋・花屋・洋食屋・本屋の 3D 表示。店の決まり（shops/*.js）の view(S) が返す「何を、どこに」を並べるだけで、店ごとの表示コードはない
 // 物の形は mkItem(k)。まずコードの形で出し、Meshy のモデル（models/*.glb）が読めたら差しかえる
-import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, pad, steamFx, mkCup, mkPerson, setMood } from './scene3d.js';
+import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, pad, steamFx, mkCup, mkTrash, overTrash, besideTrash, mkPerson, setMood } from './scene3d.js';
 import * as C from './shops/core.js';
 import { FLOWERS } from './shops/flower.js';
 import { BOOKS, GENRE, MOOD } from './shops/book.js';
@@ -208,7 +208,7 @@ export function createShopScene(canvas, D) {
   { const l = []; for (const x of [-2.75, 2.75]) l.push(at(cyl(0.24, 0.18, 0.4, 0xd9825b), x, -0.9, -3.7), (() => { const s = sph(0.42, 0x6fae5a); s.scale.y = 1.3; return at(s, x, -0.35, -3.7); })()); deco(5, ...l); }
   const counter = rbox(5, 1.1, 5.4, 0.08, 0x7a4f33), top = rbox(5.1, 0.08, 5.5, 0.04, 0xb07a4f), pass = rbox(5.1, 0.05, 0.85, 0.025, 0xe9d3b4);
   scene.add(at(counter, 0, -0.55, 0.12), at(top, 0, -0.04, 0.12), at(pass, 0, 0, PZ));
-  const trash = grp(at(cyl(0.2, 0.16, 0.42, 0x6e7680), 0, 0.21, 0)); skin(trash, 'trash', { h: 0.5 }); trash.position.set(2.1, 0, PZ); scene.add(trash);
+  const bin = mkTrash(), trash = bin.g; trash.userData.onSkin = bin.onSkin; skin(trash, 'trash', { h: 0.5 }); trash.position.set(2.1, 0, PZ); scene.add(trash);
   if (D.id === 'book') trash.visible = false;
 
   // ---------- 毎フレーム ----------
@@ -287,6 +287,7 @@ export function createShopScene(canvas, D) {
       const on = DR.some((d) => V.can(d.src, id)); Z.mark.visible = on;
       if (on) { Z.mark.material.color.set(DR.some((d) => d.over === id) ? 0x7fe0b8 : 0xffe08a); Z.mark.material.opacity = 0.4 + Math.sin(t * 6) * 0.12; }
     }
+    if (trash.visible) bin.tick(DR, V.can, dt);
     // 持っている物
     const ids = new Set(DR.map((d) => d.id));
     for (const [id, c] of carries) if (!ids.has(id)) { if (c.g) scene.remove(c.g); carries.delete(id); }
@@ -295,7 +296,8 @@ export function createShopScene(canvas, D) {
       if (k && c.k !== k) { if (c.g) scene.remove(c.g); c.g = mkItem(k); c.g.scale.setScalar(D.id === 'flower' || k.startsWith('food') || k.startsWith('dish') ? 1.4 : k.startsWith('book') ? 1.25 : 1.15); scene.add(c.g); c.k = k; }
       if (!c.g) continue;
       setRay(d.x, d.y); const p = new THREE.Vector3(); ray.ray.intersectPlane(plane, p);
-      if (d.over && V.can(d.src, d.over) && anchors['drop:' + d.over]) { const a = anchors['drop:' + d.over]; p.lerp(new THREE.Vector3(a.x, Math.max(0.5, a.y + 0.25), a.z), d.holding ? 0.85 : 0.5); }
+      if (overTrash(d, V.can)) besideTrash(p, trash.position);
+      else if (d.over && V.can(d.src, d.over) && anchors['drop:' + d.over]) { const a = anchors['drop:' + d.over]; p.lerp(new THREE.Vector3(a.x, Math.max(0.5, a.y + 0.25), a.z), d.holding ? 0.85 : 0.5); }
       if (!c.p) c.p = p.clone(); else c.p.lerp(p, 0.45);
       c.g.position.copy(c.p);
       if (d.holding) { c.g.position.x += Math.sin(t * 9) * 0.02; c.g.position.z += Math.sin(t * 9) * 0.16; c.g.position.y = 0.32; c.g.rotation.set(0, 0, 0); } else c.g.rotation.set(Math.sin(t * 4) * 0.05, 0, Math.sin(t * 3) * 0.05);
