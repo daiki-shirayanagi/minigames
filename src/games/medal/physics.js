@@ -401,6 +401,12 @@ export function createSim(RAPIER, hooks = {}) {
     hooks.bonusFall?.(b);
   }
   sim.addBonusCoin = () => makeCoin(bonusDropX(), B.y + 1.8, B.z + rnd(-1.9, 1.9), { flat: true });
+  // プッシュの前に、獲得したメダルを奥へ降らせる
+  sim.addPushCoin = () => {
+    const c = sim.addBonusCoin();
+    c.body.setLinvel({ x: 0, y: -5, z: 0 }, true);
+    return c;
+  };
   // 開始時にステージへ小ジュエルを置く
   sim.placeJewel = (kind, x, z) => { makeBall(kind, x, 1.2, z); };
   // 開始時に台の上へジュエルとメダルを並べる

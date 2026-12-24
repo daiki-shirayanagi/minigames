@@ -1,4 +1,4 @@
-// キャラバンすごろくの物語・マス・進行と、ふだんの「依頼」のルール。DOM / 物理に依存しないので Node でも回せる。
+// キャラバンすごろくの物語・マス・進行のルール。DOM / 物理に依存しないので Node でも回せる。
 //
 //   1周が1章。ゴールのミニゲームに勝つと章が終わり、その章の大宝石（ビッグジュエル）が台に現れる。
 //   左の台へのメダルとジュエルの補充、ビッグジュエルの出現は、ここと jewels.js が返す supply だけで起きる。
@@ -148,38 +148,10 @@ export function settleTrip(p, trip, r = {}) {
     out.supply = { jewels: sq.jewels, coins: 3, bigs: [] };
     out.title = 'ジュエル獲得!'; out.sub = supplyText(out.supply);
   } else if (sq.push) {
-    out.push = sq.push; out.title = `BONUS PUSH ×${sq.push}`;
+    out.push = sq.push; out.title = `BONUS PUSH ×${sq.push}`; out.supply.jewels = 1;
   } else if (sq.coins) {
-    out.coins = sq.coins * x; out.title = `+${out.coins} 枚`;
+    // ジュエルが途切れないよう、止まったマスでは必ず1個もらえる
+    out.coins = sq.coins * x; out.title = `+${out.coins} 枚`; out.sub = supplyText(out.supply = { jewels: 1, coins: 0, bigs: [] });
   }
   return out;
-}
-
-// ---------- 依頼（いつも1つ出ている小さな目標。達成すると左の台に補充） ----------
-export const QUESTS = [
-  { goal: 30, text: 'メダルを30枚落とす' },
-  { goal: 12, sec: 10, text: '10秒で12枚落とす' },
-  { goal: 8, combo: true, text: 'メダルを8枚続けて落とす' },
-];
-const QUEST_REST = 15; // 達成してから次の依頼が出るまでの秒数
-export const STAMPS = 3; // 依頼をこの数だけ達成するごとに、ビッグジュエルが出る
-// メダルが1枚落ちた時。combo: 続けて落ちた枚数。達成したら払い出す内容を返す
-export function questPayout(p, combo) {
-  const q = p.quest, d = QUESTS[q.type];
-  if (q.rest > 0) return null;
-  if (d.sec && q.n === 0) q.left = d.sec;
-  q.n = d.combo ? combo : q.n + 1;
-  if (q.n < d.goal) return null;
-  p.stamps++;
-  // メダルを落とすだけで達成するので、左の台へのメダルは付けない（きっかけなしで増えたように見える）
-  const supply = { jewels: 1, coins: 0, bigs: [], push: 0 };
-  // 左の台がいっぱいのまま補充が止まらないよう、プッシュも付ける
-  if (p.stamps >= STAMPS) { p.stamps = 0; supply.bigs.push('any'); supply.push = 1; }
-  p.quest = { type: (q.type + 1) % QUESTS.length, n: 0, left: 0, rest: QUEST_REST };
-  return supply;
-}
-export function questTick(p, dt) {
-  const q = p.quest;
-  if (q.rest > 0) { q.rest -= dt; return; }
-  if (QUESTS[q.type].sec && q.n > 0 && (q.left -= dt) <= 0) { q.n = 0; q.left = 0; }
 }

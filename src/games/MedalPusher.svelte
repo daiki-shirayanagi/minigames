@@ -4,7 +4,8 @@
   import { leave } from '../leave-guard.js';
 
   import { JEWELS, KEYS_MAX } from './medal/jewels.js';
-  import { CHAPTERS, QUESTS, STAMPS, squareLabel } from './medal/story.js';
+  import { CHAPTERS, squareLabel } from './medal/story.js';
+  import PushShow from './medal/PushShow.svelte';
   import Caravan from './medal/Caravan.svelte';
 
   let { game } = $props();
@@ -30,22 +31,18 @@
   let dbg = $state(false);
   let red = $state(0), blue = $state(0), keys = $state(0), pos = $state(0);
   let lottery = $state(null);
-  let chapter = $state(0), tours = $state(0), stamps = $state(0), quest = $state({ type: 0, n: 0, left: 0 });
+  let chapter = $state(0), tours = $state(0);
   let trip = $state.raw(null);         // すごろくの旅（Caravan.svelte が進める）
+  let push = $state.raw(null);         // ボーナスプッシュの演出
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
-  let questMsg = $state('');           // 依頼を達成した時の知らせ
-  let questTimer, bookDialog;
+  let bookDialog;
   let bannerTimer, bumpTimer;
   let leaveDialog;
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; stamps = s.stamps; quest = s.quest; supply = s.supply; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; },
+    push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
-    questClear(got) {
-      questMsg = got.bigs.length ? '達成! ビッグジュエル＋プッシュ' : '達成! 左の台にジュエル1個';
-      clearTimeout(questTimer);
-      questTimer = setTimeout(() => (questMsg = ''), 2200);
-    },
     lottery(l) { lottery = l; if (l) banner = null; },
     bump() { bumping = true; clearTimeout(bumpTimer); bumpTimer = setTimeout(() => (bumping = false), 120); },
     banner(title, kind, sub = '') {
@@ -72,7 +69,7 @@
       })
       .catch((e) => { console.error(e); error = String(e?.message || e); loading = false; });
     leave.guard = askLeave;
-    return () => { dead = true; leave.guard = null; ro?.disconnect(); api?.dispose(); clearTimeout(bannerTimer); clearTimeout(questTimer); };
+    return () => { dead = true; leave.guard = null; ro?.disconnect(); api?.dispose(); clearTimeout(bannerTimer); };
   });
 
   function press(e) {
@@ -142,19 +139,9 @@
         {/each}
       </ol>
     </div>
-    <div class="quest" class:clear={questMsg}>
-      {#if questMsg}<b>{questMsg}</b>
-      {:else if quest.rest}<span class="q wait">次の依頼を待っています…</span>
-      {:else}
-        <span class="q">依頼: {QUESTS[quest.type].text}</span>
-        <span class="bar"><i style:transform="scaleX({Math.min(1, quest.n / QUESTS[quest.type].goal)})"></i></span>
-        <b>{#if quest.left}{quest.left}秒{:else}{Math.min(quest.n, QUESTS[quest.type].goal)}/{QUESTS[quest.type].goal}{/if}</b>
-      {/if}
-      <span class="stamps" role="img" aria-label="達成 {stamps} / {STAMPS}。{STAMPS}回でビッグジュエル">{#each { length: STAMPS } as _, i}<i class:got={i < stamps}>★</i>{/each}</span>
-    </div>
   </div>
 
-  <div class="stage" class:touring={trip} bind:this={wrap}>
+  <div class="stage" class:touring={trip || push} bind:this={wrap}>
     <canvas bind:this={canvas}></canvas>
     {#if loading}<div class="cover"><p>宮殿の扉をひらいています…</p></div>{/if}
     {#if error}<div class="cover"><p>読み込みに失敗しました<br /><small>{error}</small></p></div>{/if}
@@ -171,10 +158,11 @@
         <button onclick={() => api?.debug.goto((chapter + 1) % CHAPTERS.length, 0)}>次の章</button>
       </div>
     {/if}
-    {#if !trip && (supply.jewels || supply.coins)}
+    {#if push}<PushShow show={push} />{/if}
+    {#if !trip && !push && (supply.coins || (supply.jewels && !supply.full))}
       <div class="supply" role="status">
-        <b>{supply.jewels && supply.full && !supply.coins ? 'プッシュ待ち' : 'ごほうび'}</b>
-        {#if supply.jewels}<span>💎{supply.jewels}</span>{/if}{#if supply.coins}<span>🪙{supply.coins}</span>{/if}
+        <b>ごほうび</b>
+        {#if supply.jewels && !supply.full}<span>💎{supply.jewels}</span>{/if}{#if supply.coins}<span>🪙{supply.coins}</span>{/if}
       </div>
     {/if}
     {#if trip}{#key trip}<Caravan {trip} {credits} />{/key}{/if}
@@ -211,7 +199,7 @@
       onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
       oncontextmenu={(e) => e.preventDefault()}
     >メダル投入</button>
-    <p class="hint">長押しで連続投入 ／ 依頼とすごろくでジュエル補充<br />コインは自動保存。離れると盤面はリセットされます</p>
+    <p class="hint">長押しで連続投入 ／ ジュエルを落とすと色ごとの抽選<br />コインは自動保存。離れると盤面はリセットされます</p>
   </div>
 
   <dialog class="leave book-page" bind:this={bookDialog} aria-labelledby="book-title">
@@ -273,15 +261,6 @@
   .keys i.got { opacity: 1; filter: none; }
   .road { display: flex; align-items: center; gap: 6px; }
   .book { width: 34px; height: 32px; margin: -6px 0; flex: none; padding: 0; border: 0; background: none; font-size: 20px; cursor: pointer; }
-  .quest { display: flex; align-items: center; gap: 8px; min-height: 20px; margin-top: -6px; font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; }
-  .quest b { color: #ffe9a3; font-variant-numeric: tabular-nums; }
-  .quest .bar { flex: 1; height: 8px; border-radius: 4px; background: #0007; overflow: hidden; }
-  .quest .bar i { display: block; height: 100%; background: #ffd23f; transform-origin: left; transition: transform .2s; }
-  .quest .wait { flex: 1; opacity: .7; }
-  .quest.clear b { flex: 1; color: #ffd23f; font-size: 14px; animation: hit .2s steps(2) 5; }
-  .stamps { letter-spacing: 1px; }
-  .stamps i { font-style: normal; color: #fff4; }
-  .stamps i.got { color: #ffd23f; }
   .track { flex: 1; min-width: 0; display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
   .track li {
     position: relative; flex: 1; min-width: 0; height: 26px; display: grid; place-items: center;
