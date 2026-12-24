@@ -210,8 +210,7 @@
 
   <dialog class="book-page" bind:this={bookDialog} aria-labelledby="book-title">
     <h2 id="book-title">遊び方</h2>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (キーボードでもスクロールできるように) -->
-    <div class="pages" tabindex="0" role="region" aria-labelledby="book-title"><Guide {machine} /></div>
+    <Guide {machine} />
     <div class="book-act"><button class="btn" onclick={() => bookDialog.close()}>閉じる</button></div>
   </dialog>
   {/if}
@@ -351,15 +350,13 @@
   .drop.holding { transform: translateY(4px); box-shadow: 0 0 0 var(--bg-deep); filter: brightness(1.1); }
   .drop:disabled { opacity: .5; }
   .book-page {
-    margin: auto; width: min(360px, calc(100% - 2 * var(--s-4))); padding: var(--s-5); text-align: center;
+    margin: auto; width: min(420px, calc(100% - 2 * var(--s-3))); padding: var(--s-4) var(--s-5); text-align: center;
     border-radius: var(--r-lg); border: 2px solid var(--line); background: var(--surface); color: var(--text);
   }
   .book-page::backdrop { background: rgb(15 13 43 / .75); }
   .book-page h2 { font-size: var(--fs-lg); font-weight: 900; }
-  .book-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-4); }
-  /* 説明だけをスクロールさせ、閉じるボタンはいつも見せる */
-  .book-page[open] { display: flex; flex-direction: column; max-height: 80dvh; }
-  .book-page .pages { flex: 1; min-height: 0; margin-top: var(--s-4); overflow: auto; touch-action: pan-y; text-align: left; }
+  .book-act { display: flex; gap: var(--s-3); justify-content: center; margin-top: var(--s-3); }
+  .book-page[open] { display: flex; flex-direction: column; max-height: 86dvh; }
   /* 横持ちのスマホ: 台を左いっぱい、表示と操作を右に寄せる */
   @media (orientation: landscape) and (max-height: 560px) {
     .game { display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 380px); }
@@ -370,7 +367,7 @@
     .topbar { gap: 6px; }
     .book-page { width: min(600px, calc(100% - 2 * var(--s-4))); padding: var(--s-3) var(--s-5); }
     .book-page[open] { max-height: 94dvh; }
-    .book-page .pages, .book-act { margin-top: var(--s-2); }
+    .book-act { margin-top: var(--s-2); }
     .topbar .score { gap: 4px; }
     .topbar .pill { padding: 0 var(--s-2); white-space: nowrap; }
   }
