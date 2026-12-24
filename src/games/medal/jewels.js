@@ -23,7 +23,7 @@ export const JEWELS = {
 };
 
 // ボーナスプッシュ1回で左の台の奥に落とすメダルの枚数と、同じ枚数でもう1回押せる（連チャン）確率と上限
-export const PUSH_COINS = 15, PUSH_AGAIN = 0.25, PUSH_CHAIN = 10;
+export const PUSH_COINS = 15, PUSH_AGAIN = 0.5, PUSH_CHAIN = 10;
 
 const PINK = [
   { label: '3枚', w: 24, coins: 3 },
