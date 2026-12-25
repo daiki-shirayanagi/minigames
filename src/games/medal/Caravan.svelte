@@ -1,5 +1,6 @@
 <script>
-  // キャラバンすごろくの画面。物語 → さいころ → 移動 → マスのできごと → ミニゲーム の順に見せて、最後に trip.done(結果) を呼ぶ
+  // すごろくの画面。章の始まりの物語（trip.show が intro）か、止まったマスのできごととミニゲーム（game）を見せて、最後に trip.done(結果) を呼ぶ。
+  // さいころと、らくだの移動は、台を隠さないように盤面の上の表示（MedalPusher.svelte）で見せる
   import { onMount } from 'svelte';
   import { CHAPTERS, GAMES, LAST, squareLabel } from './story.js';
   import Scene from './Scene.svelte';
@@ -8,29 +9,30 @@
   let { trip, credits } = $props();
   // 1回の旅の間、trip は変わらない（親が旅ごとに作り直す）
   // svelte-ignore state_referenced_locally
-  const { sfx, from, to, storm, square } = trip;
+  const { sfx, to, square } = trip;
   // svelte-ignore state_referenced_locally
   const ch = CHAPTERS[trip.chapter], game = GAMES[square.game];
 
-  let phase = $state('roll');       // story / roll / move / event / game
-  let text = $state(''), here = $state(from), gem = $state(null), moved = $state(0);
-  let face = $state(null), waiting = $state(false), storming = $state(false);
+  // svelte-ignore state_referenced_locally
+  let phase = $state(trip.show === 'intro' ? 'story' : 'event'); // story / event / game
+  let text = $state(''), gem = $state(null), waiting = $state(false);
 
   // 章が進むごとに、空に星がもどっていく
   const stars = $derived((trip.chapter + (gem ? 1 : 0)) / CHAPTERS.length);
 
-  // マスの位置: 下の段を右へ、上の段を左へ進む
-  const ROW = (LAST + 1) / 2;
+  // マスの位置: 8マスずつ3段。下の段を右へ、真ん中を左へ、上の段を右へ進む
+  const COLS = 8;
   const NODES = Array.from({ length: LAST + 1 }, (_, i) => {
-    const up = i >= ROW, k = up ? LAST - i : i;
-    return { x: 28 + (k * 304) / (ROW - 1), y: (up ? 84 : 158) + (k % 2 ? -7 : 5) };
+    const row = Math.floor(i / COLS), k = i % COLS;
+    return { x: 36 + ((row % 2 ? COLS - 1 - k : k) * 288) / (COLS - 1), y: 172 - row * 56 + (k % 2 ? -4 : 4) };
   });
-  const ROAD = NODES.map((n, i) => `${i ? (i === ROW ? 'C356 158 356 84 ' : 'L') : 'M'}${n.x} ${n.y}`).join(' ');
-  // さいころの面: 1 2 3 1 2 砂嵐。出た目が正面に来る回転
-  const FACES = ['1', '2', '3', '1', '2', '🌪️'];
-  const TURN = ['', 'rotateY(-90deg)', 'rotateX(-90deg)', '', '', 'rotateY(180deg)'];
-  // svelte-ignore state_referenced_locally
-  const faceIndex = storm ? 5 : trip.step - 1;
+  // 段の終わりは、外側へふくらんで上の段へ折り返す
+  const ROAD = NODES.map((n, i) => {
+    if (!i) return `M${n.x} ${n.y}`;
+    if (i % COLS) return `L${n.x} ${n.y}`;
+    const x = n.x > 180 ? 360 : 0;
+    return `C${x} ${NODES[i - 1].y} ${x} ${n.y} ${n.x} ${n.y}`;
+  }).join(' ');
 
   let timer = 0, resume = null, dead = false;
   // tap: 画面のタップで先へ進める
@@ -46,26 +48,8 @@
   }
 
   async function run() {
-    if (trip.intro) { sfx.reveal(); await tell(ch.intro); }
-    phase = 'roll'; text = trip.double ? 'さいころを振ろう（メダル2倍）' : 'さいころを振ろう';
-    await wait(250);
-    for (let i = 0; i < 5; i++) { sfx.tick(); await wait(150); }
-    face = faceIndex;
-    await wait(450);
-    sfx.reveal(); text = storm ? '砂嵐だ！' : `${trip.step} が出た！`;
-    await wait(700);
-    phase = 'move';
-    if (storm) { storming = true; sfx.storm(); }
-    while (here !== to) {
-      here += Math.sign(to - here); moved++;
-      sfx.hop(moved);
-      await wait(380);
-    }
-    storming = false;
-    phase = 'event';
-    if (storm) { text = from === to ? '町にもどって、嵐がすぎるのを待った' : '砂に流されて、来た道をもどってしまった'; sfx.bad(); await wait(2200, true); return trip.done({}); }
+    if (phase === 'story') { sfx.reveal(); await tell(ch.intro); return trip.done(); }
     text = square.text; sfx.reveal();
-    if (!game) { await wait(2600, true); return trip.done({}); }
     await wait(6000, true);
     phase = 'game';
   }
@@ -78,7 +62,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="caravan" class:tap={waiting} onclick={next}>
-  <header><b>第{trip.chapter + 1}章</b> {ch.title}{#if trip.double}<em>メダル2倍</em>{/if}</header>
+  <header><b>第{trip.chapter + 1}章</b> {ch.title}</header>
   <div class="view">
     {#if phase === 'game'}
       <div class="dim"><Scene scene={ch.scene} {stars} /></div>
@@ -91,26 +75,18 @@
         <path d={ROAD} fill="none" stroke="#ffe9a3" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round" />
         {#each ch.squares as sq, i}
           <g transform="translate({NODES[i].x} {NODES[i].y})">
-            <circle r={i === LAST ? 19 : 15} class="node" class:here={i === here} class:game={sq.game} class:push={sq.push} class:goal={sq.goal} />
+            <circle r={i === LAST ? 19 : 15} class="node" class:here={i === to} class:game={sq.game} class:push={sq.push} class:goal={sq.goal} />
             <text y="1" text-anchor="middle" dominant-baseline="central" class="lb">{squareLabel(sq)}</text>
           </g>
         {/each}
-        <g class="camel" style:transform="translate({NODES[here].x}px, {NODES[here].y - 17}px)">
-          {#key moved}<g class:hop={moved > 0}><text text-anchor="middle" font-size="32" transform="scale({here >= ROW ? 1 : -1} 1)">🐪</text></g>{/key}
-        </g>
+        <text text-anchor="middle" font-size="32" transform="translate({NODES[to].x} {NODES[to].y - 17}) scale({Math.floor(to / COLS) % 2 ? 1 : -1} 1)">🐪</text>
       </Scene>
-      {#if storming}<div class="sand"></div>{/if}
-      {#if phase === 'roll'}
-        <div class="dicebox"><div class="dice" class:rolling={face === null} style:transform={face === null ? null : TURN[face]}>
-          {#each FACES as f, i}<span class="f{i}">{f}</span>{/each}
-        </div></div>
-      {/if}
     {/if}
   </div>
   <footer>
     {#if phase === 'game'}<strong>{game.name}{#if game.coin}<em>メダルを使う</em>{/if}</strong><p>{game.rule}</p>
     {:else}<p class="say" aria-live="polite">{text}</p>
-      {#if phase === 'event' && game}<strong>▶ {game.name}</strong>{/if}
+      {#if phase === 'event'}<strong>▶ {game.name}</strong>{/if}
     {/if}
     {#if waiting}<button class="next" aria-label="次へ">▼</button>{/if}
   </footer>
@@ -140,17 +116,4 @@
   .node.game { fill: #0b7f86; } .node.push { fill: #6a2bc0; } .node.goal { fill: #a8125f; stroke-width: 3; }
   .node.here { stroke: #fff; stroke-width: 4; }
   .lb { font-size: 14px; font-weight: 900; fill: #ffe9a3; }
-  .camel { transition: transform .34s ease-in-out; }
-  .hop { animation: hop .34s ease-out; }
-  @keyframes hop { 50% { transform: translateY(-20px); } }
-  .sand { position: absolute; inset: 0; background: repeating-linear-gradient(100deg, #e6a54e00 0 30px, #e6a54ecc 60px, #c9743f88 80px, #e6a54e00 120px); background-size: 240px 100%; animation: sand .5s linear infinite; }
-  @keyframes sand { to { background-position-x: -240px; } }
-
-  .dicebox { position: absolute; inset: 0; display: grid; place-items: center; perspective: 420px; background: #0005; }
-  .dice { position: relative; width: 74px; height: 74px; transform-style: preserve-3d; transition: transform .45s cubic-bezier(.2, .8, .3, 1.2); }
-  .rolling { animation: tumble .5s linear infinite; }
-  @keyframes tumble { from { transform: rotateX(0) rotateY(0) translateY(-6px); } 50% { transform: rotateX(180deg) rotateY(120deg) translateY(6px); } to { transform: rotateX(360deg) rotateY(360deg) translateY(-6px); } }
-  .dice span { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 14px; background: linear-gradient(135deg, #fff7e0, #ffd98a); border: 3px solid #c98f2c; color: #a8125f; font-size: 42px; font-weight: 900; }
-  .f0 { transform: translateZ(35px); } .f1 { transform: rotateY(90deg) translateZ(35px); } .f2 { transform: rotateX(90deg) translateZ(35px); }
-  .f3 { transform: rotateX(-90deg) translateZ(35px); } .f4 { transform: rotateY(-90deg) translateZ(35px); } .f5 { transform: rotateY(180deg) translateZ(35px); }
 </style>
