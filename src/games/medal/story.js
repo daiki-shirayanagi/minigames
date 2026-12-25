@@ -4,6 +4,8 @@
 //   左の台へのメダルとジュエルの補充、ビッグジュエルの出現は、ここと jewels.js が返す supply だけで起きる。
 //
 // マス: coins 払い出し / push ボーナスプッシュ（連チャンがあるので、いつも1回。表示は BP） / jewels 左の台へのジュエル（ごほうびのジュエルはいつも1個。多いとプッシュなしで台からあふれる） / game ミニゲーム
+import { tilt } from './balance.js';
+
 export const GAMES = {
   cups: { name: '水がめ当て', rule: '宝石が入った水がめを目で追って、選ぼう' },
   stop: { name: '月の門', rule: '光が金色の所に来たら止めよう。真ん中なら大成功' },
@@ -125,7 +127,7 @@ export const squareName = (s) => (s.goal ? 'ゴール' : s.game ? GAMES[s.game].
 export const squareLabel = (s) => (s.goal ? '👑' : s.game ? (GAMES[s.game].coin ? '🎲' : '🎮') : s.push ? 'BP' : s.jewels ? '💎' : s.coins ?? '🏠');
 
 const BACK = 3; // 砂嵐でもどるマス
-const DICE = [{ w: 30, step: 1 }, { w: 32, step: 2 }, { w: 24, step: 3 }, { w: 14, storm: true }];
+const DICE = [{ w: 30, step: 1, g: -0.2 }, { w: 32, step: 2, g: 0.2 }, { w: 24, step: 3, g: 0.6 }, { w: 14, storm: true, g: -1 }]; // g は balance.js の tilt を参照
 export function pick(list, rng = Math.random) {
   let r = rng() * list.reduce((a, c) => a + c.w, 0);
   for (let i = 0; i < list.length; i++) if ((r -= list[i].w) < 0) return i;
@@ -133,8 +135,8 @@ export function pick(list, rng = Math.random) {
 }
 
 // さいころを振った結果。p はまだ変えない（途中で閉じても、次に同じ所から振り直せるように）
-export function planTrip(p, kind, rng = Math.random) {
-  const d = DICE[pick(DICE, rng)], from = p.pos;
+export function planTrip(p, kind, luck = 0, rng = Math.random) {
+  const d = DICE[pick(tilt(DICE, luck), rng)], from = p.pos;
   const to = d.storm ? Math.max(0, from - BACK) : Math.min(LAST, from + d.step);
   return { double: kind === 'green', chapter: p.chapter, from, to, step: d.step ?? 0, storm: !!d.storm, square: CHAPTERS[p.chapter].squares[to], intro: !p.seen };
 }

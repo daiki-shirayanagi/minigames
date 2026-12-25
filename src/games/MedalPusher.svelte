@@ -37,6 +37,7 @@
   let push = $state.raw(null);         // ボーナスプッシュの演出
   let gift = $state.raw(null);         // ランプの精が届けるジュエル
   let dry = $state(0);                 // 下の台が空の時、ランプの精が来るまでの枚数
+  let guard = $state(0);               // 逃げ口が塞がっている残りの秒数
   let reward = $state.raw(null);       // 台に出ている途中のごほうび { from, medals }
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
   let bookDialog, mapDialog = $state();
@@ -48,7 +49,7 @@
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; tower = s.tower; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; reward = s.reward; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; tower = s.tower; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; guard = s.guard; reward = s.reward; },
     gift(g) { gift = g; if (g) banner = null; },
     push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
@@ -161,6 +162,7 @@
     {#if error}<div class="cover"><p>読み込みに失敗しました<br /><small>{error}</small></p></div>{/if}
     {#if gift}<GenieGift {gift} />{/if}
     {#if dry && !gift}<div class="dry" role="status">🧞 あと<b>{dry}</b>枚でジュエルが届く</div>{/if}
+    {#if guard && !trip && !push && !gift}<div class="dry guard" class:above={dry} role="timer">逃げ口ガード あと<b>{guard}</b>秒</div>{/if}
     {#if push}<PushShow show={push} />{/if}
     {#if reward && !trip && !push && !gift && !lottery && (reward.from || reward.medals)}
       <div class="reward" role="status">{reward.from || 'ごほうび'}{#if reward.medals}<span>🪙 あと<b>{reward.medals}</b>枚</span>{/if}</div>
@@ -336,6 +338,8 @@
     position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 5px 16px; white-space: nowrap; pointer-events: none;
     border-radius: var(--r-pill); border: 2px solid #25e0d0; background: rgba(20, 16, 74, .92); color: #fff; font-size: 14px; font-weight: 800;
   }
+  .guard { border-color: #ffb400; }
+  .guard.above { bottom: 52px; }
   .dry b { margin: 0 3px; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
   /* 台に出ている途中のごほうび。落ちるメダルを隠さないよう、上の端に細く出す */
   .reward {

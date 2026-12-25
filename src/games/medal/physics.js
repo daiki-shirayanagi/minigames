@@ -49,6 +49,9 @@ const BASE = {
   // towerRing: 六角形の外接円の半径。辺の中点の段でも隣のコインと重ならないよう 1.0/cos30° 以上にする
   towerLayers: 24, towerRing: 1.17, towerR: 1.62,
   hatchHalf: 1.8,                       // 昇降口（正方形）の半幅
+  // 逃げ口: 前縁の左右の端。ここから落ちたメダルは獲得にならない（ジュエルは当たりになる）。w: 片側の幅（広いほど吐き出し率が下がる）
+  // フタは壁ぎわの軸 y で回る板。開くと壁にそって垂れ、閉じると tilt だけ傾いた坂になって、メダルを真ん中へ流す
+  drain: { w: 1.4, y: -0.22, z0: 7.62, z1: 9.6, tilt: 0.45 },
   towerBreakTilt: 0.93,                  // 剛体の時: 上向きベクトルの y がこれ未満になったら崩れる（約22°）
 };
 // 今の台の寸法。動かすのは1度に1台だけなので、共有して書きかえる
@@ -93,6 +96,12 @@ function bulgeOutline(back, front, bulge, half, n = 16) {
 export const bonusOutline = (n) => bulgeOutline(C.bonus.back, C.bonus.edge, C.bonus.bulge, C.bonus.halfZ, n);
 export const drumOutline = (n) => bulgeOutline(C.bonus.drum - 3.4, C.bonus.drum, C.bonus.drumBulge, C.bonus.halfZ - 0.06, n);
 
+// 逃げ口のフタの姿勢。s: 左 -1 / 右 1、shut: 0 で開き、1 で閉じる（物理と描画で共用）
+export function flapPose(s, shut) {
+  const { w, y, z0, z1, tilt } = C.drain, len = w / Math.cos(tilt), a = Math.PI / 2 + (tilt - Math.PI / 2) * shut;
+  return { len, depth: z1 - z0, angle: s * a, x: s * (C.halfW - (Math.cos(a) * len) / 2), y: y - (Math.sin(a) * len) / 2, z: (z0 + z1) / 2 };
+}
+
 // クォータニオンでベクトルを回す
 function qrot(q, v) {
   const { x, y, z, w } = q;
@@ -136,7 +145,7 @@ export function createSim(RAPIER, hooks = {}) {
     tower: null,
     bonusQueue: [], bonusTimer: 0,
     impacts: [],
-    stats: { payouts: 0, dropped: 0 },
+    stats: { payouts: 0, dropped: 0, lost: 0 },   // lost: 逃げ口に落ちた枚数
     dispenseCooldown: 0,
     hooks,
   };
@@ -221,6 +230,26 @@ export function createSim(RAPIER, hooks = {}) {
     info.set(world.createCollider(RAPIER.ColliderDesc.cuboid(h / 2 - 0.01, 0.1, h - 0.02).setFriction(0.35).setRestitution(0.1), b).handle, 'floor');
     return { b, sx };
   });
+  // 逃げ口のフタと、払い出し口との仕切り
+  sim.drainShut = false; // true にすると閉じていく
+  sim.flap = 0;          // 0: 開いている 〜 1: 閉じている
+  const flaps = [-1, 1].map((s) => {
+    const { len, depth } = flapPose(s, 0), { w, y, z0, z1, tilt } = C.drain, top = y - w * Math.tan(tilt) - 0.08;
+    addStatic('wall', 0.03, (top + 1.7) / 2, depth / 2, s * (C.halfW - w), (top - 1.7) / 2, (z0 + z1) / 2);
+    const b = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+    info.set(world.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, 0.04, depth / 2).setFriction(0.02).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0.2), b).handle, 'floor');
+    return { b, s };
+  });
+  function updateFlaps(dt) {
+    const to = sim.drainShut ? 1 : 0;
+    sim.flap += Math.max(-dt * 2, Math.min(dt * 2, to - sim.flap));
+    for (const { b, s } of flaps) {
+      const p = flapPose(s, sim.flap);
+      b.setNextKinematicTranslation({ x: p.x, y: p.y, z: p.z });
+      b.setNextKinematicRotation({ x: 0, y: 0, z: Math.sin(p.angle / 2), w: Math.cos(p.angle / 2) });
+    }
+  }
+  for (const { b, s } of flaps) { const p = flapPose(s, 0); b.setTranslation({ x: p.x, y: p.y, z: p.z }, true); b.setRotation({ x: 0, y: 0, z: Math.sin(p.angle / 2), w: Math.cos(p.angle / 2) }, true); }
   // sim.elevY: エレベーター台の上面の高さ / sim.hatchOpen: 1 で床下に引っ込み、0 で穴をふさぐ（タワーの節で初期化）
 
   // ---------- コイン / ボール ----------
@@ -727,7 +756,7 @@ export function createSim(RAPIER, hooks = {}) {
   sim.towerBusy = () => sim.tower.phase === 'open' || sim.tower.phase === 'rise';
 
   // 描画用: 直前の刻みとの間を補った値（端末の画面更新と物理の刻みがずれてもカクつかない）
-  const SMOOTH = ['pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY'], prev = {};
+  const SMOOTH = ['pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY', 'flap'], prev = {};
   sim.smooth = (k) => {
     let d = sim[k] - (prev[k] ?? sim[k]);
     if (k === 'discAngle' && d < -1) d += Math.PI * 2; // 一周して 0 に戻った時
@@ -765,6 +794,7 @@ export function createSim(RAPIER, hooks = {}) {
     updateTower(dt);
     updateBonus(dt);
     updateDisc(dt);
+    updateFlaps(dt);
 
     // ボーナスコイン投入
     if (sim.bonusQueue.length) {
@@ -812,8 +842,8 @@ export function createSim(RAPIER, hooks = {}) {
         }
       }
       if (p.y < -1.3 && p.z > C.stageEdge) {
-        sim.stats.payouts++;
-        hooks.payout?.(c, p);
+        if (sim.flap < 0.5 && Math.abs(p.x) > W - C.drain.w) { sim.stats.lost++; hooks.lost?.(p); }
+        else { sim.stats.payouts++; hooks.payout?.(c, p); }
         removeCoin(c);
       } else if (p.y < -6 || Math.abs(p.x) > 12 || p.z < -6 || p.z > 14) {
         removeCoin(c);
