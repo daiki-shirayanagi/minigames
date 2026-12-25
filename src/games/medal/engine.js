@@ -491,8 +491,6 @@ export async function createGame(canvas, ui, machineId) {
   }
   const onHide = () => { if (document.visibilityState === 'hidden') save(); };
   const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), tower: progress.tower, keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
-    supply: { jewels: supply.jewels, coins: supply.coins, full },
-    reward: rewarding() ? { from: rewardFrom, medals: sim.bonusQueue.length } : null,
     guard: Math.ceil(progress.guard), // 横穴が塞がっている残りの秒数
     dice, wide: Math.ceil(wide),
   });
@@ -642,8 +640,7 @@ export async function createGame(canvas, ui, machineId) {
     const { plan } = lot;
     rollPhase('done', 0);
     lot = null;
-    const from = plan.square.goal && result.clear ? `第${plan.chapter + 1}章クリアのごほうび` : result.clear ? 'ミニゲームのごほうび' : 'すごろくのごほうび';
-    award(settleTrip(progress, plan, result), null, from);
+    award(settleTrip(progress, plan, result));
   }
   // show: 'intro' 章の始まりの物語 / 'game' マスのミニゲーム
   function openCaravan(show, then) {
@@ -672,15 +669,13 @@ export async function createGame(canvas, ui, machineId) {
   function addSupply(s) { supply.jewels += s.jewels; supply.coins += s.coins; supply.bigs.push(...s.bigs); emit(); }
   // ごほうびが出ている間は、台を隠す画面（物語、ミニゲーム、プッシュ）と次のジュエルの抽選を始めずに待つ。
   // 何かが出るたびに延ばす時間で見るので、台がいっぱいで出せない時も、待ったまま止まることはない
-  let rewardT = 0, rewardFrom = '', rewardKey = '';
+  let rewardT = 0, rewardKey = '';
   const rewarding = () => rewardT > 0;
   function updateReward(dt) {
-    const was = rewarding(), key = [sim.bonusQueue.length, supply.jewels, supply.coins, supply.bigs.length].join();
+    const key = [sim.bonusQueue.length, supply.jewels, supply.coins, supply.bigs.length].join();
     rewardT -= dt;
     if (key !== rewardKey) { rewardKey = key; if (!show) rewardT = Math.max(rewardT, supply.bigs.length ? 3.4 : REWARD_REST); }
     else if (sim.bonusQueue.length || towerWant.length || sim.towerBusy() || sim.balls.some((b) => b.exiting)) rewardT = Math.max(rewardT, 1);
-    else if (was === rewarding()) return;
-    emit();
   }
   function updateSupply(dt) {
     if (lot?.trip || show) return; // すごろくの画面で左の台が隠れている間や、プッシュの間は待ち、増えるところを見せる
@@ -691,11 +686,11 @@ export async function createGame(canvas, ui, machineId) {
       const kind = pickSmall(small.map((b) => b.kind)), gate = upper === small.length;
       const ok = gate ? sim.spawnBall(kind) : upper < BONUS_JEWELS && small.length < MAX_SMALL && sim.addBonusJewel(kind);
       if (ok) supply.jewels--;
-      if (ok || full !== (upper >= BONUS_JEWELS)) { full = upper >= BONUS_JEWELS; emit(); }
+      full = upper >= BONUS_JEWELS;
       supplyT = ok ? 0.7 : 0.4;
     }
     if (supply.coins && coinT <= 0 && !sim.pushing) {
-      supply.coins--; coinT = 0.45; emit();
+      supply.coins--; coinT = 0.45;
       const p = sim.addBonusCoin().body.translation();
       burst(p.x, p.y, p.z, 6, '#ffd23f', 1.2, 1); audio?.bonusCoin(-0.6);
     }
@@ -778,8 +773,7 @@ export async function createGame(canvas, ui, machineId) {
     showLottery();
   }
   const finishLottery = (kind, cell) => award(resolve(progress, kind, cell, machine), cell);
-  function award(r, cell, from = '') {
-    rewardFrom = from;
+  function award(r, cell) {
     addSupply(r.supply);
     emit();
     if (r.title) ui.banner(r.title, r.big ? 'big' : 'small', r.sub);
