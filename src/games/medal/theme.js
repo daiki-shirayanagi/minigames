@@ -305,7 +305,7 @@ export function discTex(prizes, ring, R, holeR) {
       g.beginPath(); g.arc(ring * k, 0, (holeR + 0.04) * k, 0, 7); g.fillStyle = PAL.gold; g.fill();
       g.translate((ring - holeR) * 0.7 * k, 0); g.rotate(-Math.PI / 2);
       const t = p.label.replace(/[+枚]/g, '').replace(' JP', '');
-      g.font = `900 ${Math.round((t.length > 2 ? 0.2 : 0.34) * k)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `900 ${Math.round((t.length < 3 ? 0.34 : /[0-9]/.test(t) ? 0.27 : 0.2) * k)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = 12; g.strokeStyle = 'rgba(20,5,40,.8)'; g.strokeText(t, 0, 0); g.fillStyle = '#fff'; g.fillText(t, 0, 0);
       g.restore();
     });

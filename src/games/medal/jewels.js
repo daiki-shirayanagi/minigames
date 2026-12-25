@@ -51,15 +51,14 @@ const RED = [
   { label: '50枚', c: '#1a49c4', coins: 50 },
 ];
 const TOPAZ = [
-  { label: '+15枚', c: '#1a49c4', grow: 15 },
-  { label: '+30枚', c: '#0b8f4a', grow: 30 },
-  { label: '+50枚', c: '#c21f7f', grow: 50 },
+  { label: '+50枚', c: '#1a49c4', grow: 50 },
+  { label: '+100枚', c: '#0b8f4a', grow: 100 },
   { label: 'タワー', c: '#e0122f', tower: 1 },
 ];
 
 // 円盤の5つの穴に入る賞（上のリストの番号）。どの穴も同じ確率なので、数がそのまま当たりやすさになる
-// 吐き出し率の補正（balance.js の luck）で、並びを [当たりにくい, ふつう, 当たりやすい] から選ぶ。JP とタワーの穴はいつもある
-const RED_HOLES = [[0, 1, 3, 1, 1], [0, 1, 3, 2, 1], [0, 1, 0, 2, 3]], TOPAZ_HOLES = [[3, 0, 1, 0, 1], [3, 0, 2, 1, 2], [3, 1, 3, 2, 2]];
+// 吐き出し率の補正（balance.js の luck）で、並びを [当たりにくい, ふつう, 当たりやすい] から選ぶ。JP の穴はいつもある。トパーズは補正せず、いつも同じ並び
+const RED_HOLES = [[0, 1, 3, 1, 1], [0, 1, 3, 2, 1], [0, 1, 0, 2, 3]], TOPAZ_HOLES = [2, 0, 1, 0, 1];
 const holesFor = (sets, luck) => sets[luck < -0.4 ? 0 : luck > 0.4 ? 2 : 1];
 
 // メダルタワーの枚数。start: 初期枚数。トパーズで増え、タワーが出ると戻る / first: はじめて遊ぶ時に置いておくタワー
@@ -118,7 +117,7 @@ export function feedJackpot(p, m) {
 export function lotteryFor(kind, luck = 0) {
   if (kind === 'pink') return { title: 'ピンクルーレット', list: PINK, luck };
   if (kind === 'ruby') return { title: 'RED JACKPOT CHANCE', list: RED, holes: holesFor(RED_HOLES, luck) };
-  if (kind === 'topaz') return { title: 'タワーチャンス', list: TOPAZ, holes: holesFor(TOPAZ_HOLES, luck) };
+  if (kind === 'topaz') return { title: 'タワーチャンス', list: TOPAZ, holes: TOPAZ_HOLES };
   return null;
 }
 export const drawLottery = (lot, rng = Math.random) => pick(tilt(lot.list, lot.luck), rng);
