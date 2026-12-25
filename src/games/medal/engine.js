@@ -59,7 +59,7 @@ export async function createGame(canvas, ui, machineId) {
   scene.fog = new THREE.Fog(PAL.night, 40, 90);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.9;
+  scene.environmentIntensity = 0.35; // 映り込みの光。強いと金とジュエルが白っぽくなり、0 だと金の影が真っ黒になる
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 200);
 
