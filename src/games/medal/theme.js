@@ -1,5 +1,6 @@
 // アラビアの宮殿をテーマにした見た目の部品（テクスチャと形）。すべて canvas / three で生成する。
 import * as THREE from 'three';
+import { FACES } from './story.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const BASE = {
@@ -318,3 +319,13 @@ export function slab(outline, h) {
   g.rotateX(-Math.PI / 2); g.translate(0, b - h, 0);
   return toCreasedNormals(g, 0.6);
 }
+
+// チャッカーの目印のさいころ。すごろくの目（story.js の FACES）と同じ数字の面を、箱の6面の順に返す
+export const dieMaterials = () => FACES.map((n) => new THREE.MeshStandardMaterial({
+  roughness: 0.35,
+  map: canvasTex(128, (g, s) => {
+    g.fillStyle = '#fff4d8'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#a8125f'; g.font = '900 96px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(n, s / 2, s / 2 + 6);
+  }),
+}));

@@ -39,6 +39,10 @@ const BASE = {
   // 右の円盤抽選機: 台から落ちたビッグジュエルが、回る円盤の穴に落ちる（穴はジュエルよりひと回り大きい）
   disc: { x: 8.42, y: 3.0, z: 4.0, n: 5, ring: 1.55, holeR: 0.85, r: 2.42, R: 2.92, rise: 0.42, wall: 1.1, omega: 1.1 },
 
+  // チャッカー: ピンの下を左右に動く輪。投入したメダルが上から通ると、すごろくのさいころが1回分たまる。当たり判定はなく、メダルはそのまま下の台へ落ちる
+  // half: 輪の半幅 / swing: 左右に動く幅（台ごとに、メダルの落ち方に合わせる）/ wide: グリーンのジュエルで広がる倍率
+  chucker: { y: 3.05, half: 0.45, swing: 3.3, T: 8, wide: 2 },
+
   coinR: 0.5, coinHH: 0.065,
   ballSmall: 0.55, ballBig: 0.8,
 
@@ -56,7 +60,7 @@ const BASE = {
 };
 // 今の台の寸法。動かすのは1度に1台だけなので、共有して書きかえる
 export const C = { ...BASE };
-export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins }); }
+export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins, chucker: { ...BASE.chucker, ...m.chucker } }); }
 
 // 衝突グループ（上位16bit=所属, 下位16bit=当たる相手）
 const DOOR_GROUPS = 0x0002ffff, EXIT_GROUPS = 0x0001fffd, ALL_GROUPS = 0xffffffff;
@@ -160,6 +164,7 @@ export function createSim(RAPIER, hooks = {}) {
     world, t: 0, acc: 0,
     coins: [], balls: [],
     pusherZ: C.pusherC, barAngle: 0,
+    chuckX: 0, chuckHalf: C.chucker.half, chuckWide: false, // chuckWide: 広げておくか
     tower: null,
     bonusQueue: [], bonusTimer: 0,
     impacts: [],
@@ -355,6 +360,7 @@ export function createSim(RAPIER, hooks = {}) {
       const x = rnd(-4.3, 4.3), y = 8.2 + rnd(0, 0.6);
       if (!isFree(x, y, coinProbe)) continue;
       const c = makeCoin(x, y, C.laneC, { locked: true });
+      c.chucked = true; // 当たりのメダルはチャッカーに数えない（当たりがさいころを呼び続けて、止まらなくなるため）
       c.body.setLinvel({ x: rnd(-1.2, 1.2), y: -2, z: 0 }, true);
       c.body.setAngvel({ x: 0, y: 0, z: rnd(-4, 4) }, true);
       hooks.bonusCoin?.(x, y);
@@ -362,7 +368,7 @@ export function createSim(RAPIER, hooks = {}) {
     }
     return false; // 空きがなければ次のステップで出し直す
   }
-  // ビッグジュエルと、ランプの精が届ける小ジュエルは、城の入口から出す。扉の奥で作り、壁を抜けるまで前へ歩かせる
+  // ビッグジュエルは、城の入口から出す。扉の奥で作り、壁を抜けるまで前へ歩かせる
   sim.spawnBall = (kind) => {
     if (sim.balls.some((b) => b.exiting)) return null; // 前のジュエルが出終わるまで待つ
     const r = JEWELS[kind].big ? C.ballBig : C.ballSmall;
@@ -785,7 +791,7 @@ export function createSim(RAPIER, hooks = {}) {
   sim.towerBusy = () => sim.tower.phase === 'open' || sim.tower.phase === 'rise';
 
   // 描画用: 直前の刻みとの間を補った値（端末の画面更新と物理の刻みがずれてもカクつかない）
-  const SMOOTH = ['pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY', 'flap'], prev = {};
+  const SMOOTH = ['chuckX', 'pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY', 'flap'], prev = {};
   sim.smooth = (k) => {
     let d = sim[k] - (prev[k] ?? sim[k]);
     if (k === 'discAngle' && d < -1) d += Math.PI * 2; // 一周して 0 に戻った時
@@ -799,6 +805,9 @@ export function createSim(RAPIER, hooks = {}) {
     const pp = { x: 0, y: C.pusherTop / 2, z: pz - 3.0 };
     if (jump) pusher.setTranslation(pp, true);
     pusher.setNextKinematicTranslation(pp);
+    const K = C.chucker;
+    const lim = C.halfW - sim.chuckHalf; // 広がった時に壁へめりこまない
+    sim.chuckX = Math.max(-lim, Math.min(lim, K.swing * Math.sin((sim.t / K.T) * Math.PI * 2)));
     // バー
     const th = C.barSwing * Math.sin((sim.t / C.barPeriod) * Math.PI * 2);
     sim.barAngle = th;
@@ -820,6 +829,7 @@ export function createSim(RAPIER, hooks = {}) {
     sim.t += dt;
     sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
     moveMachine();
+    sim.chuckHalf += (C.chucker.half * (sim.chuckWide ? C.chucker.wide : 1) - sim.chuckHalf) * Math.min(1, dt * 5);
     updateTower(dt);
     updateBonus(dt);
     updateDisc(dt);
@@ -860,6 +870,10 @@ export function createSim(RAPIER, hooks = {}) {
       const c = sim.coins[i];
       c.age += dt;
       const p = c.body.translation();
+      // チャッカーの輪を、上から下へ通りぬけた（数えるのは1枚につき1度だけ）
+      const top = C.chucker.y;
+      if (c.locked && !c.chucked && c.lastY >= top && p.y < top && Math.abs(p.x - sim.chuckX) < sim.chuckHalf) { c.chucked = true; hooks.chucker?.(p); }
+      c.lastY = p.y;
       if (c.locked && (p.y < 1.35 || c.age > 15)) unlock(c);
       // 盤面で引っかかった時のゆすり
       if (c.locked) {

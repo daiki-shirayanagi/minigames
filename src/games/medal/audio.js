@@ -132,6 +132,12 @@ export function createAudio() {
       [0, 7, 12, 19].forEach((n, i) => tone((big ? 880 : 1320) * Math.pow(2, n / 12), { vol: 0.08, dec: 0.5, at: i * 0.05 }));
     },
     tick(left) { tone(left % 2 ? 1040 : 1108, { type: 'triangle', vol: 0.09, dec: 0.04 }); },
+    // メダルがチャッカーを通った音（さいころがたまるほど高く）
+    chucker(n = 0, pan = 0) {
+      const f = 660 * Math.pow(2, Math.min(n, 20) / 24);
+      tone(f, { type: 'square', vol: 0.06, dec: 0.12, pan }); tone(f * 1.5, { type: 'square', vol: 0.06, dec: 0.22, at: 0.07, pan });
+      tone(f * 3, { vol: 0.05, dec: 0.3, at: 0.07, pan });
+    },
     // らくだが1マス進む音（だんだん高く）
     hop(i = 0) {
       const f = 392 * Math.pow(2, [0, 1, 4, 5, 7][i % 5] / 12);

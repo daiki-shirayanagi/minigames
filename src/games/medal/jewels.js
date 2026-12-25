@@ -5,7 +5,7 @@
 //   小ジュエル: 落とすと色ごとの抽選
 //     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギがたまると、たまった枚数のメダルタワー（カギの本数は台ごと）
 //     イエロー … 左右の逃げ口がしばらく塞がる
-//     グリーン … キャラバンすごろく（story.js）。払い出しの枚数が2倍
+//     グリーン … WIDE_SEC 秒の間、チャッカーの幅が広がる
 //     パープル … ボーナスプッシュ（獲得したメダルを左の台の奥に落としてから、押し台が出て押す）
 //   ビッグジュエル: 落とすとジャックポット
 //     ルビー     … 落ちたルビー自身が右の円盤を転がり、止まった穴で RED JP / 半分 / メダル
@@ -13,7 +13,7 @@
 //     トパーズ   … 同じく右の円盤を転がり、止まった穴の枚数だけタワー枚数が増える。タワーの穴なら、たまった枚数のタワーが出て初期枚数に戻る
 
 import { tilt, newMeter } from './balance.js';
-import { CHAPTERS, LAST, fromTwelve, pick, outcome, supplyText } from './story.js';
+import { CHAPTERS, LAST, DICE_MAX, currentPos, pick, outcome, supplyText } from './story.js';
 
 export const JEWELS = {
   pink: { big: false, color: '#ff2f9a', weight: 38 },
@@ -29,12 +29,12 @@ export const JEWELS = {
 export const PUSH_COINS = 15, PUSH_AGAIN = 0.5, PUSH_CHAIN = 10;
 export const PUSH_LUCK = 0.15; // 吐き出し率の補正が最大の時に、連チャンの確率が動く幅
 
-// 下の台からジュエルが無くなった時に、ランプの精が届ける数。ルーレットのマスの並び
-export const GIFTS = [{ n: 1, w: 35 }, { n: 3, w: 22 }, { n: 2, w: 33 }, { n: 5, w: 10 }];
-
+// グリーンでチャッカーが広がる秒数と、ためられる上限
+export const WIDE_SEC = 30, WIDE_MAX = 90;
+// さいころがいっぱいの時に、入りきらない1回分の代わりに払い出すメダルの枚数
+export const DICE_REFUND = 3;
 // 黄色のジュエル1個で逃げ口が塞がる秒数と、続けて落とした時の上限
 export const GUARD_SEC = 60, GUARD_MAX = 180;
-export const pickGift = (rng = Math.random) => pick(GIFTS, rng);
 
 // g は balance.js の tilt を参照
 const PINK = [
@@ -79,8 +79,7 @@ export function newProgress(saved, m) {
     blue: num(saved?.blue, m.blue.start, m.blue.max, m.blue.start),
     tower: Math.floor(num(saved?.tower, TOWER.start, TOWER.max, TOWER.start)), // トパーズでたまったタワー枚数
     keys: Math.floor(num(saved?.keys, 0, m.keys - 1, 0)),
-    // squares がないのは12マスだった頃の保存データ。前の版ではゴールに止まったまま保存されることもあった
-    pos: Math.min(LAST - 1, saved?.squares ? Math.floor(num(saved.pos, 0, LAST, 0)) : fromTwelve(Math.floor(num(saved?.pos, 0, 11, 0)))),
+    pos: Math.min(LAST - 1, currentPos(Math.floor(num(saved?.pos, 0, LAST, 0)), saved?.squares ?? 12)), // 前の版ではゴールに止まったまま保存されることもあった
     squares: LAST + 1,
     chapter: Math.floor(num(saved?.chapter, 0, CHAPTERS.length - 1, 0)),
     meter: newMeter(saved?.meter),          // 投入と獲得の記録（balance.js）
@@ -101,9 +100,10 @@ export function loadPending(saved) {
     // 進行中だったボーナスプッシュ（盤面に落とし終えたメダルを二重に出さないため、残りの枚数から続ける）
     show: ['show', 'drop', 'push', 'result'].includes(s?.phase)
       ? { phase: s.phase, chain: Math.max(1, int(s.chain, 1, PUSH_CHAIN)), left: int(s.left, 0, PUSH_COINS), win: s.win === true, rang: true } : null,
-    dry: int(w?.dry, 0, 100), gift: int(w?.gift, 0, 5), // ランプの精が来るまでに入れた枚数 / 届け終えていないジュエル
+    dice: int(w?.dice, 0, DICE_MAX), wide: Number.isFinite(w?.wide) ? Math.max(0, Math.min(WIDE_MAX, w.wide)) : 0, // たまっているさいころ / チャッカーが広がっている残りの秒数
+    // gift: 前の版で、ランプの精が届け終えていなかったジュエル
     supply: {
-      jewels: int(w?.supply?.jewels, 0, 200), coins: int(w?.supply?.coins, 0, 200),
+      jewels: int(w?.supply?.jewels, 0, 200) + int(w?.gift, 0, 5), coins: int(w?.supply?.coins, 0, 200),
       bigs: Array.isArray(w?.supply?.bigs) ? w.supply.bigs.filter((k) => k === 'any' || JEWELS[k]?.big).slice(0, 20) : [],
     },
   };
@@ -126,7 +126,7 @@ export const drawLottery = (lot, rng = Math.random) => pick(tilt(lot.list, lot.l
 // たまった枚数のタワーを出し、初期枚数に戻す
 function popTower(p, out) { out.tower = p.tower; out.sub = `たまった ${p.tower} 枚のタワーが出現`; p.tower = TOWER.start; }
 
-// 結果を p に反映し、払い出す内容を返す（tower はタワーの枚数）: { coins, push, tower, title, sub, big, supply }（すごろくは story.js の settleTrip）
+// 結果を p に反映し、払い出す内容を返す（tower はタワーの枚数）: { coins, push, dice, wide, tower, title, sub, big, supply }（すごろくは story.js の settleTrip）
 export function resolve(p, kind, cell, m) {
   const out = outcome();
   const medals = (n) => { out.coins = n; out.title ||= `+${n} 枚`; };
@@ -136,6 +136,7 @@ export function resolve(p, kind, cell, m) {
     out.title = '逃げ口がふさがった!'; out.sub = `${Math.round(p.guard)}秒間、左右からこぼれない`;
     return out;
   }
+  if (kind === 'green') { out.wide = WIDE_SEC; out.title = 'チャッカー拡大!'; out.sub = `${WIDE_SEC}秒間`; return out; }
   if (kind === 'sapphire') {
     out.big = true; out.title = 'BLUE JACKPOT!'; medals(Math.floor(p.blue)); out.sub = `+${out.coins} 枚`;
     p.blue = m.blue.start;
