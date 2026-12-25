@@ -6,7 +6,7 @@ import { ITEMS, newPurse, earn, nextMinutes } from './shop.js';
 import { createShop } from './shop3d.js';
 import { mergeStatic } from './merge.js';
 import { countIn, countOut, luckOf, payRate } from './balance.js';
-import { createSim, useMachine, C, flapPose, bonusOutline, drumOutline, rampPose, floorPieces, towerShaftDepth, towerMax } from './physics.js';
+import { createSim, useMachine, C, flapPose, bonusOutline, bonusRamp, drumOutline, rampPose, floorPieces, towerShaftDepth, towerMax } from './physics.js';
 import { createAudio } from './audio.js';
 import { JEWELS, pickJewel, newProgress, loadPending, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_LUCK, PUSH_CHAIN, GIFTS, pickGift, TOWER } from './jewels.js';
 import { planTrip, settleTrip } from './story.js';
@@ -246,6 +246,36 @@ export async function createGame(canvas, ui, machineId) {
     planarFront(add(rbox(w, BP.y + 3.2, d + 0.2, 0.25), M.lattice, cx, (BP.y - 3.5) / 2 - 0.1, BP.z, { shadow: true }), 1.2);
     const top = add(slab(bonusOutline(48), 0.3), [M.carpet, M.trim], 0, BP.y, BP.z, { shadow: true, receive: true });
     planarUV(top, 1.5);
+    // 縁の手前の上り坂と、縁に沿った金の棒
+    {
+      const line = bonusRamp(48), pos = [], idx = [];
+      for (const { a, b } of line) pos.push(a[0], 0.004, a[1], b[0], BP.rampH, b[1]);
+      for (let i = 0; i < line.length - 1; i++) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(line.length * 4), 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      // 坂の始まりが台の床と重なってちらつかないよう、手前に描く
+      const rampMat = Object.assign(M.carpet.clone(), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 });
+      planarUV(add(g, rampMat, 0, BP.y, BP.z, { receive: true }), 1.5);
+      // 坂の前面と、左右の端の三角の面
+      const front = new THREE.BufferGeometry(), fp = [];
+      for (const { b } of line) fp.push(b[0], BP.rampH, b[1], b[0], -0.01, b[1]);
+      const fi = [...idx];
+      for (const [{ a, b }, flip] of [[line[0], true], [line.at(-1), false]]) {
+        const k = fp.length / 3;
+        fp.push(a[0], 0, a[1], b[0], 0, b[1], b[0], BP.rampH, b[1]);
+        fi.push(k, flip ? k + 2 : k + 1, flip ? k + 1 : k + 2);
+      }
+      front.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+      front.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((fp.length / 3) * 2), 2));
+      front.setIndex(fi);
+      front.computeVertexNormals();
+      add(front, M.trim, 0, BP.y, BP.z);
+      const lip = new THREE.CatmullRomCurve3(line.map(({ b }) => new THREE.Vector3(b[0], BP.rampH - 0.035, b[1])));
+      add(new THREE.TubeGeometry(lip, 64, 0.05, 10), M.trim, 0, BP.y, BP.z, { shadow: true });
+    }
     // 前後の低いガラスと金の手すり
     for (const s of [-1, 1]) {
       const z = BP.z + s * (BP.halfZ + 0.05), rw = -5.0 - BP.back;

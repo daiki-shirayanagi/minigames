@@ -34,15 +34,15 @@ const BASE = {
   gateHalf: 1.05, gateTop: 2.5,    // 城の入口（奥の壁の中央、プッシャーの上面から）。ジュエルはここから出る
   gateSpeed: 1.3,                  // 入口から出てくる速さ
 
-  // 左のボーナスプッシャー: 平らな台。押し台はふだん奥の壁の中にしまってあり、プッシュの時だけ台の半分（drum + push）まで出る
-  bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -9.35, drumBulge: 0.9, drumH: 0.7, push: 2.55, T: 3.4, wallH: 1.3 },
+  // 左のボーナスプッシャー: 縁の手前だけ上り坂になった平らな台。押し台はふだん奥の壁の中にしまってあり、プッシュの時だけ台の半分（drum + push）まで出る
+  bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -9.35, drumBulge: 0.9, drumH: 0.7, push: 2.55, T: 3.4, wallH: 1.3, rampL: 1.2, rampH: 0.28 }, // rampL, rampH: 縁の手前の上り坂の長さと高さ
   // 右の円盤抽選機: 台から落ちたビッグジュエルが、回る円盤の穴に落ちる（穴はジュエルよりひと回り大きい）
   disc: { x: 8.42, y: 3.0, z: 4.0, n: 5, ring: 1.55, holeR: 0.85, r: 2.42, R: 2.92, rise: 0.42, wall: 1.1, omega: 1.1 },
 
   coinR: 0.5, coinHH: 0.065,
   ballSmall: 0.55, ballBig: 0.8,
 
-  rampZ0: 6.2, rampH: 0.14,   // 前縁手前の上り坂（z0 から前縁まで高さ rampH まで上がる）
+  rampZ0: 6.0, rampH: 0.3,    // 前縁手前の上り坂（z0 から前縁まで高さ rampH まで上がる）
   // コインタワー: 中心は空洞。六角形の角と辺の中点に交互に6枚ずつ積む。テーブル下の昇降口からせり上がる。
   towerRigid: false,                     // true: 立っている間は1つの剛体 / false: 1枚ずつ物理で積む
   towerX: 0, towerZ: 3.3,                // 昇降口の位置（プッシャーが届かないギリギリ）
@@ -100,6 +100,24 @@ export const drumOutline = (n) => bulgeOutline(C.bonus.drum - 3.4, C.bonus.drum,
 export function flapPose(s, shut) {
   const { w, y, z0, z1, tilt } = C.drain, len = w / Math.cos(tilt), a = Math.PI / 2 + (tilt - Math.PI / 2) * shut;
   return { len, depth: z1 - z0, angle: s * a, x: s * (C.halfW - (Math.cos(a) * len) / 2), y: y - (Math.sin(a) * len) / 2, z: (z0 + z1) / 2 };
+}
+
+// 台の縁に沿った上り坂を、縁の曲線に合わせて n 個に分けたもの。坂の下の端 a と縁 b の [x, z] を並べる（物理と描画で共用）
+export function bonusRamp(n = 12) {
+  const { edge, bulge, halfZ, rampL } = C.bonus;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const u = (i / n) * 2 - 1, x = edge - bulge * u * u, z = u * halfZ;
+    return { a: [x - rampL, z], b: [x, z] };
+  });
+}
+// 上り坂で持ち上がる高さ（坂の外では 0）。main / bonus は縁の高さ
+function rampLift(x, y, z, main, bonus) {
+  const B = C.bonus, on = (d, len, h) => (d > 0 && d < len + 0.3 ? h * Math.min(1, d / len) : 0);
+  if (x < -C.halfW) {
+    const u = (z - B.z) / B.halfZ;
+    return y > B.y && Math.abs(u) < 1 ? on(x - (B.edge - B.bulge * u * u - B.rampL), B.rampL, bonus) : 0;
+  }
+  return y > 0 ? on(z - C.rampZ0, C.stageEdge - C.rampZ0, main) : 0;
 }
 
 // クォータニオンでベクトルを回す
@@ -372,6 +390,13 @@ export function createSim(RAPIER, hooks = {}) {
     for (const [x, z] of bonusOutline()) for (const y of [-0.3, 0]) pts.push(x, y, z);
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, B.y, B.z));
     info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
+    // 縁の手前の上り坂。へこんだ曲面になるので、細かく分けて並べる
+    const ramp = bonusRamp();
+    for (let i = 1; i < ramp.length; i++) {
+      const hull = [];
+      for (const { a, b } of [ramp[i - 1], ramp[i]]) hull.push(a[0], 0, a[1], b[0], B.rampH, b[1], a[0], -0.3, a[1], b[0], -0.3, b[1]);
+      info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(hull)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
+    }
     addStatic('wall', (-5.3 - B.back) / 2, B.y / 2, B.halfZ, (-5.3 + B.back) / 2, B.y / 2 - 0.05, B.z);
     // 奥の壁。押し台はここを通り抜けて出てくる（上に乗った物は、戻る時に壁で止まって台に残る）
     addStatic('wall', 0.1, 1.2, B.halfZ, B.back - 0.1, B.y + 1.2, B.z);
@@ -612,6 +637,7 @@ export function createSim(RAPIER, hooks = {}) {
   const pose = (b) => { const p = b.translation(), q = b.rotation(); return [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1000)); };
   sim.snapshot = () => ({
     t: +(sim.t % 1e5).toFixed(3),
+    ramp: [C.rampH, C.bonus.rampH],
     coins: sim.coins.flatMap((c) => [...pose(c.body), c.locked ? 1 : 0]),
     balls: sim.balls.map((b) => [b.kind, ...pose(b.body), b.upper ? 1 : b.exiting ? 2 : 0]),
   });
@@ -620,10 +646,13 @@ export function createSim(RAPIER, hooks = {}) {
     const nums = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isInteger(v) && Math.abs(v) < 2e4);
     if (!Number.isFinite(s?.t) || !Array.isArray(s.coins) || s.coins.length % 8 || !nums(s.coins, s.coins.length)) return false;
     if (!Array.isArray(s.balls) || !s.balls.every((b) => Array.isArray(b) && Object.hasOwn(JEWELS, b[0]) && nums(b.slice(1), 8))) return false;
+    // 坂の高さが今と違う頃の盤面は、坂の上の物が埋まらないよう差の分だけ持ち上げる（ramp がないのは、下の台が 0.14、左の台が平らだった頃）
+    const was = Array.isArray(s.ramp) && s.ramp.length === 2 && s.ramp.every((h) => h >= 0 && h < 2) ? s.ramp : [0.14, 0];
+    const lift = (p) => { p.y += Math.max(0, rampLift(p.x, p.y, p.z, C.rampH - was[0], C.bonus.rampH - was[1])); return p; };
     const read = (a) => {
       const [x, y, z, qx, qy, qz, qw] = a.map((v) => v / 1000), l = Math.hypot(qx, qy, qz, qw);
       // 昇降口の中にあった物は、床の上へ出す
-      return { x, y: y < -0.05 && z < C.stageEdge ? 1.5 : y, z, rot: l > 0.5 ? { x: qx / l, y: qy / l, z: qz / l, w: qw / l } : { x: 0, y: 0, z: 0, w: 1 } };
+      return lift({ x, y: y < -0.05 && z < C.stageEdge ? 1.5 : y, z, rot: l > 0.5 ? { x: qx / l, y: qy / l, z: qz / l, w: qw / l } : { x: 0, y: 0, z: 0, w: 1 } });
     };
     // 押し台とバーを、保存した時の位置に置いてから並べる（最初の1歩で盤面をはじき飛ばさないように）
     sim.t = s.t;
