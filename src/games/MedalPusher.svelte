@@ -37,8 +37,6 @@
   let trip = $state.raw(null);         // すごろくの物語とミニゲーム（Caravan.svelte が進める）
   let push = $state.raw(null);         // ボーナスプッシュの演出
   let guard = $state(0);               // 横穴が塞がっている残りの秒数
-  let reward = $state.raw(null);       // 台に出ている途中のごほうび { from, medals }
-  let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
   let bookDialog, mapDialog = $state();
   let mapOpen = $state(false);
   const read = (d) => { release(); api?.setReading(true); d.showModal(); };
@@ -48,7 +46,7 @@
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; tower = s.tower; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dice = s.dice; wide = s.wide; guard = s.guard; reward = s.reward; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; tower = s.tower; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; dice = s.dice; wide = s.wide; guard = s.guard; },
     roll(r) { roll = r; },
     push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
@@ -178,15 +176,6 @@
       </div>
     {/if}
     {#if push}<PushShow show={push} />{/if}
-    {#if reward && !trip && !push && !lottery && (reward.from || reward.medals)}
-      <div class="reward" role="status">{reward.from || 'ごほうび'}{#if reward.medals}<span>🪙 あと<b>{reward.medals}</b>枚</span>{/if}</div>
-    {/if}
-    {#if !trip && !push && (supply.coins || (supply.jewels && !supply.full))}
-      <div class="supply" role="status">
-        <b>ごほうび</b>
-        {#if supply.jewels && !supply.full}<span>💎{supply.jewels}</span>{/if}{#if supply.coins}<span>🪙{supply.coins}</span>{/if}
-      </div>
-    {/if}
     {#if trip}{#key trip}<Caravan {trip} {credits} />{/key}{/if}
     {#if lottery}
       <div class="lottery" class:done={lottery.done} style="--jewel:{lottery.color}">
@@ -363,26 +352,13 @@
     text-shadow: 0 0 18px var(--glow), 0 4px 0 #3a0d1e;
   }
   .banner span { font-weight: 800; font-size: var(--fs-md); color: #fff; background: rgba(15,13,43,.7); padding: 2px 12px; border-radius: var(--r-pill); }
-  /* 左の台の上に、これから届くごほうびを出す */
-  .supply {
-    position: absolute; left: 8px; top: 42%; display: flex; gap: 6px; padding: 4px 10px; pointer-events: none;
-    border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #fff; font-size: 13px; font-weight: 900;
-  }
   /* チャッカーが広がっている時間と、横穴が塞がっている時間の残り */
-  /* 台やメダルに重ならないよう、夜空の左上に小さく出す。上の端は .reward が使う */
+  /* 台やメダルに重ならないよう、夜空の左上に小さく出す */
   .timers {
     position: absolute; left: 12px; top: 40px; pointer-events: none;
     font-size: 11px; line-height: 1.6; color: rgba(255, 255, 255, .7); text-shadow: 0 1px 2px #000;
   }
   .timers b { margin: 0 1px 0 5px; font-variant-numeric: tabular-nums; }
-  /* 台に出ている途中のごほうび。落ちるメダルを隠さないよう、上の端に細く出す */
-  .reward {
-    position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 16px; white-space: nowrap; pointer-events: none;
-    border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #ffe9a3; font-size: 14px; font-weight: 900;
-  }
-  .reward span { color: #fff; }
-  .reward b { display: inline-block; min-width: 2ch; margin: 0 3px; text-align: center; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
-  .supply b { color: #ffe9a3; }
   /* すごろくの画面と重ならないよう、下に出す */
   .touring .banner { top: 84%; }
   .banner.small { --glow: #ffb52e; }
