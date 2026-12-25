@@ -5,6 +5,7 @@
   import { JEWELS } from './medal/jewels.js';
   import { CHAPTERS, LAST, DICE_MAX, squareLabel } from './medal/story.js';
   import RoadMap from './medal/RoadMap.svelte';
+  import JackpotShow from './medal/JackpotShow.svelte';
   import PushShow from './medal/PushShow.svelte';
   import Caravan from './medal/Caravan.svelte';
   import MachineSelect from './medal/MachineSelect.svelte';
@@ -36,6 +37,7 @@
   let dice = $state(0), wide = $state(0); // たまっているさいころ / チャッカーが広がっている残りの秒数
   let trip = $state.raw(null);         // すごろくの物語とミニゲーム（Caravan.svelte が進める）
   let push = $state.raw(null);         // ボーナスプッシュの演出
+  let jackpot = $state.raw(null);      // ビッグジュエルの落下とジャックポットの演出
   let guard = $state(0);               // 横穴が塞がっている残りの秒数
   let bookDialog, mapDialog = $state();
   let mapOpen = $state(false);
@@ -49,6 +51,7 @@
     update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; tower = s.tower; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; dice = s.dice; wide = s.wide; guard = s.guard; },
     roll(r) { roll = r; },
     push(p) { push = p; if (p) banner = null; },
+    jackpot(j) { jackpot = j; if (j) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
     lottery(l) { lottery = l; if (l) banner = null; },
     purse(p) { yen = p.yen; nextMin = p.next; },
@@ -73,7 +76,7 @@
       dead = true; stop = () => {};
       ro?.disconnect(); api?.dispose(); api = null;
       clearTimeout(bannerTimer);
-      trip = push = roll = lottery = banner = shop = null; holding = false;
+      trip = push = jackpot = roll = lottery = banner = shop = null; holding = false;
     };
     import('./medal/engine.js')
       .then(({ createGame }) => createGame(canvas, { ...ui, cancelled: () => dead }, id))
@@ -175,6 +178,7 @@
         {#if guard}<div>横穴ガード<b>{guard}</b>秒</div>{/if}
       </div>
     {/if}
+    {#if jackpot}{#key jackpot.type + jackpot.kind}<JackpotShow show={jackpot} />{/key}{/if}
     {#if push}<PushShow show={push} />{/if}
     {#if trip}{#key trip}<Caravan {trip} {credits} />{/key}{/if}
     {#if lottery}
