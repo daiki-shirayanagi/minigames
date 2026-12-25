@@ -15,13 +15,14 @@
 import { tilt, newMeter } from './balance.js';
 import { CHAPTERS, LAST, DICE_MAX, currentPos, pick, outcome, supplyText } from './story.js';
 
+// weight: 出やすさ / g: 吐き出し率の補正で、出やすさがどちらへ動くか（balance.js の tilt）
 export const JEWELS = {
   pink: { big: false, color: '#ff2f9a', weight: 38 },
-  yellow: { big: false, color: '#ffb400', weight: 30 },
+  yellow: { big: false, color: '#ffb400', weight: 30, g: 1 },
   green: { big: false, color: '#00c45a', weight: 16 },
-  purple: { big: false, color: '#7a22ff', weight: 12 },
+  purple: { big: false, color: '#7a22ff', weight: 12, g: 1 },
   ruby: { big: true, color: '#ff0a2a', weight: 34, name: 'ルビー' },
-  sapphire: { big: true, color: '#0a4dff', weight: 33, name: 'サファイア' },
+  sapphire: { big: true, color: '#0a4dff', weight: 33, g: 1, name: 'サファイア' },
   topaz: { big: true, color: '#ff8a00', weight: 33, name: 'トパーズ' },
 };
 
@@ -34,7 +35,7 @@ export const WIDE_SEC = 30, WIDE_MAX = 90;
 // さいころがいっぱいの時に、入りきらない1回分の代わりに払い出すメダルの枚数
 export const DICE_REFUND = 3;
 // 黄色のジュエル1個で逃げ口が塞がる秒数と、続けて落とした時の上限
-export const GUARD_SEC = 60, GUARD_MAX = 180;
+export const GUARD_SEC = 15, GUARD_MAX = 45;
 
 // g は balance.js の tilt を参照
 const PINK = [
@@ -66,9 +67,9 @@ const holesFor = (sets, luck) => sets[luck < -0.4 ? 0 : luck > 0.4 ? 2 : 1];
 export const TOWER = { start: 30, max: 9999, first: 144 };
 
 // weights: 台ごとの色の出やすさ（machines.js）
-export function pickJewel(big, weights = {}, rng = Math.random) {
+export function pickJewel(big, weights = {}, luck = 0, rng = Math.random) {
   const ks = Object.keys(JEWELS).filter((k) => JEWELS[k].big === big);
-  return ks[pick(ks.map((k) => ({ w: weights[k] ?? JEWELS[k].weight })), rng)];
+  return ks[pick(tilt(ks.map((k) => ({ w: weights[k] ?? JEWELS[k].weight, g: JEWELS[k].g })), luck), rng)];
 }
 
 // 保存データを読み込む（壊れた値は初期値に戻す）

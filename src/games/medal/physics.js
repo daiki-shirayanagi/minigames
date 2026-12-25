@@ -55,12 +55,12 @@ const BASE = {
   hatchHalf: 1.8,                       // 昇降口（正方形）の半幅
   // 逃げ口: 前縁の左右の端。ここから落ちたメダルは獲得にならない（ジュエルは当たりになる）。w: 片側の幅（広いほど吐き出し率が下がる）
   // フタは壁ぎわの軸 y で回る板。開くと壁にそって垂れ、閉じると tilt だけ傾いた坂になって、メダルを真ん中へ流す
-  drain: { w: 1.4, y: -0.22, z0: 7.62, z1: 9.6, tilt: 0.45 },
+  drain: { w: 1.9, y: -0.22, z0: 7.62, z1: 9.6, tilt: 0.4 },
   towerBreakTilt: 0.93,                  // 剛体の時: 上向きベクトルの y がこれ未満になったら崩れる（約22°）
 };
 // 今の台の寸法。動かすのは1度に1台だけなので、共有して書きかえる
 export const C = { ...BASE };
-export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins, chucker: { ...BASE.chucker, ...m.chucker } }); }
+export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins, chucker: { ...BASE.chucker, ...m.chucker }, drain: { ...BASE.drain, w: m.drain ?? BASE.drain.w } }); }
 
 // 衝突グループ（上位16bit=所属, 下位16bit=当たる相手）
 const DOOR_GROUPS = 0x0002ffff, EXIT_GROUPS = 0x0001fffd, ALL_GROUPS = 0xffffffff;

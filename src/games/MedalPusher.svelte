@@ -173,8 +173,8 @@
     {#if error}<div class="cover"><p>読み込みに失敗しました<br /><small>{error}</small></p></div>{/if}
     {#if (wide || guard) && !trip && !push}
       <div class="timers">
-        {#if wide}<div class="wide">チャッカー拡大 あと<b>{wide}</b>秒</div>{/if}
-        {#if guard}<div class="wide guard">逃げ口ガード あと<b>{guard}</b>秒</div>{/if}
+        {#if wide}<div class="wide">チャッカー拡大<b>{wide}</b>秒</div>{/if}
+        {#if guard}<div class="wide guard">逃げ口ガード<b>{guard}</b>秒</div>{/if}
       </div>
     {/if}
     {#if push}<PushShow show={push} />{/if}
@@ -369,13 +369,13 @@
     border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #fff; font-size: 13px; font-weight: 900;
   }
   /* チャッカーが広がっている時間と、逃げ口が塞がっている時間の残り */
-  .timers { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  .timers { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
   .wide {
-    padding: 5px 16px; white-space: nowrap; text-align: center;
-    border-radius: var(--r-pill); border: 2px solid #25e0d0; background: rgba(20, 16, 74, .92); color: #fff; font-size: 14px; font-weight: 800;
+    padding: 3px 12px; white-space: nowrap; text-align: center;
+    border-radius: var(--r-pill); border: 2px solid #25e0d0; background: rgba(20, 16, 74, .92); color: #fff; font-size: 13px; font-weight: 800;
   }
   .guard { border-color: #ffb400; }
-  .wide b { margin: 0 3px; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
+  .wide b { margin: 0 2px 0 6px; font-size: 17px; color: #ffd23f; font-variant-numeric: tabular-nums; }
   /* 台に出ている途中のごほうび。落ちるメダルを隠さないよう、上の端に細く出す */
   .reward {
     position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 16px; white-space: nowrap; pointer-events: none;

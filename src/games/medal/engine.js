@@ -681,7 +681,7 @@ export async function createGame(canvas, ui, machineId) {
     if (supply.jewels && supplyT <= 0) {
       const small = sim.balls.filter((b) => !b.big), upper = small.filter((b) => b.upper).length;
       // 下の台に小ジュエルが1つもなければ、左の台でプッシュを待たせず、城の入口から下の台へ出す
-      const kind = pickJewel(false, machine.weights), gate = upper === small.length;
+      const kind = pickJewel(false, machine.weights, luck()), gate = upper === small.length;
       const ok = gate ? sim.spawnBall(kind) : upper < BONUS_JEWELS && small.length < MAX_SMALL && sim.addBonusJewel(kind);
       if (ok) supply.jewels--;
       if (ok || full !== (upper >= BONUS_JEWELS)) { full = upper >= BONUS_JEWELS; emit(); }
@@ -693,7 +693,7 @@ export async function createGame(canvas, ui, machineId) {
       burst(p.x, p.y, p.z, 6, '#ffd23f', 1.2, 1); audio?.bonusCoin(-0.6);
     }
     if (supply.bigs.length && bigT <= 0) {
-      const k = supply.bigs[0], ok = sim.spawnBall(k === 'any' ? pickJewel(true) : k);
+      const k = supply.bigs[0], ok = sim.spawnBall(k === 'any' ? pickJewel(true, {}, luck()) : k);
       if (ok) supply.bigs.shift();
       bigT = ok ? 3 : 0.3;
     }
