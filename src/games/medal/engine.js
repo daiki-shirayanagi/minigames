@@ -5,10 +5,10 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { ITEMS, newPurse, earn, nextMinutes } from './shop.js';
 import { createShop } from './shop3d.js';
 import { mergeStatic } from './merge.js';
-import { countIn, countOut, luckOf, payRate } from './balance.js';
-import { createSim, useMachine, C, flapPose, bonusOutline, bonusRamp, drumOutline, rampPose, floorPieces, towerShaftDepth, towerMax } from './physics.js';
+import { countIn, countOut, countBoard, luckOf, payRate } from './balance.js';
+import { createSim, useMachine, C, plugX, bonusOutline, bonusRamp, drumOutline, rampPose, floorPieces, towerShaftDepth, towerMax } from './physics.js';
 import { createAudio } from './audio.js';
-import { JEWELS, pickJewel, newProgress, loadPending, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_LUCK, PUSH_CHAIN, TOWER, DICE_REFUND, WIDE_MAX } from './jewels.js';
+import { JEWELS, pickJewel, newProgress, loadPending, feedJackpot, lotteryFor, drawLottery, resolve, PUSH_COINS, PUSH_AGAIN, PUSH_CHAIN, TOWER, DICE_REFUND, WIDE_MAX } from './jewels.js';
 import { planTrip, settleTrip, DICE_MAX, FACES } from './story.js';
 import { machineOf } from './machines.js';
 import { START_CREDITS, loadCredits, saveCredits, loadMachine, saveMachine } from './save.js';
@@ -154,23 +154,9 @@ export async function createGame(canvas, ui, machineId) {
     planarUV(ramp, CARPET);
   }
   add(rbox(W * 2 + 0.4, 0.12, 0.25, 0.055), M.trim, 0, C.rampH - 0.04, C.stageEdge - 0.08);
-  const edgeNeon = add(bar((W - C.drain.w) * 2, 0.06, 0.06), neon('#ffd23f'), 0, -0.2, C.stageEdge + 0.06);
+  const edgeNeon = add(bar(W * 2, 0.06, 0.06), neon('#ffd23f'), 0, -0.2, C.stageEdge + 0.06);
   // 受け皿（暗い穴）とフロントパネル
   add(box(W * 2 + 1.2, 0.3, 2.6), M.dark, 0, -3.0, C.stageEdge + 1.3);
-  // 逃げ口: 前縁の左右の端の暗い穴と仕切り。金のフタが壁ぎわから起き上がって塞ぐ
-  const drainRim = neon('#ff3b30');
-  const flaps = [-1, 1].map((s) => {
-    const { len, depth, z } = flapPose(s, 0), { w, y, tilt } = C.drain, x = s * (W - w), top = y - w * Math.tan(tilt) - 0.08;
-    add(box(0.1, top + 2.9, depth), M.cabinet, x, (top - 2.9) / 2, z);
-    add(bar(0.09, 0.09, depth), drainRim, x, top, z);
-    add(bar(w, 0.07, 0.07), drainRim, s * (W - w / 2), -0.2, C.stageEdge + 0.07);
-    // 赤く光る底と、前のパネルの OUT の札
-    add(box(w - 0.06, 0.06, depth + 0.5), new THREE.MeshStandardMaterial({ color: '#3a0610', emissive: '#c0142a', emissiveIntensity: 0.55 }), s * (W - w / 2), -1.7, z).rotation.x = 0.35;
-    const plate = add(new RoundedBoxGeometry(1.7, 0.8, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: '#2a0d14', metalness: 0.3, roughness: 0.4 }), s * (W - w / 2), -0.45, C.stageEdge + 2.72);
-    const txt = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.85), new THREE.MeshBasicMaterial({ map: signTex('OUT', 512, 256, 130), transparent: true, depthWrite: false }));
-    txt.position.z = 0.08; plate.add(txt);
-    return { s, m: planarUV(add(box(len, 0.08, depth), M.trim, 0, 0, z, { receive: true }), 1.2) };
-  });
   const fascia = add(rbox(W * 2 + 1.6, 3.6, 0.4, 0.18), M.lattice, 0, -1.6, C.stageEdge + 2.5);
   planarFront(fascia, 1.2);
   add(bar(W * 2 + 1.7, 0.16, 0.16), M.trim, 0, 0.24, C.stageEdge + 2.72);
@@ -237,6 +223,27 @@ export async function createGame(canvas, ui, machineId) {
     add(box(0.08, 2.4, sideLen), M.glass, s * (W + 0.04), 1.2, C.laneZ1 + sideLen / 2);
     add(bar(0.14, 0.14, sideLen), M.trim, s * (W + 0.05), 2.4, C.laneZ1 + sideLen / 2);
   }
+  // 横穴: 壁の外の箱、赤く光る中、光るふち。フタは、壁の板と床の切りこみをふさぐ板が一緒に、箱の奥から出てくる
+  const holeRim = neon('#ff3b30');
+  const plugs = [-1, 1].map((s) => {
+    const { len, z1, h, bite } = C.hole, z = z1 - len / 2, inner = s * (W - bite);
+    const pit = new THREE.MeshStandardMaterial({ color: '#3a0610', emissive: '#d0142c', emissiveIntensity: 0.6, roughness: 0.9 });
+    const lid = new THREE.MeshStandardMaterial({ color: '#ffcf5e', metalness: 0.5, roughness: 0.35, emissive: '#c07a10', emissiveIntensity: 0.45 });
+    add(rbox(1.1, h + 0.75, len + 0.3, 0.06), M.lattice, s * (W + 0.75), h / 2 - 0.2, z);
+    add(box(0.06, h + 0.45, len), pit, s * (W + 0.17), h / 2 - 0.225, z);
+    add(box(bite + 0.2, 0.06, len), pit, s * (W - bite / 2 + 0.1), -0.46, z);
+    add(bar(0.09, 0.09, len + 0.1), holeRim, s * (W + 0.02), h + 0.03, z);
+    add(box(0.07, 0.03, len + 0.14), holeRim, inner - s * 0.035, 0.012, z);
+    for (const e of [-1, 1]) {
+      add(bar(0.09, h, 0.09), holeRim, s * (W + 0.02), h / 2, z + e * (len / 2 + 0.02));
+      add(box(bite, 0.03, 0.07), holeRim, s * (W - bite / 2), 0.012, z + e * (len / 2 + 0.035));
+    }
+    const m = new THREE.Group();
+    add(box(0.1, h - 0.02, len - 0.04), lid, 0, h / 2, z, { parent: m });
+    add(box(bite + 0.1, 0.08, len - 0.04), lid, -s * bite / 2, -0.04, z, { parent: m, receive: true });
+    scene.add(m);
+    return { s, m };
+  });
   // ---------- 左: ボーナスプッシャー ----------
   const BP = C.bonus;
   const drum = new THREE.Group();
@@ -408,7 +415,7 @@ export async function createGame(canvas, ui, machineId) {
 
   // 動かない部品をまとめる
   for (const g of [lamp, drum, discG, barPivot]) mergeStatic(g);
-  mergeStatic(scene, [...flaps.map((f) => f.m), lamp, drum, discG, barPivot, chuck.group, elevator, pusher, pusherNeon, ...hatches.map((h) => h.m), ...doors.map((d) => d.hinge), ...orbs.map((o) => o.orb)]);
+  mergeStatic(scene, [...plugs.map((f) => f.m), lamp, drum, discG, barPivot, chuck.group, elevator, pusher, pusherNeon, ...hatches.map((h) => h.m), ...doors.map((d) => d.hinge), ...orbs.map((o) => o.orb)]);
 
   // ---------- パーティクル ----------
   const PN = 400;
@@ -486,7 +493,7 @@ export async function createGame(canvas, ui, machineId) {
   const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), tower: progress.tower, keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
     supply: { jewels: supply.jewels, coins: supply.coins, full },
     reward: rewarding() ? { from: rewardFrom, medals: sim.bonusQueue.length } : null,
-    guard: Math.ceil(progress.guard), // 逃げ口が塞がっている残りの秒数
+    guard: Math.ceil(progress.guard), // 横穴が塞がっている残りの秒数
     dice, wide: Math.ceil(wide),
   });
   let purseKey = '';
@@ -528,7 +535,7 @@ export async function createGame(canvas, ui, machineId) {
       lastPayoutT = simTime;
       navigator.vibrate?.(b.big ? [30, 40, 30] : 20);
     },
-    lost(p) { burst(p.x, -0.9, p.z, 3, '#ff3b30', 1, 1); audio?.clink(2, 0.6, pan(p.x)); },
+    lost(p) { burst(Math.sign(p.x) * (W - 0.1), 0.4, p.z, 3, '#ff3b30', 1, 1); audio?.clink(2, 0.6, pan(p.x)); },
     // メダルがチャッカーを通った
     chucker(p) {
       chuckT = 0.5;
@@ -681,7 +688,7 @@ export async function createGame(canvas, ui, machineId) {
     if (supply.jewels && supplyT <= 0) {
       const small = sim.balls.filter((b) => !b.big), upper = small.filter((b) => b.upper).length;
       // 下の台に小ジュエルが1つもなければ、左の台でプッシュを待たせず、城の入口から下の台へ出す
-      const kind = pickJewel(false, machine.weights, luck()), gate = upper === small.length;
+      const kind = pickSmall(small.map((b) => b.kind)), gate = upper === small.length;
       const ok = gate ? sim.spawnBall(kind) : upper < BONUS_JEWELS && small.length < MAX_SMALL && sim.addBonusJewel(kind);
       if (ok) supply.jewels--;
       if (ok || full !== (upper >= BONUS_JEWELS)) { full = upper >= BONUS_JEWELS; emit(); }
@@ -724,7 +731,7 @@ export async function createGame(canvas, ui, machineId) {
         burst(p.x, p.y, p.z, 4, '#ffd23f', 1.2, 1); audio?.bonusCoin(-0.6);
         showPush();
       } else {
-        show.win = show.chain < PUSH_CHAIN && Math.random() < PUSH_AGAIN + PUSH_LUCK * luck();
+        show.win = show.chain < PUSH_CHAIN && Math.random() < PUSH_AGAIN;
         sim.queuePush(1);
         pushPhase('push', 0);
       }
@@ -737,14 +744,14 @@ export async function createGame(canvas, ui, machineId) {
       else { show = null; showPush(); save(); }
     }
   }
-  // ---------- 逃げ口: 黄色のジュエルを落とすと、しばらくフタが閉まる ----------
+  // ---------- 横穴: 黄色のジュエルを落とすと、しばらくフタが閉まる ----------
   function updateGuard(dt) {
     const sec = Math.ceil(progress.guard);
     if (sec && !lot?.trip && !show && !reading) progress.guard = Math.max(0, progress.guard - dt); // 台が画面に隠れている間は減らさない
     if (Math.ceil(progress.guard) !== sec) emit();
     const shut = progress.guard > 0;
-    if (shut !== sim.drainShut) { sim.drainShut = shut; audio?.door(); }
-    drainRim.emissive.set(shut ? '#25e0d0' : '#ff3b30');
+    if (shut !== sim.holeShut) { sim.holeShut = shut; audio?.door(); }
+    holeRim.emissive.set(shut ? '#25e0d0' : '#ff3b30');
   }
   function updateLottery(dt) {
     if (lotWait > 0) lotWait -= dt;
@@ -798,12 +805,16 @@ export async function createGame(canvas, ui, machineId) {
   }
   // 1本に積みきれない枚数は、何本かに分けて続けて出す
   function addTower(n) { for (; n > 0; n -= towerMax()) towerWant.push(Math.min(n, towerMax())); }
+  // 台に足す小ジュエルの色。紫が何個もあると、BP で落ちた紫が次の BP を呼んで続くので、kinds（今ある色）に紫が purples 個あれば出さない
+  const pickSmall = (kinds) => pickJewel(false, kinds.filter((k) => k === 'purple').length < (machine.purples ?? 1) ? machine.weights : { ...machine.weights, purple: 0 }, luck());
   const sim = createSim(RAPIER, hooks);
   if (!sim.restore(saved?.board)) {
     const { coins, jewels, tower } = machine.stage;
     sim.fillStage(coins);
-    for (let i = 0; i < jewels; i++) sim.placeJewel(pickJewel(false, machine.weights), -3 + (i * 6) / (jewels - 1) + rnd(-0.4, 0.4), rnd(3, 5.4));
-    sim.fillBonus(Array.from({ length: BONUS_JEWELS }, () => pickJewel(false, machine.weights)), 34);
+    const kinds = [];
+    for (let i = 0; i < jewels + BONUS_JEWELS; i++) kinds.push(pickSmall(kinds));
+    for (let i = 0; i < jewels; i++) sim.placeJewel(kinds[i], -3 + (i * 6) / (jewels - 1) + rnd(-0.4, 0.4), rnd(3, 5.4));
+    sim.fillBonus(kinds.slice(jewels), 34);
     if (!saved) for (let i = 0; i < tower; i++) addTower(TOWER.first);
   }
   sim.stats.payouts = sim.stats.lost = 0;
@@ -994,6 +1005,7 @@ export async function createGame(canvas, ui, machineId) {
     updateTowerWant();
 
     sim.advance(dt);
+    countBoard(progress.meter, sim.coins.length);
     saveT += dt;
     if (saveT >= 2) { saveT = 0; save(); }
 
@@ -1069,7 +1081,7 @@ export async function createGame(canvas, ui, machineId) {
     doorOpen += ((sim.balls.some((b) => b.exiting) ? 1 : 0) - doorOpen) * Math.min(1, dt * 7);
     for (const { s, hinge } of doors) hinge.rotation.y = -s * doorOpen * 1.65;
     barPivot.rotation.z = sim.smooth('barAngle');
-    for (const { s, m } of flaps) { const p = flapPose(s, sim.smooth('flap')); m.position.set(p.x, p.y, p.z); m.rotation.z = p.angle; }
+    for (const { s, m } of plugs) m.position.x = plugX(s, sim.smooth('plug')) + s * 0.02;
     elevator.position.y = sim.smooth('elevY') - 0.1;
     for (const { sx, m } of hatches) m.position.x = C.towerX + sx * (hh / 2 + sim.hatchOpen * hh * 1.05);
     audio?.motor(Math.abs(Math.cos((sim.t / C.pusherT) * Math.PI * 2)));

@@ -53,14 +53,13 @@ const BASE = {
   // towerRing: 六角形の外接円の半径。辺の中点の段でも隣のコインと重ならないよう 1.0/cos30° 以上にする
   towerLayers: 24, towerRing: 1.17, towerR: 1.62,
   hatchHalf: 1.8,                       // 昇降口（正方形）の半幅
-  // 逃げ口: 前縁の左右の端。ここから落ちたメダルは獲得にならない（ジュエルは当たりになる）。w: 片側の幅（広いほど吐き出し率が下がる）
-  // フタは壁ぎわの軸 y で回る板。開くと壁にそって垂れ、閉じると tilt だけ傾いた坂になって、メダルを真ん中へ流す
-  drain: { w: 1.9, y: -0.22, z0: 7.62, z1: 9.6, tilt: 0.4 },
-  towerBreakTilt: 0.93,                  // 剛体の時: 上向きベクトルの y がこれ未満になったら崩れる（約22°）
+  // 横穴: 左右の壁の手前寄りの、床に接した穴。落ちたメダルは獲得にならない。len: 奥行き（長いほど吐き出し率が下がる） / z1: 手前の端 / h: 高さ（小ジュエルの直径より低い）
+  // bite: 床の側へ切りこむ幅。壁ぞいに進むメダルが、ここで傾いて落ちる。上り坂（rampZ0）より奥に収める
+  hole: { len: 2.6, z1: 6.15, h: 0.75, bite: 0.65 },
 };
 // 今の台の寸法。動かすのは1度に1台だけなので、共有して書きかえる
 export const C = { ...BASE };
-export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins, chucker: { ...BASE.chucker, ...m.chucker }, drain: { ...BASE.drain, w: m.drain ?? BASE.drain.w } }); }
+export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins, chucker: { ...BASE.chucker, ...m.chucker }, hole: { ...BASE.hole, len: m.hole ?? BASE.hole.len } }); }
 
 // 衝突グループ（上位16bit=所属, 下位16bit=当たる相手）
 const DOOR_GROUPS = 0x0002ffff, EXIT_GROUPS = 0x0001fffd, ALL_GROUPS = 0xffffffff;
@@ -83,10 +82,18 @@ export function towerLayout(n = towerMax()) {
   return { coins, H, layers };
 }
 
-// ステージ床を、昇降口の穴を避けて4枚に分けたもの [x0, x1, z0, z1]（物理と描画で共用）
+// 長方形から穴をくり抜いた残り
+function cut([x0, x1, z0, z1], [a0, a1, b0, b1]) {
+  if (a0 >= x1 || a1 <= x0 || b0 >= z1 || b1 <= z0) return [[x0, x1, z0, z1]];
+  const p = Math.max(z0, b0), q = Math.min(z1, b1), a = Math.max(x0, a0), b = Math.min(x1, a1);
+  return [[x0, x1, z0, p], [x0, x1, q, z1], [x0, a, p, q], [b, x1, p, q]].filter((r) => r[1] - r[0] > 1e-6 && r[3] - r[2] > 1e-6);
+}
+// ステージ床を、昇降口と横穴を避けて分けたもの [x0, x1, z0, z1]（物理と描画で共用）
 export function floorPieces() {
   const W = C.halfW + 0.2, h = C.hatchHalf, tx = C.towerX, tz = C.towerZ, z0 = C.stageBack - 0.2, z1 = C.stageEdge;
-  return [[-W, W, z0, tz - h], [-W, W, tz + h, z1], [-W, tx - h, tz - h, tz + h], [tx + h, W, tz - h, tz + h]];
+  const { len, z1: b1, bite } = C.hole, a = C.halfW - bite, holes = [[-W, -a, b1 - len, b1], [a, W, b1 - len, b1]];
+  const pieces = [[-W, W, z0, tz - h], [-W, W, tz + h, z1], [-W, tx - h, tz - h, tz + h], [tx + h, W, tz - h, tz + h]];
+  return holes.reduce((list, hole) => list.flatMap((r) => cut(r, hole)), pieces);
 }
 export const towerShaftDepth = () => C.towerLayers * (C.coinHH * 2 + 0.004) + 0.4;
 
@@ -100,11 +107,8 @@ function bulgeOutline(back, front, bulge, half, n = 16) {
 export const bonusOutline = (n) => bulgeOutline(C.bonus.back, C.bonus.edge, C.bonus.bulge, C.bonus.halfZ, n);
 export const drumOutline = (n) => bulgeOutline(C.bonus.drum - 3.4, C.bonus.drum, C.bonus.drumBulge, C.bonus.halfZ - 0.06, n);
 
-// 逃げ口のフタの姿勢。s: 左 -1 / 右 1、shut: 0 で開き、1 で閉じる（物理と描画で共用）
-export function flapPose(s, shut) {
-  const { w, y, z0, z1, tilt } = C.drain, len = w / Math.cos(tilt), a = Math.PI / 2 + (tilt - Math.PI / 2) * shut;
-  return { len, depth: z1 - z0, angle: s * a, x: s * (C.halfW - (Math.cos(a) * len) / 2), y: y - (Math.sin(a) * len) / 2, z: (z0 + z1) / 2 };
-}
+// 横穴のフタ（壁の板と、その下から床の切りこみへのびる板）の x。shut: 0 で壁の奥に引っ込み、1 でふさぐ（物理と描画で共用）
+export const plugX = (s, shut) => s * (C.halfW + 0.05 + (1 - shut) * (0.85 + C.hole.bite));
 
 // 台の縁に沿った上り坂を、縁の曲線に合わせて n 個に分けたもの。坂の下の端 a と縁 b の [x, z] を並べる（物理と描画で共用）
 export function bonusRamp(n = 12) {
@@ -168,7 +172,7 @@ export function createSim(RAPIER, hooks = {}) {
     tower: null,
     bonusQueue: [], bonusTimer: 0,
     impacts: [],
-    stats: { payouts: 0, dropped: 0, lost: 0 },   // lost: 逃げ口に落ちた枚数
+    stats: { payouts: 0, dropped: 0, lost: 0 },   // lost: 横穴に落ちた枚数
     dispenseCooldown: 0,
     hooks,
   };
@@ -182,7 +186,7 @@ export function createSim(RAPIER, hooks = {}) {
     return col;
   }
   const W = C.halfW;
-  // ステージ床（昇降口の穴をあけて4枚）
+  // ステージ床（昇降口と横穴をあけてある）
   for (const [x0, x1, z0, z1] of floorPieces()) {
     addStatic('floor', (x1 - x0) / 2, 0.25, (z1 - z0) / 2, (x0 + x1) / 2, -0.25, (z0 + z1) / 2, { friction: 0.6, rest: 0.1 });
   }
@@ -214,9 +218,13 @@ export function createSim(RAPIER, hooks = {}) {
   // 左右の壁: ピン盤部分は天井まで、ステージ部分は低い
   addStatic('wall', 0.1, C.boardTop / 2, (C.laneZ1 - C.laneZ0) / 2, -W - 0.1, C.boardTop / 2, C.laneC);
   addStatic('wall', 0.1, C.boardTop / 2, (C.laneZ1 - C.laneZ0) / 2, W + 0.1, C.boardTop / 2, C.laneC);
-  const stageLen = C.stageEdge - C.laneZ1;
-  addStatic('wall', 0.1, 1.2, stageLen / 2, -W - 0.1, 1.2, C.laneZ1 + stageLen / 2);
-  addStatic('wall', 0.1, 1.2, stageLen / 2, W + 0.1, 1.2, C.laneZ1 + stageLen / 2);
+  // ステージの横の壁は、横穴を残して奥、手前、上に分ける
+  for (const side of [-1, 1]) {
+    const { len, z1, h } = C.hole, z0 = z1 - len, x = side * (W + 0.1);
+    addStatic('wall', 0.1, 1.2, (z0 - C.laneZ1) / 2, x, 1.2, (z0 + C.laneZ1) / 2);
+    addStatic('wall', 0.1, 1.2, (C.stageEdge - z1) / 2, x, 1.2, (C.stageEdge + z1) / 2);
+    addStatic('wall', 0.1, (2.4 - h) / 2, len / 2, x, (2.4 + h) / 2, z1 - len / 2);
+  }
 
   // ピン
   for (const [x, y, r = C.pinR] of C.pins) {
@@ -253,26 +261,20 @@ export function createSim(RAPIER, hooks = {}) {
     info.set(world.createCollider(RAPIER.ColliderDesc.cuboid(h / 2 - 0.01, 0.1, h - 0.02).setFriction(0.35).setRestitution(0.1), b).handle, 'floor');
     return { b, sx };
   });
-  // 逃げ口のフタと、払い出し口との仕切り
-  sim.drainShut = false; // true にすると閉じていく
-  sim.flap = 0;          // 0: 開いている 〜 1: 閉じている
-  const flaps = [-1, 1].map((s) => {
-    const { len, depth } = flapPose(s, 0), { w, y, z0, z1, tilt } = C.drain, top = y - w * Math.tan(tilt) - 0.08;
-    addStatic('wall', 0.03, (top + 1.7) / 2, depth / 2, s * (C.halfW - w), (top - 1.7) / 2, (z0 + z1) / 2);
-    const b = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
-    info.set(world.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, 0.04, depth / 2).setFriction(0.02).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0.2), b).handle, 'floor');
+  // 横穴のフタ。閉じる時は、穴に入りかけたメダルを台へ押し戻す
+  sim.holeShut = false; // true にすると閉じていく
+  sim.plug = 0;         // 0: 開いている 〜 1: 閉じている
+  const plugPos = (s) => ({ x: plugX(s, sim.plug), y: C.hole.h / 2, z: C.hole.z1 - C.hole.len / 2 });
+  const plugs = [-1, 1].map((s) => {
+    const { x, y, z } = plugPos(s), b = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z));
+    info.set(world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, C.hole.h / 2 - 0.02, C.hole.len / 2 - 0.02).setFriction(0.1), b).handle, 'wall');
+    info.set(world.createCollider(RAPIER.ColliderDesc.cuboid(C.hole.bite / 2 + 0.05, 0.05, C.hole.len / 2 - 0.02).setTranslation(-s * C.hole.bite / 2, -C.hole.h / 2 - 0.05, 0).setFriction(0.4), b).handle, 'floor');
     return { b, s };
   });
-  function updateFlaps(dt) {
-    const to = sim.drainShut ? 1 : 0;
-    sim.flap += Math.max(-dt * 2, Math.min(dt * 2, to - sim.flap));
-    for (const { b, s } of flaps) {
-      const p = flapPose(s, sim.flap);
-      b.setNextKinematicTranslation({ x: p.x, y: p.y, z: p.z });
-      b.setNextKinematicRotation({ x: 0, y: 0, z: Math.sin(p.angle / 2), w: Math.cos(p.angle / 2) });
-    }
+  function updatePlugs(dt) {
+    sim.plug += Math.max(-dt * 2, Math.min(dt * 2, (sim.holeShut ? 1 : 0) - sim.plug));
+    for (const { b, s } of plugs) b.setNextKinematicTranslation(plugPos(s));
   }
-  for (const { b, s } of flaps) { const p = flapPose(s, 0); b.setTranslation({ x: p.x, y: p.y, z: p.z }, true); b.setRotation({ x: 0, y: 0, z: Math.sin(p.angle / 2), w: Math.cos(p.angle / 2) }, true); }
   // sim.elevY: エレベーター台の上面の高さ / sim.hatchOpen: 1 で床下に引っ込み、0 で穴をふさぐ（タワーの節で初期化）
 
   // ---------- コイン / ボール ----------
@@ -403,7 +405,7 @@ export function createSim(RAPIER, hooks = {}) {
       for (const { a, b } of [ramp[i - 1], ramp[i]]) hull.push(a[0], 0, a[1], b[0], B.rampH, b[1], a[0], -0.3, a[1], b[0], -0.3, b[1]);
       info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(hull)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
     }
-    addStatic('wall', (-5.3 - B.back) / 2, B.y / 2, B.halfZ, (-5.3 + B.back) / 2, B.y / 2 - 0.05, B.z);
+    addStatic('wall', (-6.3 - B.back) / 2, B.y / 2, B.halfZ, (-6.3 + B.back) / 2, B.y / 2 - 0.05, B.z); // 横穴に入ったメダルが通れるように、見た目より細い
     // 奥の壁。押し台はここを通り抜けて出てくる（上に乗った物は、戻る時に壁で止まって台に残る）
     addStatic('wall', 0.1, 1.2, B.halfZ, B.back - 0.1, B.y + 1.2, B.z);
     for (const s of [-1, 1]) addStatic('wall', (-5.0 - B.back) / 2, 0.8, 0.05, (-5.0 + B.back) / 2, B.y + 0.8, B.z + s * (B.halfZ + 0.05));
@@ -791,7 +793,7 @@ export function createSim(RAPIER, hooks = {}) {
   sim.towerBusy = () => sim.tower.phase === 'open' || sim.tower.phase === 'rise';
 
   // 描画用: 直前の刻みとの間を補った値（端末の画面更新と物理の刻みがずれてもカクつかない）
-  const SMOOTH = ['chuckX', 'pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY', 'flap'], prev = {};
+  const SMOOTH = ['chuckX', 'pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY', 'plug'], prev = {};
   sim.smooth = (k) => {
     let d = sim[k] - (prev[k] ?? sim[k]);
     if (k === 'discAngle' && d < -1) d += Math.PI * 2; // 一周して 0 に戻った時
@@ -833,7 +835,7 @@ export function createSim(RAPIER, hooks = {}) {
     updateTower(dt);
     updateBonus(dt);
     updateDisc(dt);
-    updateFlaps(dt);
+    updatePlugs(dt);
 
     // ボーナスコイン投入
     if (sim.bonusQueue.length) {
@@ -885,8 +887,12 @@ export function createSim(RAPIER, hooks = {}) {
         }
       }
       if (p.y < -1.3 && p.z > C.stageEdge) {
-        if (sim.flap < 0.5 && Math.abs(p.x) > W - C.drain.w) { sim.stats.lost++; hooks.lost?.(p); }
-        else { sim.stats.payouts++; hooks.payout?.(c, p); }
+        sim.stats.payouts++;
+        hooks.payout?.(c, p);
+        removeCoin(c);
+      } else if (p.z < C.stageEdge && Math.abs(p.x) > W - C.hole.bite - 0.6 && Math.abs(p.x) < W + 1.5 && (p.y < -0.6 || (Math.abs(p.x) > W + 0.4 && p.y < C.hole.h))) {
+        sim.stats.lost++;
+        hooks.lost?.(p);
         removeCoin(c);
       } else if (p.y < -6 || Math.abs(p.x) > 12 || p.z < -6 || p.z > 14) {
         removeCoin(c);

@@ -4,7 +4,7 @@
 //
 //   小ジュエル: 落とすと色ごとの抽選
 //     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギがたまると、たまった枚数のメダルタワー（カギの本数は台ごと）
-//     イエロー … 左右の逃げ口がしばらく塞がる
+//     イエロー … 左右の横穴がしばらく塞がる
 //     グリーン … WIDE_SEC 秒の間、チャッカーの幅が広がる
 //     パープル … ボーナスプッシュ（獲得したメダルを左の台の奥に落としてから、押し台が出て押す）
 //   ビッグジュエル: 落とすとジャックポット
@@ -26,15 +26,14 @@ export const JEWELS = {
   topaz: { big: true, color: '#ff8a00', weight: 33, name: 'トパーズ' },
 };
 
-// ボーナスプッシュ1回で左の台の奥に落とすメダルの枚数と、同じ枚数でもう1回押せる（連チャン）確率と上限
+// ボーナスプッシュ1回で左の台の奥に落とすメダルの枚数と、同じ枚数でもう1回押せる（連チャン）確率と上限。この確率は吐き出し率の補正でも動かさない
 export const PUSH_COINS = 15, PUSH_AGAIN = 0.5, PUSH_CHAIN = 10;
-export const PUSH_LUCK = 0.15; // 吐き出し率の補正が最大の時に、連チャンの確率が動く幅
 
 // グリーンでチャッカーが広がる秒数と、ためられる上限
 export const WIDE_SEC = 30, WIDE_MAX = 90;
 // さいころがいっぱいの時に、入りきらない1回分の代わりに払い出すメダルの枚数
 export const DICE_REFUND = 3;
-// 黄色のジュエル1個で逃げ口が塞がる秒数と、続けて落とした時の上限
+// 黄色のジュエル1個で横穴が塞がる秒数と、続けて落とした時の上限
 export const GUARD_SEC = 15, GUARD_MAX = 45;
 
 // g は balance.js の tilt を参照
@@ -84,7 +83,7 @@ export function newProgress(saved, m) {
     squares: LAST + 1,
     chapter: Math.floor(num(saved?.chapter, 0, CHAPTERS.length - 1, 0)),
     meter: newMeter(saved?.meter),          // 投入と獲得の記録（balance.js）
-    guard: num(saved?.guard, 0, GUARD_MAX, 0), // 逃げ口が塞がっている残りの秒数
+    guard: num(saved?.guard, 0, GUARD_MAX, 0), // 横穴が塞がっている残りの秒数
     seen: saved?.seen === true,            // 今の章の始まりの話を見たか
     tours: Math.floor(num(saved?.tours, 0, 1e6, 0)), // 物語を最後まで終えた回数
   };
@@ -134,7 +133,7 @@ export function resolve(p, kind, cell, m) {
   if (kind === 'purple') { out.push = 1; return out; } // 知らせは演出（PushShow.svelte）が兼ねる
   if (kind === 'yellow') {
     p.guard = Math.min(GUARD_MAX, p.guard + GUARD_SEC);
-    out.title = '逃げ口がふさがった!'; out.sub = `${Math.round(p.guard)}秒間、左右からこぼれない`;
+    out.title = '横穴がふさがった!'; out.sub = `${Math.round(p.guard)}秒間、左右からこぼれない`;
     return out;
   }
   if (kind === 'green') { out.wide = WIDE_SEC; out.title = 'チャッカー拡大!'; out.sub = `${WIDE_SEC}秒間`; return out; }

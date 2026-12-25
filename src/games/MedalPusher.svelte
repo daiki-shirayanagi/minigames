@@ -36,7 +36,7 @@
   let dice = $state(0), wide = $state(0); // たまっているさいころ / チャッカーが広がっている残りの秒数
   let trip = $state.raw(null);         // すごろくの物語とミニゲーム（Caravan.svelte が進める）
   let push = $state.raw(null);         // ボーナスプッシュの演出
-  let guard = $state(0);               // 逃げ口が塞がっている残りの秒数
+  let guard = $state(0);               // 横穴が塞がっている残りの秒数
   let reward = $state.raw(null);       // 台に出ている途中のごほうび { from, medals }
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
   let bookDialog, mapDialog = $state();
@@ -174,7 +174,7 @@
     {#if (wide || guard) && !trip && !push}
       <div class="timers">
         {#if wide}<div class="wide">チャッカー拡大<b>{wide}</b>秒</div>{/if}
-        {#if guard}<div class="wide guard">逃げ口ガード<b>{guard}</b>秒</div>{/if}
+        {#if guard}<div class="wide guard">横穴ガード<b>{guard}</b>秒</div>{/if}
       </div>
     {/if}
     {#if push}<PushShow show={push} />{/if}
@@ -368,7 +368,7 @@
     position: absolute; left: 8px; top: 42%; display: flex; gap: 6px; padding: 4px 10px; pointer-events: none;
     border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #fff; font-size: 13px; font-weight: 900;
   }
-  /* チャッカーが広がっている時間と、逃げ口が塞がっている時間の残り */
+  /* チャッカーが広がっている時間と、横穴が塞がっている時間の残り */
   .timers { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
   .wide {
     padding: 3px 12px; white-space: nowrap; text-align: center;
