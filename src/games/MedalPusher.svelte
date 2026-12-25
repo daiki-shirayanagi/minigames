@@ -3,9 +3,8 @@
   import { onMount, tick } from 'svelte';
 
   import { JEWELS } from './medal/jewels.js';
-  import { CHAPTERS, LAST, squareLabel } from './medal/story.js';
+  import { CHAPTERS, LAST, DICE_MAX, squareLabel } from './medal/story.js';
   import RoadMap from './medal/RoadMap.svelte';
-  import GenieGift from './medal/GenieGift.svelte';
   import PushShow from './medal/PushShow.svelte';
   import Caravan from './medal/Caravan.svelte';
   import MachineSelect from './medal/MachineSelect.svelte';
@@ -33,10 +32,11 @@
   let red = $state(0), blue = $state(0), tower = $state(0), keys = $state(0), pos = $state(0);
   let lottery = $state(null);
   let chapter = $state(0), tours = $state(0);
-  let trip = $state.raw(null);         // すごろくの旅（Caravan.svelte が進める）
+  let roll = $state.raw(null);         // さいころを振っている様子。終わっても、次に振るまで最後の様子を残す
+  let dice = $state(0), wide = $state(0); // たまっているさいころ / チャッカーが広がっている残りの秒数
+  let trip = $state.raw(null);         // すごろくの物語とミニゲーム（Caravan.svelte が進める）
   let push = $state.raw(null);         // ボーナスプッシュの演出
-  let gift = $state.raw(null);         // ランプの精が届けるジュエル
-  let dry = $state(0);                 // 下の台が空の時、ランプの精が来るまでの枚数
+  let guard = $state(0);               // 逃げ口が塞がっている残りの秒数
   let reward = $state.raw(null);       // 台に出ている途中のごほうび { from, medals }
   let supply = $state({ jewels: 0, coins: 0, full: false }); // 左の台へ届く途中のごほうび
   let bookDialog, mapDialog = $state();
@@ -48,8 +48,8 @@
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
-    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; tower = s.tower; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dry = s.dry; reward = s.reward; },
-    gift(g) { gift = g; if (g) banner = null; },
+    update(s) { credits = s.credits; best = s.best; won = s.won; over = s.over; red = s.red; blue = s.blue; tower = s.tower; keys = s.keys; pos = s.pos; chapter = s.chapter; tours = s.tours; supply = s.supply; dice = s.dice; wide = s.wide; guard = s.guard; reward = s.reward; },
+    roll(r) { roll = r; },
     push(p) { push = p; if (p) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
     lottery(l) { lottery = l; if (l) banner = null; },
@@ -75,7 +75,7 @@
       dead = true; stop = () => {};
       ro?.disconnect(); api?.dispose(); api = null;
       clearTimeout(bannerTimer);
-      trip = push = gift = lottery = banner = shop = null; holding = false;
+      trip = push = roll = lottery = banner = shop = null; holding = false;
     };
     import('./medal/engine.js')
       .then(({ createGame }) => createGame(canvas, { ...ui, cancelled: () => dead }, id))
@@ -91,6 +91,11 @@
       })
       .catch((e) => { if (dead) return; console.error(e); error = String(e?.message || e); loading = false; });
   }
+  // 盤面の上のマスの列は、らくだの近くだけを大きく見せる
+  const SHOWN = 10;
+  const rolling = $derived(roll && roll.phase !== 'done');
+  const here = $derived(rolling ? roll.here : pos);
+  const left = $derived(Math.max(0, Math.min(LAST + 1 - SHOWN, here - 2)));
   function choose() { stop(); machine = null; }
   onMount(() => () => stop());
 
@@ -145,24 +150,35 @@
     <div class="road">
       <button class="book" onclick={() => read(bookDialog)} aria-label="遊び方を見る">📖</button>
       <button class="track" disabled={!!trip || !!shop || loading} onclick={() => { mapOpen = true; read(mapDialog); }} aria-label="すごろくの全体マップを開く。第{chapter + 1}章 {CHAPTERS[chapter].title}、ゴールまであと{LAST - pos}マス">
+        <span class="rail" style:width="{((LAST + 1) / SHOWN) * 100}%" style:transform="translateX({(-left / (LAST + 1)) * 100}%)">
         {#each CHAPTERS[chapter].squares as sq, i}
-          <span class="cell" class:here={i === pos} class:push={sq.push} class:mini={sq.game} class:goal={sq.goal}>
-            {#if i === pos}<span class="camel">🐪</span>{/if}
+          <span class="cell" class:here={i === here} class:push={sq.push} class:mini={sq.game} class:goal={sq.goal}>
+            {#if i === here}<span class="camel">🐪</span>{/if}
             <span class="sq">{squareLabel(sq)}</span>
           </span>
         {/each}
+        </span>
       </button>
+    </div>
+    <div class="dice">
+      <span class="die" class:spin={roll?.phase === 'spin'} class:hit={roll?.phase === 'hit'} aria-hidden="true">{roll?.face ?? '🎲'}</span>
+      <p class="say" aria-live="polite">{roll?.text || (roll?.phase === 'intro' ? '物語がはじまる…' : rolling ? 'さいころを振っています…' : 'メダルがチャッカーを通ると、さいころを振れる')}</p>
+      <span class="stock" class:full={dice === DICE_MAX} style:--fill="{(dice / DICE_MAX) * 100}%" role="img" aria-label="たまっているさいころ {dice} / {DICE_MAX}回">🎲<b>{dice}</b>/{DICE_MAX}</span>
     </div>
   </div>
 
-  <div class="stage" class:touring={trip || push || gift} bind:this={wrap}>
+  <div class="stage" class:touring={trip || push} bind:this={wrap}>
     <canvas bind:this={canvas}></canvas>
     {#if loading}<div class="cover"><p>宮殿の扉をひらいています…</p></div>{/if}
     {#if error}<div class="cover"><p>読み込みに失敗しました<br /><small>{error}</small></p></div>{/if}
-    {#if gift}<GenieGift {gift} />{/if}
-    {#if dry && !gift}<div class="dry" role="status">🧞 あと<b>{dry}</b>枚でジュエルが届く</div>{/if}
+    {#if (wide || guard) && !trip && !push}
+      <div class="timers">
+        {#if wide}<div class="wide">チャッカー拡大<b>{wide}</b>秒</div>{/if}
+        {#if guard}<div class="wide guard">逃げ口ガード<b>{guard}</b>秒</div>{/if}
+      </div>
+    {/if}
     {#if push}<PushShow show={push} />{/if}
-    {#if reward && !trip && !push && !gift && !lottery && (reward.from || reward.medals)}
+    {#if reward && !trip && !push && !lottery && (reward.from || reward.medals)}
       <div class="reward" role="status">{reward.from || 'ごほうび'}{#if reward.medals}<span>🪙 あと<b>{reward.medals}</b>枚</span>{/if}</div>
     {/if}
     {#if !trip && !push && (supply.coins || (supply.jewels && !supply.full))}
@@ -273,17 +289,38 @@
   .keys b { margin-left: 2px; font-size: var(--fs-md); font-weight: 900; color: #ffe9a3; }
   .road { display: flex; align-items: center; gap: 6px; }
   .book { width: 34px; height: 32px; margin: -6px 0; flex: none; padding: 0; border: 0; background: none; font-size: 20px; cursor: pointer; }
-  .track { flex: 1; min-width: 0; display: flex; gap: 2px; margin: -8px 0; padding: 8px 0; border: 0; background: none; font: inherit; cursor: pointer; }
+  /* 横だけを切り取り、上にはみ出すらくだは見せる */
+  .track { flex: 1; min-width: 0; overflow-x: clip; margin: -8px 0; padding: 8px 0; border: 0; background: none; font: inherit; cursor: pointer; }
   .track:disabled { cursor: default; }
+  .rail { display: flex; transition: transform .3s; }
   .track .cell {
-    position: relative; flex: 1; min-width: 0; height: 26px; display: grid; place-items: center;
-    border-radius: 6px; background: #14206b; color: #ffe9a3; font-size: 11px; letter-spacing: -.03em; font-weight: 900;
+    position: relative; flex: 1; min-width: 0; height: 26px; margin: 0 1px; display: grid; place-items: center;
+    border-radius: 6px; background: #14206b; color: #ffe9a3; font-size: 13px; letter-spacing: -.03em; font-weight: 900;
     box-shadow: inset 0 0 0 1px rgba(240, 190, 74, .45);
   }
   .track .cell.mini { background: #0b7f86; }
   .track .cell.push { background: #6a2bc0; color: #fff; }
   .track .cell.goal { background: #f0be4a; color: #3a0d1e; }
   .track .cell.here { box-shadow: 0 0 0 2px #ffe9a3, 0 0 12px #ffd23f; }
+  .dice { display: flex; align-items: center; gap: 8px; margin-top: -6px; }
+  .die {
+    width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 2px solid #c98f2c;
+    background: linear-gradient(135deg, #fff7e0, #ffd98a); color: #a8125f; font-size: 18px; font-weight: 900; line-height: 1;
+  }
+  .die.spin { animation: shake .16s linear infinite; }
+  .die.hit { animation: land .3s ease-out; box-shadow: 0 0 14px #ffd23f; }
+  @keyframes shake { 25% { transform: rotate(-16deg) translateY(-2px); } 75% { transform: rotate(16deg) translateY(2px); } }
+  @keyframes land { 40% { transform: scale(1.35); } }
+  .say {
+    flex: 1; min-width: 0; margin: 0; color: #fff; font-size: 12px; font-weight: 700; line-height: 1.25;
+    height: 2.5em; display: grid; align-items: center; overflow: hidden;
+  }
+  .stock {
+    flex: none; padding: 3px 9px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 800; white-space: nowrap;
+    background: linear-gradient(90deg, #a8125f var(--fill), #14206b var(--fill)); box-shadow: inset 0 0 0 1px rgba(240, 190, 74, .6);
+  }
+  .stock b { display: inline-block; min-width: 2ch; margin-left: 2px; text-align: right; font-size: var(--fs-md); font-weight: 900; color: #ffe9a3; font-variant-numeric: tabular-nums; }
+  .stock.full { box-shadow: 0 0 0 2px #ffd23f; }
   .camel { position: absolute; top: -13px; left: 50%; transform: translateX(-50%) scaleX(-1); font-size: 17px; line-height: 1; }
   .lottery {
     position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
@@ -331,12 +368,14 @@
     position: absolute; left: 8px; top: 42%; display: flex; gap: 6px; padding: 4px 10px; pointer-events: none;
     border-radius: var(--r-pill); border: 2px solid #f0be4a; background: rgba(77, 16, 51, .92); color: #fff; font-size: 13px; font-weight: 900;
   }
-  /* 下の台にジュエルがない時の案内 */
-  .dry {
-    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 5px 16px; white-space: nowrap; pointer-events: none;
-    border-radius: var(--r-pill); border: 2px solid #25e0d0; background: rgba(20, 16, 74, .92); color: #fff; font-size: 14px; font-weight: 800;
+  /* チャッカーが広がっている時間と、逃げ口が塞がっている時間の残り */
+  .timers { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+  .wide {
+    padding: 3px 12px; white-space: nowrap; text-align: center;
+    border-radius: var(--r-pill); border: 2px solid #25e0d0; background: rgba(20, 16, 74, .92); color: #fff; font-size: 13px; font-weight: 800;
   }
-  .dry b { margin: 0 3px; font-size: 19px; color: #ffd23f; font-variant-numeric: tabular-nums; }
+  .guard { border-color: #ffb400; }
+  .wide b { margin: 0 2px 0 6px; font-size: 17px; color: #ffd23f; font-variant-numeric: tabular-nums; }
   /* 台に出ている途中のごほうび。落ちるメダルを隠さないよう、上の端に細く出す */
   .reward {
     position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 4px 16px; white-space: nowrap; pointer-events: none;

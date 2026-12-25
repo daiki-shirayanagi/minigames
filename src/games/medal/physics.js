@@ -34,26 +34,33 @@ const BASE = {
   gateHalf: 1.05, gateTop: 2.5,    // 城の入口（奥の壁の中央、プッシャーの上面から）。ジュエルはここから出る
   gateSpeed: 1.3,                  // 入口から出てくる速さ
 
-  // 左のボーナスプッシャー: 平らな台。押し台はふだん奥の壁の中にしまってあり、プッシュの時だけ台の半分（drum + push）まで出る
-  bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -9.35, drumBulge: 0.9, drumH: 0.7, push: 2.55, T: 3.4, wallH: 1.3 },
+  // 左のボーナスプッシャー: 縁の手前だけ上り坂になった平らな台。押し台はふだん奥の壁の中にしまってあり、プッシュの時だけ台の半分（drum + push）まで出る
+  bonus: { y: 3.2, z: 3.9, halfZ: 2.6, back: -9.3, edge: -4.3, bulge: 0.9, drum: -9.35, drumBulge: 0.9, drumH: 0.7, push: 2.55, T: 3.4, wallH: 1.3, rampL: 1.2, rampH: 0.28 }, // rampL, rampH: 縁の手前の上り坂の長さと高さ
   // 右の円盤抽選機: 台から落ちたビッグジュエルが、回る円盤の穴に落ちる（穴はジュエルよりひと回り大きい）
   disc: { x: 8.42, y: 3.0, z: 4.0, n: 5, ring: 1.55, holeR: 0.85, r: 2.42, R: 2.92, rise: 0.42, wall: 1.1, omega: 1.1 },
+
+  // チャッカー: ピンの下を左右に動く輪。投入したメダルが上から通ると、すごろくのさいころが1回分たまる。当たり判定はなく、メダルはそのまま下の台へ落ちる
+  // half: 輪の半幅 / swing: 左右に動く幅（台ごとに、メダルの落ち方に合わせる）/ wide: グリーンのジュエルで広がる倍率
+  chucker: { y: 3.05, half: 0.45, swing: 3.3, T: 8, wide: 2 },
 
   coinR: 0.5, coinHH: 0.065,
   ballSmall: 0.55, ballBig: 0.8,
 
-  rampZ0: 6.2, rampH: 0.14,   // 前縁手前の上り坂（z0 から前縁まで高さ rampH まで上がる）
+  rampZ0: 6.0, rampH: 0.3,    // 前縁手前の上り坂（z0 から前縁まで高さ rampH まで上がる）
   // コインタワー: 中心は空洞。六角形の角と辺の中点に交互に6枚ずつ積む。テーブル下の昇降口からせり上がる。
   towerRigid: false,                     // true: 立っている間は1つの剛体 / false: 1枚ずつ物理で積む
   towerX: 0, towerZ: 3.3,                // 昇降口の位置（プッシャーが届かないギリギリ）
   // towerRing: 六角形の外接円の半径。辺の中点の段でも隣のコインと重ならないよう 1.0/cos30° 以上にする
   towerLayers: 24, towerRing: 1.17, towerR: 1.62,
   hatchHalf: 1.8,                       // 昇降口（正方形）の半幅
+  // 逃げ口: 前縁の左右の端。ここから落ちたメダルは獲得にならない（ジュエルは当たりになる）。w: 片側の幅（広いほど吐き出し率が下がる）
+  // フタは壁ぎわの軸 y で回る板。開くと壁にそって垂れ、閉じると tilt だけ傾いた坂になって、メダルを真ん中へ流す
+  drain: { w: 1.9, y: -0.22, z0: 7.62, z1: 9.6, tilt: 0.4 },
   towerBreakTilt: 0.93,                  // 剛体の時: 上向きベクトルの y がこれ未満になったら崩れる（約22°）
 };
 // 今の台の寸法。動かすのは1度に1台だけなので、共有して書きかえる
 export const C = { ...BASE };
-export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins }); }
+export function useMachine(m) { Object.assign(C, BASE, m.board, { pins: m.pins, chucker: { ...BASE.chucker, ...m.chucker }, drain: { ...BASE.drain, w: m.drain ?? BASE.drain.w } }); }
 
 // 衝突グループ（上位16bit=所属, 下位16bit=当たる相手）
 const DOOR_GROUPS = 0x0002ffff, EXIT_GROUPS = 0x0001fffd, ALL_GROUPS = 0xffffffff;
@@ -92,6 +99,30 @@ function bulgeOutline(back, front, bulge, half, n = 16) {
 }
 export const bonusOutline = (n) => bulgeOutline(C.bonus.back, C.bonus.edge, C.bonus.bulge, C.bonus.halfZ, n);
 export const drumOutline = (n) => bulgeOutline(C.bonus.drum - 3.4, C.bonus.drum, C.bonus.drumBulge, C.bonus.halfZ - 0.06, n);
+
+// 逃げ口のフタの姿勢。s: 左 -1 / 右 1、shut: 0 で開き、1 で閉じる（物理と描画で共用）
+export function flapPose(s, shut) {
+  const { w, y, z0, z1, tilt } = C.drain, len = w / Math.cos(tilt), a = Math.PI / 2 + (tilt - Math.PI / 2) * shut;
+  return { len, depth: z1 - z0, angle: s * a, x: s * (C.halfW - (Math.cos(a) * len) / 2), y: y - (Math.sin(a) * len) / 2, z: (z0 + z1) / 2 };
+}
+
+// 台の縁に沿った上り坂を、縁の曲線に合わせて n 個に分けたもの。坂の下の端 a と縁 b の [x, z] を並べる（物理と描画で共用）
+export function bonusRamp(n = 12) {
+  const { edge, bulge, halfZ, rampL } = C.bonus;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const u = (i / n) * 2 - 1, x = edge - bulge * u * u, z = u * halfZ;
+    return { a: [x - rampL, z], b: [x, z] };
+  });
+}
+// 上り坂で持ち上がる高さ（坂の外では 0）。main / bonus は縁の高さ
+function rampLift(x, y, z, main, bonus) {
+  const B = C.bonus, on = (d, len, h) => (d > 0 && d < len + 0.3 ? h * Math.min(1, d / len) : 0);
+  if (x < -C.halfW) {
+    const u = (z - B.z) / B.halfZ;
+    return y > B.y && Math.abs(u) < 1 ? on(x - (B.edge - B.bulge * u * u - B.rampL), B.rampL, bonus) : 0;
+  }
+  return y > 0 ? on(z - C.rampZ0, C.stageEdge - C.rampZ0, main) : 0;
+}
 
 // クォータニオンでベクトルを回す
 function qrot(q, v) {
@@ -133,10 +164,11 @@ export function createSim(RAPIER, hooks = {}) {
     world, t: 0, acc: 0,
     coins: [], balls: [],
     pusherZ: C.pusherC, barAngle: 0,
+    chuckX: 0, chuckHalf: C.chucker.half, chuckWide: false, // chuckWide: 広げておくか
     tower: null,
     bonusQueue: [], bonusTimer: 0,
     impacts: [],
-    stats: { payouts: 0, dropped: 0 },
+    stats: { payouts: 0, dropped: 0, lost: 0 },   // lost: 逃げ口に落ちた枚数
     dispenseCooldown: 0,
     hooks,
   };
@@ -221,6 +253,26 @@ export function createSim(RAPIER, hooks = {}) {
     info.set(world.createCollider(RAPIER.ColliderDesc.cuboid(h / 2 - 0.01, 0.1, h - 0.02).setFriction(0.35).setRestitution(0.1), b).handle, 'floor');
     return { b, sx };
   });
+  // 逃げ口のフタと、払い出し口との仕切り
+  sim.drainShut = false; // true にすると閉じていく
+  sim.flap = 0;          // 0: 開いている 〜 1: 閉じている
+  const flaps = [-1, 1].map((s) => {
+    const { len, depth } = flapPose(s, 0), { w, y, z0, z1, tilt } = C.drain, top = y - w * Math.tan(tilt) - 0.08;
+    addStatic('wall', 0.03, (top + 1.7) / 2, depth / 2, s * (C.halfW - w), (top - 1.7) / 2, (z0 + z1) / 2);
+    const b = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+    info.set(world.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, 0.04, depth / 2).setFriction(0.02).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0.2), b).handle, 'floor');
+    return { b, s };
+  });
+  function updateFlaps(dt) {
+    const to = sim.drainShut ? 1 : 0;
+    sim.flap += Math.max(-dt * 2, Math.min(dt * 2, to - sim.flap));
+    for (const { b, s } of flaps) {
+      const p = flapPose(s, sim.flap);
+      b.setNextKinematicTranslation({ x: p.x, y: p.y, z: p.z });
+      b.setNextKinematicRotation({ x: 0, y: 0, z: Math.sin(p.angle / 2), w: Math.cos(p.angle / 2) });
+    }
+  }
+  for (const { b, s } of flaps) { const p = flapPose(s, 0); b.setTranslation({ x: p.x, y: p.y, z: p.z }, true); b.setRotation({ x: 0, y: 0, z: Math.sin(p.angle / 2), w: Math.cos(p.angle / 2) }, true); }
   // sim.elevY: エレベーター台の上面の高さ / sim.hatchOpen: 1 で床下に引っ込み、0 で穴をふさぐ（タワーの節で初期化）
 
   // ---------- コイン / ボール ----------
@@ -308,6 +360,7 @@ export function createSim(RAPIER, hooks = {}) {
       const x = rnd(-4.3, 4.3), y = 8.2 + rnd(0, 0.6);
       if (!isFree(x, y, coinProbe)) continue;
       const c = makeCoin(x, y, C.laneC, { locked: true });
+      c.chucked = true; // 当たりのメダルはチャッカーに数えない（当たりがさいころを呼び続けて、止まらなくなるため）
       c.body.setLinvel({ x: rnd(-1.2, 1.2), y: -2, z: 0 }, true);
       c.body.setAngvel({ x: 0, y: 0, z: rnd(-4, 4) }, true);
       hooks.bonusCoin?.(x, y);
@@ -315,7 +368,7 @@ export function createSim(RAPIER, hooks = {}) {
     }
     return false; // 空きがなければ次のステップで出し直す
   }
-  // ビッグジュエルと、ランプの精が届ける小ジュエルは、城の入口から出す。扉の奥で作り、壁を抜けるまで前へ歩かせる
+  // ビッグジュエルは、城の入口から出す。扉の奥で作り、壁を抜けるまで前へ歩かせる
   sim.spawnBall = (kind) => {
     if (sim.balls.some((b) => b.exiting)) return null; // 前のジュエルが出終わるまで待つ
     const r = JEWELS[kind].big ? C.ballBig : C.ballSmall;
@@ -343,6 +396,13 @@ export function createSim(RAPIER, hooks = {}) {
     for (const [x, z] of bonusOutline()) for (const y of [-0.3, 0]) pts.push(x, y, z);
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, B.y, B.z));
     info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
+    // 縁の手前の上り坂。へこんだ曲面になるので、細かく分けて並べる
+    const ramp = bonusRamp();
+    for (let i = 1; i < ramp.length; i++) {
+      const hull = [];
+      for (const { a, b } of [ramp[i - 1], ramp[i]]) hull.push(a[0], 0, a[1], b[0], B.rampH, b[1], a[0], -0.3, a[1], b[0], -0.3, b[1]);
+      info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(hull)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
+    }
     addStatic('wall', (-5.3 - B.back) / 2, B.y / 2, B.halfZ, (-5.3 + B.back) / 2, B.y / 2 - 0.05, B.z);
     // 奥の壁。押し台はここを通り抜けて出てくる（上に乗った物は、戻る時に壁で止まって台に残る）
     addStatic('wall', 0.1, 1.2, B.halfZ, B.back - 0.1, B.y + 1.2, B.z);
@@ -583,6 +643,7 @@ export function createSim(RAPIER, hooks = {}) {
   const pose = (b) => { const p = b.translation(), q = b.rotation(); return [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1000)); };
   sim.snapshot = () => ({
     t: +(sim.t % 1e5).toFixed(3),
+    ramp: [C.rampH, C.bonus.rampH],
     coins: sim.coins.flatMap((c) => [...pose(c.body), c.locked ? 1 : 0]),
     balls: sim.balls.map((b) => [b.kind, ...pose(b.body), b.upper ? 1 : b.exiting ? 2 : 0]),
   });
@@ -591,10 +652,13 @@ export function createSim(RAPIER, hooks = {}) {
     const nums = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isInteger(v) && Math.abs(v) < 2e4);
     if (!Number.isFinite(s?.t) || !Array.isArray(s.coins) || s.coins.length % 8 || !nums(s.coins, s.coins.length)) return false;
     if (!Array.isArray(s.balls) || !s.balls.every((b) => Array.isArray(b) && Object.hasOwn(JEWELS, b[0]) && nums(b.slice(1), 8))) return false;
+    // 坂の高さが今と違う頃の盤面は、坂の上の物が埋まらないよう差の分だけ持ち上げる（ramp がないのは、下の台が 0.14、左の台が平らだった頃）
+    const was = Array.isArray(s.ramp) && s.ramp.length === 2 && s.ramp.every((h) => h >= 0 && h < 2) ? s.ramp : [0.14, 0];
+    const lift = (p) => { p.y += Math.max(0, rampLift(p.x, p.y, p.z, C.rampH - was[0], C.bonus.rampH - was[1])); return p; };
     const read = (a) => {
       const [x, y, z, qx, qy, qz, qw] = a.map((v) => v / 1000), l = Math.hypot(qx, qy, qz, qw);
       // 昇降口の中にあった物は、床の上へ出す
-      return { x, y: y < -0.05 && z < C.stageEdge ? 1.5 : y, z, rot: l > 0.5 ? { x: qx / l, y: qy / l, z: qz / l, w: qw / l } : { x: 0, y: 0, z: 0, w: 1 } };
+      return lift({ x, y: y < -0.05 && z < C.stageEdge ? 1.5 : y, z, rot: l > 0.5 ? { x: qx / l, y: qy / l, z: qz / l, w: qw / l } : { x: 0, y: 0, z: 0, w: 1 } });
     };
     // 押し台とバーを、保存した時の位置に置いてから並べる（最初の1歩で盤面をはじき飛ばさないように）
     sim.t = s.t;
@@ -727,7 +791,7 @@ export function createSim(RAPIER, hooks = {}) {
   sim.towerBusy = () => sim.tower.phase === 'open' || sim.tower.phase === 'rise';
 
   // 描画用: 直前の刻みとの間を補った値（端末の画面更新と物理の刻みがずれてもカクつかない）
-  const SMOOTH = ['pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY'], prev = {};
+  const SMOOTH = ['chuckX', 'pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY', 'flap'], prev = {};
   sim.smooth = (k) => {
     let d = sim[k] - (prev[k] ?? sim[k]);
     if (k === 'discAngle' && d < -1) d += Math.PI * 2; // 一周して 0 に戻った時
@@ -741,6 +805,9 @@ export function createSim(RAPIER, hooks = {}) {
     const pp = { x: 0, y: C.pusherTop / 2, z: pz - 3.0 };
     if (jump) pusher.setTranslation(pp, true);
     pusher.setNextKinematicTranslation(pp);
+    const K = C.chucker;
+    const lim = C.halfW - sim.chuckHalf; // 広がった時に壁へめりこまない
+    sim.chuckX = Math.max(-lim, Math.min(lim, K.swing * Math.sin((sim.t / K.T) * Math.PI * 2)));
     // バー
     const th = C.barSwing * Math.sin((sim.t / C.barPeriod) * Math.PI * 2);
     sim.barAngle = th;
@@ -762,9 +829,11 @@ export function createSim(RAPIER, hooks = {}) {
     sim.t += dt;
     sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
     moveMachine();
+    sim.chuckHalf += (C.chucker.half * (sim.chuckWide ? C.chucker.wide : 1) - sim.chuckHalf) * Math.min(1, dt * 5);
     updateTower(dt);
     updateBonus(dt);
     updateDisc(dt);
+    updateFlaps(dt);
 
     // ボーナスコイン投入
     if (sim.bonusQueue.length) {
@@ -801,6 +870,10 @@ export function createSim(RAPIER, hooks = {}) {
       const c = sim.coins[i];
       c.age += dt;
       const p = c.body.translation();
+      // チャッカーの輪を、上から下へ通りぬけた（数えるのは1枚につき1度だけ）
+      const top = C.chucker.y;
+      if (c.locked && !c.chucked && c.lastY >= top && p.y < top && Math.abs(p.x - sim.chuckX) < sim.chuckHalf) { c.chucked = true; hooks.chucker?.(p); }
+      c.lastY = p.y;
       if (c.locked && (p.y < 1.35 || c.age > 15)) unlock(c);
       // 盤面で引っかかった時のゆすり
       if (c.locked) {
@@ -812,8 +885,8 @@ export function createSim(RAPIER, hooks = {}) {
         }
       }
       if (p.y < -1.3 && p.z > C.stageEdge) {
-        sim.stats.payouts++;
-        hooks.payout?.(c, p);
+        if (sim.flap < 0.5 && Math.abs(p.x) > W - C.drain.w) { sim.stats.lost++; hooks.lost?.(p); }
+        else { sim.stats.payouts++; hooks.payout?.(c, p); }
         removeCoin(c);
       } else if (p.y < -6 || Math.abs(p.x) > 12 || p.z < -6 || p.z > 14) {
         removeCoin(c);
