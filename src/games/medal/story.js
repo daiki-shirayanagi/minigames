@@ -27,7 +27,7 @@ export const CHAPTERS = [
     title: '砂の海', scene: 'dunes', gem: 'topaz',
     intro: [
       'ある夜、空から星がひとつ残らず消えた。',
-      '商人見習いのライラは、古いランプから出てきた精霊ザフィに頼まれる。「三つの大宝石を、空の宮殿へ返しておくれ」',
+      '商人見習いのライラは、古いランプから出てきた精霊ザフィに頼まれる。「三つの大宝石を集めて、空の宮殿へ返しておくれ」',
       '相棒のらくだ、クーと一緒に出発だ。まずは砂の海にねむるトパーズを探そう。',
     ],
     outro: ['月の門が開き、砂の中からトパーズが浮かび上がった！', '東の空に、最初の星がともる。'],
@@ -90,9 +90,9 @@ export const CHAPTERS = [
     ],
   },
   {
-    title: '盗賊の谷', scene: 'canyon', gem: 'ruby',
-    intro: ['最後の大宝石ルビーは、盗賊の頭ガラムの手の中。', '「返してほしけりゃ、おれさまに勝ってみな」谷じゅうに笑い声がひびく。'],
-    outro: ['「ちぇっ、おれさまの負けだ。持っていきな」', 'ガラムは照れくさそうに、ルビーを投げてよこした。西の空に星がもどる。'],
+    title: '盗賊の谷', scene: 'canyon', gem: 'topaz',
+    intro: ['最後の大宝石は、もうひとつのトパーズ。盗賊の頭ガラムの手の中だ。', '「返してほしけりゃ、おれさまに勝ってみな」谷じゅうに笑い声がひびく。'],
+    outro: ['「ちぇっ、おれさまの負けだ。持っていきな」', 'ガラムは照れくさそうに、トパーズを投げてよこした。西の空に星がもどる。'],
     squares: [
       { text: '谷の入口' },
       { game: 'cards', text: '見張りの盗賊が、カードで勝負しろと言う' },
@@ -117,13 +117,13 @@ export const CHAPTERS = [
       { jewels: 1, text: '盗賊があわててにげて、宝石を落としていった' },
       { game: 'race', text: 'ガラムの手下と、最後のらくだ勝負' },
       { coins: 8, text: '古い見張り台に、忘れられた金貨袋があった' },
-      { goal: true, coins: 40, game: 'cups', text: 'ガラムの早わざ勝負。ルビーのかめを見やぶれ' },
+      { goal: true, coins: 40, game: 'cups', text: 'ガラムの早わざ勝負。トパーズのかめを見やぶれ' },
     ],
   },
   {
-    title: '空の宮殿', scene: 'palace', gem: 'all',
+    title: '空の宮殿', scene: 'palace', gem: 'ruby',
     intro: ['三つの大宝石がかがやき、雲の上への道が開いた。', '空の宮殿の星の炉に宝石を返せば、夜空は元どおり。「長い旅だったね」と、ザフィが少しさみしそうに言う。'],
-    outro: ['星の炉に火がともり、空いっぱいに星があふれ出した！', '「ありがとう、ライラ。きみの旅の話は、星座になって残るよ」', 'クーが、次の道のほうへ鼻を向けている。旅はまだ続きそうだ。'],
+    outro: ['星の炉に火がともり、空いっぱいに星があふれ出した！', '炎の中から、まっ赤なルビーが生まれた。空の宮殿からのお礼だ。', '「ありがとう、ライラ。きみの旅の話は、星座になって残るよ」', 'クーが、次の道のほうへ鼻を向けている。旅はまだ続きそうだ。'],
     squares: [
       { text: '雲のきざはし' },
       { jewels: 1, text: '雲をちぎると、中から宝石が出てきた' },
@@ -196,7 +196,7 @@ export function settleTrip(p, trip, r = {}) {
     const ch = CHAPTERS[p.chapter];
     out.big = true; out.title = `第${p.chapter + 1}章 クリア!`; out.coins = sq.coins;
     out.sub = `メダル${out.coins}枚 ＋ ビッグジュエル`;
-    out.supply = { jewels: 1, coins: 6, bigs: ch.gem === 'all' ? ['topaz', 'sapphire', 'ruby'] : [ch.gem] };
+    out.supply = { jewels: 1, coins: 6, bigs: [ch.gem] };
     p.pos = 0; p.seen = false; p.chapter = (p.chapter + 1) % CHAPTERS.length;
     if (p.chapter === 0) p.tours++;
     return out;

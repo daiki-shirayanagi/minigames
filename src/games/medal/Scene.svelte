@@ -10,7 +10,6 @@
   const GEM = { topaz: '#ff8a00', sapphire: '#2a6dff', ruby: '#ff1f40' };
   const id = $props.id();
   const look = $derived(LOOK[scene]);
-  const gemColors = $derived(!gem ? [] : gem === 'all' ? Object.values(GEM) : [GEM[gem]]);
   const STARS = Array.from({ length: 34 }, (_, i) => ({ x: (i * 131) % 360, y: (i * 53) % 92, r: 0.6 + (i % 3) * 0.45, d: (i % 7) * 0.4 }));
   // 横に2つ並べて流すので、左右の端の高さをそろえてある
   const BACK = 'M0 128 Q45 92 90 118 T180 112 T270 116 T360 128 V200 H0Z';
@@ -66,15 +65,15 @@
   {#if walking}
     <g class="walker"><text transform="translate(150 180) scale(-1 1)" text-anchor="middle" font-size="46">🐪</text></g>
   {/if}
-  {#each gemColors as c, i}
-    <g transform="translate({180 + (i - (gemColors.length - 1) / 2) * 74} 82)">
-      <g class="gem" style:animation-delay="{i * 0.25}s">
+  {#if gem}{@const c = GEM[gem]}
+    <g transform="translate(180 82)">
+      <g class="gem">
         <circle r="52" fill="url(#{id}g)" opacity=".7" />
         <path d="M-20 -10 L-10 -22 H10 L20 -10 L0 22Z" fill={c} stroke="#fff" stroke-width="1.5" stroke-linejoin="round" />
         <path d="M-20 -10 H20 M-10 -22 L-6 -10 L0 22 L6 -10 L10 -22" stroke="#fff" stroke-opacity=".6" fill="none" />
       </g>
     </g>
-  {/each}
+  {/if}
   {@render children?.()}
 </svg>
 
