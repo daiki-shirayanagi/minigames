@@ -485,7 +485,7 @@ export async function createGame(canvas, ui, machineId) {
       pending: {
         lots: lot?.kind ? [lot.kind, ...lotQueue] : [...lotQueue],
         coins: sim.bonusQueue.length + jackpot.owed, push: pushWant, towers: sim.towerBusy() ? [sim.tower.layout.coins.length, ...towerWant] : [...towerWant],
-        show: show ? { phase: show.phase, chain: show.chain, left: show.left, win: show.win } : heldPush && { phase: 'show', chain: heldPush.chain, left: heldPush.left, win: false },
+        show: show && { phase: show.phase, chain: show.chain, left: show.left, win: show.win },
         supply, wide, dice: Math.min(DICE_MAX, dice + (lot?.roll || heldRoll ? 1 : 0)), // 振っている途中の1回は、次に開いた時に振り直す
       },
     });
@@ -577,8 +577,8 @@ export async function createGame(canvas, ui, machineId) {
   // ---------- ジュエルの抽選（ビッグジュエルを先に、落ちた順に1つずつ） ----------
   const lotQueue = [];
   let lot = null, lotWait = 0;
-  // ビッグジュエルの抽選は、小ジュエル、さいころ、プッシュより先に行う。途中のさいころと、連チャンの続きのプッシュは、よけておいて後で続ける
-  let heldRoll = null, heldPush = null;
+  // ビッグジュエルの抽選は、小ジュエル、さいころ、プッシュより先に行う。途中のさいころは、よけておいて後で続ける。始まったプッシュは、連チャンが終わるまで止めない
+  let heldRoll = null;
   const bigNext = () => !!JEWELS[lotQueue[0]]?.big;
   function queueLottery(kind) {
     const i = JEWELS[kind].big ? lotQueue.findIndex((k) => !JEWELS[k].big) : -1;
@@ -715,8 +715,7 @@ export async function createGame(canvas, ui, machineId) {
   const pushPhase = (phase, t) => { show.phase = phase; show.t = t; showPush(); };
   function updatePush(dt) {
     if (!show) {
-      if (!(pushWant || heldPush) || lot || heldRoll || bigNext() || lotWait > 0 || rewarding() || reading) return;
-      if (heldPush) { show = heldPush; heldPush = null; pushPhase('show', 1.7); return; }
+      if (!pushWant || lot || heldRoll || bigNext() || lotWait > 0 || rewarding() || reading) return;
       pushWant--;
       show = { chain: 1, left: PUSH_COINS, win: false, rang: false };
       audio?.jewelOut(true);
@@ -744,10 +743,7 @@ export async function createGame(canvas, ui, machineId) {
       if (show.win) audio?.bonus(false);
       pushPhase('result', 1.1);
     } else if (show.t <= 0) {
-      if (show.win) {
-        Object.assign(show, { chain: show.chain + 1, left: PUSH_COINS, win: false, rang: true });
-        if (bigNext()) { heldPush = show; show = null; showPush(); save(); } else pushPhase('show', 1.7);
-      }
+      if (show.win) { Object.assign(show, { chain: show.chain + 1, left: PUSH_COINS, win: false, rang: true }); pushPhase('show', 1.7); }
       else { show = null; showPush(); save(); }
     }
   }
@@ -772,7 +768,7 @@ export async function createGame(canvas, ui, machineId) {
     if (!lot) {
       if (!free) return;
       if (heldRoll) { lot = heldRoll; heldRoll = null; return; }
-      if (pushWant || heldPush) return;
+      if (pushWant) return;
       // 落としたジュエルの抽選が先。さいころは、メダルが降っている間も振り続ける
       if (lotQueue.length) { if (!rewarding()) startLottery(lotQueue.shift()); } else if (dice) startRoll();
       return;
@@ -1057,7 +1053,7 @@ export async function createGame(canvas, ui, machineId) {
     if (comboT > 0) comboT -= dt;
 
     // ゲームオーバー判定: クレジット0、抽選や演出が残っていない、しばらく払い出しなし（ステージのジュエルは残っていてよい）
-    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !jackpot.busy && !lot && !heldRoll && !lotQueue.length && !pushWant && !heldPush && !show && !dice && !towerWant.length && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
+    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !jackpot.busy && !lot && !heldRoll && !lotQueue.length && !pushWant && !show && !dice && !towerWant.length && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
         !sim.balls.some((b) => b.exiting) &&
         sim.coins.every((c) => !c.locked) && simTime - lastPayoutT > 8) {
       state.over = true; emit();
