@@ -50,7 +50,7 @@ export function createAudio() {
   function noise({ vol = 0.2, dec = 0.05, at = 0, type = 'bandpass', freq = 3000, q = 1, pan = 0 } = {}) {
     if (voices > MAX_VOICES) return;
     const t = ctx.currentTime + at;
-    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
     s.playbackRate.value = rnd(0.8, 1.2);
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ctx.createGain();
@@ -131,6 +131,31 @@ export function createAudio() {
     jewelOut(big) {
       [0, 7, 12, 19].forEach((n, i) => tone((big ? 880 : 1320) * Math.pow(2, n / 12), { vol: 0.08, dec: 0.5, at: i * 0.05 }));
     },
+    // ビッグジュエルが落ちた: ルビーは爆発、サファイアは水と鈴、トパーズは金の鈴
+    bigDrop(kind) {
+      const f = { ruby: 440, sapphire: 988, topaz: 740 }[kind];
+      if (kind === 'ruby') { A.boom(); noise({ vol: 0.25, dec: 0.45, type: 'lowpass', freq: 1200 }); }
+      else noise({ vol: 0.14, dec: 0.45, type: 'highpass', freq: 5000 });
+      [0, 4, 7, 11, 12, 16].forEach((n, i) => tone(f * Math.pow(2, n / 12), { type: kind === 'ruby' ? 'sawtooth' : 'sine', vol: kind === 'ruby' ? 0.05 : 0.09, dec: 0.7, at: i * 0.06 }));
+    },
+    boom() { tone(120, { vol: 0.5, dec: 0.8, slide: 0.25 }); tone(62, { type: 'triangle', vol: 0.35, dec: 1.1, slide: 0.5 }); noise({ vol: 0.3, dec: 0.4, type: 'lowpass', freq: 500 }); },
+    jackpotIntro(red) {
+      (red ? [0, 0, 0, 1, 4] : [0, 4, 7, 11, 12]).forEach((n, i) => tone((red ? 220 : 523) * Math.pow(2, n / 12), { type: red ? 'sawtooth' : 'triangle', vol: 0.1, dec: red ? 0.22 : 0.8, at: i * 0.14 }));
+    },
+    // だんだん強くなる小太鼓
+    drumroll(dur) { const n = Math.floor(dur * 16); for (let i = 0; i < n; i++) noise({ vol: 0.04 + (i / n) * 0.14, dec: 0.05, freq: 420, q: 0.7, at: (i / n) * dur }); },
+    // 賞が開く瞬間のファンファーレ。赤は太く、青はきらきらと
+    jackpotHit(red) {
+      const seq = red ? [[0, 0], [0, 0.13], [0, 0.26], [4, 0.39], [7, 0.62], [12, 0.85], [11, 1.1], [12, 1.25], [16, 1.5]] : [[12, 0], [16, 0.12], [19, 0.24], [23, 0.36], [24, 0.48], [19, 0.7], [23, 0.9], [28, 1.1]];
+      for (const [n, at] of seq) {
+        const f = (red ? 392 : 440) * Math.pow(2, n / 12);
+        tone(f, { type: red ? 'sawtooth' : 'triangle', vol: red ? 0.08 : 0.11, dec: red ? 0.3 : 0.7, at });
+        if (red) tone(f / 2, { type: 'square', vol: 0.05, dec: 0.3, at }); else tone(f * 2, { vol: 0.04, dec: 0.9, at: at + 0.04 });
+      }
+    },
+    shimmer() { for (let i = 0; i < 10; i++) tone(1200 * Math.pow(2, i / 7), { vol: 0.05, dec: 0.35, at: i * 0.065 }); },
+    // 💰からメダルがあふれる、ざあっという音
+    pour(dur) { noise({ vol: 0.16, dec: dur, type: 'highpass', freq: 4200 }); for (let i = 0; i < 4; i++) clink(8, rnd(0.8, 1.5), rnd(-0.7, 0.7), rnd(0, dur)); },
     tick(left) { tone(left % 2 ? 1040 : 1108, { type: 'triangle', vol: 0.09, dec: 0.04 }); },
     // メダルがチャッカーを通った音（さいころがたまるほど高く）
     chucker(n = 0, pan = 0) {

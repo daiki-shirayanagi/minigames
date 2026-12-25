@@ -18,8 +18,8 @@
     { kind: 'purple', name: 'パープル', what: 'ボーナスプッシュ（BP）確定', text: `左の台にメダル${PUSH_COINS}枚を足して、まとめてプッシュ！ 最大${PUSH_CHAIN}連チャン。` },
   ]);
   const big = [
-    { kind: 'ruby', name: 'ルビー', what: 'RED JP チャンス', text: '落としたルビーが、そのまま右の円盤へ。JP の穴に止まれば、RED JP を全部獲得！', prizes: prizes('ruby') },
-    { kind: 'sapphire', name: 'サファイア', what: 'BLUE JP 確定', text: '落とすだけで、BLUE JP の枚数を全部獲得！' },
+    { kind: 'ruby', name: 'ルビー', what: 'RED JP チャンス', text: '落としたルビーが、そのまま右の円盤へ。JP の穴に止まれば、大きな💰が降りてきて、RED JP を全部獲得！', prizes: prizes('ruby') },
+    { kind: 'sapphire', name: 'サファイア', what: 'BLUE JP 確定', text: '落とすだけで、流れ星と一緒に BLUE JP の枚数が全部降ってくる！' },
     { kind: 'topaz', name: 'トパーズ', what: 'タワーチャンス', text: `落としたトパーズが、そのまま右の円盤へ。止まった穴の枚数だけ、タワー枚数がアップ！ タワーの穴に止まれば、たまった枚数のメダルタワーが出現。`, note: `タワー枚数は${TOWER.start}枚から。タワーが出ると${TOWER.start}枚に戻る`, prizes: prizes('topaz') },
   ];
   const squares = [

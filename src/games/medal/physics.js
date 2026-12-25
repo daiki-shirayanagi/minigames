@@ -370,6 +370,29 @@ export function createSim(RAPIER, hooks = {}) {
     }
     return false; // 空きがなければ次のステップで出し直す
   }
+  // RED JP の💰: 破れた底（at の中心、半径 r）から、n 枚を一気に落とす。1ステップに多くても2枚、重ならないよう向かい合わせに出す
+  sim.gush = null;
+  sim.startGush = (n, at) => { sim.gush = { ...at, left: n, rate: Math.max(110, Math.min(200, n * 0.7)), t: 0 }; };
+  function updateGush(dt) {
+    const g = sim.gush;
+    if (!g) return;
+    // 台にメダルが多い時は、計算が重くなりすぎないようゆっくり出す
+    g.t = Math.min(2, g.t + dt * (sim.coins.length > 700 ? g.rate / 3 : g.rate));
+    let first = null; // このステップで先に出した1枚の向き。物理が進むまでは isFree に見えない
+    for (let i = 0; g.t >= 1 && i < 14; i++) {
+      const a = first === null ? Math.random() * Math.PI * 2 : first + Math.PI + rnd(-0.4, 0.4), d = Math.sqrt(rnd(0.25, 1)) * g.r, dx = Math.cos(a) * d, dz = Math.sin(a) * d;
+      const s = rnd(-0.12, 0.12), rot = { x: s, y: 0, z: 0, w: Math.sqrt(1 - s * s) };
+      const y = g.y + rnd(-0.6, 0.6);
+      if (!isFree(g.x + dx, y, coinProbe, rot, g.z + dz)) continue;
+      const c = makeCoin(g.x + dx, y, g.z + dz, { rot });
+      c.body.setLinvel({ x: dx * 1.5, y: -13, z: dz * 1.2 }, true);
+      c.body.setAngvel({ x: rnd(-4, 4), y: 0, z: rnd(-4, 4) }, true);
+      g.t -= 1;
+      if (first !== null) g.t = Math.min(g.t, 0.99);
+      first = a;
+      if (--g.left === 0) { sim.gush = null; return; }
+    }
+  }
   // ビッグジュエルは、城の入口から出す。扉の奥で作り、壁を抜けるまで前へ歩かせる
   sim.spawnBall = (kind) => {
     if (sim.balls.some((b) => b.exiting)) return null; // 前のジュエルが出終わるまで待つ
@@ -837,6 +860,7 @@ export function createSim(RAPIER, hooks = {}) {
     updateDisc(dt);
     updatePlugs(dt);
 
+    updateGush(dt);
     // ボーナスコイン投入
     if (sim.bonusQueue.length) {
       sim.bonusTimer -= dt;

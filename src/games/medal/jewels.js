@@ -126,7 +126,7 @@ export const drawLottery = (lot, rng = Math.random) => pick(tilt(lot.list, lot.l
 // たまった枚数のタワーを出し、初期枚数に戻す
 function popTower(p, out) { out.tower = p.tower; out.sub = `たまった ${p.tower} 枚のタワーが出現`; p.tower = TOWER.start; }
 
-// 結果を p に反映し、払い出す内容を返す（tower はタワーの枚数）: { coins, push, dice, wide, tower, title, sub, big, supply }（すごろくは story.js の settleTrip）
+// 結果を p に反映し、払い出す内容を返す（tower はタワーの枚数）: { coins, push, dice, wide, tower, title, sub, big, supply, jackpot }（すごろくは story.js の settleTrip）
 export function resolve(p, kind, cell, m) {
   const out = outcome();
   const medals = (n) => { out.coins = n; out.title ||= `+${n} 枚`; };
@@ -138,7 +138,7 @@ export function resolve(p, kind, cell, m) {
   }
   if (kind === 'green') { out.wide = WIDE_SEC; out.title = 'チャッカー拡大!'; out.sub = `${WIDE_SEC}秒間`; return out; }
   if (kind === 'sapphire') {
-    out.big = true; out.title = 'BLUE JACKPOT!'; medals(Math.floor(p.blue)); out.sub = `+${out.coins} 枚`;
+    out.big = true; out.jackpot = 'blue'; out.title = 'BLUE JACKPOT!'; medals(Math.floor(p.blue)); // 知らせは演出（jackpot.js）が兼ねる
     p.blue = m.blue.start;
     return out;
   }
@@ -156,8 +156,8 @@ export function resolve(p, kind, cell, m) {
     return out;
   }
   if (cell.jp) {
-    out.big = true; out.title = cell.jp === 1 ? 'RED JACKPOT!!' : 'HALF JACKPOT!';
-    medals(Math.floor(p.red * cell.jp)); out.sub = `+${out.coins} 枚`;
+    out.big = true; out.jackpot = cell.jp === 1 ? 'red' : 'half'; out.title = cell.jp === 1 ? 'RED JACKPOT!!' : 'HALF JACKPOT!';
+    medals(Math.floor(p.red * cell.jp));
     if (cell.jp === 1) p.red = m.red.start;
     return out;
   }

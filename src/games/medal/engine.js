@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ITEMS, newPurse, earn, nextMinutes } from './shop.js';
 import { createShop } from './shop3d.js';
+import { createJackpot } from './jackpot.js';
 import { mergeStatic } from './merge.js';
 import { countIn, countOut, countBoard, luckOf, payRate } from './balance.js';
 import { createSim, useMachine, C, plugX, bonusOutline, bonusRamp, drumOutline, rampPose, floorPieces, towerShaftDepth, towerMax } from './physics.js';
@@ -63,7 +64,8 @@ export async function createGame(canvas, ui, machineId) {
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 200);
 
-  scene.add(new THREE.HemisphereLight('#cfc4ff', '#4a2438', 0.9));
+  const skyLight = new THREE.HemisphereLight('#cfc4ff', '#4a2438', 0.9);
+  scene.add(skyLight);
   const sun = new THREE.DirectionalLight('#fff4e0', 2.2);
   sun.position.set(-6, 22, 14);
   sun.target.position.set(0, 0, 3);
@@ -418,7 +420,7 @@ export async function createGame(canvas, ui, machineId) {
   mergeStatic(scene, [...plugs.map((f) => f.m), lamp, drum, discG, barPivot, chuck.group, elevator, pusher, pusherNeon, ...hatches.map((h) => h.m), ...doors.map((d) => d.hinge), ...orbs.map((o) => o.orb)]);
 
   // ---------- パーティクル ----------
-  const PN = 400;
+  const PN = 1100;
   const pPos = new Float32Array(PN * 3), pCol = new Float32Array(PN * 3);
   const pVel = new Float32Array(PN * 3), pLife = new Float32Array(PN), pBase = new Float32Array(PN * 3);
   const pGeo = new THREE.BufferGeometry();
@@ -482,7 +484,7 @@ export async function createGame(canvas, ui, machineId) {
       ...progress, won: state.won, over: state.over && !carry, board: sim.snapshot(),
       pending: {
         lots: lot?.kind ? [lot.kind, ...lotQueue] : [...lotQueue],
-        coins: sim.bonusQueue.length, push: pushWant, towers: sim.towerBusy() ? [sim.tower.layout.coins.length, ...towerWant] : [...towerWant],
+        coins: sim.bonusQueue.length + jackpot.owed, push: pushWant, towers: sim.towerBusy() ? [sim.tower.layout.coins.length, ...towerWant] : [...towerWant],
         show: show && { phase: show.phase, chain: show.chain, left: show.left, win: show.win },
         supply, wide, dice: Math.min(DICE_MAX, dice + (lot?.roll ? 1 : 0)), // 振っている途中の1回は、次に開いた時に振り直す
       },
@@ -492,7 +494,7 @@ export async function createGame(canvas, ui, machineId) {
   const onHide = () => { if (document.visibilityState === 'hidden') save(); };
   const emit = () => ui.update({ ...state, red: Math.floor(progress.red), blue: Math.floor(progress.blue), tower: progress.tower, keys: progress.keys, pos: progress.pos, chapter: progress.chapter, tours: progress.tours,
     supply: { jewels: supply.jewels, coins: supply.coins, full },
-    reward: rewarding() ? { from: rewardFrom, medals: sim.bonusQueue.length } : null,
+    reward: rewarding() ? { from: rewardFrom, medals: jackpot.busy ? 0 : sim.bonusQueue.length } : null,
     guard: Math.ceil(progress.guard), // 横穴が塞がっている残りの秒数
     dice, wide: Math.ceil(wide),
   });
@@ -529,11 +531,10 @@ export async function createGame(canvas, ui, machineId) {
       if (b.big) ui.banner(`ビッグ${JEWELS[b.kind].name}!`, 'big', '落とせばジャックポットチャンス');
     },
     ballOut(b, p) {
-      burst(p.x, 0.5, C.stageEdge + 0.3, b.big ? 90 : 36, JEWELS[b.kind].color, 6, 4);
-      audio?.jewelOut(b.big);
+      if (b.big) jackpot.drop(b.kind, p.x);
+      else { burst(p.x, 0.5, C.stageEdge + 0.3, 36, JEWELS[b.kind].color, 6, 4); audio?.jewelOut(false); navigator.vibrate?.(20); }
       lotQueue.push(b.kind);
       lastPayoutT = simTime;
-      navigator.vibrate?.(b.big ? [30, 40, 30] : 20);
     },
     lost(p) { burst(Math.sign(p.x) * (W - 0.1), 0.4, p.z, 3, '#ff3b30', 1, 1); audio?.clink(2, 0.6, pan(p.x)); },
     // メダルがチャッカーを通った
@@ -673,17 +674,17 @@ export async function createGame(canvas, ui, machineId) {
   // ごほうびが出ている間は、台を隠す画面（物語、ミニゲーム、プッシュ）と次のジュエルの抽選を始めずに待つ。
   // 何かが出るたびに延ばす時間で見るので、台がいっぱいで出せない時も、待ったまま止まることはない
   let rewardT = 0, rewardFrom = '', rewardKey = '';
-  const rewarding = () => rewardT > 0;
+  const rewarding = () => rewardT > 0 || jackpot.busy;
   function updateReward(dt) {
     const was = rewarding(), key = [sim.bonusQueue.length, supply.jewels, supply.coins, supply.bigs.length].join();
     rewardT -= dt;
     if (key !== rewardKey) { rewardKey = key; if (!show) rewardT = Math.max(rewardT, supply.bigs.length ? 3.4 : REWARD_REST); }
-    else if (sim.bonusQueue.length || towerWant.length || sim.towerBusy() || sim.balls.some((b) => b.exiting)) rewardT = Math.max(rewardT, 1);
+    else if (sim.bonusQueue.length || jackpot.owed || towerWant.length || sim.towerBusy() || sim.balls.some((b) => b.exiting)) rewardT = Math.max(rewardT, 1);
     else if (was === rewarding()) return;
     emit();
   }
   function updateSupply(dt) {
-    if (lot?.trip || show) return; // すごろくの画面で左の台が隠れている間や、プッシュの間は待ち、増えるところを見せる
+    if (lot?.trip || show || jackpot.busy) return; // すごろくの画面で左の台が隠れている間や、プッシュやジャックポットの演出の間は待ち、増えるところを見せる
     supplyT -= dt; coinT -= dt; bigT -= dt;
     if (supply.jewels && supplyT <= 0) {
       const small = sim.balls.filter((b) => !b.big), upper = small.filter((b) => b.upper).length;
@@ -756,7 +757,7 @@ export async function createGame(canvas, ui, machineId) {
   function updateLottery(dt) {
     if (lotWait > 0) lotWait -= dt;
     if (!lot) {
-      if (lotWait > 0 || pushWant || show || reading) return;
+      if (lotWait > 0 || pushWant || show || reading || jackpot.busy) return;
       // 落としたジュエルの抽選が先。さいころは、メダルが降っている間も振り続ける
       if (lotQueue.length) { if (!rewarding()) startLottery(lotQueue.shift()); } else if (dice) startRoll();
       return;
@@ -782,9 +783,14 @@ export async function createGame(canvas, ui, machineId) {
     rewardFrom = from;
     addSupply(r.supply);
     emit();
-    if (r.title) ui.banner(r.title, r.big ? 'big' : 'small', r.sub);
+    if (r.title && !r.jackpot) ui.banner(r.title, r.big ? 'big' : 'small', r.sub);
     lotWait = !r.title ? 0 : r.big ? 1.6 : r.push ? 1.2 : 0.8;
     lastPayoutT = simTime;
+    if (r.jackpot) {
+      if (r.jackpot === 'blue') jackpot.blue(r.coins); else jackpot.red(r.coins, r.jackpot === 'half');
+      save();
+      return;
+    }
     if (r.coins || r.tower || r.push || r.dice || r.wide || r.supply.jewels) audio?.bonus(r.big); else if (r.title) audio?.key(!!cell?.key);
     if (r.big) {
       bigT = Math.max(bigT, 2.4); // ビッグジュエルの知らせで、クリアの知らせがすぐ消えないように
@@ -808,6 +814,12 @@ export async function createGame(canvas, ui, machineId) {
   // 台に足す小ジュエルの色。紫が何個もあると、BP で落ちた紫が次の BP を呼んで続くので、kinds（今ある色）に紫が purples 個あれば出さない
   const pickSmall = (kinds) => pickJewel(false, kinds.filter((k) => k === 'purple').length < (machine.purples ?? 1) ? machine.weights : { ...machine.weights, purple: 0 }, luck());
   const sim = createSim(RAPIER, hooks);
+  const jackpot = createJackpot({
+    scene, camera, sim, M, burst, audio: () => audio,
+    lights: [[skyLight, 'intensity'], [sun, 'intensity'], [scene, 'environmentIntensity'], [scene, 'backgroundIntensity']], glow: stageLight,
+    show: (s) => ui.jackpot(s),
+    shower: (n) => sim.queueBonus(n, 0.05),
+  });
   if (!sim.restore(saved?.board)) {
     const { coins, jewels, tower } = machine.stage;
     sim.fillStage(coins);
@@ -1004,7 +1016,9 @@ export async function createGame(canvas, ui, machineId) {
     sim.chuckWide = wide > 0;
     updateTowerWant();
 
-    sim.advance(dt);
+    jackpot.update(dt, reading);
+    if (jackpot.owed) lastPayoutT = simTime;
+    sim.advance(dt * jackpot.slow);
     countBoard(progress.meter, sim.coins.length);
     saveT += dt;
     if (saveT >= 2) { saveT = 0; save(); }
@@ -1029,7 +1043,7 @@ export async function createGame(canvas, ui, machineId) {
     if (comboT > 0) comboT -= dt;
 
     // ゲームオーバー判定: クレジット0、抽選や演出が残っていない、しばらく払い出しなし（ステージのジュエルは残っていてよい）
-    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !lot && !lotQueue.length && !pushWant && !show && !dice && !towerWant.length && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
+    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !jackpot.busy && !lot && !lotQueue.length && !pushWant && !show && !dice && !towerWant.length && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
         !sim.balls.some((b) => b.exiting) &&
         sim.coins.every((c) => !c.locked) && simTime - lastPayoutT > 8) {
       state.over = true; emit();
@@ -1105,7 +1119,7 @@ export async function createGame(canvas, ui, machineId) {
     lamp.rotation.z = flash > 0 ? Math.sin(tt * 30) * 0.05 : 0;
     for (const { kind, orb, mat } of orbs) {
       orb.rotation.y = tt * 0.6;
-      const on = flash > 0 || lot?.kind === kind;
+      const on = flash > 0 || lot?.kind === kind || jackpot.kind === kind;
       mat.emissiveIntensity = on ? 0.9 + Math.sin(tt * 18) * 0.6 : 0.5 + Math.sin(tt * 2 + orb.position.x) * 0.15;
     }
     // ランプの口からこぼれる光の粒
@@ -1118,7 +1132,7 @@ export async function createGame(canvas, ui, machineId) {
     // 開始直後と、左右の仕掛けが動いている間は引いて全体を見せる
     const wantWide = tt < 3 || !!show || (supply.jewels > 0 && !full) || supply.coins > 0 || !!lot?.table?.holes || sim.spins.some((b) => b.phase === 'fly');
     zoom = Math.max(0, Math.min(1, zoom + (wantWide ? dt : -dt) * 1.4));
-    if (views.near) applyCamera();
+    if (views.near) { applyCamera(); jackpot.pose(camTarget); }
 
     updateParticles(dt);
     renderer.render(scene, camera);
@@ -1153,6 +1167,8 @@ export async function createGame(canvas, ui, machineId) {
     meter: () => ({ rate: +payRate(progress.meter).toFixed(3), luck: +luck().toFixed(2), lost: sim.stats.lost }),
     debug: {
       jewel: (kind) => { ensureAudio(); return JEWELS[kind].big ? sim.spawnBall(kind) : sim.addBonusJewel(kind); },
+      // JP の演出。n 枚を実際に払い出す
+      jackpot: (color, n) => { ensureAudio(); if (color === 'blue') jackpot.blue(n); else jackpot.red(n, color === 'half'); },
       win: (kind) => { ensureAudio(); if (lotteryFor(kind)?.holes) sim.addSpin(kind); lotQueue.push(kind); },
       supply: () => { ensureAudio(); addSupply({ jewels: 1, coins: 3, bigs: ['any'] }); },
       goto: (chapter, pos) => { Object.assign(progress, { chapter, pos, seen: pos > 0 }); emit(); },
