@@ -1,7 +1,7 @@
 <script>
   // 📖 で開く遊び方の説明。数字と当たりの一覧は、できるだけルールの値から作る
   import { JEWELS, PUSH_COINS, PUSH_CHAIN, TOWER, GUARD_SEC, DICE_REFUND, WIDE_SEC, lotteryFor } from './jewels.js';
-  import { LAST, FACES, DICE_MAX } from './story.js';
+  import { CHAPTERS, LAST, FACES, DICE_MAX } from './story.js';
   import { EARN_YEN, EARN_SEC } from './shop.js';
 
   let { machine } = $props();
@@ -87,7 +87,7 @@
       {/each}
     </ul>
     <h3>章クリアのごほうび</h3>
-    <p>メダルの払い出しに加えて、ビッグジュエルが登場！ 章が進むと、次の物語が始まる。</p>
+    <p>メダルの払い出しに加えて、ビッグジュエルが登場！ {CHAPTERS.map((c, i) => `第${i + 1}章は${JEWELS[c.gem].name}`).join('、')}。章が進むと、次の物語が始まる。</p>
     <p class="note">※ミニゲームで大成功した時も、ビッグジュエルが出る<br />※さいころがいっぱいの時、🎲のマスの分は、1回につきメダル{DICE_REFUND}枚になる</p>
   {/if}
 </div>

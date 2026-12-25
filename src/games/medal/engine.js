@@ -485,8 +485,8 @@ export async function createGame(canvas, ui, machineId) {
       pending: {
         lots: lot?.kind ? [lot.kind, ...lotQueue] : [...lotQueue],
         coins: sim.bonusQueue.length + jackpot.owed, push: pushWant, towers: sim.towerBusy() ? [sim.tower.layout.coins.length, ...towerWant] : [...towerWant],
-        show: show && { phase: show.phase, chain: show.chain, left: show.left, win: show.win },
-        supply, wide, dice: Math.min(DICE_MAX, dice + (lot?.roll ? 1 : 0)), // 振っている途中の1回は、次に開いた時に振り直す
+        show: show ? { phase: show.phase, chain: show.chain, left: show.left, win: show.win } : heldPush && { phase: 'show', chain: heldPush.chain, left: heldPush.left, win: false },
+        supply, wide, dice: Math.min(DICE_MAX, dice + (lot?.roll || heldRoll ? 1 : 0)), // 振っている途中の1回は、次に開いた時に振り直す
       },
     });
     store.set(PURSE_KEY, JSON.stringify(purse));
@@ -531,7 +531,7 @@ export async function createGame(canvas, ui, machineId) {
     ballOut(b, p) {
       if (b.big) jackpot.drop(b.kind, p.x);
       else { burst(p.x, 0.5, C.stageEdge + 0.3, 36, JEWELS[b.kind].color, 6, 4); audio?.jewelOut(false); navigator.vibrate?.(20); }
-      lotQueue.push(b.kind);
+      queueLottery(b.kind);
       lastPayoutT = simTime;
     },
     lost(p) { burst(Math.sign(p.x) * (W - 0.1), 0.4, p.z, 3, '#ff3b30', 1, 1); audio?.clink(2, 0.6, pan(p.x)); },
@@ -574,9 +574,16 @@ export async function createGame(canvas, ui, machineId) {
     },
     towerLayer(i) { audio?.towerLayer(i); },
   };
-  // ---------- ジュエルの抽選（落ちた順に1つずつ） ----------
+  // ---------- ジュエルの抽選（ビッグジュエルを先に、落ちた順に1つずつ） ----------
   const lotQueue = [];
   let lot = null, lotWait = 0;
+  // ビッグジュエルの抽選は、小ジュエル、さいころ、プッシュより先に行う。途中のさいころと、連チャンの続きのプッシュは、よけておいて後で続ける
+  let heldRoll = null, heldPush = null;
+  const bigNext = () => !!JEWELS[lotQueue[0]]?.big;
+  function queueLottery(kind) {
+    const i = JEWELS[kind].big ? lotQueue.findIndex((k) => !JEWELS[k].big) : -1;
+    if (i < 0) lotQueue.push(kind); else lotQueue.splice(i, 0, kind);
+  }
   const towerWant = []; // これから出すタワーの枚数
   function startLottery(kind) {
     const table = lotteryFor(kind, luck());
@@ -708,7 +715,8 @@ export async function createGame(canvas, ui, machineId) {
   const pushPhase = (phase, t) => { show.phase = phase; show.t = t; showPush(); };
   function updatePush(dt) {
     if (!show) {
-      if (!pushWant || lot || lotWait > 0 || rewarding() || reading) return;
+      if (!(pushWant || heldPush) || lot || heldRoll || bigNext() || lotWait > 0 || rewarding() || reading) return;
+      if (heldPush) { show = heldPush; heldPush = null; pushPhase('show', 1.7); return; }
       pushWant--;
       show = { chain: 1, left: PUSH_COINS, win: false, rang: false };
       audio?.jewelOut(true);
@@ -736,7 +744,10 @@ export async function createGame(canvas, ui, machineId) {
       if (show.win) audio?.bonus(false);
       pushPhase('result', 1.1);
     } else if (show.t <= 0) {
-      if (show.win) { Object.assign(show, { chain: show.chain + 1, left: PUSH_COINS, win: false, rang: true }); pushPhase('show', 1.7); }
+      if (show.win) {
+        Object.assign(show, { chain: show.chain + 1, left: PUSH_COINS, win: false, rang: true });
+        if (bigNext()) { heldPush = show; show = null; showPush(); save(); } else pushPhase('show', 1.7);
+      }
       else { show = null; showPush(); save(); }
     }
   }
@@ -751,8 +762,17 @@ export async function createGame(canvas, ui, machineId) {
   }
   function updateLottery(dt) {
     if (lotWait > 0) lotWait -= dt;
+    const free = lotWait <= 0 && !show && !reading && !jackpot.busy;
+    if (free && bigNext() && (!lot || (lot.roll && !lot.trip))) {
+      // ごほうびが降っている間も待たない
+      if (lot) heldRoll = lot;
+      lot = null; startLottery(lotQueue.shift());
+      return;
+    }
     if (!lot) {
-      if (lotWait > 0 || pushWant || show || reading || jackpot.busy) return;
+      if (!free) return;
+      if (heldRoll) { lot = heldRoll; heldRoll = null; return; }
+      if (pushWant || heldPush) return;
       // 落としたジュエルの抽選が先。さいころは、メダルが降っている間も振り続ける
       if (lotQueue.length) { if (!rewarding()) startLottery(lotQueue.shift()); } else if (dice) startRoll();
       return;
@@ -825,7 +845,7 @@ export async function createGame(canvas, ui, machineId) {
   }
   sim.stats.payouts = sim.stats.lost = 0;
   // 前回の払い残しを引き継ぐ
-  lotQueue.push(...pending.lots);
+  pending.lots.forEach(queueLottery);
   for (const k of pending.lots) if (lotteryFor(k)?.holes) sim.addSpin(k);
   if (pending.coins) sim.queueBonus(pending.coins, pending.coins > 60 ? 0.06 : 0.09);
   pushWant = pending.push;
@@ -1037,7 +1057,7 @@ export async function createGame(canvas, ui, machineId) {
     if (comboT > 0) comboT -= dt;
 
     // ゲームオーバー判定: クレジット0、抽選や演出が残っていない、しばらく払い出しなし（ステージのジュエルは残っていてよい）
-    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !jackpot.busy && !lot && !lotQueue.length && !pushWant && !show && !dice && !towerWant.length && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
+    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !jackpot.busy && !lot && !heldRoll && !lotQueue.length && !pushWant && !heldPush && !show && !dice && !towerWant.length && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
         !sim.balls.some((b) => b.exiting) &&
         sim.coins.every((c) => !c.locked) && simTime - lastPayoutT > 8) {
       state.over = true; emit();
@@ -1163,7 +1183,7 @@ export async function createGame(canvas, ui, machineId) {
       jewel: (kind) => { ensureAudio(); return JEWELS[kind].big ? sim.spawnBall(kind) : sim.addBonusJewel(kind); },
       // JP の演出。n 枚を実際に払い出す
       jackpot: (color, n) => { ensureAudio(); if (color === 'blue') jackpot.blue(n); else jackpot.red(n, color === 'half'); },
-      win: (kind) => { ensureAudio(); if (lotteryFor(kind)?.holes) sim.addSpin(kind); lotQueue.push(kind); },
+      win: (kind) => { ensureAudio(); if (lotteryFor(kind)?.holes) sim.addSpin(kind); queueLottery(kind); },
       supply: () => { ensureAudio(); addSupply({ jewels: 1, coins: 3, bigs: ['any'] }); },
       goto: (chapter, pos) => { Object.assign(progress, { chapter, pos, seen: pos > 0 }); emit(); },
       dice: (n = 1) => { ensureAudio(); addDice(n); },

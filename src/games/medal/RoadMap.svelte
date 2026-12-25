@@ -9,7 +9,7 @@
   // svelte-ignore state_referenced_locally
   let shown = $state(chapter);
   const ch = $derived(CHAPTERS[shown]), goal = $derived(ch.squares[LAST]);
-  const gem = $derived(ch.gem === 'all' ? '3種類のビッグジュエル' : `ビッグ${JEWELS[ch.gem].name}`);
+  const gem = $derived(`ビッグ${JEWELS[ch.gem].name}`);
   const known = (i) => i <= chapter || tours > 0;
 
   let vw = $state(0), vh = $state(0);
