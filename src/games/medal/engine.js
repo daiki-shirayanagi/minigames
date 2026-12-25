@@ -1098,7 +1098,7 @@ export async function createGame(canvas, ui, machineId) {
     chuckT = Math.max(0, chuckT - dt);
     const half = sim.chuckHalf;
     chuck.group.position.x = sim.smooth('chuckX');
-    chuck.ring.scale.x = chuck.cup.scale.x = half + 0.2;
+    chuck.ring.scale.x = chuck.cup.scale.x = half + 0.1; // 輪の太さの分だけ外側に描き、数える幅を、見えている輪の内側にそろえる
     chuck.neon.emissive.set(wide > 0 ? '#25e0d0' : '#ff2f9a');
     chuck.neon.emissiveIntensity = 0.9 + chuckT * 5;
     chuck.die.rotation.set(0.5 + chuckT * 9, 0.6 + simTime * 1.1, 0);
