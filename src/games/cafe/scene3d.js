@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skinClone } from 'three/addons/utils/SkeletonUtils.js';
 import * as G from './engine.js';
+import { buildRoom, signBoard } from './rooms.js';
 
 // ---------- 材質（トゥーン調） ----------
 const grad = (() => {
@@ -693,19 +694,7 @@ export function createScene(canvas) {
   scene.add(sun);
   const hemi = scene.children.find((x) => x.isHemisphereLight); let dusk = false;
 
-  // 部屋
-  const floor = mesh(new THREE.PlaneGeometry(14, 14), toon(0xc49a6c), 0, -1.1, 0); floor.rotation.x = -Math.PI / 2; scene.add(floor);
-  const wall = mesh(new THREE.PlaneGeometry(14, 12), toon(0xf6e7cf), 0, 3, -4.3); wall.receiveShadow = false; scene.add(wall);
-  const skyMat = new THREE.MeshBasicMaterial({ color: 0x9fd4ff });
-  for (const x of [-1.5, 1.5]) {
-    const frame = rbox(2.3, 1.5, 0.1, 0.05, 0xe2c9a6); frame.position.set(x, 1.9, -4.25); scene.add(frame);
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 1.25), skyMat); sky.position.set(x, 1.9, -4.19); scene.add(sky);
-    const bar = rbox(0.06, 1.3, 0.04, 0.02, 0xe2c9a6); bar.position.set(x, 1.9, -4.17); scene.add(bar);
-  }
-  for (const x of [-2.9, 2.9]) { // 鉢植え
-    const pot = cyl(0.22, 0.17, 0.36, 0xd9825b); pot.position.set(x, -0.92, -3.7);
-    const leaf = sph(0.38, 0x6fae5a); leaf.position.set(x, -0.45, -3.7); leaf.scale.set(1, 1.2, 1); scene.add(pot, leaf);
-  }
+  const room = buildRoom(scene, 'cafe'); // 壁・床・窓・はじめからある飾り（rooms.js）
   // ---------- 内装（レベルが上がるほど、奥の壁がにぎやかに） ----------
   const decos = []; // [必要なレベル, グループ]
   const D = (lv, ...objs) => { const g = grp(...objs); g.visible = false; g.traverse((m) => (m.castShadow = false)); scene.add(g); decos.push([lv, g]); return g; };
@@ -737,7 +726,7 @@ export function createScene(canvas) {
   { // 4: ペンダントライト
     const parts = [];
     for (const x of [-1.5, 1.5]) {
-      const cord = cyl(0.008, 0.008, 1.0, 0x3a3330); cord.position.set(x, 3.4, -3.7);
+      const cord = cyl(0.008, 0.008, 2.4, 0x3a3330); cord.position.set(x, 4.1, -3.7);
       const shade = cyl(0.08, 0.22, 0.18, 0xe8a23a, 28, true); shade.material = toon(0xe8a23a, { side: THREE.DoubleSide }); shade.position.set(x, 2.85, -3.7);
       const bulb = sph(0.06, toon(0xfff2c4, { emissive: 0xffd27a, emissiveIntensity: 0.8 })); bulb.position.set(x, 2.78, -3.7);
       parts.push(cord, shade, bulb); lamps.push(bulb);
@@ -745,9 +734,9 @@ export function createScene(canvas) {
     D(4, ...parts);
   }
   { // 5: 腰壁（木の板張り）
-    const panel = rbox(14, 1.5, 0.05, 0.02, 0xd2a77a); panel.position.set(0, 0.25, -4.26);
-    const trim = rbox(14, 0.07, 0.09, 0.03, 0xa06a42); trim.position.set(0, 1.0, -4.24);
-    const boards = []; for (let x = -6.5; x <= 6.5; x += 0.5) { const b = rbox(0.02, 1.45, 0.02, 0.005, 0xb98a5c); b.position.set(x, 0.25, -4.23); boards.push(b); }
+    const panel = rbox(14, 1.5, 0.05, 0.02, 0xd2a77a); panel.position.set(0, 0.13, -4.24);
+    const trim = rbox(14, 0.11, 0.17, 0.03, 0xa06a42); trim.position.set(0, 0.87, -4.24);
+    const boards = []; for (let x = -6.5; x <= 6.5; x += 0.5) { const b = rbox(0.02, 1.45, 0.02, 0.005, 0xb98a5c); b.position.set(x, 0.13, -4.21); boards.push(b); }
     D(5, panel, trim, ...boards);
   }
   const bulbs = [];
@@ -769,12 +758,12 @@ export function createScene(canvas) {
         const f = sph(0.045, fl[i % 4]); f.position.set(x + 0.03, 1.39 + (i % 2) * 0.04, WZ + 0.13); parts.push(f);
       }
     }
-    D(7, ...parts);
+    D(7, ...parts).position.y = 0.06; // 窓台の上
   }
   { // 8: 吊るした植物
     const parts = [];
     for (const x of [-2.2, 2.2]) {
-      const cord = cyl(0.006, 0.006, 0.9, 0x8a6a4a); cord.position.set(x, 3.25, -3.9);
+      const cord = cyl(0.006, 0.006, 2.3, 0x8a6a4a); cord.position.set(x, 3.95, -3.9);
       const pot = cyl(0.13, 0.09, 0.14, 0xf2e6d0); pot.position.set(x, 2.75, -3.9);
       const top = sph(0.16, 0x6fae5a); top.position.set(x, 2.85, -3.9); top.scale.y = 0.6;
       parts.push(cord, pot, top);
@@ -790,19 +779,10 @@ export function createScene(canvas) {
     hands.h = mk(0.09, 0.022); hands.m = mk(0.14, 0.014);
     D(9, rim, face, hands.h, hands.m);
   }
-  { // 10: お店の看板
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
-    const c = cv.getContext('2d'); c.fillStyle = '#4a2c1a'; c.fillRect(0, 0, 512, 128);
-    c.fillStyle = '#ffe2a8'; c.font = 'bold 64px "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('☕ ひだまりカフェ', 256, 68);
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const board = rbox(1.9, 0.5, 0.06, 0.04, 0x8a5a3b); board.position.set(0, 3.35, WZ + 0.02);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.78, 0.44), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(0, 3.35, WZ + 0.06);
-    D(10, board, sign);
-  }
+  D(10, signBoard('☕ ひだまりカフェ', 3.42)); // 10: お店の看板
   let decoLv = -1;
-  const wallBase = new THREE.Color(0xf6e7cf), wallWarm = new THREE.Color(0xf7dcc0);
-  const counter = rbox(5, 1.1, 5.0, 0.08, 0x8a5a3b); counter.position.set(0, -0.55, -0.05); scene.add(counter);
-  const top = rbox(5.1, 0.08, 5.1, 0.04, 0xb07a4f); top.position.set(0, -0.04, -0.05); scene.add(top);
+  const counter = rbox(5, 1.1, 5.0, 0.08, 0x8a5a3b); counter.position.set(0, -0.57, -0.05); scene.add(counter);
+  const top = rbox(5.1, 0.08, 5.1, 0.04, 0xb07a4f); top.position.set(0, -0.04, -0.05); scene.add(top); room.top(5.06, 5.06, -0.05);
   const pass = rbox(5.1, 0.05, 0.75, 0.025, 0xe9d3b4); pass.position.set(0, 0.0, PZ); scene.add(pass); // 受け渡し台
   build(scene);
 
@@ -870,7 +850,7 @@ export function createScene(canvas) {
     const st = S.st;
     // 内装
     const dl = G.lv(S, 'deco');
-    if (dl !== decoLv) { decoLv = dl; for (const [lv, g] of decos) g.visible = dl >= lv; wall.material = toon(wallBase.clone().lerp(wallWarm, Math.min(1, dl / 10)).getHex()); wall.receiveShadow = false; }
+    if (dl !== decoLv) { decoLv = dl; for (const [lv, g] of decos) g.visible = dl >= lv; }
     if (dl >= 9) { const m = S.clock % 720; hands.m.rotation.z = -(m % 60) / 60 * Math.PI * 2; hands.h.rotation.z = -m / 720 * Math.PI * 2; }
     if (dl >= 6) bulbs.forEach((b, i) => (b.material.emissiveIntensity = 0.45 + 0.3 * Math.sin(t * 2 + i)));
     if (!!S.finale !== dusk) { dusk = !!S.finale; sun.color.set(dusk ? 0xffc080 : 0xffffff); sun.position.set(...(dusk ? [-6, 5, 5] : [-3, 8, 5])); hemi.color.set(dusk ? 0xffdcb4 : 0xfff4e0); hemi.intensity = dusk ? 1.3 : 1.6; }
@@ -1117,9 +1097,7 @@ export function createScene(canvas) {
     B.trash.tick(DR, V.can, dt);
     // 持ち運び中の物
     updateCarry(S, V, t);
-    // 空の色
-    const p = G.dayProgress(S);
-    skyMat.color.set(S.finale ? 0xffb066 : p < 0.15 ? 0xffd9a8 : p < 0.7 ? 0x9fd4ff : p < 0.88 ? 0xff9e6b : 0x4a4a8a);
+    room.tick(G.dayProgress(S), !!S.finale); // 窓の外と部屋の明るさ
   }
   const slotMarks = [0, 1, 2, 3, 4, 5].map(() => { const m = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.01, 0.6, 2, 0.005), new THREE.MeshBasicMaterial({ color: 0xd9c09c })); scene.add(m); return m; });
   const workBoard = rbox(4.0, 0.03, 0.5, 0.015, 0xc9b294); workBoard.position.set(-0.05, 0.0, KZ); scene.add(workBoard); // 作業台

@@ -1,6 +1,7 @@
 // パン屋・花屋・洋食屋・本屋の 3D 表示。店の決まり（shops/*.js）の view(S) が返す「何を、どこに」を並べるだけで、店ごとの表示コードはない
 // 物の形は mkItem(k)。まずコードの形で出し、Meshy のモデル（models/*.glb）が読めたら差しかえる
 import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, pad, steamFx, mkCup, mkTrash, mkMark, overTrash, besideTrash, mkGuest, setMood } from './scene3d.js';
+import { buildRoom } from './rooms.js';
 import * as C from './shops/core.js';
 import { FLOWERS } from './shops/flower.js';
 import { BOOKS, GENRE, MOOD } from './shops/book.js';
@@ -194,33 +195,9 @@ export function createShopScene(canvas, D) {
   const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-3, 8, 5); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 }); sun.shadow.bias = -0.0015; scene.add(sun);
 
-  // 部屋: 壁の色と、店らしい飾り（内装のレベルでふえる）
-  const col = parseInt(D.color.slice(1), 16);
-  const floor = mesh(new THREE.PlaneGeometry(14, 14), toon(0xb98f66), 0, -1.1, 0); floor.rotation.x = -Math.PI / 2;
-  const wall = mesh(new THREE.PlaneGeometry(14, 12), toon(D.wall), 0, 3, -4.3); wall.receiveShadow = false;
-  const skyMat = new THREE.MeshBasicMaterial({ color: 0x9fd4ff });
-  const win = rbox(1.9, 1.4, 0.1, 0.05, 0xe2c9a6), sky = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 1.16), skyMat), bar = rbox(0.06, 1.2, 0.04, 0.02, 0xe2c9a6);
-  scene.add(floor, wall, at(win, 0, 1.95, -4.25), at(sky, 0, 1.95, -4.19), at(bar, 0, 1.95, -4.17));
-  const trim = rbox(14, 0.9, 0.06, 0.02, col); scene.add(at(trim, 0, -0.1, -4.25));
-  const shelf = (x, y, w = 1.5) => at(rbox(w, 0.06, 0.32, 0.02, 0x9a6a42), x, y, -4.1);
-  const wallItems = { // 壁の棚にならべる物
-    bakery: (i) => { const b = bread(['shoku', 'croi', 'anpan', 'melon'][i % 4]); b.scale.setScalar(1.1); return b; },
-    flower: (i) => { const p = cyl(0.1, 0.075, 0.16, [0xd9825b, 0xf2e6d0, 0x8fb7c9][i % 3]); const f = stem(['tulip', 'gerb', 'lily', 'delph', 'rose'][i % 5], 0.26); return grp(at(p, 0, 0.08, 0), at(f, 0, 0.12, 0)); },
-    grill: (i) => { if (i % 3 === 1) return at(cyl(0.07, 0.07, 0.34, [0x4f8a5a, 0x7a2430][i % 2]), 0, 0.17, 0); const p = cyl(0.17, 0.17, 0.02, [0xffffff, 0xf3c6a0][i % 2]); p.rotation.x = Math.PI / 2 - 0.2; return grp(at(p, 0, 0.18, 0)); },
-    book: (i) => { const g = new THREE.Group(); for (let k = 0; k < 4; k++) { const h = 0.26 + ((i * 3 + k * 5) % 4) * 0.035; g.add(at(rbox(0.07, h, 0.2, 0.01, BOOKS[(i * 4 + k) % 24].color), -0.12 + k * 0.08, h / 2, 0)); } return g; },
-  }[D.id];
-  const decos = [];
-  const deco = (l, ...o) => { const g = grp(...o); g.traverse((m) => (m.castShadow = false)); g.visible = l === 0; scene.add(g); decos.push([l, g]); };
-  const row = (x, y, n, off = 0) => [shelf(x, y), ...Array.from({ length: n }, (_, i) => at(wallItems(i + off), x - 0.52 + i * 0.35, y + 0.03, -4.05))];
-  deco(0, ...row(-1.95, 1.45, 4)); deco(1, ...row(1.95, 1.45, 4, 2)); deco(2, ...row(-1.95, 2.2, 4, 1)); deco(3, ...row(1.95, 2.2, 4, 3));
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 112;
-  { const c = cv.getContext('2d'); c.fillStyle = '#4a2c1a'; c.fillRect(0, 0, 512, 112); c.fillStyle = '#ffe2a8'; c.font = 'bold 58px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`${D.icon} ${D.sign}`, 256, 60); }
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const sign = grp(at(rbox(1.9, 0.46, 0.06, 0.04, 0x8a5a3b), 0, 2.98, -4.18), at(new THREE.Mesh(new THREE.PlaneGeometry(1.78, 0.38), new THREE.MeshBasicMaterial({ map: tex })), 0, 2.98, -4.14)); scene.add(sign);
-  { const l = []; for (let i = 0; i <= 20; i++) l.push(at(sph(0.045, toon([0xffd27a, 0xff9e8a, 0x9fe0c8][i % 3], { emissive: 0xffc070, emissiveIntensity: 0.4 })), -3 + i * 0.3, 3.45 - 0.2 * Math.sin(i / 20 * Math.PI * 3) ** 2, -4.1)); deco(4, ...l); }
-  { const l = []; for (const x of [-2.75, 2.75]) l.push(at(cyl(0.24, 0.18, 0.4, 0xd9825b), x, -0.9, -3.7), (() => { const s = sph(0.42, 0x6fae5a); s.scale.y = 1.3; return at(s, x, -0.35, -3.7); })()); deco(5, ...l); }
+  const room = buildRoom(scene, D.id, { bread, stem, color: D.color }, `${D.icon} ${D.sign}`); // 壁・床・窓・飾り（rooms.js）
   const counter = rbox(5, 1.1, 5.4, 0.08, 0x7a4f33), top = rbox(5.1, 0.08, 5.5, 0.04, 0xb07a4f), pass = rbox(5.1, 0.05, 0.85, 0.025, 0xe9d3b4);
-  scene.add(at(counter, 0, -0.55, 0.12), at(top, 0, -0.04, 0.12), at(pass, 0, 0, PZ));
+  scene.add(at(counter, 0, -0.57, 0.12), at(top, 0, -0.04, 0.12), at(pass, 0, 0, PZ)); room.top(5.06, 5.46, 0.12);
   const bin = mkTrash(), trash = bin.g; trash.userData.onSkin = bin.onSkin; skin(trash, 'trash', { h: 0.5 }); trash.position.set(2.1, 0, PZ); scene.add(trash);
   if (D.id === 'book') trash.visible = false;
 
@@ -237,7 +214,7 @@ export function createShopScene(canvas, D) {
   let t = 0, lastDeco = -1;
   function sync(S, V, dt) {
     t += dt;
-    const dl = C.lv(S, 'deco'); if (dl !== lastDeco) { lastDeco = dl; for (const [l, g] of decos) g.visible = dl >= l; }
+    const dl = C.lv(S, 'deco'); if (dl !== lastDeco) { lastDeco = dl; room.level(dl); }
     const DR = V.drags || [], held = new Set(DR.map((d) => d.src));
     for (const z of zones.values()) z.used = false;
     const live = new Set();
@@ -320,7 +297,7 @@ export function createShopScene(canvas, D) {
       c.g.position.copy(c.p);
       if (d.holding) { c.g.position.x += Math.sin(t * 9) * 0.02; c.g.position.z += Math.sin(t * 9) * 0.16; c.g.position.y = 0.32; c.g.rotation.set(0, 0, 0); } else c.g.rotation.set(Math.sin(t * 4) * 0.05, 0, Math.sin(t * 3) * 0.05);
     }
-    const p = C.dayProgress(S); skyMat.color.set(p < 0.15 ? 0xffd9a8 : p < 0.7 ? 0x9fd4ff : p < 0.88 ? 0xff9e6b : 0x4a4a8a);
+    room.tick(C.dayProgress(S));
   }
   // ---------- 当たり判定 ----------
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.65), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), v3 = new THREE.Vector3();
