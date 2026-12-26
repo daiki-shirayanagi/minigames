@@ -153,12 +153,12 @@ const D = {
       const w = trays(S), n = w.filter(Boolean).length;
       v.push({ id: 'wagon', k: 'wagon:' + w.map((b) => b?.k || '').join('.') + ':' + nextTray(S), x: 1.6, z: 0.72, src: n > 0, drop: [0.95, 1.05, 0.85], label: `${n}/${T.wagon}`, steam: w.some((b) => b?.hot > 0) });
     }
-    v.push({ id: 'board', k: st.board.on ? (st.board.k >= 1 ? 'board:2' : 'board:1') : 'board:0', x: -1.45, z: 1.65, s: 1.1, src: st.board.on && st.board.k >= 1, drop: [1.15, 0.6, 0.95], bar: st.board.on && st.board.k < 1 ? st.board.k : null, squash: st.board.on ? st.board.k : 0 });
-    if (!has(S, 'mixer')) v.push({ id: 'pin', k: 'pin', x: -1.45, z: 2.2, s: 1, src: true });
+    v.push({ id: 'board', k: st.board.on ? (st.board.k >= 1 ? 'board:2' : 'board:1') : 'board:0', x: -1.45, z: FRONT, s: 1.1, src: st.board.on && st.board.k >= 1, drop: [1.15, 0.6, 0.95], bar: st.board.on && st.board.k < 1 ? st.board.k : null, squash: st.board.on ? st.board.k : 0 });
+    if (!has(S, 'mixer')) v.push({ id: 'pin', k: 'pin', x: -1.45, z: FRONT + 0.54, s: 1, src: true });
     const n = nProof(S);
     for (let i = 0; i < n; i++) {
       const p = st.proof[i], r = Math.min(1, p.t / T.rise);
-      v.push({ id: 'proof:' + i, k: 'basket', x: -0.55 + (i + 0.5) * (2.75 / n), z: 1.65, s: n > 3 ? 0.95 : 1.15, src: p.on, drop: [2.7 / n, 0.6, 0.95], bar: p.on && r < 1 ? r : null, tag: over(S, p) ? 'しぼんだ' : p.on && r >= 1 ? 'ふくらんだ' : '', in: p.on ? 'risen:' + p.k : null, inS: over(S, p) ? 0.6 : 0.62 + 0.5 * r });
+      v.push({ id: 'proof:' + i, k: 'basket', x: -0.55 + (i + 0.5) * (2.75 / n), z: FRONT, s: n > 3 ? 0.95 : 1.15, src: p.on, drop: [2.7 / n, 0.6, 0.95], bar: p.on && r < 1 ? r : null, tag: over(S, p) ? 'しぼんだ' : p.on && r >= 1 ? 'ふくらんだ' : '', in: p.on ? 'risen:' + p.k : null, inS: over(S, p) ? 0.6 : 0.62 + 0.5 * r });
     }
     return v;
   },
@@ -192,6 +192,7 @@ const D = {
     return null;
   },
 };
+const FRONT = 2.12; // こね台とかごの奥行き。窯の前に出る焼けたパン（z 1.5 まで）を指でつかめるよう、間をあける
 const NAME = { flour: '小麦粉', an: 'あん', butter: 'バター', cookie: 'クッキー生地' };
 const rackX = (S, k) => { const m = kinds(S); return -2.05 + (m.indexOf(k) + 0.5) * (3.7 / m.length); };
 const left = (c) => { const l = [...c.want]; for (const x of [...c.got, ...c.coming]) { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); } return l; };
