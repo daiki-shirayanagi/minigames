@@ -63,10 +63,10 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="caravan" class:tap={waiting} onclick={next}>
   <header><b>第{trip.chapter + 1}章</b> {ch.title}</header>
-  <div class="view">
+  <div class="view" class:tall={phase === 'game' && trip.play?.odds?.length > 3}>
     {#if phase === 'game'}
       <div class="dim"><Scene scene={ch.scene} {stars} /></div>
-      <div class="over"><MiniGame kind={square.game} hard={!!square.goal} {credits} bet={trip.bet} pay={trip.pay} {sfx} {onend} /></div>
+      <div class="over"><MiniGame kind={square.game} play={trip.play} {credits} bet={trip.bet} pay={trip.pay} {sfx} {onend} /></div>
     {:else if phase === 'story'}
       <Scene scene={ch.scene} {stars} walking={!gem} {gem} />
     {:else}
@@ -84,9 +84,9 @@
     {/if}
   </div>
   <footer>
-    {#if phase === 'game'}<strong>{game.name}{#if game.coin}<em>メダルを使う</em>{/if}</strong><p>{game.rule}</p>
+    {#if phase === 'game'}<strong>{game.name}{#if game.coin}<em>メダルを使う</em>{/if}{#if trip.play?.label}<em class="lv{trip.play.level}">{trip.play.label}</em>{/if}</strong><p>{game.rule}</p>
     {:else}<p class="say" aria-live="polite">{text}</p>
-      {#if phase === 'event'}<strong>▶ {game.name}</strong>{/if}
+      {#if phase === 'event'}<strong>▶ {game.name}{#if trip.play?.label}<em class="lv{trip.play.level}">{trip.play.label}</em>{/if}</strong>{/if}
     {/if}
     {#if waiting}<button class="next" aria-label="次へ">▼</button>{/if}
   </footer>
@@ -101,8 +101,10 @@
   @keyframes open { from { transform: translateX(-50%) scaleY(.05); opacity: 0; } }
   .tap { cursor: pointer; }
   header { padding: 3px 12px; background: linear-gradient(90deg, #a8125f, #4d1033); font-weight: 800; font-size: var(--fs-sm); color: #ffe9a3; }
-  em { margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: #00c45a; color: #04240f; font-style: normal; font-size: 11px; font-weight: 900; }
+  em { display: inline-block; white-space: nowrap; margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: #00c45a; color: #04240f; font-style: normal; font-size: 11px; font-weight: 900; }
+  .lv1 { background: #8fd3ff; } .lv2 { background: #ffb52e; } .lv3 { background: #ff4d6a; color: #fff; }
   .view { position: relative; flex: 0 1 auto; min-height: 0; aspect-ratio: 360 / 200; overflow: hidden; }
+  .tall { aspect-ratio: 360 / 236; } /* らくだ4頭が入る高さ */
   .dim { position: absolute; inset: 0; filter: brightness(.38); }
   .over { position: absolute; inset: 0; }
   footer { position: relative; min-height: 74px; padding: 8px 34px 8px 14px; display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: var(--fs-sm); line-height: 1.5; }
