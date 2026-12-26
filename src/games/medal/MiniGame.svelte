@@ -4,7 +4,8 @@
   import { onMount } from 'svelte';
   import { CAMELS, STAKES, pick } from './story.js';
 
-  let { kind, hard = false, credits, bet, pay, sfx, onend } = $props();
+  // play: 今回の難しさと倍率（story.js の pickPlay）。月の門では null
+  let { kind, play, credits, bet, pay, sfx, onend } = $props();
 
   let left = $state(0), leftMax = $state(1);  // 残り時間（秒）
   let onTimeout = null, ended = $state(false);
@@ -24,24 +25,27 @@
   }
 
   // ---------- 水がめ当て ----------
-  let slots = $state([0, 1, 2]);     // slots[かめ] = 今いる場所
+  // play はゲームの途中で変わらない（以下も同じ）
+  // svelte-ignore state_referenced_locally
+  const jars = [...Array(play?.jars ?? 0).keys()];
+  let slots = $state([...jars]);     // slots[かめ] = 今いる場所
   let lifted = $state(null), swapMs = $state(300), cupsReady = $state(false);
-  const prize = Math.floor(Math.random() * 3);
+  const prize = Math.floor(Math.random() * jars.length);
   async function runCups() {
-    swapMs = hard ? 270 : 370;
+    swapMs = play.ms;
     await wait(300); lifted = 'prize'; note = 'ここに宝石が入っている…';
     await wait(1100); lifted = null; note = '目で追って！';
     await wait(450);
-    for (let i = 0, last = -1; i < (hard ? 8 : 5); i++) {
-      let keep; do keep = Math.floor(Math.random() * 3); while (keep === last);
-      last = keep;
-      const [a, b] = [0, 1, 2].filter((c) => slots[c] !== keep);
+    for (let i = 0, last = ''; i < play.swaps; i++) {
+      let a, b; // 同じ組を続けて入れかえない
+      do { a = Math.floor(Math.random() * jars.length); b = Math.floor(Math.random() * jars.length); } while (a >= b || last === `${a}${b}`);
+      last = `${a}${b}`;
       [slots[a], slots[b]] = [slots[b], slots[a]];
       sfx.tick();
       await wait(swapMs + 60);
     }
     note = '宝石はどのかめ？'; cupsReady = true;
-    limit(10, () => finish({ clear: false }, '時間切れ…'));
+    limit(play.sec, () => finish({ clear: false }, '時間切れ…'));
   }
   async function choose(c) {
     if (!cupsReady) return;
@@ -53,11 +57,7 @@
 
   // ---------- 月の門 ----------
   let needle = $state(0), tries = $state(2), frozen = $state(false);
-  // hard はゲームの途中で変わらない
-  // svelte-ignore state_referenced_locally
-  const zone = hard ? 0.11 : 0.15, core = 0.035; // 中心からの幅（全体を 1 とした片側）
-  // svelte-ignore state_referenced_locally
-  const speed = hard ? 3.6 : 2.9;
+  const zone = 0.11, core = 0.035, speed = 3.6; // zone, core: 中心からの幅（全体を 1 とした片側）
   let t0 = 0;
   const needleAt = (t) => 0.5 + 0.48 * Math.sin(((t - t0) / 1000) * speed);
   function runStop() {
@@ -76,13 +76,13 @@
   }
 
   // ---------- ランプみがき ----------
-  let rubs = $state(0);
+  let rubs = $state(0), hits = $state(0); // ゲージの量 / 押した回数
   // svelte-ignore state_referenced_locally
-  const rubGoal = hard ? 26 : 20;
-  function runRub() { note = 'ランプを連打！'; limit(6, () => finish({ clear: false }, '精霊はまだねむっている…')); }
+  const rubGoal = play?.goal;
+  function runRub() { note = 'ランプを連打！'; limit(play.sec, () => finish({ clear: false }, '精霊はまだねむっている…')); }
   function rub() {
     if (ended) return;
-    rubs++; sfx.tick();
+    rubs++; hits++; sfx.tick();
     if (rubs >= rubGoal) finish({ clear: true, great: left > leftMax * 0.5 }, left > leftMax * 0.5 ? 'あっという間に精霊が飛び出した！' : '精霊があらわれた！', 1500);
   }
 
@@ -94,26 +94,30 @@
   function pickStake(n) { stakeN = n; sfx.clink(); }
 
   // ---------- らくだレース ----------
-  let pos = $state([0, 0, 0]), myCamel = $state(-1), racing = $state(false);
+  // svelte-ignore state_referenced_locally
+  const camels = (play?.odds ?? []).map((odds, i) => ({ ...CAMELS[i], odds, w: play.w[i] }));
+  let pos = $state(camels.map(() => 0)), myCamel = $state(-1), racing = $state(false);
   async function race(i) {
     if (busy || !bet(stakeN)) return;
-    busy = true; stopLimit(); myCamel = i; racing = true; note = `${CAMELS[i].name}、がんばれ！`;
-    const win = pick(CAMELS), N = 9;
+    busy = true; stopLimit(); myCamel = i; racing = true; note = `${camels[i].name}、がんばれ！`;
+    const win = pick(camels), N = 9;
     for (let s = 1; s <= N; s++) {
       // 途中は抜きつ抜かれつ。最後だけ1着を決めた通りにする
       pos = pos.map((p, k) => (s === N ? (k === win ? 1 : Math.max(p, 0.8 + Math.random() * 0.13)) : Math.max(p, Math.min(0.9, (s / N) * (0.72 + Math.random() * 0.4)))));
       sfx.hop(s);
       await wait(420);
     }
-    const ok = win === i, got = ok ? stakeN * CAMELS[i].odds : 0;
+    const ok = win === i, got = ok ? stakeN * camels[i].odds : 0;
     pay(got);
-    finish({ clear: ok, great: ok && CAMELS[i].odds === 4 }, ok ? `1着！ +${got} 枚` : `1着は${CAMELS[win].name}…`, 1500);
+    finish({ clear: ok, great: ok && i === camels.length - 1 }, ok ? `1着！ +${got} 枚` : `1着は${camels[win].name}…`, 1500);
   }
 
   // ---------- 盗賊のカード ----------
   const RANK = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-  const first = () => 6 + Math.floor(Math.random() * 3);
-  let card = $state(first()), next = $state(0), streak = $state(0), asking = $state(false);
+  const first = () => play.from + Math.floor(Math.random() * (play.to - play.from + 1));
+  const raised = (n) => Math.floor(n * play.rate); // 次に当たった時の枚数
+  // svelte-ignore state_referenced_locally
+  let card = $state(kind === 'cards' ? first() : 0), next = $state(0), streak = $state(0), asking = $state(false);
   async function guess(high) {
     if (busy) return;
     if (!pot) { if (!bet(stakeN)) return; pot = stakeN; }
@@ -122,12 +126,12 @@
     await wait(350); next = n; sfx.reveal();
     await wait(800);
     if (n > card !== high) { pay(0); return finish({ clear: false }, 'カードにきらわれた…'); }
-    pot *= 2; streak++;
-    if (streak >= 3) { pay(pot); return finish({ clear: true, great: true }, `3連勝！ +${pot} 枚`, 1500); }
+    pot = raised(pot); streak++;
+    if (streak >= play.wins) { pay(pot); return finish({ clear: true, great: streak >= 3 }, `${streak}連勝！ +${pot} 枚`, 1500); }
     sfx.hop(streak); note = `当たり！ 今やめれば ${pot} 枚`; asking = true; busy = false;
     limit(15, takePot);
   }
-  function again() { asking = false; next = 0; card = first(); note = `成功すれば ${pot * 2} 枚`; limit(15, takePot); }
+  function again() { asking = false; next = 0; card = first(); note = `成功すれば ${raised(pot)} 枚`; limit(15, takePot); }
   function takePot() { if (ended) return; busy = true; asking = false; pay(pot); finish({ clear: true }, `+${pot} 枚`); }
 
   onMount(() => {
@@ -137,6 +141,7 @@
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
       if (kind === 'stop' && !frozen && !ended) needle = needleAt(now);
+      if (play?.fade && !ended) rubs = Math.max(0, rubs - play.fade * dt);
       if (onTimeout && (left -= dt) <= 0) { const f = onTimeout; stopLimit(); f(); }
     };
     raf = requestAnimationFrame(tick);
@@ -144,13 +149,13 @@
   });
 </script>
 
-<div class="mini" class:tight={kind === 'race' || kind === 'cards'}>
+<div class="mini" class:tight={kind === 'race' || kind === 'cards'} class:four={camels.length > 3}>
   <div class="time"><i style:transform="scaleX({left / leftMax})"></i></div>
   <p class="note" role="status">{note}</p>
 
   {#if kind === 'cups'}
-    <div class="cups">
-      {#each [0, 1, 2] as c}
+    <div class="cups" style:--n={jars.length}>
+      {#each jars as c}
         <button class="cup" class:up={lifted === c || lifted === 'all' || (lifted === 'prize' && c === prize)} disabled={!cupsReady}
           style="--at:{slots[c]}; --ms:{swapMs}ms" onclick={() => choose(c)} aria-label="左から{slots[c] + 1}番目の水がめ">
           {#if c === prize && lifted !== null}<span class="ruby">💎</span>{/if}
@@ -166,8 +171,8 @@
     <button class="act" disabled={frozen} onpointerdown={stopNeedle} onclick={stopNeedle}>止める</button>
   {:else if kind === 'rub'}
     <button class="lamp" onpointerdown={rub} onclick={(e) => e.detail === 0 && rub()} aria-label="ランプをみがく">
-      {#key rubs}
-        <svg viewBox="0 0 160 90" class:rubbed={rubs > 0}>
+      {#key hits}
+        <svg viewBox="0 0 160 90" class:rubbed={hits > 0}>
           <path d="M34 40q-26-10-26 10t34 14M42 44q38-22 76 0q14-14 34-18q-8 30-38 36q-12 14-34 14T46 62q-10-8-4-18z" fill="#f0be4a" stroke="#8a4f10" stroke-width="3" fill-rule="evenodd" />
           <path d="M60 34q20-16 40 0z" fill="#ff2f55" stroke="#8a4f10" stroke-width="3" /><circle cx="80" cy="20" r="5" fill="#f0be4a" /><path d="M58 78h44l6 8H52z" fill="#f0be4a" stroke="#8a4f10" stroke-width="3" />
         </svg>
@@ -178,7 +183,7 @@
   {:else}
     {#if kind === 'race'}
       <div class="race">
-        {#each CAMELS as c, i}
+        {#each camels as c, i}
           <button class="lane" class:mine={myCamel === i} style="--c:{c.color}" disabled={busy || !canPlay} onclick={() => race(i)}>
             <span class="who">{c.name}<b>×{c.odds}</b></span>
             <span class="course"><span class="runner" class:run={racing && !ended} style:left="{pos[i] * 100}%"><span>🐪</span></span></span>
@@ -193,7 +198,7 @@
       <div class="row">
         {#if asking}
           <button class="act" onclick={takePot}>やめて {pot} 枚もらう</button>
-          <button class="act alt" onclick={again}>もう1回（{pot * 2} 枚）</button>
+          <button class="act alt" onclick={again}>もう1回（{raised(pot)} 枚）</button>
         {:else}
           <button class="act" disabled={busy || !canPlay} onclick={() => guess(true)}>▲ 上</button>
           <button class="act alt" disabled={busy || !canPlay} onclick={() => guess(false)}>▼ 下</button>
@@ -216,6 +221,13 @@
   .tight .stakes button { min-height: 34px; }
   .tight .lane { min-height: 34px; }
   .tight .course { height: 28px; }
+  /* 横持ちのスマホで、らくだ4頭と賭ける枚数を1画面に収める */
+  @media (orientation: landscape) and (max-height: 560px) {
+    .four, .four .race { gap: 3px; }
+    .tight.four .lane { min-height: 29px; }
+    .tight.four .course { height: 25px; }
+    .tight.four .stakes button { min-height: 32px; }
+  }
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
   button:disabled { cursor: default; }
   button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
@@ -231,8 +243,8 @@
   .stakes .on { box-shadow: 0 0 0 3px #ffd23f; }
   .stakes button:disabled { opacity: .35; }
 
-  .cups { position: relative; width: 270px; height: 118px; }
-  .cup { position: absolute; left: 0; bottom: 0; width: 90px; height: 92px; padding: 0 9px; transform: translateX(calc(var(--at) * 90px)); transition: transform var(--ms) ease-in-out; }
+  .cups { --w: min(90px, 310px / var(--n)); position: relative; width: calc(var(--w) * var(--n)); height: 118px; }
+  .cup { position: absolute; left: 0; bottom: 0; width: var(--w); height: 92px; padding: 0 calc(var(--w) * .07); transform: translateX(calc(var(--at) * var(--w))); transition: transform var(--ms) ease-in-out; }
   .cup svg { position: relative; width: 100%; height: 100%; transition: transform .3s; }
   .cup.up svg { transform: translateY(-34px) rotate(-8deg); }
   .cup:not(:disabled):hover svg { filter: brightness(1.2); }

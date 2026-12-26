@@ -17,10 +17,62 @@ export const GAMES = {
 };
 export const STAKES = [5, 10, 20];
 export const CAMELS = [
-  { name: 'クー', color: '#ffb400', odds: 2, w: 45 },
-  { name: 'サハル', color: '#ff2f9a', odds: 3, w: 32 },
-  { name: 'ドゥー', color: '#13b5b1', odds: 4, w: 23 },
+  { name: 'クー', color: '#ffb400' },
+  { name: 'サハル', color: '#ff2f9a' },
+  { name: 'ドゥー', color: '#13b5b1' },
+  { name: 'ジン', color: '#8f6bff' },
 ];
+
+// ミニゲームの難しさ。遊ぶたびに変わり、吐き出し率が低い時はやさしく、高い時はむずかしくなりやすい（balance.js の tilt）。
+// 月の門（stop）はゴールだけで遊び、難しさは変えない
+const LEVELS = [
+  { name: 'やさしい', w: 25, g: 1, coins: 3 }, // coins: クリアした時に左の台へ足すメダル。むずかしいほど多い
+  { name: 'ふつう', w: 40, coins: 4 },
+  { name: 'むずかしい', w: 25, g: -0.5, coins: 6 },
+  { name: '激ムズ', w: 10, g: -1, coins: 8 },
+];
+// 難しさごとの遊び方。同じ難しさに複数ある時は、どれかひとつになる。label: 画面に出す、ふだんとの違い
+//   cups  jars 水がめの数 / swaps 入れかえる回数 / ms 1回の速さ / sec 選ぶ時間
+//   rub   goal みがく回数 / sec 制限時間 / fade 1秒ごとにゲージが減る回数
+//   race  odds 倍率 / w 勝ちやすさ
+//   cards from, to 最初のカードの範囲 / rate 当たるごとの倍率 / wins 続けられる回数
+const cups = { jars: 3, swaps: 5, ms: 370, sec: 10 }, rub = { goal: 20, sec: 6, fade: 0 };
+const race = { odds: [2, 3, 4], w: [45, 32, 23] }, four = { odds: [2, 3, 4, 6], w: [38, 27, 20, 15] };
+const cards = { from: 6, to: 8, rate: 2, wins: 3 };
+const VARIANTS = {
+  cups: [
+    [{ ...cups, swaps: 4, ms: 460, label: 'ゆっくり' }],
+    [cups],
+    [{ ...cups, swaps: 6, ms: 270, label: 'スピードアップ' }, { ...cups, jars: 4, label: '水がめ4つ' }, { ...cups, swaps: 6, ms: 330, sec: 3, label: '時間が短い' }],
+    [{ ...cups, jars: 4, swaps: 8, ms: 270, label: '水がめ4つ・スピードアップ' }, { ...cups, jars: 5, swaps: 7, ms: 320, label: '水がめ5つ' }],
+  ],
+  rub: [
+    [{ ...rub, goal: 15, label: 'よごれが少ない' }],
+    [rub],
+    [{ ...rub, sec: 4.5, label: '時間が短い' }, { ...rub, goal: 27, label: 'がんこなよごれ' }, { ...rub, fade: 1.3, label: 'すぐくもるランプ' }],
+    [{ ...rub, goal: 27, sec: 5, label: 'がんこなよごれ・時間が短い' }, { ...rub, sec: 4.5, fade: 1.3, label: 'すぐくもるランプ・時間が短い' }],
+  ],
+  race: [
+    [{ ...race, odds: [2, 4, 6], label: '倍率アップ' }, { ...race, odds: [3, 4, 5], label: '倍率アップ' }],
+    [race],
+    [{ ...four, label: '4頭で勝負' }, { ...race, odds: [2, 2, 3], label: '倍率ダウン' }],
+    [{ ...four, odds: [2, 2, 3, 5], label: '4頭で勝負・倍率ダウン' }],
+  ],
+  cards: [
+    [{ ...cards, from: 4, to: 10, label: '読みやすいカード' }, { ...cards, rate: 2.5, wins: 2, label: '倍率アップ' }],
+    [cards],
+    [{ ...cards, from: 7, to: 7, label: '必ず7から' }, { ...cards, rate: 1.5, label: '倍率ダウン' }],
+    [{ ...cards, from: 7, to: 7, rate: 1.5, label: '必ず7から・倍率ダウン' }],
+  ],
+};
+// 今回の遊び方を決める。ゴールは1段むずかしくする
+export function pickPlay(sq, luck = 0, rng = Math.random) {
+  if (!VARIANTS[sq.game]) return null;
+  const level = Math.min(LEVELS.length - 1, pick(tilt(LEVELS, luck), rng) + (sq.goal ? 1 : 0));
+  const list = VARIANTS[sq.game][level], v = list[Math.floor(rng() * list.length)];
+  // メダルを賭けるゲームは腕前で決まらないので、難しさの名前は出さず、違いだけを出す
+  return { ...v, level, label: [!GAMES[sq.game].coin && LEVELS[level].name, v.label].filter(Boolean).join('・') };
+}
 
 export const CHAPTERS = [
   {
@@ -69,14 +121,14 @@ export const CHAPTERS = [
       { coins: 5, text: 'やしの実を割ったら、メダルが出てきた' },
       { game: 'race', text: '水辺まで競走だと、旅の少年が言い出した' },
       { push: 1, text: '丸木舟で、滝をすべり降りる！' },
-      { game: 'stop', text: '月あかりの橋。光に合わせて渡ろう' },
+      { game: 'cups', text: '橋のたもとの水売りが、水がめの中を当ててみろと言う' },
       { coins: 5, text: '旅の楽団と歌って、おひねりをもらった' },
       { jewels: 1, text: '貝がらを開けると、宝石が入っていた' },
       { game: 'cards', text: '木かげで、あやしい男がカードを切っている' },
       { coins: 6, text: '釣り人を手伝って、分け前をもらった' },
       { dice: 1, text: '水面に浮かぶ、ふしぎなさいころを拾った' },
       { push: 1, text: 'クーが水音に気づいて走り出した！' },
-      { game: 'cups', text: '泉の番人が、三つの水がめを並べた' },
+      { game: 'cups', text: '泉の番人が、水がめをずらりと並べた' },
       { coins: 5, text: '水草の間に、メダルが沈んでいた' },
       { jewels: 1, text: 'ほたるの群れが、宝石の場所を教えてくれた' },
       { game: 'rub', text: 'こけむしたランプが、水辺で光っている' },
@@ -98,7 +150,7 @@ export const CHAPTERS = [
       { game: 'cards', text: '見張りの盗賊が、カードで勝負しろと言う' },
       { dice: 1, text: '盗賊のポケットから、さいころが落ちた' },
       { coins: 5, text: '落とし穴！ 底に誰かのへそくりがあった' },
-      { game: 'stop', text: '仕掛けとびらだ。光がそろう時に開くらしい' },
+      { game: 'cups', text: '仕掛けとびらの前に、水がめが並ぶ。鍵の宝石はどれかの中' },
       { push: 1, text: 'トロッコが動き出した！ つかまれ！' },
       { jewels: 1, text: '盗賊の荷車から宝石がこぼれている' },
       { game: 'rub', text: 'ザフィがランプの中でねてしまった。起こそう' },
@@ -110,7 +162,7 @@ export const CHAPTERS = [
       { game: 'race', text: '盗賊たちの、らくだレースにまぎれこんだ' },
       { dice: 1, text: '見張りがいねむり。さいころを借りていこう' },
       { push: 1, text: 'つり橋が切れる！ 飛びこえろ！' },
-      { game: 'cups', text: 'かくれ家の番人が、水がめを三つ並べて待っていた' },
+      { game: 'cups', text: 'かくれ家の番人が、水がめを並べて待っていた' },
       { coins: 6, text: '盗賊のねこを、木から下ろしてあげた' },
       { jewels: 1, text: '秘密の宝物庫を見つけた' },
       { coins: 15, text: 'ガラムの部屋の前に、メダルが積んである' },
@@ -128,7 +180,7 @@ export const CHAPTERS = [
       { text: '雲のきざはし' },
       { jewels: 1, text: '雲をちぎると、中から宝石が出てきた' },
       { dice: 1, text: '雷さまが、さいころを落としていった' },
-      { game: 'stop', text: '空とぶじゅうたんに、うまく飛び乗ろう' },
+      { game: 'cards', text: '雲の関所の番人が、カードで勝てば通すと言う' },
       { coins: 6, text: '雲の郵便屋を手伝って、お礼をもらった' },
       { push: 1, text: 'ほうき星のしっぽに、つかまった！' },
       { coins: 8, text: '雲の上の茶屋で、福引きに当たった' },
@@ -178,7 +230,8 @@ export function pick(list, rng = Math.random) {
 // さいころを振った結果。p はまだ変えない（途中で閉じても、次に同じ所から振り直せるように）
 export function planTrip(p, luck = 0, rng = Math.random) {
   const { step } = DICE[pick(tilt(DICE, luck), rng)], to = Math.min(LAST, p.pos + step);
-  return { chapter: p.chapter, from: p.pos, to, step, square: CHAPTERS[p.chapter].squares[to], intro: !p.seen };
+  const square = CHAPTERS[p.chapter].squares[to];
+  return { chapter: p.chapter, from: p.pos, to, step, square, play: pickPlay(square, luck, rng), intro: !p.seen };
 }
 
 export const noSupply = () => ({ jewels: 0, coins: 0, bigs: [] });
@@ -204,7 +257,7 @@ export function settleTrip(p, trip, r = {}) {
   if (sq.game) {
     if (!r.clear) { out.title = r.skip ? '先を急いだ' : 'ざんねん…'; return out; }
     out.title = r.great ? '大成功!' : 'クリア!'; out.big = !!r.great;
-    out.supply = { jewels: 1, coins: 4, bigs: r.great ? ['any'] : [] };
+    out.supply = { jewels: 1, coins: LEVELS[trip.play.level].coins, bigs: r.great ? ['any'] : [] };
     out.sub = r.great ? `ビッグジュエル出現 ／ ${supplyText(out.supply)}` : supplyText(out.supply);
   } else if (sq.jewels) {
     out.supply = { jewels: sq.jewels, coins: 3, bigs: [] };
