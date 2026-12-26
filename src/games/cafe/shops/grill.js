@@ -156,7 +156,7 @@ const D = {
     const rd = st.pan.map((p, i) => [p, i]).filter(([p]) => ready(p)).sort((a, b) => b[0].c - a[0].c);
     for (const [p, i] of rd) if (need.includes(p.k) || rd.length > 1) { const a = plate('pan:' + i); if (a) return a; }
     if (need.includes('stew')) { if (st.pot.n > 0) { const a = plate('pot'); if (a) return a; } }
-    if (has(S, 'stew') && !st.pot.n && !st.pot.t) return { from: 'meat', to: 'pot' };
+    if (has(S, 'stew') && (!S.practice || need.includes('stew')) && !st.pot.n && !st.pot.t) return { from: 'meat', to: 'pot' };
     for (const [p, i] of rd) if (p.hi) return { tap: 'knob:' + i };
     for (const p of st.pan) if (p.k) { const i = need.indexOf(p.k); if (i >= 0) need.splice(i, 1); }
     const k = need.find((x) => COOK[x]), e = st.pan.findIndex((p, i) => i < nPan(S) && !p.k);

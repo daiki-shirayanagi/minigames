@@ -268,3 +268,13 @@
 @keyframes cf-hotp { to { transform: translate(-50%, -115%); } }
 @keyframes cf-plin { from { opacity: 0; transform: translateX(-20px); } }
 .cafe .top .clock > span { white-space: nowrap; }
+/* 練習モード */
+.cafe .pnote { display: block; font-size: 11px; opacity: .9; }
+.cafe .drills { display: flex; gap: 6px; overflow-x: auto; flex: none; scrollbar-width: none; }
+.cafe .drills button { flex: none; border: 0; border-radius: 999px; padding: 8px 12px; background: #fff3dc; color: var(--ink); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.cafe .drills button.on { background: #2f7d5b; color: #fff; }
+.cafe .ptell { cursor: default; }
+.cafe .ptell .gt { white-space: normal; text-align: center; flex: 1; }
+.cafe .pfoot { flex: 1; font-size: 13px; padding: 6px 4px; }
+.cafe .morning .prac { flex: .9; }
+.cafe .morning .foot .btn { padding-inline: 6px; white-space: nowrap; }

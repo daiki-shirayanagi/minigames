@@ -12,11 +12,15 @@
   import { CAST } from './people.js';
   import Person from './Person.svelte';
   import Bar from './Bar.svelte';
+  import PracticeBar from './PracticeBar.svelte';
+  import PracticeFoot from './PracticeFoot.svelte';
+  import { tell } from './practice.js';
 
   let { S, day, goal, ui, stop = false } = $props();
   const { audio, say } = ui;
   const D = DEFS[S.id], yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
   let how = $state(!S.seenHow), card = $state(null), hint = $state(null);
+  let text = $state(''); // 練習のお手本の文
   let fx = $state([]), drags = $state([]);
   let root, stageEl = $state(), canvas = $state(), scene = $state.raw(null), frame = $state(0);
   let now = 0, lastAct = 0, sndAt = 0;
@@ -64,6 +68,7 @@
   let fxId = 0;
   function addFx(cid, text, kind) { const id = ++fxId; fx = [...fx, { id, cid, text, kind }]; setTimeout(() => (fx = fx.filter((f) => f.id !== id)), 1500); }
   function emit(e, x) {
+    if (e === 'pay' && S.practice) { const h = S.cust.find((c) => c.id === x.cid)?.hearts; addFx(x.cid, h != null ? '♥'.repeat(h) || 'うーん…' : 'できた！', 'tip'); ui.practice.done(h); audio.play('pay'); return; }
     if (e === 'pay') { const c = S.cust.find((c) => c.id === x.cid); addFx(x.cid, (c?.hearts != null ? '♥'.repeat(c.hearts) + ' ' : '') + '+' + yen(x.amount), x.tip > 0 ? 'tip' : ''); audio.play('pay'); return; }
     if (e === 'open') { say('開店！ いらっしゃいませ'); audio.play('arrive'); return; }
     if (e === 'angry') addFx(x, '帰っちゃった…', 'bad');
@@ -89,7 +94,9 @@
         // はじめの3人までと、手が止まったとき: つぎの操作を指で見せる
         if ((hintT -= dt) <= 0) {
           hintT = 0.3;
-          const a = !drags.length && now - lastAct > (S.served < 3 ? 0.8 : 14) ? D.advise(S) : null;
+          const guide = S.practice && ui.practice.guide, adv = guide ? D.advise(S) : null;
+          if (S.practice) text = guide ? tell(S, adv) : '';
+          const a = drags.length ? null : S.practice ? adv : now - lastAct > (S.served < 3 ? 0.8 : 14) ? D.advise(S) : null;
           const key = a && (a.tap || a.from + a.to);
           if (!a) hint = null;
           else if (hint?.key !== key) {
@@ -112,9 +119,10 @@
     if (!canvas || !stageEl) return;
     const sc = createShopScene(canvas, D), fit = () => sc.resize(stageEl.clientWidth, stageEl.clientHeight);
     fit(); const ro = new ResizeObserver(fit); ro.observe(stageEl); scene = sc;
-    const files = { bakery: ['bread_shoku', 'bread_anpan', 'bread_croi', 'bread_melon'], grill: ['dish_hamb', 'dish_omu', 'dish_napo', 'bread_anpan'] }[S.id];
+    // S は読まない: 練習のやり直しで S が替わっても、3D を作り直さないように
+    const files = { bakery: ['bread_shoku', 'bread_anpan', 'bread_croi', 'bread_melon'], grill: ['dish_hamb', 'dish_omu', 'dish_napo', 'bread_anpan'] }[D.id];
     // 注文の絵は、モデルが読めてから作る（読めるまでは文字）
-    if (files && !untrack(() => icon(Object.keys(S.id === 'grill' ? GM : BM)[0]))) loadFiles(files).then(() => shopIcons(KEYS)).then((x) => Object.assign(ICONS, x), () => {});
+    if (files && !untrack(() => icon(Object.keys(D.id === 'grill' ? GM : BM)[0]))) loadFiles(files).then(() => shopIcons(KEYS)).then((x) => Object.assign(ICONS, x), () => {});
     return () => { ro.disconnect(); sc.destroy(); scene = null; };
   });
   const nameOf = (k) => (S.id === 'grill' ? GM : BM)[k].name;
@@ -126,7 +134,7 @@
 
 <div class="shop mini" bind:this={root} class:dragging={drags.some((d) => d.moved)}>
   <div class="col">
-    <Bar {S} {day} {goal} {ui} time={C.clockText(S)} p={C.dayProgress(S)}><span class="pk">{SHOP_OF[S.id].icon}</span></Bar>
+    {#if S.practice}<PracticeBar {S} {ui} {text} />{:else}<Bar {S} {day} {goal} {ui} time={C.clockText(S)} p={C.dayProgress(S)}><span class="pk">{SHOP_OF[S.id].icon}</span></Bar>{/if}
     <div class="stage" bind:this={stageEl} role="application" aria-label={D.name} onpointerdown={stageDown}>
       <canvas bind:this={canvas}></canvas>
       {#if scene && frame >= 0}
@@ -172,8 +180,10 @@
       {#if C.has(S, 'staff')}<div class="crew"><span class="sf" class:busy={S.fly.length > 0}><Person look={CAST[worker.look].look} mood="happy" size={30} /></span></div>{/if}
     </div>
     <div class="foot">
-      <button class="btn shopbtn" class:glow={canBuy} onclick={ui.grow}>🛒 お店を育てる{#if canBuy}<span class="dot"></span>{/if}</button>
-      <button class="btn recbtn" onclick={() => (how = true)}>📖 やり方</button>
+      {#if S.practice}<PracticeFoot {ui} book={() => (how = true)} bookLabel="やり方" />{:else}
+        <button class="btn shopbtn" class:glow={canBuy} onclick={ui.grow}>🛒 お店を育てる{#if canBuy}<span class="dot"></span>{/if}</button>
+        <button class="btn recbtn" onclick={() => (how = true)}>📖 やり方</button>
+      {/if}
     </div>
   </div>
 
@@ -184,7 +194,8 @@
         <h2>{SHOP_OF[S.id].kind}のやり方</h2>
         <ol>{#each D.how as h}<li>{h}</li>{/each}</ol>
         <p class="think">💡 {D.think}</p>
-        <button class="btn go" onclick={closeHow}>営業する</button>
+        <button class="btn go" onclick={closeHow}>{S.practice ? '練習する' : '営業する'}</button>
+        {#if !S.practice}<button class="btn ghost" onclick={() => ui.startPractice()}>🔰 練習してみる</button>{/if}
       </div>
     </div>
   {/if}

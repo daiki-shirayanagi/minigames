@@ -388,9 +388,9 @@ export function tick(S, dt, emit = () => {}) {
   if (S.phase !== 'open') return;
   S.t += dt;
   const prep = S.clock < OPEN_MIN;
-  if (!S.finale && (S.served >= 3 || S.day > 1)) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / T.day);
+  if (!S.finale && !S.practice && (S.served >= 3 || S.day > 1)) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / T.day);
   if (prep && S.clock >= OPEN_MIN) emit('open');
-  updatePeak(S, emit);
+  if (!S.practice) updatePeak(S, emit);
   const st = S.st;
   const run = (o, k, done) => { if (o[k] > 0) { o[k] -= dt; if (o[k] <= 0) { o[k] = 0; done(); } } };
   S.slots.forEach((k, i) => { if (T.fresh[k] && S.fresh[i] > 0) { S.fresh[i] = Math.max(0, S.fresh[i] - dt); if (!S.fresh[i]) emit('stale', i); } });
@@ -428,7 +428,7 @@ export function tick(S, dt, emit = () => {}) {
 
   for (const c of S.cust) {
     if (c.leave) { c.leave -= dt; if (c.leave <= 0) c.gone = true; continue; }
-    if (!S.finale) c.pat -= dt;
+    if (!S.finale && !S.practice) c.pat -= dt;
     if (c.pat <= 0) {
       c.leave = 1.4; c.mood = 'angry'; c.coming = [];
       S.lost++; S.dayStats.lost++; S.rep = Math.max(0, S.rep - 1);
@@ -436,6 +436,7 @@ export function tick(S, dt, emit = () => {}) {
     }
   }
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
+  if (S.practice) return; // 練習中は、つぎのお客さんも閉店もない（practice.js）
   if (S.finale ? S.cust.length : S.clock < LAST_ORDER) {
     if (S.finale) return;
     const tutLimit = S.served < 1 ? 1 : S.served < 3 ? 2 : seats(S);
@@ -1163,7 +1164,7 @@ export function advise(S) {
     } else if (k === 'sand') { if (free && st.basket.bread > 0) a = { from: 'bread', to: 'slots' }; }
     if (a) return a;
   }
-  const g = st.grinder.dose < 1 ? grind() : null;
+  const g = st.grinder.dose < 1 && !S.practice ? grind() : null;
   if (g) return g;
   return null;
 }

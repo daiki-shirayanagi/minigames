@@ -94,18 +94,19 @@ export function tick(D, S, dt, emit = () => {}) {
   if (S.phase !== 'open') return;
   S.t += dt;
   const prep = S.clock < OPEN_MIN;
-  if (S.served >= 2 || S.days > 1) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / DAY);
+  if (!S.practice && (S.served >= 2 || S.days > 1)) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - OPEN_MIN) / DAY);
   if (prep && S.clock >= OPEN_MIN) emit('open');
-  fillNext(D, S);
+  if (!S.practice) fillNext(D, S);
   D.tick(S, dt, emit);
   for (const f of S.fly) { f.t += dt; if (f.t >= 0.9) { const c = S.cust.find((x) => x.id === f.cid && !x.leave); if (c) { D.deliver(S, c, f.k, emit); emit('staffServe', c.id); } } }
   if (S.fly.length) S.fly = S.fly.filter((f) => f.t < 0.9);
   for (const c of S.cust) {
     if (c.leave) { c.leave -= dt; if (c.leave <= 0) c.gone = true; continue; }
-    c.pat -= dt;
+    if (!S.practice) c.pat -= dt;
     if (c.pat <= 0) { c.leave = 1.4; c.mood = 'angry'; S.lost++; S.dayStats.lost++; emit('angry', c.id); }
   }
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
+  if (S.practice) return; // 練習中は、つぎのお客さんも閉店もない（practice.js）
   if (S.clock < LAST_ORDER) {
     if (S.clock >= OPEN_MIN) S.nextIn -= dt;
     if (S.nextIn <= 0) {
