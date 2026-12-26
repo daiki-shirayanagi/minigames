@@ -12,7 +12,7 @@
 
   const prizes = (kind) => lotteryFor(kind).list.map((c) => c.label);
   const small = $derived([
-    { kind: 'pink', name: 'ピンク', what: 'ルーレット', text: `止まった所の賞をゲット！ 🗝️を${machine.keys}本集めると、たまった枚数のメダルタワーが出現。BP はボーナスプッシュ。`, prizes: prizes('pink') },
+    { kind: 'pink', name: 'ピンク', what: 'ルーレット', text: `止まった所の賞をゲット！ 🗝️はカギ、💎は左の台にジュエル1個、BP はボーナスプッシュ。`, prizes: prizes('pink') },
     { kind: 'yellow', name: 'イエロー', what: '横穴ガード', text: `${GUARD_SEC}秒間、左右の壁の横穴がふさがる！ 続けて落とすと、時間がのびる。` },
     { kind: 'green', name: 'グリーン', what: 'チャッカー拡大', text: `${WIDE_SEC}秒間、チャッカーの幅が2倍に！ さいころをためるチャンス。` },
     { kind: 'purple', name: 'パープル', what: 'ボーナスプッシュ（BP）確定', text: `左の台にメダル${PUSH_COINS}枚を足して、まとめてプッシュ！ 最大${PUSH_CHAIN}連チャン。` },
@@ -72,6 +72,13 @@
   {:else if tab === 1}
     <h3>スモールジュエル</h3>
     {@render jewels(small)}
+    <h3>🗝️カギ</h3>
+    <p>カギを{machine.keys}本集めると宝の扉がひらいて、メダルタワーが出現！ 画面の上の TOWER の枚数が、そのままタワーになる。</p>
+    <dl class="help">
+      <dt>集め方</dt><dd>ピンクのジュエルを落として、ルーレットで🗝️に止まると1本。</dd>
+      <dt>見かた</dt><dd>画面の上の「🗝️0/{machine.keys}」が、集めた本数と必要な本数。</dd>
+    </dl>
+    <p class="note">※扉がひらくと、カギは0本に戻る<br />※必要な本数は台によって違い、集めたカギは台ごとに残る</p>
     <h3>ビッグジュエル</h3>
     {@render jewels(big)}
     <p class="note">※RED JP と BLUE JP は、メダルを入れるほど増える<br />※画面の上の TOWER が、今のタワー枚数<br />※当たったメダルは、台の上から降ってくる</p>
@@ -134,6 +141,7 @@
   .sq.mini { background: #0b7f86; }
   .sq.push { background: #6a2bc0; color: #fff; }
   .sq.goal { background: #f0be4a; }
+  p + .help { margin-top: var(--s-3); }
   .help dt { font-weight: 900; }
   .help dd + dt { margin-top: var(--s-3); }
 </style>
