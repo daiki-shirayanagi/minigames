@@ -26,6 +26,8 @@
   const KEYS = S.id === 'bakery' ? Object.fromEntries(Object.keys(BM).map((k) => [k, 'bread:' + k])) : S.id === 'grill' ? Object.fromEntries(Object.keys(GM).map((k) => ['g_' + k, 'dish:' + k])) : {};
   const icon = (k) => ICONS[S.id === 'grill' ? 'g_' + k : k];
   const items = $derived((frame, scene ? D.view(S) : []));
+  const isMenu = (x) => x.cat === 'メニュー';
+  const hows = $derived(D.SHOP.filter((x) => x.how && C.has(S, x.id)).sort((a, b) => isMenu(b) - isMenu(a))); // 買った物の作り方・使い方。作り方が先
   const worker = $derived(D.SHOP.find((x) => x.id === 'staff'));
   const patColor = (r) => (r > 0.5 ? '#5ccf7a' : r > 0.25 ? '#ffc43d' : '#ff5d5d');
   const pr = (k) => (frame, scene?.project(k));
@@ -182,7 +184,13 @@
       <div class="card news">
         <div class="big">{SHOP_OF[S.id].icon}</div>
         <h2>{SHOP_OF[S.id].kind}のやり方</h2>
-        <ol>{#each D.how as h}<li>{h}</li>{/each}</ol>
+        <div class="hows">
+          <ol>{#each D.how as h}<li>{h}</li>{/each}</ol>
+          {#each hows as x (x.id)}
+            <h3>{x.icon} {x.name}の{isMenu(x) ? '作り方' : '使い方'}</h3>
+            <ol>{#each x.how as h}<li>{h}</li>{/each}</ol>
+          {/each}
+        </div>
         <p class="think">💡 {D.think}</p>
         <button class="btn go" onclick={closeHow}>営業する</button>
       </div>
