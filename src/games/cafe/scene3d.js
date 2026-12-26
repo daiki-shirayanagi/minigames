@@ -283,8 +283,8 @@ const HAIR_PART = {
 const ACC_PART = {
   glasses: { w: 0.54, y: -0.065, ay: 'c', z: 0.4, az: 'max' },
   beret: { w: 0.86, y: 0.24, ay: 'min', x: -0.04, z: -0.04, rz: 0.2 },
-  cap: { w: 0.86, y: 0.1, sy: 0.9, ay: 'min', z: 0.08, rx: -0.12 },
-  phones: { w: 0.94, y: 0.5, ay: 'max', sy: 0.85, fixed: true },
+  cap: { w: 0.9, y: -0.03, sy: 0.85, ay: 'min', z: 0.17, rx: -0.06 },
+  phones: { w: 1.03, y: 0.5, ay: 'max', sy: 0.78, fixed: true },
   ribbon: { w: 0.3, y: 0.32, ay: 'c', x: 0.2, z: 0.08, rz: -0.35, fixed: true },
   toque: { w: 0.6, y: 0.24, sy: 0.55, ay: 'min', fixed: true },
 };
@@ -604,6 +604,13 @@ function build(scene) {
   for (const k of Object.keys(B)) scene.add(B[k].g);
   skinAll(B);
 }
+// 焼いている間のガラスの光。ガラスの模様が透けて見えるように半透明
+const ovenGlow = new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, depthWrite: false });
+function ovenGlass(w, h, r) { // 角の丸い四角（w, h は半分の大きさ）
+  const s = new THREE.Shape(); s.moveTo(-w + r, -h);
+  for (const [cx, cy, a] of [[w - r, -h + r, -0.5], [w - r, h - r, 0], [-w + r, h - r, 0.5], [-w + r, -h + r, 1]]) s.absarc(cx, cy, r, a * Math.PI, (a + 0.5) * Math.PI);
+  return s;
+}
 let carton = null; // 持っているときのミルク
 // どの道具を、どのモデルに、どう差しかえるか
 const SKINS = {
@@ -621,7 +628,8 @@ const SKINS = {
   espresso: { file: 'espresso', w: 0.74, at: [0, 0, -0.05], hide: (o) => allBut(o, o.dosed, ...o.cups, ...o.outs, ...o.drops) },
   bread: { file: 'bread_shoku', w: 0.52 },
   toaster: { file: 'toaster', w: 0.56, hide: (o) => allBut(o, ...o.slices, o.pad), after: (o) => o.slices.forEach((s) => (s.position.y = o.top - 0.02)) },
-  oven: { file: 'oven', w: 0.66, rotY: -Math.PI / 2, hide: (o) => allBut(o, o.win) },
+  oven: { file: 'oven', w: 0.66, at: [-0.03, 0, 0], rotY: -Math.PI / 2, hide: (o) => allBut(o, o.win), after: (o) => { // 光る窓を、モデルのガラスにぴったり重ねる
+    o.win.geometry = new THREE.ShapeGeometry(ovenGlass(0.168, 0.118, 0.045)); o.win.position.set(0.03, 0.318, 0.206); o.win.castShadow = false; } },
 };
 function skinAll(B) {
   for (const [id, sp] of Object.entries(SKINS)) {
@@ -998,7 +1006,8 @@ export function createScene(canvas) {
     B.bread.g.visible &&= st.basket.bread > 0; B.veg.g.visible &&= st.basket.veg > 0;
     // オーブン・ショーケース
     B.oven.win.visible = !B.oven.skin || st.oven.busy > 0; // モデルの窓の上に、焼いている間だけ光る窓
-    B.oven.win.material = st.oven.busy ? toon(0xff9a3c, { emissive: 0xff6a00, emissiveIntensity: 0.6 + Math.sin(t * 6) * 0.2 }) : toon(0x1e1a18);
+    B.oven.win.material = st.oven.busy ? ovenGlow : toon(0x1e1a18);
+    ovenGlow.opacity = 0.62 + Math.sin(t * 4) * 0.12;
     B.case.cakes.forEach((c, i) => (c.visible = i < st.case.n - (held.has('case')&& i === st.case.n - 1 ? 1 : 0)));
     // ぴょこん（仕上がり）
     for (const id of Object.keys(V.pop || {})) {

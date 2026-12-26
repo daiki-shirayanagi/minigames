@@ -10,6 +10,9 @@
   };
   const dark = $derived(shade(L.color, 0.78));
   const hairD = $derived(shade(L.hair, 0.8));
+  const uid = $props.id();
+  // ヘッドホンのバンドの高さ: 髪のボリュームに合わせて、上に乗るように
+  const bandY = $derived({ spiky: 4, curly: -1.5 }[L.style] ?? 5);
   const blinkDelay = (Math.random() * 4).toFixed(2);
 </script>
 
@@ -43,10 +46,13 @@
     {/if}
   </g>
   <g class="head">
+    {#if L.acc === 'phones'}<path d="M12.8 27 C10.5 {bandY} 49.5 {bandY} 47.2 27 Z" fill={L.hair} />{/if}<!-- バンドと髪のすき間を埋める -->
     <!-- 頭 -->
     <circle cx="14.5" cy="29.5" r="3" fill={L.skin} /><circle cx="45.5" cy="29.5" r="3" fill={L.skin} />
     <ellipse cx="30" cy="27" rx="15.5" ry="14.8" fill={L.skin} />
-    <!-- 髪 -->
+    <!-- 髪（帽子のときは、かぶっている所の髪を出さない） -->
+    <clipPath id="{uid}-h"><rect x="0" y="18" width="60" height="46" /></clipPath>
+    <g clip-path={L.acc === 'cap' ? `url(#${uid}-h)` : undefined}>
     {#if L.style === 'spiky'}
       <path d="M14 28 L12.5 17 L18 18.5 L18.5 10.5 L24 14 L28 7 L31.5 13 L36.5 8 L38 14.5 L44 11 L42.5 18.5 L47.5 17.5 L46 28 C44 21 38 18.5 30 18.5 C22 18.5 16 21 14 28 Z" fill={L.hair} />
     {:else if L.style === 'bald'}
@@ -61,6 +67,7 @@
       {#if L.style === 'bun'}<circle cx="30" cy="8.5" r="5.8" fill={L.hair} /><path d="M25 11.5 h10" stroke={hairD} stroke-width="1" />{/if}
       {#if L.style === 'bob' || L.style === 'long'}<path d="M13.8 29 C13 33 13.5 37 15 39 L17 27 Z M46.2 29 C47 33 46.5 37 45 39 L43 27 Z" fill={L.hair} />{/if}
     {/if}
+    </g>
     {#if L.beard}<path d="M19 33 C20 42 26 44.5 30 44.5 C34 44.5 40 42 41 33 C38 38 34 38.5 30 38.5 C26 38.5 22 38 19 33 Z" fill={L.hair} />{/if}
 
     <!-- 顔 -->
@@ -98,10 +105,11 @@
     {:else if L.acc === 'beret'}
       <ellipse cx="27" cy="13.5" rx="15.5" ry="5.8" fill={L.beretColor || '#3d405b'} transform="rotate(-10 27 13.5)" /><circle cx="27" cy="7.6" r="1.4" fill={L.beretColor || '#3d405b'} />
     {:else if L.acc === 'cap'}
-      <path d="M14.2 21 C14 8 46 8 45.8 21 Z" fill={L.capColor || L.color} /><path d="M30 19.5 h19 q3 .5 0 3.2 h-19 Z" fill={shade(L.capColor || L.color, 0.75)} />
+      <path d="M12.6 21.5 C11.5 3.5 48.5 3.5 47.4 21.5 C38 17.5 22 17.5 12.6 21.5 Z" fill={L.capColor || L.color} /><circle cx="30" cy="7.8" r="1.4" fill={shade(L.capColor || L.color, 0.75)} />
+      <path d="M13.5 20 C20 15.8 40 15.8 46.5 20 C48.6 22.6 47 24.4 44.6 23.7 C36 20.8 24 20.8 15.4 23.7 C13 24.4 11.4 22.6 13.5 20 Z" fill={shade(L.capColor || L.color, 0.75)} />
     {:else if L.acc === 'phones'}
-      <path d="M13 27 C12 6 48 6 47 27" fill="none" stroke="#33363d" stroke-width="2.6" />
-      <rect x="10" y="24" width="6" height="10" rx="2.5" fill="#e0892f" /><rect x="44" y="24" width="6" height="10" rx="2.5" fill="#e0892f" />
+      <path d="M12.8 27 C10.5 {bandY} 49.5 {bandY} 47.2 27" fill="none" stroke="#5b606b" stroke-width="2.8" />
+      <rect x="9.6" y="23.8" width="6.6" height="11.4" rx="3" fill="#e0892f" /><rect x="43.8" y="23.8" width="6.6" height="11.4" rx="3" fill="#e0892f" />
     {:else if L.acc === 'ribbon'}
       <path d="M40 13 l-5 -3.5 v7 Z M40 13 l5 -3.5 v7 Z" fill="#ff6f91" /><circle cx="40" cy="13" r="1.8" fill="#e0436c" />
     {:else if L.acc === 'toque'}
