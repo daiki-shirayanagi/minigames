@@ -31,9 +31,9 @@ export function practiceState(W, id, k, cid = 1) {
   S.practice = l.some((x) => x.k === k) ? k : l[0].k;
   S.cid = cid + 1;
   const c = { id: cid, slot: 0, look: makeLook(), got: [], coming: [], pat: PAT, patMax: PAT, leave: 0, mood: '' };
-  // 新しい4店は、1日目の2人目までは時計が進まない（core.js の tick）。それをそのまま使う
+  // 新しい4店は、1日目の2人目までは時計が進まない（core.js の tick）。それをそのまま使い、つぎのお客さんも来ないようにする
   if (cafe) { S.served = 9; S.day = 2; S.seen = Cafe.menuOf(S); Cafe.fixState(S); S.cust = [{ ...c, order: [S.practice] }]; }
-  else { S.served = S.days = 1; S.seenHow = R.seenHow; S.cust = [{ ...c, ...wantOf(S, S.practice) }]; }
+  else { S.nextIn = Infinity; S.seenHow = R.seenHow; S.cust = [{ ...c, ...wantOf(S, S.practice) }]; }
   return S;
 }
 
