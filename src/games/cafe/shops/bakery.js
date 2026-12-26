@@ -177,7 +177,7 @@ const D = {
     for (const c of S.next) for (const k of c.want) need[k]++;
     for (const p of st.proof) if (p.on && p.k !== 'shoku') need[p.k] -= T.yield;
     const worst = () => m.slice().sort((a, b) => need[b] - need[a])[0];
-    const late = C.lastOrder(S) || S.clock > 1140;
+    const late = C.lastOrder(S) || S.clock > C.closeMin(S) - 60;
     if (fo >= 0) { const i = st.proof.findIndex((p) => risen(p) && p.k !== 'shoku'); if (i >= 0) return { from: 'proof:' + i, to: 'oven:' + fo }; }
     for (let i = 0; i < nProof(S); i++) {
       const p = st.proof[i]; if (!p.on) continue;
