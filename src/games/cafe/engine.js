@@ -209,8 +209,10 @@ export const srvR = (sv) => (sv.n > 0 ? Math.max(0, (sv.fr ?? T.server) / T.serv
 export const foamR = (S, id = 'pitcher') => (has(S, 'steamer') ? 1 : Math.max(0, (S.st[id].fr ?? T.foam) / T.foam));
 // 混ぜたら鮮度は平均
 const avgR = (...rs) => rs.reduce((a, b) => a + b, 0) / rs.length;
-// 出せる物がある場所（時間切れは除く）
-const servable = (S, k) => S.slots.findIndex((x, i) => i < WO && x === k && !isStale(S, i));
+// 出せる物（期限切れは除く）の台の番号を、鮮度の低い順に
+const serveOrder = (S) => S.slots.map((k, i) => i).filter((i) => S.slots[i] && FINISHED.has(S.slots[i]) && !isStale(S, i)).sort((a, b) => freshR(S, a) - freshR(S, b));
+// k を頼んでいてまだ届いていないお客さんのうち、残りの待ち時間がいちばん短い人
+const custFor = (S, k) => activeCust(S).filter((c) => remaining(c).includes(k)).sort((a, b) => a.pat - b.pat)[0];
 export const seats = (S) => (has(S, 'seat4') ? 4 : has(S, 'seat3') ? 3 : 2);
 const doseCap = (S) => (has(S, 'grinder') ? T.doseCapAuto : T.doseCap);
 
@@ -452,23 +454,21 @@ function brewInto(sv, n) {
 // ---------- スタッフ ----------
 function staffTick(S, dt, emit) {
   const st = S.st, F = S.staff;
-  const byUrg = activeCust(S).sort((a, b) => a.pat - b.pat);
   if (has(S, 'hall')) {
     // 運んでいる物は、台からお客さんへ動いていき、着いたら渡す
     for (const f of S.fly) { f.t += dt; if (f.t >= T.hallFly) finishDelivery(S, f, emit); }
     S.fly = S.fly.filter((f) => f.t < T.hallFly);
     if (F.hall) { F.hall.t -= dt; if (F.hall.t <= 0) F.hall = null; }
     if (!F.hall) {
-      outer: for (const c of byUrg) {
-        for (const k of remaining(c)) {
-          const i = servable(S, k);
-          if (i < 0) continue; // ホール係は受け渡し台にできた物を運ぶだけ
-          setSlot(S, i, null);
-          c.coming.push(k);
-          S.fly.push({ id: S.fid++, cid: c.id, k, i, t: 0 });
-          F.hall = { t: T.hallGap };
-          break outer;
-        }
+      // 鮮度の低い物から、残りの待ち時間が短いお客さんへ（受け渡し台にできた物を運ぶだけ）
+      for (const i of serveOrder(S)) {
+        const k = S.slots[i], c = isWorkI(i) ? null : custFor(S, k);
+        if (!c) continue;
+        setSlot(S, i, null);
+        c.coming.push(k);
+        S.fly.push({ id: S.fid++, cid: c.id, k, i, t: 0 });
+        F.hall = { t: T.hallGap };
+        break;
       }
     }
   }
@@ -944,10 +944,8 @@ export function advise(S) {
   const ok = (from, to) => (canDrag(S, from) && check(S, from, to).ok ? { from, to } : null);
   // 1) 受け渡し台から渡せる物（作業台でできあがった物は、受け渡し台へ載せる）
   const counterFree = freeSpot(S, true) >= 0;
-  for (let i = 0; i < S.slots.length; i++) {
-    const k = S.slots[i];
-    if (!k || !FINISHED.has(k) || isStale(S, i)) continue;
-    const c = cs.find((c) => remaining(c).includes(k));
+  for (const i of serveOrder(S)) { // 鮮度の低い物から、残りの待ち時間が短いお客さんへ
+    const c = custFor(S, S.slots[i]);
     if (!c) continue;
     if (!isWorkI(i)) return { from: 'slot:' + i, to: 'cust:' + c.id };
     if (counterFree) return { from: 'slot:' + i, to: 'counter' };
