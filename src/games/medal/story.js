@@ -26,12 +26,12 @@ export const CAMELS = [
 // ミニゲームの難しさ。遊ぶたびに変わり、吐き出し率が低い時はやさしく、高い時はむずかしくなりやすい（balance.js の tilt）。クリアのごほうびは、難しさで変えない。
 // 月の門（stop）は全章のゴールだけで遊び、難しさも変えない
 const LEVELS = [
-  { name: 'やさしい', w: 25, g: 1 },
-  { name: 'ふつう', w: 40 },
-  { name: 'むずかしい', w: 25, g: -0.5 },
-  { name: '激ムズ', w: 10, g: -1 },
+  { w: 25, g: 1 }, // やさしい
+  { w: 40 }, // ふつう
+  { w: 25, g: -0.5 }, // むずかしい
+  { w: 10, g: -1 }, // 激ムズ
 ];
-// 難しさごとの遊び方。同じ難しさに複数ある時は、どれかひとつになる。label: 画面に出す、ふだんとの違い
+// 難しさごとの遊び方。同じ難しさに複数ある時は、どれかひとつになる。画面に難しさは出さない
 //   cups  jars 水がめの数 / swaps 入れかえる回数 / ms 1回の速さ / sec 選ぶ時間
 //   rub   goal みがく回数 / sec 制限時間 / fade 1秒ごとにゲージが減る回数
 //   race  odds 倍率 / w 勝ちやすさ
@@ -41,37 +41,36 @@ const race = { odds: [2, 3, 4], w: [45, 32, 23] }, four = { odds: [2, 3, 4, 6], 
 const cards = { from: 6, to: 8, rate: 2, wins: 3 };
 const VARIANTS = {
   cups: [
-    [{ ...cups, swaps: 4, ms: 460, label: 'ゆっくり' }],
+    [{ ...cups, swaps: 4, ms: 460 }],
     [cups],
-    [{ ...cups, swaps: 6, ms: 270, label: 'スピードアップ' }, { ...cups, jars: 4, label: '水がめ4つ' }, { ...cups, swaps: 6, ms: 330, sec: 3, label: '時間が短い' }],
-    [{ ...cups, jars: 4, swaps: 8, ms: 270, label: '水がめ4つ・スピードアップ' }, { ...cups, jars: 5, swaps: 7, ms: 320, label: '水がめ5つ' }],
+    [{ ...cups, swaps: 6, ms: 270 }, { ...cups, jars: 4 }, { ...cups, swaps: 6, ms: 330, sec: 3 }],
+    [{ ...cups, jars: 4, swaps: 8, ms: 270 }, { ...cups, jars: 5, swaps: 7, ms: 320 }],
   ],
   rub: [
-    [{ ...rub, goal: 15, label: 'よごれが少ない' }],
+    [{ ...rub, goal: 15 }],
     [rub],
-    [{ ...rub, sec: 4.5, label: '時間が短い' }, { ...rub, goal: 27, label: 'がんこなよごれ' }, { ...rub, fade: 1.3, label: 'すぐくもるランプ' }],
-    [{ ...rub, goal: 27, sec: 5, label: 'がんこなよごれ・時間が短い' }, { ...rub, sec: 4.5, fade: 1.3, label: 'すぐくもるランプ・時間が短い' }],
+    [{ ...rub, sec: 4.5 }, { ...rub, goal: 27 }, { ...rub, fade: 1.3 }],
+    [{ ...rub, goal: 27, sec: 5 }, { ...rub, sec: 4.5, fade: 1.3 }],
   ],
   race: [
-    [{ ...race, odds: [2, 4, 6], label: '倍率アップ' }, { ...race, odds: [3, 4, 5], label: '倍率アップ' }],
+    [{ ...race, odds: [2, 4, 6] }, { ...race, odds: [3, 4, 5] }],
     [race],
-    [{ ...four, label: '4頭で勝負' }, { ...race, odds: [2, 2, 3], label: '倍率ダウン' }],
-    [{ ...four, odds: [2, 2, 3, 5], label: '4頭で勝負・倍率ダウン' }],
+    [four, { ...race, odds: [2, 2, 3] }],
+    [{ ...four, odds: [2, 2, 3, 5] }],
   ],
   cards: [
-    [{ ...cards, from: 4, to: 10, label: '読みやすいカード' }, { ...cards, rate: 2.5, wins: 2, label: '倍率アップ' }],
+    [{ ...cards, from: 4, to: 10 }, { ...cards, rate: 2.5, wins: 2 }],
     [cards],
-    [{ ...cards, from: 7, to: 7, label: '必ず7から' }, { ...cards, rate: 1.5, label: '倍率ダウン' }],
-    [{ ...cards, from: 7, to: 7, rate: 1.5, label: '必ず7から・倍率ダウン' }],
+    [{ ...cards, from: 7, to: 7 }, { ...cards, rate: 1.5 }],
+    [{ ...cards, from: 7, to: 7, rate: 1.5 }],
   ],
 };
 // 今回の遊び方を決める
 export function pickPlay(sq, luck = 0, rng = Math.random) {
   if (!VARIANTS[sq.game]) return null;
   const level = pick(tilt(LEVELS, luck), rng);
-  const list = VARIANTS[sq.game][level], v = list[Math.floor(rng() * list.length)];
-  // メダルを賭けるゲームは腕前で決まらないので、難しさの名前は出さず、違いだけを出す
-  return { ...v, level, label: [!GAMES[sq.game].coin && LEVELS[level].name, v.label].filter(Boolean).join('・') };
+  const list = VARIANTS[sq.game][level];
+  return list[Math.floor(rng() * list.length)];
 }
 
 export const CHAPTERS = [

@@ -90,7 +90,7 @@
   let stakeN = $state(STAKES[0]), pot = $state(0);
   const canPlay = $derived(credits >= STAKES[0]);
   const skip = () => finish({ clear: false, skip: true }, 'またこんど', 500);
-  const waitBet = () => { note = canPlay ? '賭ける枚数を選ぼう' : 'メダルが足りないので、見ているだけにした'; limit(canPlay ? 25 : 3, skip); };
+  const waitBet = () => { note = canPlay ? `賭ける枚数を選ぼう${kind === 'cards' ? `（当たるたびに ${play.rate}倍）` : ''}` : 'メダルが足りないので、見ているだけにした'; limit(canPlay ? 25 : 3, skip); };
   function pickStake(n) { stakeN = n; sfx.clink(); }
 
   // ---------- らくだレース ----------
