@@ -466,7 +466,7 @@ function build(scene) {
     for (const [x, z, s] of [[0.13, 0.03, 0.13], [0.04, 0.1, 0.09]]) { const l = sph(s, 0x86cc56); l.position.set(x, 0.23, z); l.scale.y = 0.8; g.add(l); }
     return { g }; })();
   B.toaster = (() => { const b = rbox(0.5, 0.34, 0.3, 0.09, 0xf3e3c4); b.position.y = 0.17;
-    const slices = [-0.09, 0.09].map((x) => { const s = rbox(0.14, 0.2, 0.05, 0.02, 0xc98038); s.position.set(x, 0.4, 0); return s; });
+    const slices = [-0.09, 0.09, -0.09, 0.09].map((x) => { const s = rbox(0.14, 0.2, 0.05, 0.02, 0xc98038); s.position.set(x, 0.4, 0); return s; }); // 3・4枚目は4枚焼きだけ
     const p = pad(0.5, 0.62, 0.34); const g = grp(b, ...slices, p); g.userData.src = 'toaster'; return { g, slices, pad: p }; })();
   // グラインダー
   B.grinder = (() => { // 木の台＋白いホッパー＋真ちゅうのハンドル（Meshy で作った案に合わせた形）
@@ -1002,7 +1002,13 @@ export function createScene(canvas) {
     }
     // トースター・届いたパンと野菜
     const ts = st.toaster;
-    B.toaster.slices.forEach((m, i) => { m.visible = ts.busy > 0 || i < ts.n; m.position.y = (B.toaster.top || 0.34) - (ts.busy > 0 ? 0.08 : -0.03); m.material = toon(ts.busy > 0 ? 0xffe2b4 : 0xc98038); });
+    const raw = ts.busy > 0 ? ts.k || 1 : 0, four = G.toastN(S) > 2; // 焼いている枚数だけパンが沈み、残りの口に焼けたトーストが見える
+    B.toaster.slices.forEach((m, i) => {
+      const on = i < raw;
+      m.visible = i < Math.min(raw + ts.n, four ? 4 : 2);
+      m.position.y = (B.toaster.top || 0.34) - (on ? 0.08 : four && i < 2 ? 0.04 : -0.03); m.position.z = four ? (i < 2 ? 0.09 : -0.09) : 0; // 4枚のときは手前を低くして、奥の2枚も見せる
+      m.material = toon(on ? 0xffe2b4 : four && i > 1 ? 0xb87030 : 0xc98038);
+    });
     B.bread.g.visible &&= st.basket.bread > 0; B.veg.g.visible &&= st.basket.veg > 0;
     // オーブン・ショーケース
     B.oven.win.visible = !B.oven.skin || st.oven.busy > 0; // モデルの窓の上に、焼いている間だけ光る窓

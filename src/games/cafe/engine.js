@@ -39,7 +39,7 @@ export const T = {
   machine: 8, // 1杯分ではなく、サーバーの大きさ（2杯 / 4杯）だけできる
   esp: 3.5, steam: 3.5,
   oven: 10, ovenYield: 4, caseCap: 8,
-  toast: 5, toastCap: 4, basket: 6, delivery: 9, // トースター / となりの店から届くパンと野菜（9秒に1つずつ）
+  toast: 5, toastN: [1, 2, 4], toastCap: [4, 4, 8], basket: 6, delivery: 9, // トースター / となりの店から届くパンと野菜（9秒に1つずつ）
   hall: 1.6, dripStaff: 1,
   day: 300, // 8:00〜20:00 を何秒で回すか
   // できあがった物をおいしく出せる秒数（受け渡し台に置いてから）。過ぎても消えないが、もう出せない
@@ -104,6 +104,8 @@ export const SHOP = [
   { id: 'sand', icon: '🥪', cat: 'メニュー', name: 'サンドイッチ', cost: 18000, after: ['toast'], need: (S) => S.perk.lv >= 4, needText: '八百屋が開いたら',
     desc: 'パンに、八百屋の野菜をはさむ',
     how: ['パンを受け渡し台へ置く', '野菜をのせるとサンドイッチ'] },
+  { id: 'toast2', icon: '🍞', cat: '道具', name: '2枚焼きトースター', names: ['2枚焼きトースター', '4枚焼きトースター'], cost: 14000, after: ['toast'], max: 2, grow: 1.7,
+    desc: 'パンを1回入れるだけで、まとめて焼ける（2枚 → 4枚）。焼く時間は同じ' },
   { id: 'esp2', icon: '☕', cat: '自動化', name: '2連エスプレッソマシン', names: ['2連エスプレッソマシン', '3連エスプレッソマシン', '4連エスプレッソマシン'], cost: 24000, after: ['espresso'], max: 3, grow: 1.5,
     desc: '一度に抽出できるエスプレッソを1杯増やす（2連 → 3連 → 4連）' },
   { id: 'wand2', icon: '♨️', cat: '道具', name: '2台目のスチーム', cost: 14000, after: ['espresso'],
@@ -195,6 +197,9 @@ export const shotIdx = (S) => S.st.espresso.kinds.indexOf('shot');
 export const shotR = (S) => (shotIdx(S) >= 0 ? outR(S, shotIdx(S)) : 1);
 // 一度に抽出できる数（連数アップで 2〜4）
 export const espN = (S) => 1 + lv(S, 'esp2');
+// トースターで一度に焼ける枚数と、焼けたトーストを置いておける枚数（2枚焼き → 4枚焼き）
+export const toastN = (S) => T.toastN[lv(S, 'toast2')];
+const toastCap = (S) => T.toastCap[lv(S, 'toast2')];
 // マシンのカップを掴む名前（左から shotOut, shotOut2, shotOut3, shotOut4）と、その番号（違えば -1）
 export const outSrc = (i) => (i ? 'shotOut' + (i + 1) : 'shotOut');
 export const outIdx = (id) => (id === 'shotOut' ? 0 : /^shotOut[2-4]$/.test(id || '') ? +id[7] - 1 : -1);
@@ -276,7 +281,7 @@ export function newState(perk = { lv: 1, flags: {} }) {
       pitcher2: { foam: false, busy: 0, fr: 0 }, // 2台目のスチーム
       oven: { busy: 0 },
       case: { n: 0 },
-      toaster: { busy: 0, n: 0 },
+      toaster: { busy: 0, k: 0, n: 0 }, // k: いま焼いている枚数
       basket: { bread: T.basket, veg: T.basket, t: 0 }, // パン屋と八百屋から届いた物
     },
     staff: { hall: null, drip: null },
@@ -405,7 +410,7 @@ export function tick(S, dt, emit = () => {}) {
   run(st.espresso, 'busy', () => { const n = espN(S); st.espresso.out += n; for (let i = 0; i < n; i++) { st.espresso.fr.push(T.fresh.shot); st.espresso.kinds.push('shot'); } st.espresso.cup = false; emit('done', 'espresso'); });
   for (const id of pitIds(S)) run(st[id], 'busy', () => { st[id].foam = true; st[id].fr = T.foam; emit('done', wandOf(id)); });
   run(st.oven, 'busy', () => { st.case.n = Math.min(T.caseCap, st.case.n + T.ovenYield); emit('done', 'oven'); });
-  run(st.toaster, 'busy', () => { st.toaster.n++; emit('done', 'toaster'); });
+  run(st.toaster, 'busy', () => { st.toaster.n += st.toaster.k || 1; st.toaster.k = 0; emit('done', 'toaster'); });
   if (has(S, 'toast') && (st.basket.t += dt * (S.perk.fast ? 2 : 1)) > T.delivery) { st.basket.t = 0; st.basket.bread = Math.min(T.basket, st.basket.bread + 1); st.basket.veg = Math.min(T.basket, st.basket.veg + 1); }
 
   // 自動の機械
@@ -799,8 +804,11 @@ function act(S, src, tgt, emit) {
     case 'bread':
       if (tgt === 'toaster') {
         if (st.toaster.busy) return no('焼いているところ');
-        if (st.toaster.n >= T.toastCap) return no('トーストはたくさんあるよ');
-        return yes(() => { st.basket.bread--; st.toaster.busy = T.toast; }, 'oven');
+        if (st.toaster.n >= toastCap(S)) return no('トーストはたくさんあるよ');
+        return yes(() => { // 1回で、焼ける枚数まで（パンの残りと、置いておける枚数の分だけ）
+          const n = Math.min(toastN(S), st.basket.bread, toastCap(S) - st.toaster.n);
+          st.basket.bread -= n; st.toaster.k = n; st.toaster.busy = T.toast;
+        }, 'oven');
       }
       if (has(S, 'sand') && (ti >= 0 || tgt === 'slots')) return freeSlot() ? yes(() => { place(S, 'breadP', ti); st.basket.bread--; }, 'set') : no('受け渡し台がいっぱい');
       return no('パンはトースターへ');
