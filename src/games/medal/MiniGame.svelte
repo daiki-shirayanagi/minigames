@@ -1,5 +1,5 @@
 <script>
-  // すごろくのミニゲーム。結果は onend({ clear, great, skip }) で返す。
+  // すごろくのミニゲーム。結果は onend({ clear, great, skip }) で返す。great は音が派手になるだけで、ごほうびは変わらない。
   // 遊ばずに放っておいても抽選の列が止まらないよう、どの待ちにも時間切れがある
   import { onMount } from 'svelte';
   import { CAMELS, STAKES, pick } from './story.js';
