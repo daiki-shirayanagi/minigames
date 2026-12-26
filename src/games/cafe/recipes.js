@@ -50,7 +50,7 @@ export function recipe(S, k) {
       has(S, 'patissier') ? { i: '🧑‍🍳', t: 'ケーキは、パティシエがショーケースに並べてくれる', a: ['case'] } : { i: '🥚', t: '生地をオーブンへ入れると、ケーキが焼けてショーケースに並ぶ', a: ['dough', 'oven'] },
       hall ? { i: '🙋', t: 'ショーケースのケーキを受け渡し台へ置くと、ホール係が運ぶ', a: ['case', 'slot:0'] } : { i: '🙋', t: 'ショーケースから、お客さんへドラッグして渡す', a: ['case', 'seat'] },
     ],
-    toast: [{ i: '🍞', t: 'パン屋から届いたパンを、トースターへ入れる', a: ['bread', 'toaster'] }, { i: '🙋', t: '焼けたら、トースターからお客さんへドラッグ', a: ['toaster', 'seat'] }],
+    toast: [{ i: '🍞', t: `パン屋から届いたパンを、トースターへ入れる${G.toastN(S) > 1 ? `（1回で${G.toastN(S)}枚まで焼ける）` : ''}`, a: ['bread', 'toaster'] }, { i: '🙋', t: '焼けたら、トースターからお客さんへドラッグ', a: ['toaster', 'seat'] }],
     sand: [{ i: '🍞', t: `パンを${D}へ置く`, a: ['bread', v0] }, { i: '🥬', t: '八百屋の野菜をのせるとサンドイッチ', a: ['veg', v0] }, serve(v0)],
   }[k];
   return (steps || []).filter(Boolean);

@@ -212,6 +212,7 @@
     if (id === 'espresso') return prog(st.espresso, 'busy', G.T.esp);
     if (id === 'wand' || id === 'wand2') return prog(st[id === 'wand' ? 'pitcher' : 'pitcher2'], 'busy', G.T.steam);
     if (id === 'oven') return prog(st.oven, 'busy', G.T.oven);
+    if (id === 'toaster') return prog(st.toaster, 'busy', G.T.toast);
     return null;
   }
   const pr = (k) => (frame, scene?.project(k)); // 3D の位置を画面の位置に（毎フレーム追う）
@@ -348,7 +349,7 @@
           {/each}
           {#each [...lay.row1, ...lay.row2] as id (id)}
             {@const p = pr('lab:' + id)}
-            {@const info = id === 'case' ? `×${S.st.case.n}` : ''}
+            {@const info = id === 'case' ? `×${S.st.case.n}` : id === 'toaster' && S.st.toaster.n ? `×${S.st.toaster.n}` : ''}
             {#if p && (barOf(id) != null || autoOf(id) || info)}
               <div class="sl" style="left:{p.x}px;top:{p.y}px">
                 {@render bar(barOf(id))}
