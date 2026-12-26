@@ -136,6 +136,7 @@ export function load(store = storage()) {
     const W = JSON.parse(store.getItem(SAVE_KEY));
     if (!W || W.v !== 1 || !W.shops?.cafe) return null;
     Cafe.fixState(W.shops.cafe);
+    for (const id of Object.keys(DEFS)) if (W.shops[id]) DEFS[id].fix?.(W.shops[id]);
     return W;
   } catch { return null; }
 }
