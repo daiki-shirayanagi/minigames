@@ -12,6 +12,7 @@
   import MiniShop from './cafe/MiniShop.svelte';
   import Grow from './cafe/Grow.svelte';
   import Talk from './cafe/Talk.svelte';
+  import { practiceState, drills } from './cafe/practice.js';
   import { castOf } from './cafe/script.js';
   import Person from './cafe/Person.svelte';
   import { pwa } from '../pwa.svelte.js';
@@ -25,6 +26,7 @@
   let paused = $state(false), growOn = $state(null), news = $state(null), sheet = $state(null); // sheet: 'album' | 'map' | 'goal'
   let sel = $state('cafe'), replay = $state(null), place = $state('');
   let fin = $state(null); // 最後の1日の店
+  let P = $state(null), guide = $state(true); // 練習: { S 練習用の店, id, done, hearts }。W には書きこまない
   let toast = $state(''), toastT, muted = $state(audio.muted), bgmOn = $state(audio.bgm);
   $effect(() => { audio.music(started && !hidden); });
   $effect(() => { pwa.atGameTitle = !started; });
@@ -48,7 +50,18 @@
 
   function say(m) { toast = m; clearTimeout(toastT); toastT = setTimeout(() => (toast = ''), 1900); }
   const save = () => { if (started && !replay) St.save($state.snapshot(W)); };
-  const ui = { audio, say, save, grow: () => (growOn = W.cur), pause: () => (paused = true), end: endDay };
+  const ui = { audio, say, save, grow: () => (growOn = W.cur), pause: () => (paused = true), end: endDay, startPractice: (k) => startPractice(W.cur, k) };
+
+  // ---------- 練習 ----------
+  function startPractice(id, k) { audio.unlock(); audio.play('tap'); P = { id, S: practiceState($state.snapshot(W), id, k), done: false, hearts: null }; growOn = null; paused = false; }
+  function drill(k) { audio.play('tap'); Object.assign(P, { S: practiceState($state.snapshot(W), P.id, k, P.S.cid), done: false, hearts: null }); }
+  function endPractice() { audio.play('tap'); P = null; paused = W.phase === 'open'; } // 営業中に開いたときは、休憩中から再開
+  const pOver = $derived(!!P?.done && !P.S.cust.length); // 渡したお客さんが帰ったら、できたの画面
+  const nextDrill = $derived.by(() => { if (!P) return null; const l = drills(P.S), i = l.findIndex((x) => x.k === P.S.practice); return l.length > 1 ? l[(i + 1) % l.length] : null; });
+  const pui = {
+    audio, say, save() {}, grow() {}, end() {}, pause: endPractice,
+    practice: { get guide() { return guide; }, toggle: () => (guide = !guide), again: () => drill(P.S.practice), pick: drill, end: endPractice, done: (h) => { P.done = true; P.hearts = h ?? null; } },
+  };
 
   function start(fresh) {
     audio.unlock();
@@ -104,7 +117,7 @@
   });
   function key(e) {
     if (!started || e.repeat || (e.key !== 'Escape' && e.key !== 'p')) return;
-    if (news) news = null; else if (growOn) growOn = null; else if (sheet) sheet = null; else if (inShop && W.phase !== 'result') paused = !paused;
+    if (P && !paused) endPractice(); else if (news) news = null; else if (growOn) growOn = null; else if (sheet) sheet = null; else if (inShop && W.phase !== 'result') paused = !paused;
     e.preventDefault();
   }
 </script>
@@ -122,7 +135,11 @@
 {/snippet}
 
 <div class="cafe" style="--accent:{game.color}">
-  {#if inShop && S}
+  {#if P}
+    {#key P.id}
+      {#if P.id === 'cafe'}<CafeShop S={P.S} day={W.day} goal={null} ui={pui} stop={paused || pOver} />{:else}<MiniShop S={P.S} day={W.day} goal={null} ui={pui} stop={paused || pOver} />{/if}
+    {/key}
+  {:else if inShop && S}
     {#key W.cur + W.phase.replace('result', 'open')}
       {#if W.phase === 'finale' || W.cur === 'cafe'}<CafeShop {S} day={W.day} goal={line} {ui} {stop} />{:else}<MiniShop {S} day={W.day} goal={line} {ui} {stop} />{/if}
     {/key}
@@ -144,6 +161,19 @@
         <p class="tnote">いつでも休憩できます。進みは自動で保存</p>
       </div>
     </div>
+  {:else if P}
+    {#if pOver}
+      <div class="ov" role="dialog" aria-label="練習の結果">
+        <div class="card">
+          <div class="big">{P.hearts == null ? '🎉' : P.hearts ? '♥'.repeat(P.hearts) : '💭'}</div>
+          <h2>{P.hearts == null || P.hearts === 3 ? 'できた！' : 'わたせた！'}</h2>
+          <p>{P.hearts == null ? `${drills(P.S).find((x) => x.k === P.S.practice).name}を作れました` : P.hearts === 3 ? 'お客さんにぴったりでした' : 'もっと合うものがあります'}</p>
+          <button class="btn go" onclick={() => drill(P.S.practice)}>もう一度</button>
+          {#if nextDrill}<button class="btn ghost" onclick={() => drill(nextDrill.k)}>つぎは{nextDrill.name}</button>{/if}
+          <button class="btn ghost" onclick={endPractice}>練習をおわる</button>
+        </div>
+      </div>
+    {/if}
   {:else if scene}
     {#if scene.startsWith('ch:')}
       {@const c = St.CHAPTERS[+scene.slice(3)]}
@@ -197,6 +227,7 @@
       </div>
       <div class="foot">
         <button class="btn shopbtn grow" class:glow={canGrow(sel)} onclick={() => (growOn = sel)}>🛒 育てる</button>
+        <button class="btn shopbtn prac" onclick={() => startPractice(sel)}>🔰 練習</button>
         <button class="btn go work" disabled={!St.canWork(W, sel)} onclick={() => work(sel)}>{St.SHOP_OF[sel].kind}で働く</button>
       </div>
     </div>
@@ -262,6 +293,7 @@
         <h2>休憩中</h2>
         <p>{W.day}日目・{yen(W.phase === 'open' ? S.coins : W.coins)}</p>
         <button class="btn go" onclick={() => { paused = false; audio.unlock(); }}>もどる</button>
+        {#if W.phase === 'open' && !P}<button class="btn ghost" onclick={() => startPractice(W.cur)}>🔰 練習する</button>{/if}
         {@render sounds()}
         <a class="btn ghost" href="#/">一覧へ（保存済み）</a>
       </div>

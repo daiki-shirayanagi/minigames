@@ -4,6 +4,9 @@
   import * as G from './engine.js';
   import Cup from './Cup.svelte';
   import Bar from './Bar.svelte';
+  import PracticeBar from './PracticeBar.svelte';
+  import PracticeFoot from './PracticeFoot.svelte';
+  import { tell } from './practice.js';
   import { recipe, NOTE, demoState } from './recipes.js';
   import { createScene, makeIcons } from './scene3d.js';
   import { ICONS } from './icons.svelte.js';
@@ -19,6 +22,7 @@
   let root, stageEl = $state(), canvas = $state();
   let scene = $state.raw(null);
   let frame = $state(0);
+  let hint = $state(null), text = $state(''); // 練習のお手本: 指と文
   let book = $state(null); // 作り方の画面（開いているメニュー）
   const running = $derived(!stop && !book && S.phase === 'open');
 
@@ -219,6 +223,7 @@
 
   // ---------- 操作の結果 ----------
   function emit(e, x) {
+    if (e === 'pay' && S.practice) { addFx(x.cid, 'できた！', 'tip'); ui.practice.done(); audio.play('pay'); return; }
     if (e === 'pay') { addFx(x.cid, `+${yen(x.amount)}`, x.tip > 0 ? 'tip' : ''); audio.play('pay'); return; }
     if (e === 'open') { say('開店！ いらっしゃいませ'); audio.play('arrive'); return; }
     if (e === 'group') { say(`${x}人組のお客さん！`); audio.play('arrive'); return; }
@@ -241,7 +246,16 @@
     // 自動テスト用
     window.__cafeAdv = () => { const a = running ? G.advise(S) : null; return a && a.to === 'slots' ? { ...a, to: 'slot:' + G.freeSpot(S) } : a && a.to === 'counter' ? { ...a, to: 'slot:' + G.freeSpot(S, true) } : a; };
     window.__cafeAt = (k) => { const p = scene?.project(k), r = stageEl?.getBoundingClientRect(); return p && r ? [r.left + p.x, r.top + p.y] : null; };
-    let raf, last = performance.now();
+    let raf, last = performance.now(), hintT = 0;
+    const guide = () => {
+      const a = ui.practice.guide ? G.advise(S) : null;
+      text = ui.practice.guide ? tell(S, a) : '';
+      if (!a || drags.length) { hint = null; return; }
+      const to = a.to === 'slots' ? 'slot:' + G.freeSpot(S) : a.to === 'counter' ? 'slot:' + G.freeSpot(S, true) : a.to, key = a.from + to;
+      if (hint?.key === key) return;
+      const p1 = scene?.project('src:' + a.from), p2 = scene?.project('drop:' + to);
+      hint = p1 && p2 ? { key, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, hold: !!a.hold } : null;
+    };
     const loop = (t) => {
       raf = requestAnimationFrame(loop);
       // 120Hz の画面でも 60fps まで。止まっている間は 15fps に落として電池を減らさない
@@ -250,6 +264,8 @@
       const dt = Math.min(0.1, (t - last) / 1000);
       last = t; now = t / 1000;
       if (book) placeDemo(dt);
+      if (!running) hint = null;
+      else if (S.practice && (hintT -= dt) <= 0) { hintT = 0.3; guide(); }
       if (running) {
         G.tick(S, dt, emit);
         // ケトルをドリッパー（サーバー）の上で持っている間は注ぐ
@@ -318,9 +334,9 @@
 
 <div class="shop" bind:this={root} class:dragging={drags.length > 0}>
   <div class="col">
-    <Bar {S} {day} {goal} {ui} time={G.clockText(S)} p={G.dayProgress(S)}>
+    {#if S.practice}<PracticeBar {S} {ui} {text} />{:else}<Bar {S} {day} {goal} {ui} time={G.clockText(S)} p={G.dayProgress(S)}>
       {#if G.peakOf(S)}{@const pk = G.peakOf(S)}<span class="pk" title="{pk.name}のピーク: {G.ITEM_NAME[pk.k]}が人気"><Cup k={pk.k} size={18} chip />人気</span>{/if}
-    </Bar>
+    </Bar>{/if}
     <!-- お店（3D） -->
     <div class="stage" bind:this={stageEl} role="application" aria-label="カウンター" onpointerdown={stageDown}>
         <canvas bind:this={canvas}></canvas>
@@ -330,7 +346,7 @@
           {#each S.cust as c (c.id)}
             {@const p = pr('cust:' + c.id)}
             {#if p && !c.leave}
-              <div class="bub" class:big={c.big} class:can={can('cust:' + c.id)} class:over={isOver('cust:' + c.id)} style="left:{p.x}px;top:{p.y}px">
+              <div class="bub" class:big={c.big} class:can={can('cust:' + c.id)} class:over={isOver('cust:' + c.id)} style="left:{p.x}px;top:{S.practice ? Math.max(p.y, 66) : p.y}px">
                 {#if c.big}<b class="bigt">たくさん</b>{/if}
                 <div class="ois" class:many={c.order.length > 3}>
                   {#each orderView(c) as o}
@@ -396,11 +412,14 @@
             {/if}
           {/each}
         {/if}
+        {#if hint && !book}{#key hint.key}<div class="finger" class:hold={hint.hold} style="--x1:{hint.x1}px;--y1:{hint.y1}px;--x2:{hint.x2}px;--y2:{hint.y2}px"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 30 C8 26 5 21 5 18 c0 -2 3 -2 4 0 l2 3 V5 c0 -3 4 -3 4 0 v9 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v7 c0 4 -2 7 -4 9 Z" fill="#fff" stroke="#3b2416" stroke-width="1.6" stroke-linejoin="round" /></svg></div>{/key}{/if}
         {#if staff.length}<div class="crew">{#each staff as s (s.id)}<span class="sf" class:busy={s.busy()} title={s.name}><Person look={STAFF_LOOK[s.id]} mood={s.busy() ? 'ok' : 'happy'} size={30} /></span>{/each}</div>{/if}
       </div>
     <div class="foot">
+      {#if S.practice}<PracticeFoot {ui} book={() => openBook(S.practice)} bookLabel="作り方" />{:else}
       {#if !S.finale}<button class="btn shopbtn" class:glow={canBuy} onclick={ui.grow}>🛒 お店を育てる{#if canBuy}<span class="dot"></span>{/if}</button>{/if}
       <button class="btn recbtn" class:glow={unseen.length > 0} onclick={() => openBook()}>📖 作り方</button>
+      {/if}
     </div>
   </div>
   {#if book}
@@ -424,7 +443,8 @@
               <button class="nav" aria-label="次へ" onclick={() => goStep(1)}>▶</button>
             </div>
           {/if}
-          <button class="btn go" onclick={closeBook}>{unseen.length ? 'つぎの新メニューへ' : '営業する'}</button>
+          <button class="btn go" onclick={closeBook}>{unseen.length ? 'つぎの新メニューへ' : S.practice ? '練習する' : '営業する'}</button>
+          {#if !S.practice && !S.finale}<button class="btn ghost" onclick={() => ui.startPractice(book)}>🔰 これを練習する</button>{/if}
         </div>
       </div>
       {#if demoF}

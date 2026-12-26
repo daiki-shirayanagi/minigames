@@ -163,7 +163,7 @@ const D = {
     return v;
   },
   advise(S) {
-    const st = S.st, m = kinds(S);
+    const st = S.st, m = S.practice ? [S.practice] : kinds(S); // 練習中は、練習するパンだけ
     const ok = (from, to) => (C.check(D, S, from, to).ok ? { from, to } : null);
     for (const c of C.byUrgency(S)) for (const k of left(c)) if (!has(S, 'staff') && st.rack[k]?.n > 0) return { from: 'rack:' + k, to: 'cust:' + c.id };
     for (let i = 0; i < nOven(S); i++) { const o = st.oven[i]; if (o.k && o.t >= T.bake) { if (burnt(S, o)) return { from: 'oven:' + i, to: 'trash' }; const a = ok('oven:' + i, 'rack:' + o.k) || ok('oven:' + i, 'wagon'); if (a) return a; } }

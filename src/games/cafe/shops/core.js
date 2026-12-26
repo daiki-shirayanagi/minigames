@@ -75,7 +75,7 @@ function rush(S) {
   return base * (S.clock >= closeMin(S) - 180 && P.evening ? 1.45 : 1) * (P.rush || 1);
 }
 function fillNext(D, S) {
-  while (S.next.length < 4) S.next.push({ look: makeLook(), ...D.want(S) });
+  while (!S.practice && S.next.length < 4) S.next.push({ look: makeLook(), ...D.want(S) });
 }
 const spots = (D, S) => Math.min(D.seats(S), S.served < 1 ? 1 : S.served < 4 ? 2 : 9);
 export const seatX = (n, i) => -2.0 + (i + 0.5) * (4.0 / n);
@@ -109,7 +109,7 @@ export function tick(D, S, dt, emit = () => {}) {
   if (S.fly.length) S.fly = S.fly.filter((f) => f.t < 0.9);
   for (const c of S.cust) {
     if (c.leave) { c.leave -= dt; if (c.leave <= 0) c.gone = true; continue; }
-    c.pat -= dt;
+    if (!S.practice) c.pat -= dt;
     if (c.pat <= 0) { c.leave = 1.4; c.mood = 'angry'; S.lost++; S.dayStats.lost++; emit('angry', c.id); }
   }
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
