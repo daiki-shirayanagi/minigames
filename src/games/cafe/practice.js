@@ -29,10 +29,11 @@ export function practiceState(W, id, k, cid = 1) {
   S.own = Object.fromEntries(Object.entries(R.own).filter(([x]) => !staff.includes(x)));
   const l = drills(S);
   S.practice = l.some((x) => x.k === k) ? k : l[0].k;
-  S.served = 9; S.cid = cid + 1;
+  S.cid = cid + 1;
   const c = { id: cid, slot: 0, look: makeLook(), got: [], coming: [], pat: PAT, patMax: PAT, leave: 0, mood: '' };
-  if (cafe) { S.day = 2; S.seen = Cafe.menuOf(S); Cafe.fixState(S); S.cust = [{ ...c, order: [S.practice] }]; }
-  else { S.days = 2; S.seenHow = R.seenHow; S.cust = [{ ...c, ...wantOf(S, S.practice) }]; }
+  // 新しい4店は、1日目の2人目までは時計が進まない（core.js の tick）。それをそのまま使う
+  if (cafe) { S.served = 9; S.day = 2; S.seen = Cafe.menuOf(S); Cafe.fixState(S); S.cust = [{ ...c, order: [S.practice] }]; }
+  else { S.served = S.days = 1; S.seenHow = R.seenHow; S.cust = [{ ...c, ...wantOf(S, S.practice) }]; }
   return S;
 }
 
