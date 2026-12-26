@@ -103,6 +103,7 @@ export function loadPending(saved) {
     // gift: 前の版で、ランプの精が届け終えていなかったジュエル
     supply: {
       jewels: int(w?.supply?.jewels, 0, 200) + int(w?.gift, 0, 5), coins: int(w?.supply?.coins, 0, 200),
+      // any: 前の版で、ミニゲームの大成功で出るはずだったビッグジュエル
       bigs: Array.isArray(w?.supply?.bigs) ? w.supply.bigs.filter((k) => k === 'any' || JEWELS[k]?.big).slice(0, 20) : [],
     },
   };

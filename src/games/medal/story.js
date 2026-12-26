@@ -1,7 +1,8 @@
 // キャラバンすごろくの物語・マス・進行のルール。DOM / 物理に依存しないので Node でも回せる。
 //
 //   1周が1章。ゴールのミニゲームに勝つと章が終わり、その章の大宝石（ビッグジュエル）が台に現れる。
-//   左の台へのメダルとジュエルの補充、ビッグジュエルの出現は、ここと jewels.js が返す supply だけで起きる。
+//   ビッグジュエルが新しく出るのは、このゴールの時だけ。
+//   左の台へのメダルとジュエルの補充は、ここと jewels.js が返す supply だけで起きる。
 //
 //   さいころは、メダルが盤面のチャッカーを通ると1回分たまる（engine.js）。
 //
@@ -10,7 +11,7 @@ import { tilt } from './balance.js';
 
 export const GAMES = {
   cups: { name: '水がめ当て', rule: '宝石が入った水がめを目で追って、選ぼう' },
-  stop: { name: '月の門', rule: '光が金色の所に来たら止めよう。真ん中なら大成功' },
+  stop: { name: '月の門', rule: '光が金色の所に来たら止めよう' },
   rub: { name: 'ランプみがき', rule: '時間内にランプを連打して、精霊を呼び出そう' },
   race: { name: 'らくだレース', rule: 'メダルを賭けて、1着のらくだを当てよう', coin: true },
   cards: { name: '盗賊のカード', rule: 'メダルを賭けて、次のカードが上か下かを当てよう', coin: true },
@@ -238,7 +239,7 @@ export const noSupply = () => ({ jewels: 0, coins: 0, bigs: [] });
 export const supplyText = (s) => `左の台に ジュエル${s.jewels}個${s.coins ? `＋メダル${s.coins}枚` : ''}`;
 export const outcome = () => ({ coins: 0, push: 0, dice: 0, wide: 0, tower: 0, title: '', sub: '', big: false, supply: noSupply() });
 
-// 旅の結果を p に反映し、払い出す内容を返す。r: ミニゲームの結果 { clear, great, skip }
+// 旅の結果を p に反映し、払い出す内容を返す。r: ミニゲームの結果 { clear, skip }
 export function settleTrip(p, trip, r = {}) {
   const out = outcome(), sq = trip.square;
   p.pos = trip.to; p.seen = true;
@@ -255,9 +256,8 @@ export function settleTrip(p, trip, r = {}) {
   }
   if (sq.game) {
     if (!r.clear) { out.title = r.skip ? '先を急いだ' : 'ざんねん…'; return out; }
-    out.title = r.great ? '大成功!' : 'クリア!'; out.big = !!r.great;
-    out.supply = { jewels: 1, coins: 4, bigs: r.great ? ['any'] : [] };
-    out.sub = r.great ? `ビッグジュエル出現 ／ ${supplyText(out.supply)}` : supplyText(out.supply);
+    out.supply = { jewels: 1, coins: 4, bigs: [] };
+    out.title = 'クリア!'; out.sub = supplyText(out.supply);
   } else if (sq.jewels) {
     out.supply = { jewels: sq.jewels, coins: 3, bigs: [] };
     out.title = 'ジュエル獲得!'; out.sub = supplyText(out.supply);
