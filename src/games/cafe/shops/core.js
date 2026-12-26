@@ -16,10 +16,13 @@
 // }
 import { makeLook } from '../people.js';
 
-export const OPEN_MIN = 480, CLOSE_MIN = 1200, LAST_ORDER = 1170, DAY = 300;
-// 店ごとの朝: open は開店時刻（書いていない店は OPEN_MIN）、prep は仕込み時間の倍率。閉店時刻と1日の長さ（DAY 秒）はどの店も同じ
-const HOURS = { bakery: { open: 360, prep: 3 } }; // パン屋は朝が早い。ふくらませて焼くまで約20秒かかるので、仕込みも長い
+export const OPEN_MIN = 480, CLOSE_MIN = 1200, DAY = 300;
+const SPEED = (CLOSE_MIN - OPEN_MIN) / DAY; // 時計の進み方（ゲームの分/秒）。仕込み中も営業中も、カフェ（engine.js）とどの店でも同じにする
+// 店ごとの時刻: open は開店、close は閉店（書いていない店は OPEN_MIN・CLOSE_MIN）、prep は仕込み時間の倍率
+const HOURS = { bakery: { open: 360, close: 1080, prep: 3 } }; // パン屋は朝が早く、閉まるのも早い。ふくらませて焼くまで約20秒かかるので、仕込みも長い
 export const openMin = (S) => HOURS[S.id]?.open ?? OPEN_MIN;
+export const closeMin = (S) => HOURS[S.id]?.close ?? CLOSE_MIN;
+const lastMin = (S) => closeMin(S) - 30; // ラストオーダー
 const prepMin = (S, perk) => perk.prep * (HOURS[S.id]?.prep ?? 1);
 export const PZ = -2.0; // お客さんとの受け渡し台の奥行き
 
@@ -69,7 +72,7 @@ export const custOf = (S, tgt) => (tgt?.startsWith('cust:') ? S.cust.find((c) =>
 function rush(S) {
   const h = Math.floor(S.clock / 60), P = S.perk;
   const base = h < 10 ? 1.25 : h < 12 ? 0.9 : h < 14 ? 1.25 : h < 17 ? 0.9 : h < 19 ? 1.1 : 0.8;
-  return base * (h >= 17 && P.evening ? 1.45 : 1) * (P.rush || 1);
+  return base * (S.clock >= closeMin(S) - 180 && P.evening ? 1.45 : 1) * (P.rush || 1);
 }
 function fillNext(D, S) {
   while (S.next.length < 4) S.next.push({ look: makeLook(), ...D.want(S) });
@@ -97,8 +100,8 @@ export function send(S, c, k, x, z) { S.fly.push({ id: S.fid++, cid: c.id, k, x,
 export function tick(D, S, dt, emit = () => {}) {
   if (S.phase !== 'open') return;
   S.t += dt;
-  const open = openMin(S), prep = S.clock < open;
-  if (S.served >= 2 || S.days > 1) S.clock = Math.min(CLOSE_MIN, S.clock + dt * (CLOSE_MIN - open) / DAY);
+  const open = openMin(S), close = closeMin(S), prep = S.clock < open;
+  if (S.served >= 2 || S.days > 1) S.clock = Math.min(close, S.clock + dt * SPEED);
   if (prep && S.clock >= open) emit('open');
   fillNext(D, S);
   D.tick(S, dt, emit);
@@ -110,7 +113,7 @@ export function tick(D, S, dt, emit = () => {}) {
     if (c.pat <= 0) { c.leave = 1.4; c.mood = 'angry'; S.lost++; S.dayStats.lost++; emit('angry', c.id); }
   }
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
-  if (S.clock < LAST_ORDER) {
+  if (S.clock < lastMin(S)) {
     if (S.clock >= open) S.nextIn -= dt;
     if (S.nextIn <= 0) {
       if (S.cust.length < spots(D, S)) {
@@ -123,7 +126,7 @@ export function tick(D, S, dt, emit = () => {}) {
       } else S.nextIn = 0.8;
     }
   } else if (!S.cust.length) {
-    S.phase = 'closed'; S.clock = CLOSE_MIN; S.best = Math.max(S.best, S.dayStats.sales);
+    S.phase = 'closed'; S.clock = close; S.best = Math.max(S.best, S.dayStats.sales);
     D.onClose?.(S);
     emit('close');
   }
@@ -146,8 +149,8 @@ export const ops = (emit) => ({
   yes: (fn, snd = 'set', x) => { if (emit) { fn(); emit(snd, x); } return { ok: true }; },
 });
 export const clockText = (S) => { const m = Math.floor(S.clock); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
-export const dayProgress = (S) => Math.max(0, (S.clock - openMin(S)) / (CLOSE_MIN - openMin(S)));
+export const dayProgress = (S) => Math.max(0, (S.clock - openMin(S)) / (closeMin(S) - openMin(S)));
 export const isPrep = (S) => S.phase === 'open' && S.clock < openMin(S);
 export const prepLeft = (S) => Math.max(0, Math.ceil(openMin(S) - S.clock));
-export const lastOrder = (S) => S.clock >= LAST_ORDER;
+export const lastOrder = (S) => S.clock >= lastMin(S);
 export const DECO = { id: 'deco', icon: '🪴', cat: 'お店', name: '内装', cost: 9000, after: [], max: 5, grow: 1.6, desc: '値段が少し上がり、お客さんが増える' };
