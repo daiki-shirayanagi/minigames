@@ -117,6 +117,19 @@ export function mkItem(key) {
     case 'dough': return doughBall('shoku');
     case 'risen': return doughBall(a);
     case 'tray': { const p = rbox(0.5, 0.03, 0.4, 0.012, 0x55585f); const g = grp(at(p, 0, 0.015, 0)); for (const [x, z] of [[-0.12, 0.09], [0.12, 0.09], [-0.12, -0.1], [0.12, -0.1]]) { const c = bread(a); c.scale.setScalar(0.8); g.add(at(c, x, 0.03, z)); } return g; }
+    case 'wagon': { // 天板を差しておくワゴン。a: 段ごとのパン（下から）、b: 次に出す段
+      const g = new THREE.Group(), steel = 0xb9c1c8;
+      for (const x of [-0.36, 0.36]) for (const z of [-0.25, 0.25]) g.add(at(cyl(0.022, 0.022, 0.9, steel, 8), x, 0.53, z), at(sph(0.05, 0x3a3f46), x, 0.05, z));
+      for (const x of [-0.36, 0.36]) for (const y of [0.12, 0.97]) g.add(at(rbox(0.035, 0.035, 0.52, 0.01, steel), x, y, 0));
+      for (const z of [-0.25, 0.25]) g.add(at(rbox(0.74, 0.035, 0.035, 0.01, steel), 0, 0.97, z));
+      a.split('.').forEach((t, i) => {
+        const y = 0.19 + i * 0.28;
+        for (const x of [-0.33, 0.33]) g.add(at(rbox(0.05, 0.025, 0.5, 0.008, 0x8f989f), x, y, 0));
+        if (!t) return;
+        const tr = mkItem('tray:' + t); tr.scale.setScalar(1.2); g.add(at(tr, 0, y + 0.015, 0)); if (i === +b) g.userData.next = tr;
+      });
+      g.add(pad(0.9, 1.05, 0.7)); return g;
+    }
     case 'bread': return a ? bread(a) : (() => { const g = grp(at(rbox(0.46, 0.1, 0.34, 0.03, 0xb98a5c), 0, 0.05, 0)); for (const [x, z] of [[-0.1, 0.05], [0.1, 0.05], [0, -0.07]]) g.add(at(bread('anpan'), x, 0.1, z)); return g; })();
     // 花屋
     case 'mat': { const m = new THREE.Mesh(geo(THREE.CylinderGeometry, 0.32, 0.32, 0.012, 28), toon(0xd9c09c)); m.position.y = 0.006; m.receiveShadow = true; return grp(m); }
@@ -243,7 +256,8 @@ export function createShopScene(canvas, D) {
       if (it.ik !== inside) { if (it.inn) it.g.remove(it.inn); it.inn = inside ? mkItem(inside) : null; it.ik = inside; if (it.inn) it.g.add(it.inn); }
       if (it.inn) { const [x, y, z] = v.inAt || [0, 0.08, 0]; it.inn.position.set(x, y, z); const f = D.id === 'flower' || D.id === 'grill' ? (v.k === 'mat' ? 1.25 : 1.1) : 1; it.inn.scale.setScalar((v.inS || 1) * f); it.inn.visible = !hid; }
       const dough = it.body.userData.dough; if (dough) { dough.visible = !hid; const q = v.squash || 0, w = q < 1 && held.has('pin') ? Math.sin(t * 14) * 0.12 : 0; dough.scale.set(1 + w, 0.7 - q * 0.05 - w * 0.6, 1.05); dough.material = toon(q < 1 ? 0xf3e2c0 : 0xf9ebcd); }
-      const st = giveFx(it, 'steam', v.steam); if (st) { st.position.y = 0.45; st.userData.tick(t); }
+      if (it.body.userData.next) it.body.userData.next.visible = !hid; // ワゴンは、持った天板だけを消す
+      const st = giveFx(it, 'steam', v.steam); if (st) { st.position.y = v.id === 'wagon' ? 0.9 : 0.45; st.userData.tick(t); }
       const sm = giveFx(it, 'smoke', v.smoke); if (sm) { sm.position.y = 0.35; sm.userData.tick(t * 1.6); }
       const fl = giveFx(it, 'flame', v.flame); if (fl) fl.children.forEach((c, i) => (c.scale.y = (v.flame > 1 ? 1.5 : 0.6) + Math.sin(t * 20 + i) * 0.25));
       const fr = giveFx(it, 'fire', v.fire); if (fr) fr.children.forEach((c, i) => (c.scale.y = 1 + Math.sin(t * 16 + i * 2) * 0.35));
@@ -253,7 +267,7 @@ export function createShopScene(canvas, D) {
         if (kind === 'rack' || kind === 'board') mk.position.y = 0.1; // 平たい台は、丸が隠れないよう台の上に
         if (kind === 'pan' || kind === 'pot' || kind === 'potE') { mk.scale.x *= 1.12; mk.scale.y *= 1.2; } // コンロからはみ出す大きさに
       }
-      const h = v.k === 'kiln' ? 0.5 : v.k.startsWith('bucket') ? 0.45 : 0.22;
+      const h = v.k === 'kiln' || v.id === 'wagon' ? 0.5 : v.k.startsWith('bucket') ? 0.45 : 0.22;
       anchors['src:' + v.id] = new THREE.Vector3(v.x, h, v.z); anchors['drop:' + v.id] = anchors['src:' + v.id];
       anchors['lab:' + v.id] = new THREE.Vector3(v.x, 0, v.z + (v.lz ?? 0.36));
       anchors['tag:' + v.id] = new THREE.Vector3(v.x, v.k === 'kiln' ? 1.2 : 0.55, v.z);
