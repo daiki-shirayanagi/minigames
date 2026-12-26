@@ -23,13 +23,13 @@ export const CAMELS = [
   { name: 'ジン', color: '#8f6bff' },
 ];
 
-// ミニゲームの難しさ。遊ぶたびに変わり、吐き出し率が低い時はやさしく、高い時はむずかしくなりやすい（balance.js の tilt）。
-// 月の門（stop）はゴールだけで遊び、難しさは変えない
+// ミニゲームの難しさ。遊ぶたびに変わり、吐き出し率が低い時はやさしく、高い時はむずかしくなりやすい（balance.js の tilt）。クリアのごほうびは、難しさで変えない。
+// 月の門（stop）は全章のゴールだけで遊び、難しさも変えない
 const LEVELS = [
-  { name: 'やさしい', w: 25, g: 1, coins: 3 }, // coins: クリアした時に左の台へ足すメダル。むずかしいほど多い
-  { name: 'ふつう', w: 40, coins: 4 },
-  { name: 'むずかしい', w: 25, g: -0.5, coins: 6 },
-  { name: '激ムズ', w: 10, g: -1, coins: 8 },
+  { name: 'やさしい', w: 25, g: 1 },
+  { name: 'ふつう', w: 40 },
+  { name: 'むずかしい', w: 25, g: -0.5 },
+  { name: '激ムズ', w: 10, g: -1 },
 ];
 // 難しさごとの遊び方。同じ難しさに複数ある時は、どれかひとつになる。label: 画面に出す、ふだんとの違い
 //   cups  jars 水がめの数 / swaps 入れかえる回数 / ms 1回の速さ / sec 選ぶ時間
@@ -65,10 +65,10 @@ const VARIANTS = {
     [{ ...cards, from: 7, to: 7, rate: 1.5, label: '必ず7から・倍率ダウン' }],
   ],
 };
-// 今回の遊び方を決める。ゴールは1段むずかしくする
+// 今回の遊び方を決める
 export function pickPlay(sq, luck = 0, rng = Math.random) {
   if (!VARIANTS[sq.game]) return null;
-  const level = Math.min(LEVELS.length - 1, pick(tilt(LEVELS, luck), rng) + (sq.goal ? 1 : 0));
+  const level = pick(tilt(LEVELS, luck), rng);
   const list = VARIANTS[sq.game][level], v = list[Math.floor(rng() * list.length)];
   // メダルを賭けるゲームは腕前で決まらないので、難しさの名前は出さず、違いだけを出す
   return { ...v, level, label: [!GAMES[sq.game].coin && LEVELS[level].name, v.label].filter(Boolean).join('・') };
@@ -138,7 +138,7 @@ export const CHAPTERS = [
       { coins: 5, text: '迷った渡り鳥を、群れに帰してあげた' },
       { jewels: 1, text: 'ぬれた砂の上に、宝石が打ち上げられていた' },
       { coins: 6, text: '水くみを手伝って、お礼をもらった' },
-      { goal: true, coins: 35, game: 'rub', text: '泉のほとりの銀のランプ。みがいて泉の精を呼ぼう' },
+      { goal: true, coins: 35, game: 'stop', text: '泉にうつる月の門。水面の光がそろう時に、泉の精を呼ぼう' },
     ],
   },
   {
@@ -169,7 +169,7 @@ export const CHAPTERS = [
       { jewels: 1, text: '盗賊があわててにげて、宝石を落としていった' },
       { game: 'race', text: 'ガラムの手下と、最後のらくだ勝負' },
       { coins: 8, text: '古い見張り台に、忘れられた金貨袋があった' },
-      { goal: true, coins: 40, game: 'cups', text: 'ガラムの早わざ勝負。トパーズのかめを見やぶれ' },
+      { goal: true, coins: 40, game: 'stop', text: 'ガラムの宝物庫は、月の門の向こう。光がそろう一瞬で勝負だ' },
     ],
   },
   {
@@ -257,7 +257,7 @@ export function settleTrip(p, trip, r = {}) {
   if (sq.game) {
     if (!r.clear) { out.title = r.skip ? '先を急いだ' : 'ざんねん…'; return out; }
     out.title = r.great ? '大成功!' : 'クリア!'; out.big = !!r.great;
-    out.supply = { jewels: 1, coins: LEVELS[trip.play.level].coins, bigs: r.great ? ['any'] : [] };
+    out.supply = { jewels: 1, coins: 4, bigs: r.great ? ['any'] : [] };
     out.sub = r.great ? `ビッグジュエル出現 ／ ${supplyText(out.supply)}` : supplyText(out.supply);
   } else if (sq.jewels) {
     out.supply = { jewels: sq.jewels, coins: 3, bigs: [] };
