@@ -46,7 +46,7 @@ function doughBall(k) {
 // tone: 花の色（赤・桃…）。書かなければ店頭の色
 const dark = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
 const light = (c, k) => new THREE.Color(c).lerp(new THREE.Color(0xffffff), k).getHex();
-function stem(f, h = 0.5, tone) {
+export function stem(f, h = 0.5, tone) {
   const g = new THREE.Group(), green = f === 'euca' ? 0x7f9a86 : 0x5f9a4a, c = tone ? TONE[tone] : shopTone(f);
   const st = cyl(0.012, 0.012, h, green, 6); st.position.y = h / 2; g.add(st);
   const lf = sph(0.05, green); lf.scale.set(1.3, 0.25, 0.6); lf.position.set(0.05, h * 0.45, 0); lf.rotation.z = 0.5; g.add(lf);
@@ -218,21 +218,29 @@ export function mkItem(key) {
 }
 
 // ---------- 特注の花束（Bouquet.svelte） ----------
+// 選んだ花 [[花, 色, 本数]] を1本ずつに分けて、束の中の場所（a 向き / tilt 開き / h 高さ）を決める。gift3d.js も同じ形に組む
+const ORD = { main: 0, sub: 1, fill: 2, green: 3 };
+export function arrange(items) {
+  const l = items.flatMap(([f, c, n]) => Array.from({ length: n }, (_, i) => ({ id: f + c + i, f, c }))).sort((a, b) => ORD[FLOWERS[a.f].role] - ORD[FLOWERS[b.f].role]);
+  return l.map((x, i) => {
+    const q = Math.sqrt((i + (l.length > 1 ? 0.35 : 0)) / Math.max(l.length, 5)), role = FLOWERS[x.f].role;
+    return { ...x, to: { a: i * 2.4, tilt: 0.06 + q * 0.62, h: role === 'main' ? 0 : role === 'sub' ? 0.02 : 0.06 } };
+  });
+}
 // 花束を大きく見せる小さな舞台。花は、らせん状に組まれて開く。主役はまん中で低く、小花とグリーンは外で高く
 export function createBouquetView(canvas) {
   const r = mkRenderer(canvas, { alpha: true }); r.setClearColor(0, 0);
   const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.1, 20), spin = new THREE.Group(); sc.add(spin);
   sc.add(new THREE.HemisphereLight(0xfff4e0, 0x9a7a60, 1.8)); const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(-2, 5, 4); sc.add(sun);
   cam.position.set(0, 1.85, 2.3); cam.lookAt(0, 0.42, 0);
-  const ORD = { main: 0, sub: 1, fill: 2, green: 3 }, live = new Map(); let wrap = null, wk = null, wt = 0, t = 0;
+  const live = new Map(); let wrap = null, wk = null, wt = 0, t = 0;
   function set(items, paper) {
-    const l = items.flatMap(([f, c, n]) => Array.from({ length: n }, (_, i) => ({ id: f + c + i, f, c }))).sort((a, b) => ORD[FLOWERS[a.f].role] - ORD[FLOWERS[b.f].role]);
+    const l = arrange(items);
     const ids = new Set(l.map((x) => x.id));
     for (const [id, o] of live) if (!ids.has(id)) { spin.remove(o.g); live.delete(id); }
-    l.forEach((x, i) => {
+    l.forEach((x) => {
       let o = live.get(x.id); if (!o) { o = { g: new THREE.Group(), age: 0, a: 0, tilt: 0 }; o.s = stem(x.f, 0.62, x.c); o.g.add(o.s); spin.add(o.g); live.set(x.id, o); }
-      const q = Math.sqrt((i + (l.length > 1 ? 0.35 : 0)) / Math.max(l.length, 5)), role = FLOWERS[x.f].role;
-      o.to = { a: i * 2.4, tilt: 0.06 + q * 0.62, h: role === 'main' ? 0 : role === 'sub' ? 0.02 : 0.06 };
+      o.to = x.to;
     });
     if (wk !== paper) { if (wrap) spin.remove(wrap); wrap = paper ? wrapping(paper) : null; if (wrap) { wrap.scale.setScalar(1.25); spin.add(wrap); wt = 0.4; } wk = paper; }
   }

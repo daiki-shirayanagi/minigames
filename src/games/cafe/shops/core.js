@@ -74,8 +74,14 @@ function rush(S) {
   const base = h < 10 ? 1.25 : h < 12 ? 0.9 : h < 14 ? 1.25 : h < 17 ? 0.9 : h < 19 ? 1.1 : 0.8;
   return base * (S.clock >= closeMin(S) - 180 && P.evening ? 1.45 : 1) * (P.rush || 1);
 }
+// S.next はこのあと来る人（画面の右上に3人まで出す）。ラストオーダーが近づいたら、あと3人（S.left）と決めて、出した人はみな間に合うように来る。1人ずつ減って、最後はなくなる
+const SEEN = 3, meanGap = (D, S) => D.gap(S) / (1 + 0.06 * lv(S, 'deco')) / rush(S), toLast = (S) => (lastMin(S) - S.clock) / SPEED;
+function lastFew(D, S) {
+  if (S.practice || S.left != null || toLast(S) - S.nextIn > meanGap(D, S) * (SEEN - 0.5)) return;
+  S.left = SEEN; S.next.length = Math.min(S.next.length, SEEN);
+}
 function fillNext(D, S) {
-  while (!S.practice && S.next.length < 4) S.next.push({ look: makeLook(), ...D.want(S) });
+  while (!S.practice && S.next.length < (S.left ?? 4)) S.next.push({ look: makeLook(), ...D.want(S) });
 }
 const spots = (D, S) => Math.min(D.seats(S), S.served < 1 ? 1 : S.served < 4 ? 2 : 9);
 export const seatX = (n, i) => -2.0 + (i + 0.5) * (4.0 / n);
@@ -110,6 +116,7 @@ export function tick(D, S, dt, emit = () => {}) {
   const open = openMin(S), close = closeMin(S), prep = S.clock < open;
   if (S.served >= 2 || S.days > 1) S.clock = Math.min(close, S.clock + dt * SPEED);
   if (prep && S.clock >= open) emit('open');
+  if (S.clock >= open) lastFew(D, S);
   fillNext(D, S);
   D.tick(S, dt, emit);
   for (const f of S.fly) { f.t += dt; if (f.t >= 0.9) { const c = S.cust.find((x) => x.id === f.cid && !x.leave); if (c) { D.deliver(S, c, f.k, emit); emit('staffServe', c.id); } } }
@@ -122,14 +129,15 @@ export function tick(D, S, dt, emit = () => {}) {
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
   if (S.clock < lastMin(S)) {
     if (S.clock >= open) S.nextIn -= dt;
-    if (S.nextIn <= 0) {
+    if (S.nextIn <= 0 && S.left !== 0) {
       if (S.cust.length < spots(D, S)) {
         const c = { id: S.cid++, slot: 0, got: [], coming: [], leave: 0, mood: '', ...S.next.shift() };
         while (S.cust.some((x) => x.slot === c.slot)) c.slot++;
         const p = D.patience(S, c) * (S.served < 3 ? 3 : 1) * (S.perk.flower ? 1.25 : 1);
         c.pat = c.patMax = p;
-        S.cust.push(c); fillNext(D, S); emit('arrive');
-        S.nextIn = S.served < 3 ? 8 : D.gap(S) / (1 + 0.06 * lv(S, 'deco')) / rush(S) * (0.7 + Math.random() * 0.6);
+        S.cust.push(c); if (S.left) S.left--; fillNext(D, S); emit('arrive');
+        S.nextIn = S.served < 3 ? 8 : meanGap(D, S) * (0.7 + Math.random() * 0.6);
+        if (S.left) S.nextIn = Math.min(S.nextIn, Math.max(0, toLast(S) - 1) / S.left);
       } else S.nextIn = 0.8;
     }
   } else if (!S.cust.length) {
@@ -143,7 +151,7 @@ export function startDay(D, S, perk) {
   S.perk = perk;
   if (S.phase === 'closed') { S.days++; S.phase = 'open'; }
   S.clock = openMin(S) - (S.days > 1 ? prepMin(S, perk) : 0);
-  Object.assign(S, { st: D.st(), cust: [], next: [], fly: [], nextIn: 2, dayStats: stats() });
+  Object.assign(S, { st: D.st(), cust: [], next: [], left: null, fly: [], nextIn: 2, dayStats: stats() });
   D.onDay?.(S);
   fillNext(D, S);
 }
