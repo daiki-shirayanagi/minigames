@@ -3,6 +3,7 @@
   import { JEWELS, PUSH_COINS, PUSH_CHAIN, TOWER, GUARD_SEC, DICE_REFUND, WIDE_SEC, lotteryFor } from './jewels.js';
   import { CHAPTERS, LAST, FACES, DICE_MAX } from './story.js';
   import { EARN_YEN, EARN_SEC } from './shop.js';
+  import { PRIZES } from './prize/prizes.js';
 
   let { machine } = $props();
 
@@ -67,8 +68,9 @@
     <dl class="help">
       <dt>ジュエルがなくなった</dt><dd>チャッカーをねらおう。すごろくのマスで、ジュエルと BP が手に入る。</dd>
       <dt>メダルが足りない</dt><dd>「コインを買う」で増やせる。お金はゲームの中だけのもので、{EARN_SEC / 60}分遊ぶごとに{EARN_YEN}円もらえる。</dd>
+      <dt>メダルがたまった</dt><dd>「台をかえる」から「←」でゲームセンターに戻り、「景品交換所」へ。メダル{PRIZES[0].price.toLocaleString()}枚から景品と交換でき、もらった景品は「家の棚」に飾れる。</dd>
     </dl>
-    <p class="note">※メダルとお金は全台共通。盤面、JP、タワー枚数、カギ、すごろくは台ごとに自動で保存<br />※投入した枚数と獲得した枚数に合わせて、ルーレットやさいころなどの当たりやすさは変わる</p>
+    <p class="note">※メダルとお金は、ゲームセンターのどの台でも共通。盤面、JP、タワー枚数、カギ、すごろくは台ごとに自動で保存<br />※投入した枚数と獲得した枚数に合わせて、ルーレットやさいころなどの当たりやすさは変わる</p>
   {:else if tab === 1}
     <h3>スモールジュエル</h3>
     {@render jewels(small)}

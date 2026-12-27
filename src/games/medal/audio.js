@@ -1,5 +1,6 @@
 // WebAudio で全部合成する効果音（音声ファイル不要＝オフラインでも鳴る）
-export function createAudio() {
+// motor: 押し台のモーター音を鳴らし続けるか
+export function createAudio({ motor = true } = {}) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
   const ctx = new AC();
@@ -75,7 +76,7 @@ export function createAudio() {
   }
 
   const A = {
-    ctx,
+    ctx, tone, noise,
     resume() { if (ctx.state !== 'running') ctx.resume(); },
     clink,
     // コインがテーブル / 山に落ちた音
@@ -206,8 +207,7 @@ export function createAudio() {
   hum.type = 'sawtooth'; hum.frequency.value = 48;
   humF.type = 'lowpass'; humF.frequency.value = 180;
   humG.gain.value = 0.012;
-  hum.connect(humF).connect(humG).connect(master);
-  hum.start();
+  if (motor) { hum.connect(humF).connect(humG).connect(master); hum.start(); }
   A.motor = (speed) => { hum.frequency.setTargetAtTime(44 + speed * 6, ctx.currentTime, 0.05); };
   A.close = () => ctx.close();
   return A;

@@ -15,7 +15,8 @@
   import Guide from './medal/Guide.svelte';
   import { ITEMS, EARN_YEN } from './medal/shop.js';
 
-  let { game } = $props();
+  // onback: ゲームセンターの入口へ戻る
+  let { game, onback } = $props();
 
   let canvas = $state(), wrap = $state();
   let machine = $state.raw(null);      // 遊んでいる台。null なら台えらび
@@ -124,7 +125,7 @@
 
 <div class="game" class:choosing={!machine} class:shopping={shop} style="--accent:{game.color}">
   <div class="topbar">
-    <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
+    <button class="btn btn--icon" onclick={onback} aria-label="ゲームセンターへ戻る">←</button>
     <ShareButton {game} />
     {#if machine}
     <div class="score">
@@ -242,7 +243,7 @@
   .game {
     --on-accent: #17143a;
     display: flex; flex-direction: column; gap: var(--s-3);
-    height: calc(100dvh - var(--safe-t) - var(--safe-b) - var(--s-4) - var(--s-5));
+    flex: 1; min-height: 0;
     touch-action: none; user-select: none; -webkit-user-select: none;
   }
   .score { display: flex; gap: var(--s-2); }
