@@ -54,11 +54,17 @@
     e.preventDefault(); audio.unlock(); stageEl.setPointerCapture?.(e.pointerId);
     drags.push({ id: e.pointerId, src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, over: null, live: C.canDrag(D, S, src), holding: false });
   }
+  // 花屋: 束ねる台の花は、バケツのほうへ動かすだけで、元のバケツへ戻る（ぴったり重ねなくてよい）
+  function homeward(src, l, z) {
+    const h = D.home?.(S, src); if (!h || (z[0] && !/^(f|vat):/.test(z[0]))) return null;
+    const a = scene.project('src:' + src), b = scene.project('drop:' + h);
+    return a && b && l.y < a.y + (b.y - a.y) * 0.35 ? h : null;
+  }
   function move(e) {
     const d = drags.find((x) => x.id === e.pointerId); if (!d) return;
     d.x = e.clientX; d.y = e.clientY;
     if (!d.moved && Math.hypot(d.x - d.sx, d.y - d.sy) > 8) d.moved = true;
-    if (d.moved && d.live) { const l = local(d.x, d.y), z = scene.zoneAt(l.x, l.y, d.src); d.over = z.find((id) => okTo(d.src, id)) || z[0] || null; }
+    if (d.moved && d.live) { const l = local(d.x, d.y), z = scene.zoneAt(l.x, l.y, d.src); d.over = z.find((id) => okTo(d.src, id)) || homeward(d.src, l, z) || z[0] || null; }
   }
   function up(e) {
     const d = drags.find((x) => x.id === e.pointerId); if (!d) return;
@@ -73,7 +79,7 @@
     if (r && !r.ok && r.msg) { say(r.msg); audio.play('no'); }
   }
 
-  function undo(id) { if (!running || drags.length) return; audio.unlock(); D.undo(S, id, emit); lastAct = now; hint = null; } // 花屋: 台に置いた花を戻す
+  function undo(id) { if (!running || drags.length) return; audio.unlock(); D.undo(S, id, emit); lastAct = now; hint = null; } // 花屋: 水切り台の花を戻す
   function consult(id) { special = S.cust.find((c) => c.id === id && !c.leave) || null; hint = null; audio.play('arrive'); }
   function endConsult() { special = null; lastAct = now; ui.save(); }
 

@@ -348,7 +348,7 @@ export function createShopScene(canvas, D) {
       it.g.position.set(v.x, 0.02, v.z); it.g.userData.src = v.src || v.tap ? v.id : null;
       if (it.k !== v.k) { if (it.body) { it.g.remove(it.body); if (it.k !== undefined && !v.k.startsWith('knob')) it.pop = 0.25; } it.body = mkItem(v.k); it.k = v.k; it.g.add(it.body); }
       const s = (v.s || 1) * (it.pop > 0 ? 1 + Math.sin((1 - it.pop / 0.25) * Math.PI) * 0.08 : 1); if (it.pop > 0) it.pop -= dt;
-      const inside = v.in && v.in !== '' ? v.in : null, hid = held.has(v.id);
+      const hid = held.has(v.id) && !v.rest, inside = (held.has(v.id) && v.rest) || v.in || null; // rest: 一部だけを持ったとき、台に残る物
       // 中身がある物は中身だけを持つ（皿・かご・フライパンは残る）
       const own = !inside && !['kiln', 'board'].includes(v.k.split(':')[0]);
       it.body.visible = !(hid && own && (v.k.startsWith('slot') || v.k === 'pin' || v.k === 'scis'));
