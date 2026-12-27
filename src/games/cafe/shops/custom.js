@@ -1,7 +1,7 @@
 // 花屋の特注アレンジ（DOM なし）: 注文を作る・採点する・満点の花束を探す
 // 点は知識だけで決まる。操作の速さや運では変わらない。注文は、いまある花で100点が作れると確かめてから出す
 //
-// 花束 B = { items: [[花, 色, 本数], ...], care: { toge, kafun, hosui }, paper: 包み紙の色 }
+// 花束 B = { items: [[花, 色, 本数], ...], paper: 包み紙の色 }
 import { FLOWERS, have } from './flowers.js';
 
 // 受け取ったお客さんのひとこと。よろこびの段階: 4 満点 / 3 90点〜 / 2 75点〜 / 1 50点〜 / 0 それより下
@@ -14,9 +14,8 @@ const THANKS = {
 };
 export const thanks = (q, r) => (r.danger ? 'うちには猫がいて…。この花は、かざれないんです' : joy(r.total) >= 3 ? THANKS[q.scene][4 - joy(r.total)] : ['うーん…。思っていたのと、ちがうかも', 'ありがとう。これにします', 'きれいですね。ありがとう！'][joy(r.total)]);
 export const PAPERS = { 桃: 0xf79ab8, 白: 0xfffaf2, 赤: 0xd9303f, 橙: 0xf7a65a, 青: 0x7fa6dc };
-export const CARE = { toge: ['🌹', 'トゲ取り', 'バラのトゲを取る'], kafun: ['🧹', '花粉取り', 'おしべの先を取る'], hosui: ['💧', '保水', '茎をぬらして包む'] };
 export const MAX_N = 14; // 1つの花束に入る本数
-export const VIEWS = { scene: ['場面と相手', 30], wish: ['お客さんの希望', 25], build: ['組み立て', 20], care: ['仕上げ', 10], color: ['配色', 10], money: ['予算', 5] };
+export const VIEWS = { scene: ['場面と相手', 30], wish: ['お客さんの希望', 25], build: ['組み立て', 20], paper: ['包み紙', 10], color: ['配色', 10], money: ['予算', 5] };
 
 // 場面ごとの決まり。ng: 避ける花（理由を返す） / good: 意味が合う花 / paper: 避ける包み紙
 const LILY = 'ユリは、香りと花粉が強い';
@@ -70,16 +69,12 @@ export const KNOW = {
   white: ['白だけの花束', 'おくりものを白一色にすると、お供えに見える。ほかの色を足す'],
   build: ['花束の組み立て', '主役は1〜3本。脇役・小花・グリーンをそれぞれ入れると、まとまる'],
   color: ['色の数', 'グリーンをのぞいて、3色までにまとめる'],
-  toge: ['バラの下処理', 'バラは、手をけがしないようにトゲを取ってからわたす'],
-  kafun: ['ユリの下処理', 'ユリは、服や部屋をよごさないように花粉を取ってからわたす'],
-  hosui: ['長い移動', '長く持ち歩くときは、切り口をぬらして包み、水が切れないようにする'],
 };
 // お客さんの好み。1つの注文に1〜2個
 const COL_SAY = { 桃: 'ピンクが好きな人なんです', 橙: 'オレンジ色を入れてほしいです', 黄: '黄色を入れてもらえますか', 白: '白い花が好きなんです', 紫: '紫が好きな人で', 青: '青い花を入れたいです', 赤: '赤が似合う人なんです' };
 export const wishText = (w) => (w.c ? `${{ 桃: 'ピンク', 橙: 'オレンジ', 黄: '黄色', 白: '白', 紫: '紫', 青: '青', 赤: '赤' }[w.c]}の花` : w.f ? `${FLOWERS[w.f].name}を入れる` : '香りの強い花は苦手');
 const wishSay = (w) => (w.c ? COL_SAY[w.c] : w.f ? `${FLOWERS[w.f].name}は、入れてください` : '香りの強い花は、苦手な人です');
 const wishOk = (w, items) => (w.c ? items.some(([, c]) => c === w.c) : w.f ? items.some(([f]) => f === w.f) : !items.some(([f]) => f === 'lily' || f === 'sweet'));
-const FAR = ['ここから電車で1時間かかります', '車で2時間の所まで持っていきます'];
 
 export const inSeason = (f, season) => !FLOWERS[f].season || FLOWERS[f].season.includes(season);
 export const stock = (S) => have(S).filter((f) => inSeason(f, S.perk?.season || '春')); // 特注に使える花
@@ -109,13 +104,9 @@ export function score(q, B) {
   const b = [[role('main') >= 1 && role('main') <= 3, role('main') ? '主役が多すぎる。1〜3本に' : '主役の花がない'], [role('sub'), '脇役の花がない'], [role('fill'), '小花がない'], [role('green'), 'グリーンがない']];
   got.build = 0; for (const [ok, t] of b) if (ok) got.build += 5; else why.build.push(t);
   know.add('build');
-  // 仕上げ
-  const need = [[has('rose'), 'toge', 'バラのトゲが残っている'], [has('lily'), 'kafun', 'ユリの花粉が残っている'], [q.far, 'hosui', '長い移動なのに、保水をしていない']].filter((x) => x[0]);
-  const miss = need.filter((x) => !B.care[x[1]]);
-  got.care = (miss.length ? 0 : 5) + (sc.paper.includes(B.paper) ? 0 : 5);
-  for (const x of need) know.add(x[1]);
-  for (const x of miss) why.care.push(x[2]);
-  if (sc.paper.includes(B.paper)) why.care.push(`${sc.name}に、${B.paper}い包み紙は合わない`.replace('橙い', '橙の'));
+  // 包み紙
+  got.paper = sc.paper.includes(B.paper) ? 0 : 10;
+  if (!got.paper) why.paper.push(`${sc.name}に、${B.paper}い包み紙は合わない`.replace('橙い', '橙の'));
   // 配色・予算
   got.color = cols.size <= 3 ? 10 : 0; if (cols.size > 3) { why.color.push(`花の色が${cols.size}色ある。3色までに`); know.add('color'); }
   got.money = yen >= q.budget * 0.8 ? 5 : 0; if (!got.money) why.money.push('予算が余りすぎている。8割以上を使おう');
@@ -133,7 +124,7 @@ const mix = (l) => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const 
 export function solve(q, flowers) {
   const sc = SCENES[q.scene], V = (r) => mix(flowers.filter((f) => FLOWERS[f].role === r).flatMap((f) => FLOWERS[f].colors.map((c) => [f, c]))
     .filter(([f, c]) => !sc.ng(f, c) && !(f === 'lily' && q.cat) && !(q.wish.some((w) => w.no) && (f === 'lily' || f === 'sweet'))));
-  const paper = Object.keys(PAPERS).find((p) => !sc.paper.includes(p)), care = { toge: true, kafun: true, hosui: true };
+  const paper = Object.keys(PAPERS).find((p) => !sc.paper.includes(p));
   const subs = V('sub'), fills = V('fill'), greens = V('green');
   for (const m of V('main')) for (const s of subs) for (const s2 of [null, ...subs.filter((x) => x !== s)]) for (const f of fills) for (const g of greens) {
     const base = [[...m, 1], [...s, 1], ...(s2 ? [[...s2, 2]] : []), [...f, 1], [...g, 1]];
@@ -141,7 +132,7 @@ export function solve(q, flowers) {
     for (const mn of [3, 2, 1]) for (const sn of [3, 2, 4, 1]) for (const fn of [2, 1]) for (const gn of [2, 1]) {
       const items = base.map((x, i) => [x[0], x[1], i === 0 ? mn : i === 1 ? sn : i === base.length - 1 ? gn : i === base.length - 2 ? fn : 2]), y = cost(items);
       if (y > q.budget || y < q.budget * 0.8) continue;
-      const B = { items, care, paper }; if (score(q, B).total === 100) return B;
+      const B = { items, paper }; if (score(q, B).total === 100) return B;
     }
   }
   return null;
@@ -155,10 +146,10 @@ export function makeOrder(S) {
     const scene = pick(mix(Object.keys(SCENES)).filter((s) => s !== S.lastScene)), sc = SCENES[scene];
     const wish = [Math.random() < 0.7 ? { c: pick(cols) } : { f: pick(fl.filter((f) => FLOWERS[f].role !== 'green')) }];
     if (Math.random() < 0.3) wish.push({ no: 1 });
-    const q = { scene, wish, cat: Math.random() < 0.25 && scene !== 'sonae' && scene !== 'kaiten', far: Math.random() < 0.4, budget: pick([3000, 4000, 5000]) };
+    const q = { scene, wish, cat: Math.random() < 0.25 && scene !== 'sonae' && scene !== 'kaiten', budget: pick([3000, 4000, 5000]) };
     if (!solve(q, fl)) continue;
     S.lastScene = scene;
-    q.say = [pick(sc.says), ...wish.map(wishSay), ...(q.cat ? ['家に、猫がいます'] : []), ...(q.far ? [pick(FAR)] : [])];
+    q.say = [pick(sc.says), ...wish.map(wishSay), ...(q.cat ? ['家に、猫がいます'] : [])];
     return q;
   }
   return null;

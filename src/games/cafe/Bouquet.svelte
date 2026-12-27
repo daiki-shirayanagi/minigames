@@ -1,5 +1,5 @@
 <script>
-  // 特注アレンジ: 相談を聞く → 花を選ぶ → 仕上げ → 束ねて渡す場面（gift3d.js）→ 点。開いているあいだ、店の時計は止まる（MiniShop.svelte）
+  // 特注アレンジ: 相談を聞く → 花を選ぶ → 包み紙を選ぶ → 束ねて渡す場面（gift3d.js）→ 点。開いているあいだ、店の時計は止まる（MiniShop.svelte）
   import { onMount, untrack } from 'svelte';
   import Person from './Person.svelte';
   import FlowerGuide from './FlowerGuide.svelte';
@@ -8,7 +8,7 @@
   import { ICONS } from './icons.svelte.js';
   import { has } from './shops/core.js';
   import { FLOWERS, ROLES, have } from './shops/flowers.js';
-  import { SCENES, PAPERS, CARE, MAX_N, cost, count, score, stock, rate, wishText, joy, thanks } from './shops/custom.js';
+  import { SCENES, PAPERS, MAX_N, cost, count, score, stock, rate, wishText, joy, thanks } from './shops/custom.js';
   import { finish, decline } from './shops/flower.js';
   let { S, c, emit, onclose, play, say } = $props();
   // q は渡したあとも使うので、開いたときの物を持っておく
@@ -16,7 +16,7 @@
   const q = $state.snapshot(c.sp);
   const yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP'), hex = (n) => '#' + n.toString(16).padStart(6, '0');
   let step = $state('hear'), tab = $state('main'), book = $state(false), peeked = $state(null), peekAt = $state(''), res = $state(null), shown = $state(0);
-  let items = $state([]), care = $state({ toge: false, kafun: false, hosui: false }), paper = $state('白');
+  let items = $state([]), paper = $state('白');
   let canvas = $state(), box = $state(), view = $state.raw(null);
   let giftCv = $state(), giftBox = $state(), scene = $state('gather'); // 渡す場面。scene は gift3d.js の AT の名前
   let gift, late = []; // late: お金の音と表示は、点を見せるときに出す
@@ -29,7 +29,7 @@
   const whyShut = (x) => (x.own ? `${FLOWERS[x.f].name}を特注に使えるのは、${x.when}だけ` : `${FLOWERS[x.f].name}は、「お店を育てる」で仕入れると使える`);
   const numOf = (f, c) => items.find((x) => x[0] === f && x[1] === c)?.[2] || 0;
   const roleN = (r) => items.filter((x) => FLOWERS[x[0]].role === r).reduce((a, x) => a + x[2], 0);
-  const memo = [['場面', SCENES[q.scene].name], ...q.wish.map((w) => ['希望', wishText(w)]), ...(q.cat ? [['家', '猫がいる']] : []), ...(q.far ? [['移動', '長い']] : []), ['予算', yen(q.budget)]];
+  const memo = [['場面', SCENES[q.scene].name], ...q.wish.map((w) => ['希望', wishText(w)]), ...(q.cat ? [['家', '猫がいる']] : []), ['予算', yen(q.budget)]];
   const key = (f, c) => `x_${f}_${c}`;
 
   function add(f, c) {
@@ -39,8 +39,8 @@
     play('tap');
   }
   function sub(f, c) { const i = items.findIndex((x) => x[0] === f && x[1] === c); if (i < 0) return; if (--items[i][2] <= 0) items.splice(i, 1); play('set'); }
-  const B = () => ({ items: $state.snapshot(items), care: $state.snapshot(care), paper });
-  function go(s) { step = s; play(s === 'care' ? 'done' : 'tap'); }
+  const B = () => ({ items: $state.snapshot(items), paper });
+  function go(s) { step = s; play(s === 'paper' ? 'done' : 'tap'); }
   function peek() { peekAt = step; peeked = score(q, B()).total; play('done'); }
   function hand() { res = finish(S, c, B(), (...a) => late.push(a)); scene = 'gather'; step = 'gift'; }
   function onScene(k) { scene = k; const snd = { gather: 'set', paper: 'steam', bow: 'set', done: 'buy', give: 'give', react: joy(res.total) >= 3 && q.scene !== 'sonae' ? 'close' : joy(res.total) ? 'done' : 'no' }[k]; if (snd) play(snd); }
@@ -55,7 +55,7 @@
     let raf, last = performance.now(); const loop = (t) => { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000); last = t; v.render(dt); }; raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); v.destroy(); };
   }
-  $effect(() => { view?.set($state.snapshot(items), step === 'care' || step === 'result' ? paper : null); });
+  $effect(() => { view?.set($state.snapshot(items), step === 'paper' || step === 'result' ? paper : null); });
   $effect(() => {
     if (!canvas || !box) return;
     const v = createBouquetView(canvas), end = runView(v, box); view = v;
@@ -104,7 +104,7 @@
         {#if !n}<p class="bqempty">下の4つの棚から、花を選ぼう</p>{/if}
         {#if step !== 'result'}<button class="btn bqbook" onclick={() => (book = true)}>📒 花図鑑</button>{/if}
         {#if step !== 'result' && has(S, 'note') && n}
-          {#if peeked == null}<button class="btn bqpeek" onclick={peek}>いまの点を見る<small>1回だけ</small></button>{:else}<span class="bqpeek pk0">{peekAt === 'pick' ? '仕上げ前の点' : '見たときの点'} <b>{peeked}</b></span>{/if}
+          {#if peeked == null}<button class="btn bqpeek" onclick={peek}>いまの点を見る<small>1回だけ</small></button>{:else}<span class="bqpeek pk0">{peekAt === 'pick' ? '包み紙を選ぶ前の点' : '見たときの点'} <b>{peeked}</b></span>{/if}
         {/if}
       </div>
     {/if}
@@ -130,11 +130,9 @@
           </button></div>
         {/each}
       </div>
-      <button class="btn go" disabled={!n} onclick={() => go('care')}>束ねて、仕上げへ</button>
-    {:else if step === 'care'}
-      <div class="bqcare">
-        <h3>下処理<small>要るものを選ぶ</small></h3>
-        <div class="crow">{#each Object.entries(CARE) as [k, [ic, t, d]] (k)}<button class="cbtn" class:on={care[k]} aria-pressed={care[k]} data-care={k} onclick={() => { care[k] = !care[k]; play('tap'); }}><span>{ic}</span><b>{t}</b><small>{d}</small></button>{/each}</div>
+      <button class="btn go" disabled={!n} onclick={() => go('paper')}>束ねて、包み紙を選ぶ</button>
+    {:else if step === 'paper'}
+      <div class="bqpaper">
         <h3>包み紙</h3>
         <div class="crow">{#each Object.entries(PAPERS) as [k, v] (k)}<button class="pbtn" class:on={paper === k} aria-pressed={paper === k} aria-label="{k}の包み紙" style="--p:{hex(v)}" onclick={() => { paper = k; play('tap'); }}><i></i>{k}</button>{/each}</div>
       </div>

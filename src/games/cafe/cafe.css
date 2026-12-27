@@ -328,9 +328,9 @@
 .cafe .fadd b { font-size: min(11px, 14.5cqw); line-height: 1.2; white-space: nowrap; letter-spacing: -.5px; } .cafe .fadd small { font-size: 11px; font-weight: 700; color: #7a5a44; } .cafe .fph { width: 44px; height: 44px; }
 .cafe .fchip.on .fadd { border-color: #d25f86; } .cafe .fchip em { position: absolute; right: 4px; top: 4px; min-width: 22px; line-height: 22px; text-align: center; font-style: normal; font-size: 13px; font-weight: 900; color: #fff; background: #d25f86; border-radius: 999px; pointer-events: none; }
 .cafe .fsub { position: absolute; left: 0; top: 0; width: 36px; height: 36px; border: 0; background: none; font-size: 20px; font-weight: 900; line-height: 1; cursor: pointer; color: #b8436a; }
-.cafe .bqcare { display: flex; flex-direction: column; gap: 8px; } .cafe .bqcare h3 { margin: 0; font-size: 14px; } .cafe .bqcare h3 small { margin-left: 8px; font-weight: 700; color: #7a5a44; }
-.cafe .crow { display: flex; gap: 6px; } .cafe .cbtn, .cafe .pbtn { flex: 1; border: 3px solid transparent; background: #fffaf0; border-radius: 14px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 800; cursor: pointer; }
-.cafe .cbtn span { font-size: 24px; line-height: 1.2; } .cafe .cbtn small { font-size: 10px; font-weight: 700; color: #7a5a44; } .cafe .cbtn.on, .cafe .pbtn.on { border-color: #d25f86; background: #fff; }
+.cafe .bqpaper { display: flex; flex-direction: column; gap: 8px; } .cafe .bqpaper h3 { margin: 0; font-size: 14px; }
+.cafe .crow { display: flex; gap: 6px; } .cafe .pbtn { flex: 1; border: 3px solid transparent; background: #fffaf0; border-radius: 14px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 800; cursor: pointer; }
+.cafe .pbtn.on { border-color: #d25f86; background: #fff; }
 .cafe .pbtn i { width: 34px; height: 34px; border-radius: 50%; background: var(--p); box-shadow: inset 0 0 0 1px #0002; }
 .cafe .bqtwo { display: flex; gap: 8px; } .cafe .bqtwo .btn { flex: 1; } .cafe .bqtwo .go { flex: 1.5; } .cafe .ghost2 { background: #fffaf0; color: var(--ink); box-shadow: 0 3px 0 #0002; font-size: 14px; padding-inline: 6px; white-space: nowrap; }
 .cafe .bqin > .bqres { flex: 1 1 0; min-height: 0; overflow-y: auto; background: #fffaf0; border-radius: 18px; padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; } .cafe .bqres > * { flex: none; margin: 0; }

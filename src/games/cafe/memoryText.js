@@ -29,7 +29,7 @@ export function tellOf(m) {
   else if (m.sp) {
     r.quote.push(m.sp.say[0]);
     r.body.push(`${SCENES[m.sp.scene].name}の花束・${m.total}点`);
-    r.body.push(`希望: ${[...m.sp.wish.map(wishText), ...(m.sp.cat ? ['猫がいる家'] : []), ...(m.sp.far ? ['長い移動'] : [])].join('、')}`);
+    r.body.push(`希望: ${[...m.sp.wish.map(wishText), ...(m.sp.cat ? ['猫がいる家'] : [])].join('、')}`);
     r.body.push(m.B.items.map(([f, c, n]) => `${FLOWERS[f].name}${c === '緑' ? '' : `（${c}）`}${n}本`).join('、'));
     r.thanks = m.thanks;
   } else if (m.shop === 'book') { r.quote.push(...m.say.map((x) => x[1])); r.body.push(`わたした本『${BOOKS[m.got.at(-1)].title}』`); } else r.body.push(`ご注文: ${listOf(m)}`);
