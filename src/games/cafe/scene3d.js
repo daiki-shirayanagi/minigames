@@ -468,7 +468,13 @@ export function mkPerson(L, shadow = false) { // shadow: 地面に影を落と�
     const cap = sph(0.375, hair, 0, Math.PI * 2, 0, Math.PI * 0.5); cap.rotation.x = -0.5; cap.scale.set(1.02, 1.08, 1.03); head.add(cap); // 髪のすき間から地肌が見えないよう、下に残しておく
     const hat = { cap: 0.1, beret: 0.2, toque: 0.3 }[L.acc] ?? 9;
     if (L.style === 'curly' || L.style === 'spiky') { const m = mesh(hairGeo(L.style, hat, L.acc === 'phones'), hair); m.castShadow = m.receiveShadow = false; head.add(m); }
-    else { const st = L.style === 'pony' || L.style === 'bun' ? 'short' : L.style; wear(head, [], 'hair_' + st, HAIR_PART[st], (map) => (L.plain ? toon(hex(L.hair), { side: THREE.DoubleSide }) : dyeMat(map, L.hair))); }
+    else {
+      const st = L.style === 'pony' || L.style === 'bun' ? 'short' : L.style; wear(head, [], 'hair_' + st, HAIR_PART[st], (map) => (L.plain ? toon(hex(L.hair), { side: THREE.DoubleSide }) : dyeMat(map, L.hair)));
+      // 髪のモデルが届かない所を、頭に沿った髪でうめる
+      const fill = (...a) => { const n = sph(0.4, hair, ...a); n.castShadow = n.receiveShadow = false; head.add(n); return n; };
+      if (st === 'short') fill(Math.PI * 1.5 - 1.45, 2.9, 0.5, 1.55).scale.set(1.09, 1.02, 1.15); // えり足: 後ろ頭が、へこんだ板のように見えない
+      if (st === 'long') fill(Math.PI / 2 + 0.9, Math.PI * 2 - 1.8, 0.95, 1.45).scale.set(1.1, 1.2, 1.04); // 横の毛束のすき間から、ほおや耳がすじになって見えない
+    }
     if (L.style === 'bun' && hat > 1) { // 上でまとめたおだんご
       const b = sph(0.15, hair); b.position.set(0, 0.55, -0.06); b.scale.y = 0.92; const tie = tor(0.1, 0.022, hair); tie.rotation.x = Math.PI / 2; tie.position.set(0, 0.455, -0.05); head.add(b, tie);
     }
