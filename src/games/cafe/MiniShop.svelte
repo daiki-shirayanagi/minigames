@@ -153,7 +153,7 @@
               {#if orderOf}
                 <div class="ois" class:many={c.want.length > 3}>{#each ois(c) as o}<span class="oi {o.s}">{@render oi(o.k, 34)}{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>{/each}</div>
               {:else if S.id === 'flower'}
-                <b>{REQS[c.want].t}</b><p>{REQS[c.want].say}</p>{#if c.coming.length}<em>ミドリが用意中</em>{/if}
+                <b>{REQS[c.want].t}</b><p>{REQS[c.want].say}</p>{#if c.coming.length}<em>ミドリがお届け中</em>{/if}
               {:else}
                 {#each c.say.slice(0, c.heard) as [k, text]}<p class="hk">{text}</p>{/each}
                 {#if c.heard < 3}<em>タップで聞く {c.heard}/3</em>{:else}<div class="ktags">{#each ['g', 'm', 'l'] as k}<span>{TAG[k](c.want[k])}</span>{/each}</div>{/if}

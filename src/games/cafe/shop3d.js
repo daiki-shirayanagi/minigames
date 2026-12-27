@@ -58,9 +58,33 @@ function stem(f, h = 0.5) {
   H.scale.setScalar(1.25); H.rotation.x = 0.35;
   return g;
 }
-function flowers(list, h, spread) {
-  const g = new THREE.Group();
-  list.forEach((f, i) => { const n = list.length, a = n > 1 ? (i / n) * Math.PI * 2 - Math.PI / 2 : 0, r = n > 1 ? spread : 0; const s = stem(f, h); s.position.set(Math.cos(a) * r * 0.35, 0, Math.sin(a) * r * 0.35); s.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3 * (n > 1 ? 1 : 0)); g.add(s); });
+// 束: 茎の根元を寄せ、花の頭どうしが触れるくらいに開く。r 根元の広がり、tilt 開き。5本以上は1本をまん中に
+function flowers(list, h, r, tilt) {
+  const g = new THREE.Group(), mid = list.length > 4 ? 1 : 0, n = list.length - mid;
+  list.forEach((f, i) => {
+    const s = stem(f, h); g.add(s);
+    if (i < mid || list.length === 1) return;
+    const a = ((i - mid) / n) * Math.PI * 2 - Math.PI / 2 + (mid ? Math.PI / 4 : 0), x = Math.cos(a), z = Math.sin(a);
+    s.position.set(x * r, 0, z * r); s.rotation.set(z * tilt, 0, -x * tilt);
+  });
+  return g;
+}
+// 包んだ花束: 桃色の紙を大きく巻き、内側の白い紙をのぞかせ、前に大きなリボン
+function bouquet(list) {
+  const f = flowers(list, 0.4, 0.02, 0.27); f.position.y = 0.1;
+  const paper = (r, h, col, y) => { // ふちを波打たせた紙
+    const G = new THREE.CylinderGeometry(r, 0.055, h, 40, 1, true), P = G.attributes.position;
+    for (let i = 0; i < P.count; i++) if (P.getY(i) > 0) { const a = Math.atan2(P.getZ(i), P.getX(i)); P.setY(i, P.getY(i) + Math.sin(a * 8) * 0.022 - Math.sin(a) * 0.05); } // 前は低く、後ろは高く
+    G.computeVertexNormals(); const m = mesh(G, toon(col, { ...DS, emissive: col, emissiveIntensity: 0.22 })); m.castShadow = true; m.receiveShadow = false; m.position.y = y + h / 2; return m;
+  };
+  const red = 0xe8476f, bow = new THREE.Group();
+  for (const x of [-1, 1]) {
+    const l = sph(0.075, red); l.scale.set(1.25, 0.8, 0.45); l.rotation.z = x * 0.35; bow.add(at(l, x * 0.085, 0.015, 0));
+    const t = rbox(0.045, 0.17, 0.014, 0.006, red); t.rotation.z = x * 0.35; bow.add(at(t, x * 0.045, -0.09, 0));
+  }
+  bow.add(at(sph(0.036, 0xc93058), 0, 0, 0.025)); bow.position.set(0, 0.17, 0.15);
+  const band = tor(0.115, 0.02, red); band.rotation.x = Math.PI / 2; band.position.y = 0.16;
+  const g = grp(paper(0.25, 0.42, 0xfff6e6, 0.02), paper(0.265, 0.4, 0xf79ab8, 0), band, bow, f); g.rotation.x = -0.35;
   return g;
 }
 // ---------- 料理 ----------
@@ -134,11 +158,11 @@ export function mkItem(key) {
     case 'bread': return a ? bread(a) : (() => { const g = grp(at(rbox(0.46, 0.1, 0.34, 0.03, 0xb98a5c), 0, 0.05, 0)); for (const [x, z] of [[-0.1, 0.05], [0.1, 0.05], [0, -0.07]]) g.add(at(bread('anpan'), x, 0.1, z)); return g; })();
     // 花屋
     case 'mat': { const m = new THREE.Mesh(geo(THREE.CylinderGeometry, 0.32, 0.32, 0.012, 28), toon(0xd9c09c)); m.position.y = 0.006; m.receiveShadow = true; return grp(m); }
-    case 'bucket': { const p = cyl(0.24, 0.18, 0.34, toon(0xaeb7bf, DS), 28, true); p.position.y = 0.17; const bk = grp(p); skin(bk, 'bucket', { h: 0.4 }); const f = flowers([a, a, a, a, a], 0.5, 1); f.position.y = 0.12; return grp(bk, f, pad(0.6, 0.85, 0.5)); }
+    case 'bucket': { const p = cyl(0.24, 0.18, 0.34, toon(0xaeb7bf, DS), 28, true); p.position.y = 0.17; const bk = grp(p); skin(bk, 'bucket', { h: 0.4 }); const f = flowers([a, a, a, a, a], 0.42, 0.05, 0.3); f.position.y = 0.1; return grp(bk, f, pad(0.6, 0.85, 0.5)); }
     case 'paper': { const r = cyl(0.07, 0.07, 0.7, 0xfff3dc); r.rotation.z = Math.PI / 2; const g = grp(at(r, -0.1, 0.09, 0)); const r2 = cyl(0.07, 0.07, 0.6, 0xf7c6d4); r2.rotation.z = Math.PI / 2; g.add(at(r2, -0.05, 0.09, 0.15)); const sp = cyl(0.12, 0.12, 0.1, 0xff6f91); g.add(at(sp, 0.42, 0.05, 0.05), at(cyl(0.05, 0.05, 0.11, 0xfff3dc), 0.42, 0.055, 0.05), pad(1.2, 0.35, 0.5)); return g; }
     case 'stem': { const s = stem(a, 0.45); s.rotation.z = 0.3; return grp(s); }
-    case 'stems': { const f = flowers(a.split('.'), 0.42, 1); f.rotation.x = -0.25; return grp(f, pad(0.5, 0.6, 0.5)); }
-    case 'bouq': { const f = flowers(a.split('.'), 0.36, 1); f.position.y = 0.12; const w = cyl(0.2, 0.06, 0.34, toon(0xfff3dc, DS), 20, true); w.position.y = 0.17; const rb = tor(0.1, 0.02, 0xff6f91); rb.rotation.x = Math.PI / 2; rb.position.y = 0.12; const wr = grp(w, rb); skin(wr, 'wrap', { h: 0.4 }); const g = grp(wr, f); g.rotation.x = -0.15; return grp(g, pad(0.5, 0.6, 0.5)); }
+    case 'stems': { const f = flowers(a.split('.'), 0.42, 0.025, 0.27); f.rotation.x = -0.25; return grp(f, pad(0.5, 0.6, 0.5)); }
+    case 'bouq': return grp(bouquet(a.split('.')), pad(0.5, 0.6, 0.5));
     // 洋食屋
     case 'plates': { const g = new THREE.Group(); for (let i = 0; i < 4; i++) g.add(at(plate(), 0, i * 0.035, 0)); return g; }
     case 'meat': { const t = rbox(0.46, 0.04, 0.34, 0.015, 0x9aa0a8); const g = grp(at(t, 0, 0.02, 0)); for (const x of [-0.1, 0.11]) { const p = sph(0.12, 0xe08474); p.scale.set(1, 0.4, 1.1); g.add(at(p, x, 0.08, 0)); } return g; }
@@ -228,8 +252,8 @@ export function createShopScene(canvas, D) {
       const own = !inside && !['kiln', 'board'].includes(v.k.split(':')[0]);
       it.body.visible = !(hid && own && (v.k.startsWith('slot') || v.k === 'pin'));
       it.g.scale.setScalar(s);
-      if (it.ik !== inside) { if (it.inn) it.g.remove(it.inn); it.inn = inside ? mkItem(inside) : null; it.ik = inside; if (it.inn) it.g.add(it.inn); }
-      if (it.inn) { const [x, y, z] = v.inAt || [0, 0.08, 0]; it.inn.position.set(x, y, z); const f = D.id === 'flower' || D.id === 'grill' ? (v.k === 'mat' ? 1.25 : 1.1) : 1; it.inn.scale.setScalar((v.inS || 1) * f); it.inn.visible = !hid; }
+      if (it.ik !== inside) { if (it.inn) it.g.remove(it.inn); it.inn = inside ? mkItem(inside) : null; it.wrapT = inside?.startsWith('bouq') && it.ik?.startsWith('stems') ? 0.4 : 0; it.ik = inside; if (it.inn) it.g.add(it.inn); }
+      if (it.inn) { const [x, y, z] = v.inAt || [0, 0.08, 0]; it.inn.position.set(x, y, z); const f = D.id === 'flower' || D.id === 'grill' ? (v.k === 'mat' ? 1.25 : 1.1) : 1; if (it.wrapT > 0) it.wrapT = Math.max(0, it.wrapT - dt); it.inn.scale.setScalar((v.inS || 1) * f * (1 + Math.sin((it.wrapT / 0.4) * Math.PI) * 0.22)); /* 包んだ瞬間にふくらむ */ it.inn.visible = !hid; }
       const dough = it.body.userData.dough; if (dough) { dough.visible = !hid; const q = v.squash || 0, w = q < 1 && held.has('pin') ? Math.sin(t * 14) * 0.12 : 0; dough.scale.set(1 + w, 0.7 - q * 0.05 - w * 0.6, 1.05); dough.material = toon(q < 1 ? 0xf3e2c0 : 0xf9ebcd); }
       if (it.body.userData.next) it.body.userData.next.visible = !hid; // ワゴンは、持った天板だけを消す
       const st = giveFx(it, 'steam', v.steam); if (st) { st.position.y = v.id === 'wagon' ? 0.9 : 0.45; st.userData.tick(t); }
@@ -245,7 +269,7 @@ export function createShopScene(canvas, D) {
       const h = v.k === 'kiln' || v.id === 'wagon' ? 0.5 : v.k.startsWith('bucket') ? 0.45 : 0.22;
       anchors['src:' + v.id] = new THREE.Vector3(v.x, h, v.z); anchors['drop:' + v.id] = anchors['src:' + v.id];
       anchors['lab:' + v.id] = new THREE.Vector3(v.x, 0, v.z + (v.lz ?? 0.36));
-      anchors['tag:' + v.id] = new THREE.Vector3(v.x, v.k === 'kiln' ? 1.2 : 0.55, v.z);
+      anchors['tag:' + v.id] = D.id === 'flower' && v.k === 'mat' ? new THREE.Vector3(v.x, 0, v.z + 0.42) : new THREE.Vector3(v.x, v.k === 'kiln' ? 1.2 : 0.55, v.z); // 花の台は、花を隠さないよう手前に
     }
     for (const [id, it] of items) if (!live.has(id)) { scene.remove(it.g); items.delete(id); }
     if (trash.visible) { zone('trash', 2.1, 0, PZ, 0.6, 0.7, 0.75); anchors['drop:trash'] = new THREE.Vector3(2.1, 0.3, PZ); }
