@@ -1,6 +1,6 @@
-// 氷の皿をボールが転がる物理。上から見た2次元で計算し、高さは皿の形から決める。DOM / three に依存しない。
+// 3段目とラッシュの輪の物理。氷の皿をボールが転がる。上から見た2次元で計算し、高さは皿の形から決める。DOM / three に依存しない。
 //
-//   外側の坂はボールを穴の列へ落とし、内側の壁ははね返す。穴の列だけが回る（または揺れる）。
+//   外側の坂はボールを穴の列へ落とし、内側の壁ははね返す。穴の列だけが回る。
 //   穴はボールを引き込み、ボールが十分に遅ければ落ちる。速いと、ふちでそれて次の穴へ向かう。
 //   角度は x = cos, y = sin。画面では y が手前になる
 
@@ -8,13 +8,17 @@ export const BALL = 0.4;
 const DT = 1 / 240, TAU = Math.PI * 2;
 const SLOPE = 5.2, PULL = 26, FRICTION = 0.2, DISC_DRAG = 0.55, POST = 0.13, LEAN = 1.6, CATCH = 5.2;
 
-// R 外のふち、P 穴の列、hole 穴の半径、in 内側の壁、spin 1秒の回転（rad）、sway それに足す揺れ [幅 rad, 周期 秒]
+// R 外のふち、P 穴の列、hole 穴の半径、in 内側の壁、spin 1秒の回転（rad）
 export const SHAPES = {
-  t1: { R: 9.3, P: 7.75, hole: 0.74, in: 6.65, spin: 0.45, launch: [9.5, 12.5] },
-  t2: { R: 6.2, P: 4.85, hole: 0.72, in: 3.85, spin: 0.07, sway: [0.75, 5.2], launch: [6.5, 8.5] },
   t3: { R: 3.5, P: 2.2, hole: 0.6, in: 1.3, spin: -0.75, launch: [4.5, 6.5] },
   rush: { R: 4.3, P: 2.75, hole: 0.74, in: 1.5, spin: 0.9, launch: [5, 7.5] },
 };
+
+// 皿の断面の高さ
+export function heightAt(S, r) {
+  const o = S.P + S.hole + 0.25, i = S.P - S.hole - 0.25;
+  return r > o ? (r - o) * 0.3 : r < i ? (i - r) * 0.35 : 0;
+}
 
 export function createTable(id, count, rnd = Math.random) {
   const S = SHAPES[id];
@@ -35,7 +39,8 @@ export function createTable(id, count, rnd = Math.random) {
       while (acc >= DT) { acc -= DT; tick(fell); }
       return fell;
     },
-    turn() { return S.spin + (S.sway ? Math.cos((T.t / S.sway[1]) * TAU) * S.sway[0] * (TAU / S.sway[1]) : 0); },
+    turn: () => S.spin,
+    place(b) { const r = Math.hypot(b.x, b.y); return [b.x, heightAt(S, r) + BALL, b.y]; }, // [x, 高さ, z]
   };
   let acc = 0;
   function bounce(b, nx, ny, e, wx = 0, wy = 0) {
