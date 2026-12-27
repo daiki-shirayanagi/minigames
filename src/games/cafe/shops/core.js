@@ -15,6 +15,7 @@
 //   advise(S)         次にやるとよいこと（最初の案内と自動プレイ）
 // }
 import { makeLook } from '../people.js';
+import * as Mem from '../memory.js';
 
 export const OPEN_MIN = 480, CLOSE_MIN = 1200, DAY = 300;
 const SPEED = (CLOSE_MIN - OPEN_MIN) / DAY; // 時計の進み方（ゲームの分/秒）。仕込み中も営業中も、カフェ（engine.js）とどの店でも同じにする
@@ -31,7 +32,7 @@ export function newShop(D, perk = {}) {
     id: D.id, days: 1, clock: openMin(D), phase: 'open', t: 0,
     coins: 0, served: 0, love: 0, lost: 0, best: 0, servedBy: {}, own: {},
     st: D.st(), cust: [], next: [], nextIn: 2, cid: 1, fly: [], fid: 1,
-    seenHow: false, perk, dayStats: stats(),
+    seenHow: false, perk, dayStats: stats(), mem: [], // mem: 思い出（memory.js）
   };
   return S;
 }
@@ -95,14 +96,16 @@ export function pay(S, c, emit, price, q = 1, love = null) {
   S.coins += p + tip; S.served++;
   Object.assign(S.dayStats, { sales: S.dayStats.sales + p + tip, tips: S.dayStats.tips + tip, served: S.dayStats.served + 1 });
   if (L) { S.love++; S.dayStats.love++; }
+  Mem.served(S, c);
   c.leave = 1.4; c.mood = L ? 'love' : q > 0.35 ? 'happy' : 'meh';
   emit('pay', { cid: c.id, amount: p + tip, tip });
 }
-// 決まった金額のお会計（花屋の特注）。内装の値上げやチップは付かない。love: 目標「みずみずしい花を渡す」などに数える
-export function payFlat(S, c, emit, yen, mood, love) {
+// 決まった金額のお会計（花屋の特注）。内装の値上げやチップは付かない。love: 目標「みずみずしい花を渡す」などに数える / memo: 思い出に残す中身
+export function payFlat(S, c, emit, yen, mood, love, memo) {
   S.coins += yen; S.served++;
   if (love) { S.love++; S.dayStats.love++; }
   Object.assign(S.dayStats, { sales: S.dayStats.sales + yen, served: S.dayStats.served + 1, sp: (S.dayStats.sp || 0) + 1, spYen: (S.dayStats.spYen || 0) + yen });
+  Mem.served(S, c, memo);
   c.leave = 1.4; c.mood = mood;
   emit('pay', { cid: c.id, amount: yen, tip: 0 });
 }

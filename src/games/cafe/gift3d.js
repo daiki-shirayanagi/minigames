@@ -47,13 +47,13 @@ function ribbon(col) {
   } };
 }
 // 舞うもの: 花びら・きらめき・ハート。それぞれ同じ形をまとめて描く
-function flock(sc, geo, mat, n, cols) {
+export function flock(sc, geo, mat, n, cols) {
   const m = new THREE.InstancedMesh(geo, mat, n), o = new THREE.Object3D(), c = new THREE.Color(); m.frustumCulled = false; sc.add(m);
   for (let i = 0; i < n; i++) m.setColorAt(i, c.set(cols[i % cols.length]));
   return (f) => { m.visible = !!f; if (!f) return; for (let i = 0; i < n; i++) { o.scale.setScalar(0); f(o, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.instanceMatrix.needsUpdate = true; };
 }
 const rnd = (i, k = 0) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
-const petalGeo = () => { const g = new THREE.SphereGeometry(0.034, 8, 6); g.scale(1, 0.18, 0.7); return g; };
+export const petalGeo = () => { const g = new THREE.SphereGeometry(0.034, 8, 6); g.scale(1, 0.18, 0.7); return g; };
 const starGeo = () => { const s = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, r = i % 2 ? 0.009 : 0.036; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ShapeGeometry(s); };
 const heartGeo = () => { const s = new THREE.Shape(), k = 0.05; s.moveTo(0, -k); s.bezierCurveTo(-1.9 * k, 0.15 * k, -0.9 * k, 1.35 * k, 0, 0.5 * k); s.bezierCurveTo(0.9 * k, 1.35 * k, 1.9 * k, 0.15 * k, 0, -k); return new THREE.ShapeGeometry(s, 10); };
 
