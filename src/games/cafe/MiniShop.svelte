@@ -73,6 +73,7 @@
     if (r && !r.ok && r.msg) { say(r.msg); audio.play('no'); }
   }
 
+  function undo(id) { if (!running || drags.length) return; audio.unlock(); D.undo(S, id, emit); lastAct = now; hint = null; } // 花屋: 台に置いた花を戻す
   function consult(id) { special = S.cust.find((c) => c.id === id && !c.leave) || null; hint = null; audio.play('arrive'); }
   function endConsult() { special = null; lastAct = now; ui.save(); }
 
@@ -176,11 +177,11 @@
         {/each}
         {#each fx as f (f.id)}{@const p = pr('cust:' + f.cid)}{#if p}<div class="fx {f.kind}" style="left:{p.x}px;top:{p.y}px">{f.text}</div>{/if}{/each}
         {#each items as v (v.id)}
-          {@const p = v.label || v.sub || v.bar != null || v.warn != null ? pr('lab:' + v.id) : null}
+          {@const p = v.label || v.sub || v.undo || v.bar != null || v.warn != null ? pr('lab:' + v.id) : null}
           {#if p}
             <div class="sl" style="left:{p.x}px;top:{p.y}px">
               {#if v.bar != null}<div class="bar show"><i style="transform:scaleX({v.bar})"></i></div>{:else if v.warn != null}<div class="bar show warn"><i style="transform:scaleX({Math.min(1, v.warn)})"></i></div>{/if}
-              {#if v.label}<span class={v.chip}>{v.label}</span>{/if}{#if v.sub}<span class="sub2" class:hot={v.hot}>{v.sub}</span>{/if}
+              {#if v.label}<span class={v.chip}>{v.label}</span>{/if}{#if v.undo}<button class="undo" onpointerdown={(e) => e.stopPropagation()} onclick={() => undo(v.id)}>{v.undo}</button>{/if}{#if v.sub}<span class="sub2" class:hot={v.hot}>{v.sub}</span>{/if}
             </div>
           {/if}
           {#if v.tag}{@const q = pr('tag:' + v.id)}{#if q}<div class="tag" class:hot={v.hot || /！|焼けた|ふくらんだ|包もう|おけへ/.test(v.tag)} class:hr={v.tag[0] === '♥'} style="left:{q.x}px;top:{q.y}px">{v.tag}</div>{/if}{/if}

@@ -57,6 +57,20 @@ const petalGeo = () => { const g = new THREE.SphereGeometry(0.034, 8, 6); g.scal
 const starGeo = () => { const s = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, r = i % 2 ? 0.009 : 0.036; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ShapeGeometry(s); };
 const heartGeo = () => { const s = new THREE.Shape(), k = 0.05; s.moveTo(0, -k); s.bezierCurveTo(-1.9 * k, 0.15 * k, -0.9 * k, 1.35 * k, 0, 0.5 * k); s.bezierCurveTo(0.9 * k, 1.35 * k, 1.9 * k, 0.15 * k, 0, -k); return new THREE.ShapeGeometry(s, 10); };
 
+// 花束の持ち方: 場所 y z、前へのかたむき rx、大きさ s。手は、紙の根元から高さ gy・軸から gx の所をにぎる（花束の中の長さ）。体格と花束を変えて、顔・手・花がぶつからない所を探して決めた
+const HOLD = { y: -0.26, z: 0.38, rx: 0.42, s: 0.6, gy: 0.04, gx: 0.24, gz: -0.06 };
+// 腕は肩の骨1本だけ。肩から手のまん中への向きと長さを、体のモデルから測る（服ごとに腕の長さと角度がちがう）
+function armOf(g, bone) {
+  const at = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Vector3(), l = []; let far = 0;
+  g.updateMatrixWorld(true); bone.getWorldPosition(at);
+  g.traverse((m) => {
+    if (!m.isSkinnedMesh) return; const id = m.skeleton.bones.indexOf(bone), { skinIndex: I, skinWeight: W, position: P } = m.geometry.attributes; if (id < 0) return;
+    for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (I.getComponent(i, k) === id) w += W.getComponent(i, k); if (w < 0.8) continue; m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); const d = v.distanceTo(at); far = Math.max(far, d); l.push([d, v.clone()]); }
+  });
+  const hand = l.filter(([d]) => d > far * 0.82); if (!hand.length) return null;
+  for (const [, p] of hand) c.add(p); c.divideScalar(hand.length);
+  return { len: c.distanceTo(at), dir: bone.worldToLocal(c).normalize() };
+}
 // joy: 4 満点 〜 0 / quiet: お供え。はしゃがず、しずかに受け取る / danger: 猫のいる家にユリ
 export function createGift(canvas, { items, paper, look, joy, quiet, danger, calm, on }) {
   const r = mkRenderer(canvas, { alpha: true }); r.setClearColor(0, 0);
@@ -91,23 +105,33 @@ export function createGift(canvas, { items, paper, look, joy, quiet, danger, cal
     spin.rotation.y = mix(-0.9, 0, io(T / 2.6)) + (d > 0 ? io(d / 1.7) * Math.PI * 2 : 0);
     const b = d > 0 && d < 0.4 ? Math.sin((d / 0.4) * Math.PI) * 0.09 : 0; spin.scale.set(1 + b * 0.6, 1 + b, 1 + b * 0.6);
   }
+  // 両手を、紙の根元へのばす。k 0〜1
+  const arms = {}, V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
+  function reach(k) {
+    for (const [n, x] of [['armL', 1], ['armR', -1]]) {
+      const b = P.bones[n], A = (arms[n] ??= armOf(P.g, b)); b.scale.setScalar(1); if (!A || k <= 0) continue;
+      hold.updateMatrixWorld(true); P.g.updateMatrixWorld(true);
+      hold.localToWorld(V.set(x * HOLD.gx, HOLD.gy, HOLD.gz)); b.getWorldPosition(W); V.sub(W); const d = V.length();
+      b.parent.getWorldQuaternion(Q).invert(); V.applyQuaternion(Q).normalize(); b.quaternion.slerp(Q2.setFromUnitVectors(A.dir, V), k); b.scale.setScalar(mix(1, d / A.len, k)); // 長さの足りない分・余る分は、腕の大きさで合わせる
+    }
+  }
   function person(dt) {
-    const g = T - AT.give, k = io(g / 0.9), L = T - AT.look, re = T - AT.react; P.g.visible = g > -0.25;
+    const g = T - AT.give, k = io(g / 0.9), L = T - AT.look, re = T - AT.react; P.g.visible = g > 0;
     const big = joy >= 3 && !quiet, hop = re > 0 && big && re < (joy === 4 ? 2.6 : 1.3) ? Math.abs(Math.sin(re * 6.2)) * (joy === 4 ? 0.11 : 0.06) : 0, y = hop - kid;
     const sad = re > 0 && joy === 0 ? io(re / 0.8) : 0, nod = re > 0 && (joy === 1 || quiet) ? Math.sin(clamp(re / 1.1) * Math.PI) : 0;
     // 花束は、手前からお客さんの胸の前へ
-    const e = io((g - 0.05) / 0.95), S = mix(1, 0.62, e), hug = re > 0 && joy >= 3 ? io(re / 0.5) : 0;
-    const sway = re > 0 && joy >= 2 ? Math.sin(re * 3) * 0.05 : 0;
-    hold.position.set(mix(0, 0.02, e), mix(0, -0.24, e) + Math.sin(e * Math.PI) * 0.12 + y * e + hug * 0.05 - sad * 0.07, mix(0, 0.4, e) - hug * 0.03);
-    hold.scale.setScalar(S); hold.rotation.set(mix(0, 0.12, e) + sad * 0.12, 0, mix(0, 0.16, e) + sway);
+    // 先に手前へ出してから、あとから来たお客さんの手へ下ろす（同じ場所を通ると、体が花を突きぬける）
+    const f = io((g + 0.35) / 0.5), e = io((g - 0.3) / 0.8), S = mix(1, HOLD.s, e), lift = re > 0 && joy >= 3 ? io(re / 0.5) * 0.02 : 0, sway = re > 0 && joy >= 2 ? Math.sin(re * 3) * 0.03 : 0;
+    hold.position.set(0, mix(-0.18 * f, HOLD.y, e) + y * e + lift - sad * 0.03, mix(1.1 * f, HOLD.z, e));
+    hold.scale.setScalar(S); hold.rotation.set(mix(0, HOLD.rx, e) + sad * 0.08, 0, sway);
     if (!P.g.visible) return;
-    P.g.position.set((1 - out((g + 0.25) / 0.8)) * 1.5, y, 0); P.g.rotation.y = (1 - out((g + 0.25) / 0.8)) * -0.9; P.step = g < 0.55 ? t * 11 : null;
+    P.g.position.set((1 - out(g / 0.7)) * 1.5, y, 0); P.g.rotation.y = (1 - out(g / 0.7)) * -0.9; P.step = g < 0.6 ? t * 11 : null;
     const mood = re <= 0 ? 'ok' : joy >= 2 || (quiet && joy) ? 'happy' : joy === 1 ? 'ok' : danger ? 'bad' : 'meh';
     if (mood !== P.was) { P.was = mood; moodAt = t; } setMood(P, mood, t, 1.3);
     // 花束を見下ろし、よろこぶと顔を上げる
-    const down = io(L / 0.35) * (1 - io(re / 0.35)); P.head.rotation.x += down * 0.46 + sad * 0.24 + nod * 0.3; P.head.rotation.z += sway * 1.4;
+    const down = io(L / 0.35) * (1 - io(re / 0.35)); P.head.rotation.x += down * 0.26 + sad * 0.18 + nod * 0.2; P.head.rotation.z += sway * 1.4;
     if (P.head.scale) { const q = Math.min(1, (t - moodAt) / 0.3); P.head.scale.y = P.head.scale.x * (1 + Math.sin(q * Math.PI) * 0.05); }
-    if (P.bones) { const h = io((g - 0.5) / 0.55); for (const [n, s] of [['armL', 1], ['armR', -1]]) { const b = P.bones[n]; b.rotation.x = mix(b.rotation.x, -0.95 - hug * 0.12, h); b.rotation.z = mix(b.rotation.z, s * -0.75, h); } }
+    if (P.bones) reach(io((g - 0.55) / 0.55));
   }
   function air() {
     const d = T - AT.done, re = T - AT.react, mid = 0.5;
@@ -140,6 +164,7 @@ export function createGift(canvas, { items, paper, look, joy, quiet, danger, cal
     bouquet(); person(dt); air(); look3(); r.render(sc, cam);
   }
   return {
+    parts: { P, hold, wrap, fl, HOLD }, // 自動テスト用（花束と人がぶつかっていないかを調べる）
     render, skip() { T = Math.max(T, T < AT.done ? AT.done : AT.react); }, // 急ぐ人は、つぎの山場へ
     resize(w, h) { if (!w || !h) return; r.setSize(w, h, false); aspect = w / h; cam.aspect = aspect; cam.updateProjectionMatrix(); },
     destroy() { for (const m of [inner, outer]) m.geometry.dispose(); r.dispose(); r.forceContextLoss?.(); },

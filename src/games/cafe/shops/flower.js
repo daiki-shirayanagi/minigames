@@ -47,7 +47,7 @@ function bucketAt(S, k) { // 花のバケツ: 7種類から2段
 const D = {
   id: 'flower', name: '花屋', sign: '花みどり', icon: '💐', menu: MENU, color: '#e5779a', wall: 0xf6e3e6,
   think: '同じ花を、単品で残すか、ブーケにするか。「このあと」を見て決めよう',
-  how: ['足りない花のバケツをタップすると、仕入れた花が水切り台に届く', 'はさみを台の上で持っていると、茎が切れる。切れたら、おけへ', '水を吸ったら、その花のバケツへ。並べたては💧の印が付き、チップが多い', 'バケツの花を束ねる台へ運ぶと、ブーケになる。包んだら棚へ', '単品の花やブーケを、お客さんへドラッグ'],
+  how: ['足りない花のバケツをタップすると、仕入れた花が水切り台に届く', 'はさみを台の上で持っていると、茎が切れる。切れたら、おけへ', '水を吸ったら、その花のバケツへ。並べたては💧の印が付き、チップが多い。作りたてのブーケも同じ', 'バケツの花を束ねる台へ運ぶと、ブーケになる。包んだら棚へ', '置きまちがえた花は「戻す」で戻せる', '単品の花やブーケを、お客さんへドラッグ'],
   mixHow: (S) => (has(S, 'wrap') ? '下の花をバケツから束ねる台へ。順番は自由。そろうと自動で包まれるので、棚へ' : '下の花をバケツから束ねる台へ。順番は自由。そろったら包み紙をかけて、棚へ'),
   how2: ['📝の印のお客さんをタップすると、店の時計を止めて相談できる', 'お客さんの言葉に合う花・色・本数を選んで、仕上げをする', '点は知識だけで決まる。もらえる金額は、予算の0.3倍から6倍', '分からないことは📒花図鑑へ。一度関わったことが、書きこまれていく'],
   SHOP: [
@@ -69,7 +69,7 @@ const D = {
   ],
   core: ['carn', 'lily', 'wrap', 'staff'],
   // f: 店頭の花 / b: 棚のブーケ / vat: 水揚げ中 / board: 水切り台 / slot: 束ねる台 / spAt: 特注のお客さんが来る順番
-  st: () => ({ f: {}, b: {}, vat: [0, 1, 2, 3].map(() => ({ k: null, t: 0 })), board: { k: null, c: 0 }, slot: [0, 1, 2].map(() => ({ f: [], w: false, hot: true, t: 0 })), serve: 0, seen: 0, spAt: [] }),
+  st: () => ({ f: {}, b: {}, vat: [0, 1, 2, 3].map(() => ({ k: null, t: 0 })), board: { k: null, c: 0 }, slot: [0, 1, 2].map(() => ({ f: [], w: false, t: 0 })), serve: 0, seen: 0, spAt: [] }),
   fix(S) { // 前の版の保存: 買った物とお金は残し、台の上とお客さんは新しくする
     if (!S.st.vat) Object.assign(S, { st: D.st(), cust: [], next: [], fly: [], nextIn: 2, seenHow: false });
   },
@@ -137,7 +137,7 @@ const D = {
         const s = st.slot[t];
         if (s.w) return no('もう包んであるよ');
         if (!canMix(S, [...s.f, f])) return no(s.f.length ? 'その組み合わせのブーケはないよ' : 'この花を使うブーケはないよ');
-        return yes(() => { if (!s.f.length) s.hot = true; if (!(st.f[f].hot > 0)) s.hot = false; st.f[f].n--; s.f.push(f); s.t = 0; }, 'tap');
+        return yes(() => { st.f[f].n--; s.f.push(f); s.t = 0; }, 'tap');
       }
       if (!c) return no('お客さんか、束ねる台へ');
       if (!left(c).includes(f)) return no('ご注文とちがうよ');
@@ -150,17 +150,18 @@ const D = {
       return yes(() => { st.slot[t].w = true; st.slot[t].t = 0; }, 'done');
     }
     if (si >= 0) {
-      const s = st.slot[si], k = recipe(S, s.f), clear = () => (st.slot[si] = { f: [], w: false, hot: true, t: 0 });
+      const s = st.slot[si], k = recipe(S, s.f), clear = () => (st.slot[si] = { f: [], w: false, t: 0 });
       if (tgt === 'trash') return yes(clear, 'trash');
+      if (tgt.startsWith('f:') && !s.w) { const x = tgt.slice(2); return s.f.includes(x) ? yes(() => { s.f.splice(s.f.lastIndexOf(x), 1); s.t = 0; back(S, x); }) : no(`${FLOWERS[x].name}は、入っていないよ`); }
       if (!s.w) return no(k ? '包み紙で包んでから' : 'まだ花が足りないよ');
       if (tgt.startsWith('b:')) {
         if (tgt !== 'b:' + k) return no(`${MIX[k].name}の棚へ`);
         if (nB(S, k) >= T.shelf) return no(`${MIX[k].name}の棚がいっぱい`);
-        return yes(() => { st.b[k] = { n: nB(S, k) + 1, hot: Math.max(nB(S, k) ? st.b[k].hot : 0, s.hot ? T.hot : 0) }; clear(); });
+        return yes(() => { st.b[k] = { n: nB(S, k) + 1, hot: T.hot }; clear(); }); // 作りたてのブーケは、いつも💧
       }
       if (!c) return no('お客さんか、ブーケの棚へ');
       if (!left(c).includes(k)) return no('ご注文とちがうよ');
-      return yes(() => { if (s.hot) c.hot++; clear(); give(S, c, k, emit); }, 'give');
+      return yes(() => { c.hot++; clear(); give(S, c, k, emit); }, 'give');
     }
     if (b) {
       if (!c) return no('お客さんへ渡そう');
@@ -175,6 +176,13 @@ const D = {
     if (f) return S.st.board.k ? no(S.st.board.c < 1 ? '台の花を、先に切ろう' : '台の花を、先におけへ') : yes(() => (S.st.board = { k: f, c: 0 }));
     const c = C.custOf(S, id);
     return c?.sp ? { ok: true, special: c.id } : null;
+  },
+  // 「戻す」ボタン。水切り台: 仕入れをやめる / 束ねる台: あとに置いた花から1本ずつ。包んだあとは、ほどいて全部
+  undo(S, id, emit) {
+    const { no, yes } = ops(emit), i = num(id, 'slot'), s = S.st.slot[i];
+    if (id === 'board') return S.st.board.k ? yes(() => (S.st.board = { k: null, c: 0 })) : no();
+    if (!s?.f.length) return no();
+    return yes(() => { if (s.w) { for (const f of s.f) back(S, f); s.f = []; s.w = false; } else back(S, s.f.pop()); s.t = 0; });
   },
   hold(S, dt, src, tgt, emit) {
     const b = S.st.board; if (src !== 'scis' || tgt !== 'board' || !b.k || b.c >= 1) return false;
@@ -195,11 +203,11 @@ const D = {
     const m = nVat(S), Z1 = 0.98, Z2 = 2.1;
     for (let i = 0; i < m; i++) { const a = st.vat[i], ok = a.k && a.t >= T.soak; v.push({ id: 'vat:' + i, k: 'tub', x: -2.0 + (i + 0.5) * (2.8 / m), z: Z1, s: m > 3 ? 0.95 : 1.1, src: ok, drop: [2.7 / m, 0.6, 0.85], in: a.k ? 'stems:' + Array(T.yield).fill(a.k).join('.') : null, inAt: [0, 0.03, 0], inS: 0.8, bar: a.k && !ok ? a.t / T.soak : null, tag: ok ? 'できた！' : '', lz: 0.42, label: a.k ? '' : i ? '' : '水揚げのおけ' }); }
     v.push({ id: 'paper', k: 'paper', x: 1.5, z: Z1 + 0.1, s: 0.9, src: true, label: '包み紙' });
-    v.push({ id: 'board', k: 'cutb', x: -1.5, z: Z2, src: !!st.board.k && st.board.c >= 1, drop: [1.1, 0.6, 0.9], in: st.board.k ? `${st.board.c >= 1 ? 'lie' : 'lie0'}:${st.board.k}` : null, inAt: [0, 0.07, 0], bar: st.board.k && st.board.c < 1 ? st.board.c : null, tag: st.board.c >= 1 ? 'おけへ' : '', label: st.board.k ? '' : '水切り台', lz: 0.42 });
+    v.push({ id: 'board', k: 'cutb', x: -1.5, z: Z2, src: !!st.board.k && st.board.c >= 1, drop: [1.1, 0.6, 0.9], in: st.board.k ? `${st.board.c >= 1 ? 'lie' : 'lie0'}:${st.board.k}` : null, inAt: [0, 0.07, 0], bar: st.board.k && st.board.c < 1 ? st.board.c : null, tag: st.board.c >= 1 ? 'おけへ' : '', undo: st.board.k ? '戻す' : '', label: st.board.k ? '' : '水切り台', lz: 0.42 });
     v.push({ id: 'scis', k: 'scis', x: -0.68, z: Z2 + 0.12, src: true });
     for (let i = 0; i < nSlot(S); i++) {
       const s = st.slot[i], k = recipe(S, s.f), near = s.f.length && !k ? mx.find((x) => sub(s.f, MIX[x].mix)) : null;
-      v.push({ id: 'slot:' + i, k: 'mat', x: slotX(S, i), z: Z2, src: s.f.length > 0, drop: [2.5 / nSlot(S), 0.7, 0.9], in: s.f.length ? (s.w ? 'bouq:' : 'stems:') + s.f.join('.') : null, inAt: [0, 0.03, 0], tag: near ? `${s.f.length}/${MIX[near].mix.length}` : k && !s.w ? '包もう' : '', label: s.f.length ? '' : '束ねる台', lz: 0.42 });
+      v.push({ id: 'slot:' + i, k: 'mat', x: slotX(S, i), z: Z2, src: s.f.length > 0, drop: [2.5 / nSlot(S), 0.7, 0.9], in: s.f.length ? (s.w ? 'bouq:' : 'stems:') + s.f.join('.') : null, inAt: [0, 0.03, 0], tag: near ? `${s.f.length}/${MIX[near].mix.length}` : k && !s.w ? '包もう' : '', undo: s.f.length ? (s.w ? 'ほどく' : '戻す') : '', label: s.f.length ? '' : '束ねる台', lz: 0.42 });
     }
     return v;
   },
@@ -235,6 +243,7 @@ const D = {
 };
 const look = (k) => (MIX[k] ? 'bouq:' + MIX[k].mix.join('.') : 'stem:' + k);
 const left = (c) => { const l = [...(c.want || [])]; for (const x of [...c.got, ...c.coming]) { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); } return l; };
+const back = (S, f) => { (S.st.f[f] ??= { n: 0, hot: 0 }).n++; }; // バケツへ戻す。みずみずしさは、バケツの花と同じ
 function take(S, c, k) { const r = MIX[k] ? S.st.b[k] : S.st.f[k]; r.n--; if (r.hot > 0) c.hot++; }
 function give(S, c, k, emit) {
   c.got.push(k);
@@ -251,7 +260,7 @@ export function finish(S, c, B, emit) {
   const r = score(c.sp, B), yen = reward(c.sp, r.total), fresh = r.know.filter((k) => !S.know?.[k]);
   S.know = { ...S.know, ...Object.fromEntries(r.know.map((k) => [k, 1])) };
   C.count(S, 'custom'); S.bestSp = Math.max(S.bestSp || 0, r.total);
-  C.payFlat(S, c, emit, yen, r.total >= 90 ? 'love' : r.total >= 50 ? 'happy' : 'meh');
+  C.payFlat(S, c, emit, yen, r.total >= 90 ? 'love' : r.total >= 50 ? 'happy' : 'meh', true); // その場で束ねるので、いつもみずみずしい花
   return { ...r, yen, fresh };
 }
 // 今日は受けない: 損はしない
