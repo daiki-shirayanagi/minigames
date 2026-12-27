@@ -4,7 +4,7 @@
   import { createMemory, isGift } from './memory3d.js';
   import { createGift } from './gift3d.js';
   import { tellOf } from './memoryText.js';
-  import { joy } from './shops/custom.js';
+  import { joy, bowOf } from './shops/custom.js';
   // list: 流す思い出 / decoOf: 店 → 内装のレベル / once: アルバムから1つだけ（自動で終わらない）
   let { list, decoOf, onend, play, once = false } = $props();
   let i = $state(0), out = $state(false), el = $state(), cv = $state(), giftEl = $state(), giftCv = $state(), view = $state.raw(null);
@@ -36,7 +36,7 @@
   $effect(() => {
     if (!giftCv || !giftEl) return;
     const x = m;
-    return untrack(() => run(createGift(giftCv, { items: x.B.items, paper: x.B.paper, look: x.look, joy: joy(x.total), quiet: x.sp.scene === 'sonae', danger: x.sp.cat && x.B.items.some(([f]) => f === 'lily'), calm: true }), giftEl));
+    return untrack(() => run(createGift(giftCv, { items: x.B.items, paper: x.B.paper, bow: bowOf(x.B.paper, x.sp.scene), look: x.look, joy: joy(x.total), quiet: x.sp.scene === 'sonae', danger: x.sp.cat && x.B.items.some(([f]) => f === 'lily'), calm: true }), giftEl));
   });
 </script>
 

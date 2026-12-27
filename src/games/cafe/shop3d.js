@@ -4,7 +4,7 @@ import { THREE, mkRenderer, softShadow, toon, loadModel, mesh, geo, rbox, cyl, s
 import { buildRoom } from './rooms.js';
 import * as C from './shops/core.js';
 import { FLOWERS, TONE, shopTone } from './shops/flowers.js';
-import { PAPERS } from './shops/custom.js';
+import { PAPERS, bowOf } from './shops/custom.js';
 import { MIX } from './shops/flower.js';
 import { BOOKS, GENRE, MOOD } from './shops/book.js';
 
@@ -102,20 +102,20 @@ export function tuck(s, root, r, k = 1) {
   return hit;
 }
 // 包んだ花束: 桃色の紙を大きく巻き、内側の白い紙をのぞかせ、前に大きなリボン
-function wrapping(tone = '桃', R = CONE.shop) {
+function wrapping(tone = '桃', R = CONE.shop, col = bowOf(tone)) {
   const pc = PAPERS[tone];
   const paper = (r, h, col, y) => { // ふちを波打たせた紙
     const G = new THREE.CylinderGeometry(r, CONE.r0, h, 40, 1, true), P = G.attributes.position;
     for (let i = 0; i < P.count; i++) if (P.getY(i) > 0) { const a = Math.atan2(P.getZ(i), P.getX(i)); P.setY(i, P.getY(i) + CONE.rim(a)); } // 前は低く、後ろは高く
     G.computeVertexNormals(); const m = mesh(G, toon(col, { ...DS, emissive: col, emissiveIntensity: 0.22 })); m.castShadow = true; m.receiveShadow = false; m.position.y = y + h / 2; return m;
   };
-  const red = tone === '桃' || tone === '白' ? 0xe8476f : 0xfff3dc, bow = new THREE.Group();
+  const bow = new THREE.Group();
   for (const x of [-1, 1]) {
-    const l = sph(0.075, red); l.scale.set(1.25, 0.8, 0.45); l.rotation.z = x * 0.35; bow.add(at(l, x * 0.085, 0.015, 0));
-    const t = rbox(0.045, 0.17, 0.014, 0.006, red); t.rotation.z = x * 0.35; bow.add(at(t, x * 0.045, -0.09, 0));
+    const l = sph(0.075, col); l.scale.set(1.25, 0.8, 0.45); l.rotation.z = x * 0.35; bow.add(at(l, x * 0.085, 0.015, 0));
+    const t = rbox(0.045, 0.17, 0.014, 0.006, col); t.rotation.z = x * 0.35; bow.add(at(t, x * 0.045, -0.09, 0));
   }
-  bow.add(at(sph(0.036, dark(red, 0.86)), 0, 0, 0.025)); bow.position.set(0, 0.17, 0.15);
-  const band = tor(0.115, 0.02, red); band.rotation.x = Math.PI / 2; band.position.y = 0.16;
+  bow.add(at(sph(0.036, dark(col, 0.86)), 0, 0, 0.025)); bow.position.set(0, 0.17, 0.15);
+  const band = tor(0.115, 0.02, col); band.rotation.x = Math.PI / 2; band.position.y = 0.16;
   return grp(paper(R, CONE.h, 0xfff6e6, 0.02), paper(R + 0.015, 0.4, pc, 0), band, bow);
 }
 function bouquet(list) {
@@ -259,7 +259,7 @@ export function createBouquetView(canvas) {
   sc.add(new THREE.HemisphereLight(0xfff4e0, 0x9a7a60, 1.8)); const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(-2, 5, 4); sc.add(sun);
   cam.position.set(0, 1.85, 2.3); cam.lookAt(0, 0.42, 0);
   const live = new Map(); let wrap = null, wk = null, wt = 0, t = 0;
-  function set(items, paper) {
+  function set(items, paper, bow) {
     const l = arrange(items);
     const ids = new Set(l.map((x) => x.id));
     for (const [id, o] of live) if (!ids.has(id)) { spin.remove(o.g); live.delete(id); }
@@ -269,7 +269,7 @@ export function createBouquetView(canvas) {
     });
     if (paper) for (const o of live.values()) if (o.for !== o.to) { o.for = o.to; for (const m of o.cut || []) m.visible = true; o.cut = tuckAt(o.s, o.to); }
     for (const o of live.values()) for (const m of o.cut || []) m.visible = !paper;
-    if (wk !== paper) { if (wrap) spin.remove(wrap); wrap = paper ? wrapping(paper, CONE.custom) : null; if (wrap) { wrap.scale.setScalar(1.25); spin.add(wrap); wt = 0.4; } wk = paper; }
+    if (wk !== paper) { if (wrap) spin.remove(wrap); wrap = paper ? wrapping(paper, CONE.custom, bow) : null; if (wrap) { wrap.scale.setScalar(1.25); spin.add(wrap); wt = 0.4; } wk = paper; }
   }
   function render(dt) {
     t += dt; spin.rotation.y = Math.sin(t * 0.5) * 0.7;
