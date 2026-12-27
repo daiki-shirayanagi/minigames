@@ -88,9 +88,9 @@ function wallTex(v) {
 }
 const wallMats = new Map();
 const wallMat = (v) => { let m = wallMats.get(v); if (!m) wallMats.set(v, (m = new THREE.MeshToonMaterial({ map: wallTex(v), gradientMap: gradSoft }))); return m; };
-// そで看板: 柱から通りへ突き出た、たて書きの看板
+// そで看板: 建物から通りへ突き出た、たて書きの看板
 const SIGN_C = { cafe: '#c0703a', milk: '#5b8bd9', bakery: '#d98a2f', grocer: '#4f8a3a', flower: '#d9708a', clock: '#3d405b', bike: '#2f9a95', grill: '#b8433a', photo: '#8a3a4a', book: '#2f6a52', bath: '#3f6fa8', glass: '#5a8aa0' };
-function signBoard(id) {
+function signBoard(id, side) {
   const x = SHOP_OF[id], name = [...x.name.replace(/\s/g, '')].slice(0, 7);
   const t = canvasTex(128, 384, (c, W, H) => {
     c.fillStyle = '#fff8e8'; c.beginPath(); c.roundRect(0, 0, W, H, 18); c.fill();
@@ -103,7 +103,7 @@ function signBoard(id) {
   });
   const mat = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide });
   const g = new THREE.Group(), b = new THREE.Mesh(geo(THREE.PlaneGeometry, 0.33, 0.99), mat); b.position.y = -0.56; g.add(b);
-  const arm = rbox(0.5, 0.035, 0.035, 0.012, 0x3f574f); arm.position.set(0.02, 0, 0); arm.castShadow = false; g.add(arm);
+  const arm = rbox(1.6, 0.035, 0.035, 0.012, 0x3f574f); arm.position.set(side * 0.6, 0, 0); // 後ろの建物の壁から出た腕 arm.castShadow = false; g.add(arm);
   for (const dx of [-0.11, 0.11]) { const h = cyl(0.008, 0.008, 0.08, 0x3f574f, 6); h.position.set(dx, -0.04, 0); h.castShadow = false; g.add(h); }
   return g;
 }
@@ -179,7 +179,7 @@ export function createStreet(canvas) {
     const pool = new THREE.Mesh(geo(THREE.PlaneGeometry, 3, 3), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffdf90, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(s * 1.2, 0.012, 0); g.add(pool);
     const lamp = new THREE.Mesh(geo(THREE.PlaneGeometry, 2.6, 2.6), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); lamp.rotation.y = s < 0 ? Math.PI / 2 : -Math.PI / 2; lamp.position.set(s * (HALF - 0.12), 1.3, 0); g.add(lamp);
     const drip = grp(...[0, 1, 2].map((k) => { const d = sph(0.035, 0x9fc8ee); d.scale.y = 2; d.userData.o = k * 0.37 + i * 0.13; d.position.set(s * (0.8 + k * 0.5), 3, (k - 1) * 0.7); return d; })); g.add(drip);
-    return { id: x.id, g, s, z, open, shut, mat, beam, pool, lamp, drip, v: null, load() { if (asked) return; asked = true; { const sg = signBoard(x.id); sg.position.set(s * (HALF - 0.4), 3.02, -LEN / 2 + 0.02); open.add(sg); } loadModel('front_' + FRONT[x.id]).then((m) => open.add(fit(m, s, LEN - 0.15, 3.2)), () => { const b = rbox(0.6, 2.6, LEN - 0.4, 0.05, 0xe0a060); b.position.set(s * (HALF + 0.3), 1.3, 0); open.add(b); }); } };
+    return { id: x.id, g, s, z, open, shut, mat, beam, pool, lamp, drip, v: null, load() { if (asked) return; asked = true; { const sg = signBoard(x.id, s); sg.position.set(s * (HALF - 0.36), 3.02, -LEN * 0.24); open.add(sg); } loadModel('front_' + FRONT[x.id]).then((m) => open.add(fit(m, s, LEN - 0.15, 3.2)), () => { const b = rbox(0.6, 2.6, LEN - 0.4, 0.05, 0xe0a060); b.position.set(s * (HALF + 0.3), 1.3, 0); open.add(b); }); } };
   });
 
   // 人（立ち姿: 足の裏を地面に合わせる）
