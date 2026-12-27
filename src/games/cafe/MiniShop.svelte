@@ -7,6 +7,7 @@
   import { orderOf as grillOrder, MENU as GM } from './shops/grill.js';
   import { orderOf as flowerOrder, MENU as FM, orderIcon, event as flowerEvent, recipes } from './shops/flower.js';
   import { SCENES } from './shops/custom.js';
+  import { tidyBubbles } from './bubbles.js';
   import Bouquet from './Bouquet.svelte';
   import FlowerGuide from './FlowerGuide.svelte';
   import { GENRE, MOOD, LEN } from './shops/book.js';
@@ -49,7 +50,7 @@
   const okTo = (src, id) => C.check(D, S, src, id).ok;
   function stageDown(e) {
     if (!scene || !running || e.button > 0 || drags.length >= 2) return;
-    const l = local(e.clientX, e.clientY), src = scene.pick(l.x, l.y);
+    const l = local(e.clientX, e.clientY), src = e.target.closest?.('.bub')?.dataset.src || scene.pick(l.x, l.y); // 吹き出しの「タップで聞く」も、お客さんと同じ
     if (!src || drags.some((d) => d.src === src)) return;
     e.preventDefault(); audio.unlock(); stageEl.setPointerCapture?.(e.pointerId);
     drags.push({ id: e.pointerId, src, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, over: null, live: C.canDrag(D, S, src), holding: false });
@@ -69,6 +70,7 @@
   function up(e) {
     const d = drags.find((x) => x.id === e.pointerId); if (!d) return;
     drags = drags.filter((x) => x !== d); lastAct = now; hint = null;
+    if (e.type === 'pointercancel') return; // 通知などで指が途切れたときは、何もしない
     let r;
     if (!d.moved) {
       r = D.tap?.(S, d.src, emit);
@@ -81,7 +83,10 @@
 
   function undo(id) { if (!running || drags.length) return; audio.unlock(); D.undo(S, id, emit); lastAct = now; hint = null; } // 花屋: 水切り台の花を戻す
   function consult(id) { special = S.cust.find((c) => c.id === id && !c.leave) || null; hint = null; audio.play('arrive'); }
-  function endConsult() { special = null; lastAct = now; ui.save(); }
+  function endConsult() {
+    const left = S.practice && special.leave && !special.mood; // 練習で断ったら、つぎの相談のお客さんに替える
+    special = null; lastAct = now; ui.save(); if (left) ui.practice.again();
+  }
 
   // ---------- できごと ----------
   let fxId = 0;
@@ -145,6 +150,7 @@
     return () => { ro.disconnect(); sc.destroy(); scene = null; };
   });
   const nameOf = (k) => M[k].name;
+  $effect(() => { frame; if (stageEl) tidyBubbles(stageEl); }); // 位置が決まったあと、描かれる前にずらす
 </script>
 
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
@@ -168,11 +174,12 @@
           {#if p && !c.leave}
             {@const n = D.seats(S)}
             {#if c.sp}<button class="bub sp" style="left:{p.x}px;top:{p.y}px" onclick={() => running && consult(c.id)}><b>📝 特注の相談</b><span>{SCENES[c.sp.scene].name}</span><em>タップで聞く</em><div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div></button>
-            {:else}<div class="bub" class:say={!orderOf} class:can={drags.some((d) => d.moved && d.live && okTo(d.src, 'cust:' + c.id))} class:over={drags.some((d) => d.over === 'cust:' + c.id)} style="left:{p.x}px;top:{p.y}px;{orderOf ? '' : `width:${n > 3 ? 92 : n > 2 ? 116 : 150}px`}">
+            {:else}<div class="bub" data-src={orderOf ? null : 'cust:' + c.id} class:say={!orderOf} class:can={drags.some((d) => d.moved && d.live && okTo(d.src, 'cust:' + c.id))} class:over={drags.some((d) => d.over === 'cust:' + c.id)} style="left:{p.x}px;top:{p.y}px;{orderOf ? '' : `width:min(${n > 3 ? 88 : n > 2 ? 116 : 150}px, calc(${100 / n}% - 5px))`}">
               {#if orderOf}
-                <div class="ois" class:many={c.want.length > 3}>{#each ois(c) as o}<span class="oi {o.s}">{@render oi(o.k, 34)}{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>{/each}</div>
+                <div class="ois" class:many={c.want.length > 3 && n < 4} class:tall={c.want.length > 2 && n > 3}>{#each ois(c) as o}<span class="oi {o.s}">{@render oi(o.k, 34)}{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>{/each}</div>
               {:else}
-                {#each c.say.slice(0, c.heard) as [k, text]}<p class="hk">{text}</p>{/each}
+                <!-- 背の低い画面では、聞き終わったらまとめだけにして、本棚を隠さない -->
+                {#each c.heard > 2 && stageEl.clientHeight < 480 ? [] : c.say.slice(0, c.heard) as [k, text]}<p class="hk">{text}</p>{/each}
                 {#if c.heard < 3}<em>タップで聞く {c.heard}/3</em>{:else}<div class="ktags">{#each ['g', 'm', 'l'] as k}<span>{TAG[k](c.want[k])}</span>{/each}</div>{/if}
               {/if}
               <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>

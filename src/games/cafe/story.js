@@ -74,7 +74,7 @@ export const BEATS = [
   { ch: 3, title: '話を聞いて束ねる', goal: [served('flower', 55)], night: ['c3_kaicho'] },
   { ch: 3, title: 'ぴったりの花束', goal: [own('flower', 'carn', 'カーネーションを仕入れる'), love('flower', 45, FRESH)], night: ['c3_clock'], open: 'clock', dawn: ['c3_clockroof'] },
   { ch: 3, title: '屋根の妖精を見張る', goal: [own('flower', 'lily', 'ユリを仕入れる'), served('flower', 110)], night: ['c3_plan', 'c3_watch'] },
-  { ch: 3, title: '5軒の店先', goal: [own('flower', 'wrap', 'ラッピング台を入れる'), own('flower', 'staff', 'ミドリにお届けを頼む'), love('flower', 90, FRESH)], night: ['c3_end'], manage: 'flower', next: ['c4_rain'] },
+  { ch: 3, title: '5軒の店先', goal: [own('flower', 'wrap', 'ラッピング台を入れる'), own('flower', 'staff', 'ミドリに接客を頼む'), love('flower', 90, FRESH)], night: ['c3_end'], manage: 'flower', next: ['c4_rain'] },
   // 第4章
   { ch: 4, title: '雨もりの通り', goal: [days(3, '雨の日も、店を開ける')], night: ['c4_bike'], open: 'bike', dawn: ['c4_bikeroof'] },
   { ch: 4, title: '閉まった洋食屋', pay: 200000, payText: '洋食屋を手伝う準備をする', night: ['c4_open'], open: 'grill', dawn: ['c4_roof'] },
@@ -112,6 +112,8 @@ export function perkOf(W) {
   const L = W.lv, b = beatOf(W);
   return { lv: L, flags: { ...W.flags }, prep: L >= 6 ? 60 : 30, flower: L >= 5, fast: L >= 7, refill: L >= 10, evening: L >= 11, price: L >= 12 ? 1.1 : 1, season: SEASON[W.ch] || '春', rush: b?.fair ? 1.5 : 1 };
 }
+// 店が開いた効果を、すぐ全部の店へ。朝の「育てる」で、その店のおかげで買える物が鍵のままにならないように
+function spread(W) { for (const S of Object.values(W.shops)) if (S) S.perk = perkOf(W); }
 export const isOpen = (W, id) => STREET.findIndex((x) => x.id === id) < W.lv;
 export const canWork = (W, id) => { const f = beatOf(W)?.fair; return !!W.shops[id] && (!f || f === id); };
 
@@ -139,6 +141,7 @@ export function load(store = storage()) {
     if (!W || W.v !== 1 || !W.shops?.cafe) return null;
     Cafe.fixState(W.shops.cafe);
     for (const id of Object.keys(DEFS)) if (W.shops[id]) DEFS[id].fix?.(W.shops[id]);
+    if (W.phase === 'morning') spread(W); // 前の版で、朝に保存したデータ
     return W;
   } catch { return null; }
 }
@@ -188,6 +191,7 @@ export function payGoal(W) {
   if (!b?.pay || W.phase !== 'morning' || W.coins < b.pay) return false;
   W.coins -= b.pay;
   complete(W, b);
+  spread(W);
   return true;
 }
 function openShop(W, id) {
@@ -238,11 +242,12 @@ export function toMorning(W) {
     }
     if (!d.keep) W.base.day = W.day;
   }
+  spread(W);
   pickChat(W);
 }
 // 払ってその場で開いた店の屋根も、次の朝に（払った日の夜に toMorning で反映される）
 export function finaleDone(W) { W.queue.push('fin_end'); W.phase = 'ending'; }
-export function endingDone(W) { W.cleared = true; W.ch = 7; W.day++; W.phase = 'morning'; pickChat(W); }
+export function endingDone(W) { W.cleared = true; W.ch = 7; W.day++; W.phase = 'morning'; spread(W); pickChat(W); }
 
 // 朝のひとこと話
 function pickChat(W) {

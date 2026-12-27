@@ -297,6 +297,7 @@ export function fixState(s) {
   const base = newState(s.perk);
   for (const k of Object.keys(base)) if (s[k] === undefined) s[k] = base[k];
   for (const k of Object.keys(base.st)) if (k !== 'xsv') s.st[k] = { ...base.st[k], ...(s.st[k] || {}) };
+  s.dragKettle = false; // ケトルを持ったまま閉じた保存でも、お湯がまた沸くように
   setupServers(s);
   return s;
 }
@@ -585,7 +586,7 @@ export function check(S, src, tgt) {
   return act(S, src, tgt, null);
 }
 export function drop(S, src, tgt, emit = () => {}) {
-  if (S.phase !== 'open') return { ok: false };
+  if (S.phase !== 'open' || !canDrag(S, src)) return { ok: false }; // 運んでいるあいだに、係や機械が使ってなくなった物は置けない
   return act(S, src, tgt, emit);
 }
 function act(S, src, tgt, emit) {
