@@ -3,7 +3,7 @@
 import { THREE, mkRenderer, softShadow, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, pad, steamFx, mkCup, mkTrash, mkMark, overTrash, besideTrash, mkGuest, setMood } from './scene3d.js';
 import { buildRoom } from './rooms.js';
 import * as C from './shops/core.js';
-import { FLOWERS, TONE } from './shops/flowers.js';
+import { FLOWERS, TONE, shopTone } from './shops/flowers.js';
 import { PAPERS } from './shops/custom.js';
 import { MIX } from './shops/flower.js';
 import { BOOKS, GENRE, MOOD } from './shops/book.js';
@@ -47,7 +47,7 @@ function doughBall(k) {
 const dark = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
 const light = (c, k) => new THREE.Color(c).lerp(new THREE.Color(0xffffff), k).getHex();
 function stem(f, h = 0.5, tone) {
-  const g = new THREE.Group(), green = f === 'euca' ? 0x7f9a86 : 0x5f9a4a, c = TONE[tone || FLOWERS[f].colors[0]];
+  const g = new THREE.Group(), green = f === 'euca' ? 0x7f9a86 : 0x5f9a4a, c = tone ? TONE[tone] : shopTone(f);
   const st = cyl(0.012, 0.012, h, green, 6); st.position.y = h / 2; g.add(st);
   const lf = sph(0.05, green); lf.scale.set(1.3, 0.25, 0.6); lf.position.set(0.05, h * 0.45, 0); lf.rotation.z = 0.5; g.add(lf);
   const H = new THREE.Group(); H.position.y = h; g.add(H);
