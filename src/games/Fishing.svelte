@@ -1,4 +1,5 @@
 <script>
+  import { askAtHome } from '../pwa.svelte.js';
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
   import { createHandTracker, palm, HAND_LINKS } from './fishing/hand.js';
@@ -35,6 +36,7 @@
   const saveDex = () => store(DEX_KEY, dex);
 
   let screen = $state('menu'); // menu | loading | play
+  askAtHome(() => screen === 'menu');
   let mode = $state('touch');  // hand | touch
   let loadMsg = $state('');
   let loadErr = $state('');

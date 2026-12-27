@@ -10,21 +10,22 @@ export const genres = [
 
 // ゲームを追加するときはここに1件足すだけ（README 参照）。genre は上の genres の id
 // titled: true はタイトル画面があるゲーム。遊ばれた回数を、開いたときではなく start() の countPlay で数える
+// home: true は、遊ぶ前のホーム画面（タイトルやメニュー）があるゲーム。ゲーム側で askAtHome（src/pwa.svelte.js）を呼び、そこでアップデートの確認を出す
 // original: true の作品はトップ最上段に常時表示（この並び順）。それ以外は「定番ゲーム」として折りたたみ
 export const games = [
-  { id: 'frost-camp', original: true, titled: true, genre: 'action', title: '極寒キャンプ', desc: '3Dサバイバル。木を切り、かまどの火を守り、仲間と雪原に村をつくる', emoji: '🔥', color: '#ff8a3a', load: () => import('./FrostCamp.svelte') },
-  { id: 'cafe', original: true, titled: true, genre: 'action', title: 'ひだまりカフェ', desc: 'シャッター商店街をよみがえらせる物語。カフェ・パン屋・花屋・洋食屋・本屋、5つの店で働く', emoji: '☕', color: '#e0892f', load: () => import('./Cafe.svelte') },
-  { id: 'medal-pusher', original: true, genre: 'luck', title: 'メダルゲームセンター', desc: '3Dのメダルゲームが集まるゲームセンター。メダルプッシャー4台、ボールが登るオーロラ氷山、カエルとピエロとカラスのキッズコーナー。ためたメダルは景品と交換', emoji: '🪙', color: '#ffd23f', load: () => import('./Arcade.svelte') },
+  { id: 'frost-camp', home: true, original: true, titled: true, genre: 'action', title: '極寒キャンプ', desc: '3Dサバイバル。木を切り、かまどの火を守り、仲間と雪原に村をつくる', emoji: '🔥', color: '#ff8a3a', load: () => import('./FrostCamp.svelte') },
+  { id: 'cafe', home: true, original: true, titled: true, genre: 'action', title: 'ひだまりカフェ', desc: 'シャッター商店街をよみがえらせる物語。カフェ・パン屋・花屋・洋食屋・本屋、5つの店で働く', emoji: '☕', color: '#e0892f', load: () => import('./Cafe.svelte') },
+  { id: 'medal-pusher', home: true, original: true, genre: 'luck', title: 'メダルゲームセンター', desc: '3Dのメダルゲームが集まるゲームセンター。メダルプッシャー4台、ボールが登るオーロラ氷山、カエルとピエロとカラスのキッズコーナー。ためたメダルは景品と交換', emoji: '🪙', color: '#ffd23f', load: () => import('./Arcade.svelte') },
   { id: 'janken-jackpot', original: true, genre: 'luck', title: 'ジャンケンマン JP', desc: '昭和のメダルゲーム復刻。勝てばルーレット、JPを狙え', emoji: '🎰', color: '#ff5a4a', load: () => import('./JankenJackpot.svelte') },
   { id: 'driving', original: true, genre: 'action', title: '教習所ドライブ', desc: 'ローポリ3Dで教習所内を自由に走る。乗用車・バイク・トラック、運転席/後方/真上視点', emoji: '🚗', color: '#7cc4ff', load: () => import('./Driving.svelte') },
-  { id: 'fishing', original: true, genre: 'action', title: 'てのひら釣り堀', desc: 'スマホを机に置いて、かざした手をカメラで認識。手を振ってキャスト、くるくる回してリール', emoji: '🎣', color: '#5ec8e6', load: () => import('./Fishing.svelte') },
+  { id: 'fishing', home: true, original: true, genre: 'action', title: 'てのひら釣り堀', desc: 'スマホを机に置いて、かざした手をカメラで認識。手を振ってキャスト、くるくる回してリール', emoji: '🎣', color: '#5ec8e6', load: () => import('./Fishing.svelte') },
   { id: 'snake', genre: 'action', title: 'Snake', desc: '定番のヘビゲーム。スワイプで操作', emoji: '🐍', color: '#5ef0b0', load: () => import('./Snake.svelte') },
   { id: '2048', genre: 'puzzle', title: '2048', desc: 'スワイプでタイルを合体させて数字を大きくする', emoji: '🔢', color: '#ffd166', load: () => import('./Game2048.svelte') },
   { id: 'memory', genre: 'brain', title: 'Memory', desc: '絵文字の神経衰弱。少ない手数でクリア', emoji: '🃏', color: '#5ee6a8', load: () => import('./Memory.svelte') },
-  { id: 'simon', genre: 'brain', title: 'Simon', desc: '光る順番を覚えて繰り返そう', emoji: '🎵', color: '#ff7eb6', load: () => import('./Simon.svelte') },
-  { id: 'tap-rush', genre: 'reflex', title: 'Tap Rush', desc: '光った3x3のマスを30秒タップ。だんだん速く、ミスは減点', emoji: '👆', color: '#ffb86b', load: () => import('./TapRush.svelte') },
-  { id: 'reaction', genre: 'reflex', title: 'Reaction Test', desc: '色が変わった瞬間にタップ。5回の平均反応速度', emoji: '⚡', color: '#fff27a', load: () => import('./Reaction.svelte') },
-  { id: 'color-match', genre: 'reflex', title: 'Color Match', desc: '文字の意味と色は一致？ ◯✕で60秒即答', emoji: '🎨', color: '#c79bff', load: () => import('./ColorMatch.svelte') },
+  { id: 'simon', home: true, genre: 'brain', title: 'Simon', desc: '光る順番を覚えて繰り返そう', emoji: '🎵', color: '#ff7eb6', load: () => import('./Simon.svelte') },
+  { id: 'tap-rush', home: true, genre: 'reflex', title: 'Tap Rush', desc: '光った3x3のマスを30秒タップ。だんだん速く、ミスは減点', emoji: '👆', color: '#ffb86b', load: () => import('./TapRush.svelte') },
+  { id: 'reaction', home: true, genre: 'reflex', title: 'Reaction Test', desc: '色が変わった瞬間にタップ。5回の平均反応速度', emoji: '⚡', color: '#fff27a', load: () => import('./Reaction.svelte') },
+  { id: 'color-match', home: true, genre: 'reflex', title: 'Color Match', desc: '文字の意味と色は一致？ ◯✕で60秒即答', emoji: '🎨', color: '#c79bff', load: () => import('./ColorMatch.svelte') },
   { id: 'stack', genre: 'action', title: 'Stack', desc: '動くブロックをタップで止めて高く積む', emoji: '🏗️', color: '#ffcf5c', load: () => import('./Stack.svelte') },
   { id: 'hop', genre: 'action', title: 'Hop', desc: 'タップで羽ばたいて土管の隙間を抜ける', emoji: '🐥', color: '#ffe66d', load: () => import('./Hop.svelte') },
   { id: 'dodge', genre: 'action', title: 'Dodge', desc: '降ってくる障害物をよけて生き残る', emoji: '🚀', color: '#ff8fb8', load: () => import('./Dodge.svelte') },
@@ -39,7 +40,7 @@ export const games = [
   { id: 'high-low', genre: 'luck', title: 'Higher or Lower', desc: '次のカードは高い？低い？連続正解を伸ばせ', emoji: '♠️', color: '#ffd36e', load: () => import('./HighLow.svelte') },
   { id: 'janken', genre: 'luck', title: 'じゃんけん連勝', desc: '✊✌️✋ をタップ。勝てば連勝、あいこは継続、負けで終了', emoji: '✊', color: '#ff9ec7', load: () => import('./Janken.svelte') },
   { id: 'math-sprint', genre: 'brain', title: 'Number Sense', desc: '60秒で暗算を連続出題。4択でどんどん解こう', emoji: '🧮', color: '#7cf0c9', load: () => import('./MathSprint.svelte') },
-  { id: 'flash-anzan', genre: 'brain', title: 'フラッシュ暗算', desc: '次々に光る数字を足して合計を答える。全18レベル', emoji: '✨', color: '#ffe27a', load: () => import('./FlashAnzan.svelte') },
+  { id: 'flash-anzan', home: true, genre: 'brain', title: 'フラッシュ暗算', desc: '次々に光る数字を足して合計を答える。全18レベル', emoji: '✨', color: '#ffe27a', load: () => import('./FlashAnzan.svelte') },
   { id: 'hanoi', genre: 'puzzle', title: 'Tower of Hanoi', desc: '円盤を柱から柱へ。最少手数でクリアしよう', emoji: '🗼', color: '#b8a2ff', load: () => import('./Hanoi.svelte') },
   { id: 'idle', genre: 'luck', title: 'Idle Cookie', desc: '放置クッキー。タップで焼いて、買い足して毎秒アップ', emoji: '🍪', color: '#f4a261', load: () => import('./Idle.svelte') },
   { id: 'mastermind', genre: 'brain', title: 'Mastermind', desc: '6色4つの並びを10回以内に推理', emoji: '🧠', color: '#a0b4ff', load: () => import('./Mastermind.svelte') },

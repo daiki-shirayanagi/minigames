@@ -1,6 +1,7 @@
 <script>
   // ゲームセンターの入口。ゲーム機、景品交換所、家の棚を選ぶ。
   // 端末の「戻る」でも入口に戻れるよう、開いた場所をブラウザの履歴に積む
+  import { askAtHome } from '../pwa.svelte.js';
   import ShareButton from '../ShareButton.svelte';
   import { tick } from 'svelte';
   import { medals, money } from './arcade/wallet.js';
@@ -11,6 +12,7 @@
   const ROOMS = { shop: () => import('./medal/prize/PrizeShop.svelte'), home: () => import('./medal/prize/PrizeHome.svelte') };
   const known = (id) => (ROOMS[id] || MACHINES.some((m) => m.id === id) ? id : null);
   let place = $state(known(history.state?.arcade));
+  askAtHome(() => !place);
   let fresh = $state(null);  // 交換したばかりで、棚に飾る景品
   let purse = $state.raw({ medals: medals(), yen: money().yen });
   let info = $state.raw({});
