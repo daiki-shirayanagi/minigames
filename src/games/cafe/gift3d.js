@@ -1,7 +1,7 @@
 // 特注の見せ場: 選んだ花が集まって、紙とリボンで包まれ、お客さんの手にわたる（Bouquet.svelte）
 // 時間 T だけで絵が決まる。言葉と背景は Bouquet.svelte が、on(場面) を聞いて出す
 import { THREE, mkRenderer, toon, mesh, rbox, sph, grp, mkPerson, setMood } from './scene3d.js';
-import { stem, arrange } from './shop3d.js';
+import { stem, arrange, tuckAt, CONE } from './shop3d.js';
 import { TONE } from './shops/flowers.js';
 import { PAPERS } from './shops/custom.js';
 
@@ -19,8 +19,8 @@ function sheet(r1, h, col) {
   m.userData.roll = (k) => {
     k = Math.max(0.02, k);
     for (let i = 0, j = 0; j <= NV; j++) for (let n = 0; n <= NU; n++, i++) {
-      const v = 1 - j / NV, u = (n / NU) * 2 - 1, R = mix(0.055, r1, v), a = u * Math.PI * k, full = u * Math.PI;
-      const y = v * h + v * (Math.sin((full - Math.PI / 2) * 8) * 0.022 + Math.cos(full) * 0.05);
+      const v = 1 - j / NV, u = (n / NU) * 2 - 1, R = mix(CONE.r0, r1, v), a = u * Math.PI * k, full = u * Math.PI;
+      const y = v * h + v * (CONE.rim(full - Math.PI / 2));
       P.setXYZ(i, (Math.sin(a) * R) / k, y, -R + ((1 - Math.cos(a)) * R) / k);
     }
     P.needsUpdate = true; G.computeVertexNormals();
@@ -64,9 +64,9 @@ export function createGift(canvas, { items, paper, look, joy, quiet, danger, cal
   sc.add(new THREE.HemisphereLight(0xfff4e0, 0x9a7a60, 1.8)); const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(-2, 5, 4); sc.add(sun);
   // 花束
   const list = arrange(items), N = list.length, hold = new THREE.Group(), spin = new THREE.Group(); hold.add(spin); sc.add(hold);
-  const fl = list.map((x, i) => { const g = new THREE.Group(), s = stem(x.f, 0.62, x.c); s.traverse((m) => (m.castShadow = false)); g.add(s); spin.add(g); return { ...x, g, s, t0: 0.35 + (i / Math.max(1, N - 1)) * 1.05 }; });
+  const fl = list.map((x, i) => { const g = new THREE.Group(), s = stem(x.f, 0.62, x.c); s.traverse((m) => (m.castShadow = false)); g.add(s); spin.add(g); const cut = tuckAt(s, x.to).map((m) => [m, m.scale.clone()]); return { ...x, g, s, cut, t0: 0.35 + (i / Math.max(1, N - 1)) * 1.05 }; });
   const wrap = new THREE.Group(); wrap.scale.setScalar(1.25); spin.add(wrap);
-  const inner = sheet(0.25, 0.42, 0xfff6e6), outer = sheet(0.265, 0.4, PAPERS[paper]); inner.position.y = 0.02;
+  const inner = sheet(CONE.custom, CONE.h, 0xfff6e6), outer = sheet(CONE.custom + 0.015, 0.4, PAPERS[paper]); inner.position.y = 0.02;
   const bow = ribbon(paper === '桃' || paper === '白' ? 0xe8476f : 0xfff3dc); wrap.add(inner, outer, bow.g);
   // お客さん。はじめから作っておき、モデルを読みこませる
   const P = mkPerson(look); P.calm = true; P.g.visible = false; sc.add(P.g); const kid = look.kid ? 0.14 : 0;
@@ -82,7 +82,7 @@ export function createGift(canvas, { items, paper, look, joy, quiet, danger, cal
       const R = (1 - k) * Math.min(0.62, aspect * 0.72), a = a0 + T * 0.5 * (1 - k) + k * 3.2;
       o.g.position.set(Math.cos(a) * R, (1 - k) * (rnd(i) * 0.62 - 0.12 + Math.sin(T * 2 + i) * 0.03) + Math.sin(k * Math.PI) * 0.22, Math.sin(a) * R * 0.7);
       o.g.rotation.set(0, mix(-o.to.a - 5, -o.to.a, k), 0); o.s.rotation.z = mix(-0.5 + rnd(i, 2), -o.to.tilt * tight, k); o.s.position.set(0.02 * k, (0.06 + o.to.h) * k, 0);
-      o.g.scale.setScalar(Math.max(0.01, show * mix(0.72, 1, k))); o.s.children[1].scale.set(1.3, 0.25, 0.6).multiplyScalar(Math.max(0.01, 1 - io((T - AT.paper) / 0.9))); // 葉は、紙から突き出ないよう落とす
+      o.g.scale.setScalar(Math.max(0.01, show * mix(0.72, 1, k))); for (const [m, z] of o.cut) m.scale.copy(z).multiplyScalar(Math.max(0.01, 1 - io((T - AT.paper) / 0.7))); // 紙を突きぬける葉は、包む前に落とす
     }
     const p = T - AT.paper; wrap.visible = p > 0;
     if (wrap.visible) for (const [m, d] of [[inner, 0], [outer, 0.3]]) { const q = p - d; m.visible = q > 0; m.userData.roll(io((q - 0.3) / 0.75)); m.position.z = -0.35 * (1 - out(q / 0.4)); m.position.y = (m === inner ? 0.02 : 0) - 0.55 * (1 - out(q / 0.4)); m.scale.setScalar(Math.max(0.01, out(q / 0.35))); }
