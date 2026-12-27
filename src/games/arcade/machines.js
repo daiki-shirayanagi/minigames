@@ -80,6 +80,6 @@ export const MACHINES = [
     status() { const s = read('arcade-iceberg'); return s?.live ? 'ボールの続きあり' : s?.held?.length ? `HOLD ${s.held.length}球` : undefined; },
   },
   kid('frog', 'のせてピョン', 'お皿にメダルをのせる', '#8fe87a', frog),
-  kid('circus', 'くるくるサーカス', '足元の穴でキック！', '#ff8f9a', circus),
+  kid('circus', 'くるくるサーカス', '台のスキマをねらえ', '#ff8f9a', circus),
   kid('crow', 'カラスのカーくん', 'くわえてルーレット', '#ffc46a', crow),
 ];

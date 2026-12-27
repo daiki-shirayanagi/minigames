@@ -42,11 +42,11 @@ const KINDS = {
     ...pusherKind, make: createCircus, stage: createCircusStage,
     sound: (cab) => ({
       ...pusherSound(cab),
-      fit() { cab.notes([0, 4, 7, 12], 659); cab.audio?.cupSet(); }, miss() { cab.audio?.clink(4, 0.7); },
+      roll() { cab.audio?.clink(3, 1.4, -0.2); }, fit() { cab.notes([0, 4, 7, 12], 659); cab.audio?.cupSet(); }, miss() { cab.audio?.clink(4, 0.7); },
       // けってから、ボールが数字まで飛んでいく音
       draw() { tone(cab, 130, { type: 'square', vol: 0.12, dec: 0.12, at: 0.45, slide: 0.5 }); for (let i = 0; i < 6; i++) tone(cab, 520 * 1.12 ** i, { type: 'square', vol: 0.045, dec: 0.09, at: 0.47 + i * 0.25 }); },
     }),
-    text: { fit: () => ({ say: '穴に入った！ キックゲーム！' }), miss: ({ near }) => ({ say: near ? 'おしい！ もう少しで穴だった' : '落ちたメダルが、台のメダルをおすよ' }), odds: oddsText, pay: () => ({ n: 1, add: true }) },
+    text: { fit: () => ({ say: 'スキマに入った！ キックゲーム！' }), miss: ({ near }) => ({ say: near ? 'おしい！ スキマの上を通ったよ' : '落ちたメダルが、台のメダルをおすよ' }), odds: oddsText, pay: () => ({ n: 1, add: true }) },
   },
   crow: {
     ...pusherKind, make: createCrow, stage: createCrowStage,
@@ -60,7 +60,7 @@ const KINDS = {
   },
 };
 // この出来事では保存しない（たくさん起きるため）。盤面は SAVE 秒ごとにまとめて保存する
-const QUIET = new Set(['pay', 'side', 'land', 'eject', 'caw', 'snap', 'tap', 'wall', 'slip', 'draw']), SAVE = 3;
+const QUIET = new Set(['pay', 'side', 'land', 'eject', 'caw', 'snap', 'tap', 'wall', 'slip', 'draw', 'roll']), SAVE = 3;
 
 // R: 物理エンジン（ピエロとカラスだけ。medal/rapier.js）
 export function createKids(kind, canvas, ui, R) {
