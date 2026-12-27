@@ -5,7 +5,7 @@
   import { DEFS, SHOP_OF } from './story.js';
   import { orderOf as bakeOrder, MENU as BM } from './shops/bakery.js';
   import { orderOf as grillOrder, MENU as GM } from './shops/grill.js';
-  import { orderOf as flowerOrder, MENU as FM, orderIcon, event as flowerEvent } from './shops/flower.js';
+  import { orderOf as flowerOrder, MENU as FM, orderIcon, event as flowerEvent, recipes } from './shops/flower.js';
   import { SCENES } from './shops/custom.js';
   import Bouquet from './Bouquet.svelte';
   import FlowerGuide from './FlowerGuide.svelte';
@@ -206,7 +206,21 @@
         <div class="big">{SHOP_OF[S.id].icon}</div>
         <h2>{SHOP_OF[S.id].kind}のやり方</h2>
         <div class="hows">
+          {#if D.mixHow}<h3>🌷 花の用意と売り方</h3>{/if}
           <ol>{#each D.how as h}<li>{h}</li>{/each}</ol>
+          {#if D.mixHow}
+            <section class="mixes" class:first={S.seenHow}>
+              <h3>💐 ブーケの作り方</h3>
+              <p>{D.mixHow(S)}</p>
+              <ul>{#each recipes(S) as r (r.k)}
+                <li class:shut={r.lack.length}>
+                  {@render oi(r.k, 40)}
+                  <div><b>{nameOf(r.k)} <small>{yen(M[r.k].price)}</small></b>
+                    <span class="mixp">{#each r.parts as p (p.f)}<span>{@render oi(p.f, 24)}{nameOf(p.f)}<em>×{p.n}</em></span>{/each}</span>
+                    {#if r.lack.length}<small class="lack">🔒 「お店を育てる」で{r.lack.map(nameOf).join('と')}を仕入れると作れる</small>{/if}</div>
+                </li>{/each}</ul>
+            </section>
+          {/if}
           {#if D.how2}<h3>📝 特注アレンジ</h3><ol>{#each D.how2 as h}<li>{h}</li>{/each}</ol>{/if}
           {#each hows as x (x.id)}
             <h3>{x.icon} {x.name}の{isMenu(x) ? '作り方' : '使い方'}</h3>
