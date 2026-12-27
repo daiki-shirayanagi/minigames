@@ -1,6 +1,7 @@
 // ゲームセンターに並ぶゲーム機。増やす時は、ここに1件足す。
 //   load   画面の部品。props は { game, onback }。メダルとお金は wallet.js で共通に使い、離れる前に保存しておく
 //   status 入口に出す、続きのひとこと（なければ undefined）
+//   kids   true ならキッズコーナーに並べる / props は画面の部品に足して渡す値
 //   art    入口に描く筐体（viewBox 0 0 200 250 の SVG の中身）
 import { MACHINES as PUSHERS } from '../medal/machines.js';
 import { lastMachine, loadMachine } from '../medal/save.js';
@@ -40,6 +41,32 @@ const iceberg = `
   <path d="M10 186H190L196 206H4Z" fill="#bfeaff"/><rect x="14" y="206" width="172" height="32" fill="#0d3568"/>
   <circle cx="100" cy="196" r="7.5" fill="#ffd23f" stroke="#a87a00" stroke-width="2"/><rect x="44" y="212" width="112" height="16" rx="4" fill="#061226" stroke="#7fd4ff"/>`;
 
+// 子供向けの筐体。丸い屋根で、中の絵と色だけを変える
+const small = (main, dark, back, inside) => `
+  <ellipse cx="100" cy="240" rx="84" ry="9" fill="#0008"/>
+  <path d="M22 238V96A78 78 0 0 1 178 96V238Z" fill="${main}" stroke="#fff6df" stroke-width="5"/>
+  <path d="M38 184V98A62 62 0 0 1 162 98V184Z" fill="${back}" stroke="#fff6df" stroke-width="3"/>${inside}
+  <path d="M14 184H186L190 208H10Z" fill="#fff1d0"/><circle cx="100" cy="196" r="10" fill="#ff4f5e" stroke="#a81f3a" stroke-width="2"/>
+  <rect x="26" y="208" width="148" height="30" fill="${dark}"/><rect x="60" y="214" width="80" height="15" rx="5" fill="#1c1430"/>`;
+const medal = (x, y, r = 9) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffd23f" stroke="#a5711a" stroke-width="2.5"/>`;
+const frog = small('#58c24c', '#2f8a3f', '#8fd8e8', `
+  <path d="M40 150H160V183H40Z" fill="#2a93a8"/><ellipse cx="100" cy="172" rx="50" ry="9" fill="#368f4c"/>
+  <ellipse cx="100" cy="152" rx="42" ry="25" fill="#58c24c"/><path d="M62 138A38 30 0 0 1 138 138Q100 158 62 138Z" fill="#d8425a"/><ellipse cx="100" cy="143" rx="17" ry="6" fill="#ff8fa0"/>
+  <path d="M60 132Q100 84 140 132Q100 118 60 132Z" fill="#58c24c"/>${[80, 120].map((x) => `<circle cx="${x}" cy="104" r="14" fill="#58c24c"/><circle cx="${x}" cy="103" r="10" fill="#fff"/><circle cx="${x}" cy="105" r="5.5" fill="#17202e"/>`).join('')}
+  ${medal(100, 66, 11)}<path d="M76 84Q72 66 84 56" stroke="#fff" stroke-width="3" fill="none" stroke-dasharray="4 5"/>`);
+const circus = small('#ff5f6e', '#a81f3a', '#f6e6c4', `
+  ${dots(6, (i) => `<path d="M${44 + i * 20} 184V${i === 0 || i === 5 ? 80 : 50}H${54 + i * 20}V184Z" fill="#e0485a" opacity=".45"/>`)}
+  <ellipse cx="100" cy="164" rx="56" ry="17" fill="#ffcf33" stroke="#fff" stroke-width="3"/>${['#ff4f5e', '#3f9bff', '#45d17a'].map((c, i) => `<rect x="${58 + i * 32}" y="${i === 1 ? 166 : 161}" width="20" height="9" rx="3" fill="${c}" stroke="#fff" stroke-width="1.5"/>`).join('')}${medal(100, 160, 8)}
+  <circle cx="100" cy="140" r="14" fill="#3f9bff"/><ellipse cx="100" cy="124" rx="16" ry="12" fill="#ffcf33"/>
+  <circle cx="82" cy="96" r="10" fill="#ff7a2e"/><circle cx="118" cy="96" r="10" fill="#ff7a2e"/><circle cx="100" cy="98" r="18" fill="#ffe9d6"/><circle cx="93" cy="94" r="3.2" fill="#1c2440"/><circle cx="107" cy="94" r="3.2" fill="#1c2440"/><circle cx="100" cy="101" r="5" fill="#ff3344"/><path d="M91 107Q100 115 109 107" stroke="#e0303f" stroke-width="3" fill="none"/>
+  <path d="M86 82L100 52L114 82Z" fill="#3f6bff"/><circle cx="100" cy="52" r="5" fill="#fff"/>`);
+const crow = small('#ffae3f', '#a8541a', '#f2a07a', `
+  <circle cx="68" cy="82" r="20" fill="#ffe2a0"/><path d="M160 116Q120 112 104 118V126Q130 122 160 128Z" fill="#7a5236"/>
+  <path d="M40 124L92 152L160 170" stroke="#d9a05a" stroke-width="7" fill="none"/>${medal(80, 135, 10)}
+  <ellipse cx="130" cy="94" rx="24" ry="21" fill="#2f3150"/><path d="M146 98L166 112L142 112Z" fill="#474b78"/><path d="M106 104Q116 118 130 112L126 102Z" fill="#e8433f"/>
+  <circle cx="110" cy="84" r="17" fill="#2f3150"/><circle cx="105" cy="80" r="6" fill="#fff"/><circle cx="103.500" cy="81" r="3" fill="#14162a"/><path d="M96 84L70 98L97 92Z" fill="#ffb53a"/><path d="M97 93L74 108L102 98Z" fill="#f2952a"/>`);
+const kid = (id, name, lead, neon, art) => ({ id, name, lead, neon, art, kids: true, props: { kind: id }, load: () => import('./KidsMachine.svelte') });
+
 export const MACHINES = [
   {
     id: 'pusher', name: 'メダルプッシャー', lead: 'アラビアの宮殿でジュエルを落とす。台は4種類', neon: '#ffc94a', art: pusher,
@@ -51,4 +78,7 @@ export const MACHINES = [
     load: () => import('./Iceberg.svelte'),
     status() { const s = read('arcade-iceberg'); return s?.live ? 'ボールの続きあり' : s?.held?.length ? `HOLD ${s.held.length}球` : undefined; },
   },
+  kid('frog', 'ぱっくんガエル', '口にメダルをとばす', '#8fe87a', frog),
+  kid('circus', 'くるくるサーカス', '回る台にさしこむ', '#ff8f9a', circus),
+  kid('crow', 'カラスのカーくん', 'くちばしでキャッチ', '#ffc46a', crow),
 ];
