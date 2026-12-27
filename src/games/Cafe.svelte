@@ -20,7 +20,7 @@
   import Roll from './cafe/Roll.svelte';
   import { memories } from './cafe/memory.js';
   import { titles } from './cafe/memoryText.js';
-  import { pwa } from '../pwa.svelte.js';
+  import { askAtHome } from '../pwa.svelte.js';
   import { countPlay } from '../stats.js';
 
   let { game } = $props();
@@ -35,7 +35,6 @@
   let P = $state(null), guide = $state(true); // 練習: { S 練習用の店, id, done, hearts }。W には書きこまない
   let toast = $state(''), toastT, muted = $state(audio.muted), bgmOn = $state(audio.bgm);
   $effect(() => { audio.music(started && !hidden); });
-  $effect(() => { pwa.atGameTitle = !started; });
 
   const scene = $derived(!started ? null : replay || (inShop ? null : W.queue[0] || null));
   const inShop = $derived(started && !replay && (W.phase === 'open' || W.phase === 'result' || W.phase === 'finale'));
@@ -120,12 +119,15 @@
   const todays = $derived(W.phase === 'result' ? mems.filter((m) => m.day === W.day && m.shop === W.report?.shop).flatMap(titles) : []);
   const scenes = $derived(W.album.filter((x) => !x.startsWith('ch:')));
 
+  // アップデートの確認を出してよい画面: タイトルと、何も開いていない朝の通り（進みは保存ずみ）
+  askAtHome(() => !started || (W.phase === 'morning' && !scene && !stroll && !P && !growOn && !news && !sheet && !roll && !paused));
+
   onMount(() => {
     window.__cafe = { W: () => $state.snapshot(W), set: (f) => { f(W); step(); }, St }; // 自動テスト用
     const iv = setInterval(() => { if (W.phase === 'open' && !stop) save(); }, 3000);
     const vis = () => { hidden = document.hidden; if (document.hidden) { if (started && inShop && W.phase !== 'result') paused = true; save(); } };
     document.addEventListener('visibilitychange', vis); addEventListener('pagehide', save);
-    return () => { clearInterval(iv); clearTimeout(toastT); save(); audio.music(false); document.removeEventListener('visibilitychange', vis); removeEventListener('pagehide', save); pwa.atGameTitle = false; delete window.__cafe; };
+    return () => { clearInterval(iv); clearTimeout(toastT); save(); audio.music(false); document.removeEventListener('visibilitychange', vis); removeEventListener('pagehide', save); delete window.__cafe; };
   });
   function key(e) {
     if (!started || stroll || e.repeat || (e.key !== 'Escape' && e.key !== 'p')) return;

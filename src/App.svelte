@@ -4,9 +4,12 @@
   import UpdatePrompt from './UpdatePrompt.svelte';
   import { games } from './games/index.js';
   import { countPlay } from './stats.js';
+  import { pwa, askOnOpen, askOnLaunch } from './pwa.svelte.js';
 
   let hash = $state(location.hash);
   const game = $derived(games.find((g) => hash === `#/${g.id}`));
+
+  askOnLaunch(games.find((g) => location.hash === `#/${g.id}`));
 
   // 遊ばれた回数。タイトル画面があるゲーム（titled）は、始めたときにゲーム側で数える
   $effect(() => { if (game && !game.titled) countPlay(game); });
@@ -19,6 +22,7 @@
     const wasHome = !games.some((g) => hash === `#/${g.id}`) && hash !== '#/design';
     if (wasHome) homeY = window.scrollY;
     hash = location.hash;
+    askOnOpen(game);
     const toHome = !games.some((g) => hash === `#/${g.id}`) && hash !== '#/design';
     const y = toHome ? homeY : 0;
     window.scrollTo(0, y);
@@ -30,6 +34,8 @@
 
 {#if hash === '#/design'}
   <DesignSystem />
+{:else if game && pwa.gate}
+  <!-- アップデートの確認に答えるまで、ゲームを始めない -->
 {:else if game}
   {#await game.load() then mod}
     {@const Game = mod.default}

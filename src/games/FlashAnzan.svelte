@@ -1,4 +1,5 @@
 <script>
+  import { askAtHome } from '../pwa.svelte.js';
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
 
@@ -16,6 +17,7 @@
   let best = $state(+localStorage.getItem(KEY) || 0); // クリア済みの最高レベル
   let level = $state(Math.min(LEVELS.length, best + 1));
   let phase = $state('menu'); // menu | ready | flash | input | result
+  askAtHome(() => phase === 'menu');
   let nums = $state([]);
   let shown = $state(null);   // 表示中の数（null は消灯）
   let countdown = $state(3);

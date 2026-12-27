@@ -1,4 +1,5 @@
 <script>
+  import { askAtHome } from '../pwa.svelte.js';
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
 
@@ -14,6 +15,7 @@
   let best = $state(+localStorage.getItem(KEY) || 0);
   let left = $state(TOTAL);
   let phase = $state('idle'); // idle | play | over
+  askAtHome(() => phase === 'idle');
   let q = $state({ word: COLORS[0], ink: COLORS[0] });
   let flash = $state('');
 

@@ -1,4 +1,5 @@
 <script>
+  import { askAtHome } from '../pwa.svelte.js';
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
 
@@ -11,6 +12,7 @@
   let left = $state(TOTAL);
   let lit = $state(-1);
   let phase = $state('idle'); // idle | play | over
+  askAtHome(() => phase === 'idle');
   let bad = $state(-1);
 
   let tick, hide, t0;

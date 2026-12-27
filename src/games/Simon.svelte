@@ -1,4 +1,5 @@
 <script>
+  import { askAtHome } from '../pwa.svelte.js';
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
 
@@ -13,6 +14,7 @@
   let best = $state(+localStorage.getItem(KEY) || 0);
   let lit = $state(-1);
   let phase = $state('idle'); // idle | show | input | over
+  askAtHome(() => phase === 'idle');
   let seq = [], pos = 0, timers = [], actx;
 
   const wait = (ms) => new Promise((r) => timers.push(setTimeout(r, ms)));

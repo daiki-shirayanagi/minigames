@@ -2,7 +2,7 @@
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
   import { createGame, SAVE_KEY, ICON, UNLOCK } from './frost/engine.js';
-  import { pwa } from '../pwa.svelte.js';
+  import { askAtHome } from '../pwa.svelte.js';
   import Summary from './frost/Summary.svelte';
   import StoryScene from './frost/StoryScene.svelte';
   import DebugPanel from './frost/DebugPanel.svelte';
@@ -91,11 +91,11 @@
   onMount(() => {
     try { hasSave = !!localStorage.getItem(SAVE_KEY); } catch {}
     make();
-    return () => { pwa.atGameTitle = false; engine?.destroy(); };
+    return () => { engine?.destroy(); };
   });
 
   // タイトル画面（つづきから）にいる間はアップデートの確認を出してよい
-  $effect(() => { pwa.atGameTitle = !started; });
+  askAtHome(() => !started);
 
   // タイトル画面の「インストール」
   // link: itch.io 版から github.io 版へ / page: ゲーム集の中から単体版へ（ここで出すとゲーム集が入るため）

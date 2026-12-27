@@ -1,4 +1,5 @@
 <script>
+  import { askAtHome } from '../pwa.svelte.js';
   import ShareButton from '../ShareButton.svelte';
   import { onMount } from 'svelte';
 
@@ -8,6 +9,7 @@
 
   let best = $state(+localStorage.getItem(KEY) || 0); // 最小 ms
   let phase = $state('idle'); // idle | wait | go | early | result | done
+  askAtHome(() => phase === 'idle');
   let times = $state([]);
   let last = $state(0);
 
