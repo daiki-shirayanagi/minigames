@@ -14,10 +14,12 @@ const THANKS = {
 };
 export const thanks = (q, r) => (r.danger ? 'うちには猫がいて…。この花は、かざれないんです' : joy(r.total) >= 3 ? THANKS[q.scene][4 - joy(r.total)] : ['うーん…。思っていたのと、ちがうかも', 'ありがとう。これにします', 'きれいですね。ありがとう！'][joy(r.total)]);
 export const PAPERS = { 桃: 0xf79ab8, 白: 0xfffaf2, 赤: 0xd9303f, 橙: 0xf7a65a, 青: 0x7fa6dc };
+// リボンの色。白と桃の紙には紅、濃い紙には生成り。場面に bow があれば、紅の代わりに使う
+export const bowOf = (paper, scene) => (paper === '桃' || paper === '白' ? SCENES[scene]?.bow ?? 0xe8476f : 0xfff3dc);
 export const MAX_N = 14; // 1つの花束に入る本数
 export const VIEWS = { scene: ['場面と相手', 30], wish: ['お客さんの希望', 25], build: ['組み立て', 20], paper: ['包み紙', 10], color: ['配色', 10], money: ['予算', 5] };
 
-// 場面ごとの決まり。ng: 避ける花（理由を返す） / good: 意味が合う花 / paper: 避ける包み紙
+// 場面ごとの決まり。ng: 避ける花（理由を返す） / good: 意味が合う花 / paper: 避ける包み紙 / bow: 紅が合わない場面のリボンの色
 const LILY = 'ユリは、香りと花粉が強い';
 export const SCENES = {
   omimai: {
@@ -35,7 +37,7 @@ export const SCENES = {
   sonae: {
     name: 'お供え', says: ['祖父の命日なんです。お供えの花を', '祖母のお墓参りに。お供えの花をください'],
     ng: (f, c) => (f === 'rose' ? 'バラはトゲのある花なので、お供えでは避ける' : c === '赤' || c === '橙' ? 'お供えでは、赤と橙の花を避ける' : ''),
-    good: (f, c) => c === '白' && FLOWERS[f].role !== 'fill', miss: '主役か脇役に、白い花がない', paper: ['赤', '橙'],
+    good: (f, c) => c === '白' && FLOWERS[f].role !== 'fill', miss: '主役か脇役に、白い花がない', paper: ['赤', '橙'], bow: 0x9384b8,
     know: 'トゲのあるバラと、赤と橙の花を避ける。桃や黄など、ほかの色は使ってよい。白い花を中心にまとめる。包み紙も赤と橙を避ける',
   },
   haha: {

@@ -8,7 +8,7 @@
   import { ICONS } from './icons.svelte.js';
   import { has } from './shops/core.js';
   import { FLOWERS, ROLES, have } from './shops/flowers.js';
-  import { SCENES, PAPERS, MAX_N, cost, count, score, stock, rate, wishText, joy, thanks } from './shops/custom.js';
+  import { SCENES, PAPERS, bowOf, MAX_N, cost, count, score, stock, rate, wishText, joy, thanks } from './shops/custom.js';
   import { finish, decline } from './shops/flower.js';
   let { S, c, emit, onclose, play, say } = $props();
   // q は渡したあとも使うので、開いたときの物を持っておく
@@ -55,7 +55,7 @@
     let raf, last = performance.now(); const loop = (t) => { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000); last = t; v.render(dt); }; raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); v.destroy(); };
   }
-  $effect(() => { view?.set($state.snapshot(items), step === 'paper' || step === 'result' ? paper : null); });
+  $effect(() => { view?.set($state.snapshot(items), step === 'paper' || step === 'result' ? paper : null, bowOf(paper, q.scene)); });
   $effect(() => {
     if (!canvas || !box) return;
     const v = createBouquetView(canvas), end = runView(v, box); view = v;
@@ -65,7 +65,7 @@
     if (!giftCv || !giftBox) return;
     const el = giftBox, cv = giftCv;
     return untrack(() => {
-      gift = createGift(cv, { items: $state.snapshot(items), paper, look: c.look, joy: joy(res.total), quiet: q.scene === 'sonae', danger: res.danger, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, on: onScene });
+      gift = createGift(cv, { items: $state.snapshot(items), paper, bow: bowOf(paper, q.scene), look: c.look, joy: joy(res.total), quiet: q.scene === 'sonae', danger: res.danger, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, on: onScene });
       const end = runView(gift, el); return () => { end(); gift = null; };
     });
   });

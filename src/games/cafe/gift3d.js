@@ -72,7 +72,7 @@ function armOf(g, bone) {
   return { len: c.distanceTo(at), dir: bone.worldToLocal(c).normalize() };
 }
 // joy: 4 満点 〜 0 / quiet: お供え。はしゃがず、しずかに受け取る / danger: 猫のいる家にユリ
-export function createGift(canvas, { items, paper, look, joy, quiet, danger, calm, on }) {
+export function createGift(canvas, { items, paper, bow: bowCol, look, joy, quiet, danger, calm, on }) {
   const r = mkRenderer(canvas, { alpha: true }); r.setClearColor(0, 0);
   const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.1, 30);
   sc.add(new THREE.HemisphereLight(0xfff4e0, 0x9a7a60, 1.8)); const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(-2, 5, 4); sc.add(sun);
@@ -81,7 +81,7 @@ export function createGift(canvas, { items, paper, look, joy, quiet, danger, cal
   const fl = list.map((x, i) => { const g = new THREE.Group(), s = stem(x.f, 0.62, x.c); s.traverse((m) => (m.castShadow = false)); g.add(s); spin.add(g); const cut = tuckAt(s, x.to).map((m) => [m, m.scale.clone()]); return { ...x, g, s, cut, t0: 0.35 + (i / Math.max(1, N - 1)) * 1.05 }; });
   const wrap = new THREE.Group(); wrap.scale.setScalar(1.25); spin.add(wrap);
   const inner = sheet(CONE.custom, CONE.h, 0xfff6e6), outer = sheet(CONE.custom + 0.015, 0.4, PAPERS[paper]); inner.position.y = 0.02;
-  const bow = ribbon(paper === '桃' || paper === '白' ? 0xe8476f : 0xfff3dc); wrap.add(inner, outer, bow.g);
+  const bow = ribbon(bowCol); wrap.add(inner, outer, bow.g);
   // お客さん。はじめから作っておき、モデルを読みこませる
   const P = mkPerson(look); P.calm = true; P.g.visible = false; sc.add(P.g); const kid = look.kid ? 0.14 : 0;
   // 舞うもの
