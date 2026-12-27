@@ -1,6 +1,6 @@
 // ひだまり通りの 3D。左右6軒ずつの商店街と、12枚の屋根。店が開くと、その店の上の屋根だけが透きとおって、足もとに日だまりができる
-import { THREE, mkRenderer, softShadow, gradSoft, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood, FOOT } from './scene3d.js';
-import { STREET } from './story.js';
+import { THREE, mkRenderer, softShadow, grad, gradSoft, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood, FOOT } from './scene3d.js';
+import { STREET, SHOP_OF } from './story.js';
 import { CAST, makeLook, seeded } from './people.js';
 
 const LEN = 3.3, HALF = 2.5, WALL = 3.35, RIDGE = 5.1; // 1軒の幅 / 店先まで / 柱の高さ / 屋根のてっぺん
@@ -34,6 +34,80 @@ const beamMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: 
   fragmentShader: 'uniform vec3 c; uniform float a; varying float vF; varying float vY; void main(){ gl_FragColor = vec4(c, a * vF * vF * (0.25 + 0.75 * vY)); }' });
 const glowTex = (() => { let t; return () => { if (t) return t; const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), r = c.createRadialGradient(64, 64, 20, 64, 64, 64); r.addColorStop(0, '#fff'); r.addColorStop(0.7, '#ffffffc0'); r.addColorStop(1, '#ffffff00'); c.fillStyle = r; c.fillRect(0, 0, 128, 128); return (t = new THREE.CanvasTexture(cv)); }; })();
 
+
+// ---------- 通りの絵（キャンバスで描いて貼る） ----------
+const canvasTex = (w, h, draw, rep) => {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
+  return t;
+};
+const rnd = (seed) => { let s = seed * 9301 + 49297; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); };
+// 石だたみ: 目地のある敷石。1枚ごとに少し色がちがう
+function paveTex(cols, rows, tones, grout, rep, seed = 1) {
+  return canvasTex(512, 512, (c, W, H) => {
+    const r = rnd(seed), w = W / cols, h = H / rows, g = 5;
+    c.fillStyle = grout; c.fillRect(0, 0, W, H);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const off = j % 2 ? w / 2 : 0;
+      for (const x of [i * w + off, i * w + off - W]) {
+        c.fillStyle = tones[Math.floor(r() * tones.length)]; c.beginPath(); c.roundRect(x + g / 2, j * h + g / 2, w - g, h - g, 6); c.fill();
+        c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(x + g / 2 + 4, j * h + g / 2 + 2, w - g - 8, 3); // 上のふちの明るい線
+        c.fillStyle = 'rgba(60,40,20,0.10)'; c.fillRect(x + g / 2 + 4, (j + 1) * h - g / 2 - 5, w - g - 8, 3);
+      }
+    }
+  }, rep);
+}
+// 店の後ろの建物（2階）: しっくいの壁・窓・ひさし
+const WALLS = [['#eadfc8', '#8a5a3c'], ['#d6e0d2', '#4f6b62'], ['#ecd6c2', '#9a5a44'], ['#d4dce2', '#4f5f7a'], ['#e8dcae', '#7a5a34'], ['#e2d0d2', '#7a4a52']];
+const wallTexs = new Map();
+function wallTex(v) {
+  if (wallTexs.has(v)) return wallTexs.get(v);
+  const [base, trim] = WALLS[v % WALLS.length];
+  const t = canvasTex(512, 512, (c, W, H) => {
+    c.fillStyle = base; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(90,60,30,0.09)'; c.lineWidth = 2; // 下見板の線
+    for (let y = 20; y < H; y += 26) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+    c.fillStyle = trim; c.fillRect(0, 0, W, 30); c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(0, 30, W, 7); // 軒
+    c.fillStyle = 'rgba(255,255,255,0.22)'; for (let x = 10; x < W; x += 36) c.fillRect(x, 8, 20, 12);
+    c.fillStyle = trim; c.fillRect(0, 0, 16, H); c.fillRect(W - 16, 0, 16, H); // 柱
+    c.fillStyle = 'rgba(60,40,20,0.22)'; c.fillRect(0, H - 46, W, 46); // 腰壁
+    const win = (x, w) => { // 2階の窓
+      const y = 62, h = 108;
+      c.fillStyle = 'rgba(0,0,0,0.14)'; c.fillRect(x - 5, y + 4, w + 14, h + 12);
+      c.fillStyle = '#fbf6ea'; c.beginPath(); c.roundRect(x - 8, y - 8, w + 16, h + 16, 6); c.fill();
+      const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#bfe0ee'); g.addColorStop(0.5, '#8fc0d8'); g.addColorStop(1, '#6fa6c4'); c.fillStyle = g; c.fillRect(x, y, w, h);
+      c.fillStyle = 'rgba(255,255,255,0.4)'; c.beginPath(); c.moveTo(x + w * 0.15, y); c.lineTo(x + w * 0.4, y); c.lineTo(x + w * 0.1, y + h); c.lineTo(x, y + h); c.lineTo(x, y + h * 0.5); c.fill();
+      c.fillStyle = '#fbf6ea'; c.fillRect(x + w / 2 - 3, y, 6, h); c.fillRect(x, y + h * 0.45, w, 6);
+      c.fillStyle = trim; c.beginPath(); c.roundRect(x - 14, y + h + 8, w + 28, 12, 4); c.fill();
+      if (v % 2 === 0) { c.fillStyle = '#5f9a5a'; for (let k = 0; k < 5; k++) { c.beginPath(); c.arc(x + 6 + (k * (w - 12)) / 4, y + h + 6, 11, Math.PI, 0); c.fill(); } c.fillStyle = ['#f08a8a', '#f6d05a', '#f2a0c0'][v % 3]; for (let k = 0; k < 4; k++) { c.beginPath(); c.arc(x + 14 + (k * (w - 28)) / 3, y + h - 2, 5, 0, 7); c.fill(); } }
+    };
+    win(86, 100); win(326, 100);
+  });
+  wallTexs.set(v, t); return t;
+}
+const wallMats = new Map();
+const wallMat = (v) => { let m = wallMats.get(v); if (!m) wallMats.set(v, (m = new THREE.MeshToonMaterial({ map: wallTex(v), gradientMap: gradSoft }))); return m; };
+// そで看板: 柱から通りへ突き出た、たて書きの看板
+const SIGN_C = { cafe: '#c0703a', milk: '#5b8bd9', bakery: '#d98a2f', grocer: '#4f8a3a', flower: '#d9708a', clock: '#3d405b', bike: '#2f9a95', grill: '#b8433a', photo: '#8a3a4a', book: '#2f6a52', bath: '#3f6fa8', glass: '#5a8aa0' };
+function signBoard(id) {
+  const x = SHOP_OF[id], name = [...x.name.replace(/\s/g, '')].slice(0, 7);
+  const t = canvasTex(128, 384, (c, W, H) => {
+    c.fillStyle = '#fff8e8'; c.beginPath(); c.roundRect(0, 0, W, H, 18); c.fill();
+    c.fillStyle = SIGN_C[id] || '#7a4b2c'; c.beginPath(); c.roundRect(7, 7, W - 14, H - 14, 13); c.fill();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '56px sans-serif'; c.fillText(x.icon, W / 2, 52);
+    const fam = getComputedStyle(document.body).fontFamily || 'sans-serif', step = Math.min(42, (H - 110) / name.length);
+    c.fillStyle = '#fff8e8'; c.font = `bold ${Math.round(step * 0.92)}px ${fam}`;
+    name.forEach((ch, k) => c.fillText(ch, W / 2, 104 + step * (k + 0.5)));
+  });
+  const mat = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide });
+  const g = new THREE.Group(), b = new THREE.Mesh(geo(THREE.PlaneGeometry, 0.33, 0.99), mat); b.position.y = -0.56; g.add(b);
+  const arm = rbox(0.5, 0.035, 0.035, 0.012, 0x3f574f); arm.position.set(0.02, 0, 0); arm.castShadow = false; g.add(arm);
+  for (const dx of [-0.11, 0.11]) { const h = cyl(0.008, 0.008, 0.08, 0x3f574f, 6); h.position.set(dx, -0.04, 0); h.castShadow = false; g.add(h); }
+  return g;
+}
+
 export function createStreet(canvas) {
   const renderer = mkRenderer(canvas);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0xbfe0f5); scene.fog = new THREE.Fog(0xbfe0f5, 10, 34);
@@ -47,8 +121,10 @@ export function createStreet(canvas) {
 
   // 床・柱・はり
   const L = LEN * 6, mid = -L / 2 + LEN / 2;
-  const floor = mesh(new THREE.PlaneGeometry(14, L + 16), toon(0xb9a88f), 0, 0, mid); floor.rotation.x = -Math.PI / 2; scene.add(floor);
-  for (let i = -3; i < 24; i++) for (const x of [-1.2, 0, 1.2]) { const t = mesh(geo(THREE.PlaneGeometry, 1.1, 0.92), toon((i + Math.round(x)) % 2 ? 0xc6b59c : 0xbdab91), x, 0.004, 1.6 - i * 1.0); t.rotation.x = -Math.PI / 2; scene.add(t); }
+  const flat = (w, d, map, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshToonMaterial({ map, gradientMap: grad })); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; };
+  flat(14, L + 16, paveTex(4, 8, ['#b9a88f', '#b3a187', '#bfae96', '#b6a48b'], '#9c8a72', [14 / 2, (L + 16) / 2], 3), 0, 0, mid); // 店先の石だたみ
+  flat(3.6, L + 16, paveTex(2, 2, ['#cdbda3', '#c6b59c', '#d2c3aa', '#c2b096'], '#a8967c', [3.6 / 2.4, (L + 16) / 2], 7), 0, 0.004, mid); // まん中の道
+  for (const sx of [-1, 1]) { const e = rbox(0.09, 0.012, L + 16, 0.004, 0x9a8468); e.position.set(sx * 1.84, 0.006, mid); e.castShadow = false; scene.add(e); } // 道のふち
   const post = 0x4f6b62;
   for (let k = 0; k <= 6; k++) {
     const z = LEN / 2 - k * LEN;
@@ -63,11 +139,35 @@ export function createStreet(canvas) {
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 110; const c = cv.getContext('2d'); c.fillStyle = '#7a4b2c'; c.fillRect(0, 0, 512, 110); c.fillStyle = '#ffe9c0'; c.font = 'bold 62px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ひだまり通り', 256, 58);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.69), new THREE.MeshBasicMaterial({ map: t })); m.position.set(0, 3.75, LEN / 2 + 0.12); const b = rbox(3.36, 0.83, 0.1, 0.05, 0x4a2c1a); b.position.set(0, 3.75, LEN / 2 + 0.04); return grp(b, m); })(); scene.add(sign);
 
+  // はりから下がる明かり（夕方から灯る）
+  const bulb = new THREE.MeshToonMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0.25, gradientMap: grad });
+  for (let k = 0; k <= 6; k++) {
+    const z = LEN / 2 - k * LEN, cord = cyl(0.008, 0.008, 0.42, 0x3f574f, 6), shade = mesh(geo(THREE.ConeGeometry, 0.17, 0.13, 20, 1, true), toon(0x3f574f, { side: THREE.DoubleSide })), b = mesh(geo(THREE.SphereGeometry, 0.07, 14, 10), bulb);
+    cord.position.set(0, WALL - 0.24, z); shade.position.set(0, WALL - 0.5, z); b.position.set(0, WALL - 0.56, z);
+    for (const m of [cord, shade, b]) { m.castShadow = false; scene.add(m); }
+  }
+  { // 通りの奥: 向こうの町なみと木
+    const z0 = LEN / 2 - 6 * LEN;
+    [[-8.4, 4.4], [-5.0, 3.6], [-1.7, 4.9], [1.7, 3.9], [5.0, 4.6], [8.4, 3.5]].forEach(([x, h], j) => {
+      const b = rbox(3.2, h, 2, 0.05, [0xcbbfa8, 0xb9c4b6, 0xd2bfae, 0xb8c0c8][j % 4]); b.position.set(x, h / 2, z0 - 7); b.castShadow = false; scene.add(b);
+      const f = new THREE.Mesh(geo(THREE.PlaneGeometry, 3.2, 3.3), wallMat(j + 1)); f.position.set(x, h - 1.65, z0 - 5.99); scene.add(f);
+      const cap = rbox(3.4, 0.16, 2.2, 0.05, 0x6b5546); cap.position.set(x, h + 0.05, z0 - 7); cap.castShadow = false; scene.add(cap);
+    });
+    for (const [x, z, k] of [[-3.4, -2.6, 1], [3.5, -3.2, 1.15], [-6.6, -4.2, 1.3], [6.8, -3.8, 1.1]]) {
+      const tr = cyl(0.07, 0.1, 1.1 * k, 0x7a5a3c, 8), top = sph(0.62 * k, 0x7fae6a), top2 = sph(0.42 * k, 0x8fbe78);
+      tr.position.set(x, 0.55 * k, z0 + z); top.position.set(x, 1.45 * k, z0 + z); top.scale.y = 0.9; top2.position.set(x + 0.28 * k, 1.85 * k, z0 + z + 0.1); scene.add(tr, top, top2);
+    }
+  }
+
   // 12軒
   const soot = new THREE.Color(0x4d453d), glass = new THREE.Color(0xd8f0ff), frostC = new THREE.Color(0xf2f0ea);
   const shops = STREET.map((x, i) => {
     const s = sideOf(i), z = zOf(i), g = new THREE.Group(); g.position.z = z; g.userData.shop = x.id; scene.add(g);
     const wall = rbox(1.2, WALL, LEN - 0.05, 0.04, 0x8d8073); wall.position.set(s * (HALF + 1.55), WALL / 2, 0); g.add(wall);
+    { // 後ろの建物の壁（2階の窓）と、屋根のふち
+      const f = new THREE.Mesh(geo(THREE.PlaneGeometry, LEN - 0.05, WALL), wallMat(i * 5 + (s > 0 ? 2 : 0))); f.rotation.y = -s * Math.PI / 2; f.position.set(s * (HALF + 0.945), WALL / 2, 0); f.receiveShadow = true; g.add(f);
+      const cap = rbox(1.34, 0.13, LEN - 0.02, 0.04, 0x6b5546); cap.position.set(s * (HALF + 1.52), WALL + 0.04, 0); g.add(cap);
+    }
     const open = new THREE.Group(), shut = new THREE.Group(); g.add(open, shut);
     { const b = rbox(0.5, 2.5, LEN - 0.5, 0.04, 0xa39a8e); b.position.set(s * (HALF + 0.3), 1.25, 0); shut.add(b); }
     loadModel('front_closed').then((m) => { shut.clear(); shut.add(fit(m, s, LEN - 0.25, 3)); }, () => {});
@@ -79,7 +179,7 @@ export function createStreet(canvas) {
     const pool = new THREE.Mesh(geo(THREE.PlaneGeometry, 3, 3), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffdf90, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(s * 1.2, 0.012, 0); g.add(pool);
     const lamp = new THREE.Mesh(geo(THREE.PlaneGeometry, 2.6, 2.6), new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffa850, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); lamp.rotation.y = s < 0 ? Math.PI / 2 : -Math.PI / 2; lamp.position.set(s * (HALF - 0.12), 1.3, 0); g.add(lamp);
     const drip = grp(...[0, 1, 2].map((k) => { const d = sph(0.035, 0x9fc8ee); d.scale.y = 2; d.userData.o = k * 0.37 + i * 0.13; d.position.set(s * (0.8 + k * 0.5), 3, (k - 1) * 0.7); return d; })); g.add(drip);
-    return { id: x.id, g, s, z, open, shut, mat, beam, pool, lamp, drip, v: null, load() { if (asked) return; asked = true; loadModel('front_' + FRONT[x.id]).then((m) => open.add(fit(m, s, LEN - 0.15, 3.2)), () => { const b = rbox(0.6, 2.6, LEN - 0.4, 0.05, 0xe0a060); b.position.set(s * (HALF + 0.3), 1.3, 0); open.add(b); }); } };
+    return { id: x.id, g, s, z, open, shut, mat, beam, pool, lamp, drip, v: null, load() { if (asked) return; asked = true; { const sg = signBoard(x.id); sg.position.set(s * (HALF - 0.4), 3.02, -LEN / 2 + 0.02); open.add(sg); } loadModel('front_' + FRONT[x.id]).then((m) => open.add(fit(m, s, LEN - 0.15, 3.2)), () => { const b = rbox(0.6, 2.6, LEN - 0.4, 0.05, 0xe0a060); b.position.set(s * (HALF + 0.3), 1.3, 0); open.add(b); }); } };
   });
 
   // 人（立ち姿: 足の裏を地面に合わせる）
@@ -111,6 +211,7 @@ export function createStreet(canvas) {
     sky.lerp(tmp.set(T.sky), k); scene.background.copy(sky); scene.fog.color.copy(sky); sun.color.lerp(tmp.set(T.sunC), k);
     const lit = V.roof.size / 12; // 透きとおった屋根がふえるほど、通りぜんたいが明るい
     hemi.intensity = amb.hemi * (0.85 + 0.5 * lit); sun.intensity = amb.sun * (0.55 + 0.55 * lit);
+    bulb.emissiveIntensity = 0.2 + amb.lamp * 1.6;
     shops.forEach((s, i) => {
       const op = V.open.has(s.id); if (op) s.load();
       s.open.visible = op; s.shut.visible = !op;
