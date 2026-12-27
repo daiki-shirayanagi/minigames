@@ -2,21 +2,23 @@
 //   上の段（前後に動く台）に落ちたメダルが、奥の壁に止められて前へ押し出され、下の段へ落ちる。
 //   下の段の手前のふちから、まんなかの口へ落ちた分が獲得。両はしの口に落ちた分は、獲得にならない
 // 座標: x=右、y=上、z=手前。メダルの直径は 1
-export const P = {
+export const BASE = {
   G: -32, DT: 1 / 120, R: 0.5, HH: 0.065,
   top: 0.95, half: 2.7,                    // 上の段の高さ / 上の段の半幅
   back: 0, c: 2.1, a: 0.85, T: 4.2,        // 奥の壁 / 上の段の前の面 z = c + a*sin / 往復の秒数
   flare: 3.2, edge: 7.2, wide: 4.1,        // 下の段は flare から手前へ広がり、ふち edge で半幅 wide になる
   mouth: 1.85,                             // 獲得になる口の半幅
+  tall: 6, left: 6, wall: 7,               // 右、左、奥の壁の上の高さ
   max: 420,                                // 台にのる枚数の上限（計算が重くなりすぎないように）
+  fill: 115,                               // 初めての時に敷く枚数
 };
-export const FILL = 115;
-export const halfAt = (z) => P.half + Math.max(0, (z - P.flare) / (P.edge - P.flare)) * (P.wide - P.half);
+export const halfAt = (z, p = BASE) => p.half + Math.max(0, (z - p.flare) / (p.edge - p.flare)) * (p.wide - p.half);
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-// on: { pay(coin), lost(coin), hit(v) }
-export function createPusher(R, { saved = null, on = {} } = {}) {
+// on: { pay(coin), lost(coin), hit(v), step(dt) 物理の1刻みごと } / size: BASE から変える寸法
+export function createPusher(R, { saved = null, on = {}, size = {} } = {}) {
+  const P = { ...BASE, ...size };
   const world = new R.World({ x: 0, y: P.G, z: 0 });
   world.timestep = P.DT; world.integrationParameters.numSolverIterations = 6;
   const fixed = (hx, hy, hz, x, y, z, o = {}) => {
@@ -25,17 +27,17 @@ export function createPusher(R, { saved = null, on = {} } = {}) {
     world.createCollider(R.ColliderDesc.cuboid(hx, hy, hz).setFriction(o.f ?? 0.1).setRestitution(0.1), world.createRigidBody(d));
   };
   fixed(P.wide + 0.4, 0.3, P.edge / 2 + 1, 0, -0.3, P.edge / 2 - 1, { f: 0.5 });
-  fixed(P.half + 0.4, 3, 0.3, 0, P.top + 3 + 0.02, P.back - 0.3);
+  fixed(P.half + 0.4, (P.wall - P.top - 0.02) / 2, 0.3, 0, (P.wall + P.top + 0.02) / 2, P.back - 0.3);
   const len = Math.hypot(P.edge - P.flare, P.wide - P.half), yaw = Math.atan2(P.wide - P.half, P.edge - P.flare);
-  for (const s of [-1, 1]) {
-    fixed(0.2, 3, P.flare / 2 + 0.5, s * (P.half + 0.2), 3, P.flare / 2 - 0.5);
-    fixed(0.2, 3, len / 2 + 0.1, s * ((P.half + P.wide) / 2 + 0.2 * Math.cos(yaw)), 3, (P.flare + P.edge) / 2 - 0.2 * Math.sin(yaw), { yaw: s * yaw });
+  for (const [s, h] of [[-1, P.left / 2], [1, P.tall / 2]]) {
+    fixed(0.2, h, P.flare / 2 + 0.5, s * (P.half + 0.2), h, P.flare / 2 - 0.5);
+    fixed(0.2, h, len / 2 + 0.1, s * ((P.half + P.wide) / 2 + 0.2 * Math.cos(yaw)), h, (P.flare + P.edge) / 2 - 0.2 * Math.sin(yaw), { yaw: s * yaw });
   }
   const table = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, P.top / 2, 0));
   world.createCollider(R.ColliderDesc.cuboid(P.half - 0.03, P.top / 2 - 0.01, 3).setFriction(0.35).setRestitution(0.05), table);
 
   const S = {
-    coins: [], t: 0, acc: 0,
+    P, world, coins: [], t: 0, acc: 0,
     get front() { return P.c + P.a * Math.sin((S.t / P.T) * Math.PI * 2); },
     // 補間した、描く時の前の面
     get shown() { return P.c + P.a * Math.sin(((S.t - P.DT + S.acc) / P.T) * Math.PI * 2); },
@@ -49,13 +51,14 @@ export function createPusher(R, { saved = null, on = {} } = {}) {
       return c;
     },
     update(dt) { S.acc += dt; for (let n = 0; S.acc >= P.DT && n < 7; n++) { S.acc -= P.DT; step(); } if (S.acc > P.DT) S.acc = 0; },
-    snapshot: () => ({ v: 1, t: +(S.t % P.T).toFixed(3), coins: S.coins.flatMap(({ b }) => { const p = b.translation(), q = b.rotation(); return [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((n) => Math.round(n * 1000)); }) }),
+    snapshot: () => ({ v: 1, half: P.half, t: +(S.t % P.T).toFixed(3), coins: S.coins.flatMap(({ b }) => { const p = b.translation(), q = b.rotation(); return [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((n) => Math.round(n * 1000)); }) }),
     dispose() { world.free(); },
   };
   let quiet = false;
   function step() {
     S.t += P.DT;
     table.setNextKinematicTranslation({ x: 0, y: P.top / 2, z: S.front - 3 });
+    if (!quiet) on.step?.(P.DT);
     world.step();
     for (let i = S.coins.length - 1; i >= 0; i--) {
       const c = S.coins[i], p = c.b.translation();
@@ -65,8 +68,9 @@ export function createPusher(R, { saved = null, on = {} } = {}) {
       if (!quiet) (p.z > P.edge - 0.5 && Math.abs(p.x) < P.mouth ? on.pay : on.lost)?.(p);
     }
   }
+  // 幅のちがう台で保存した盤面は使わない
   function restore(s) {
-    if (s?.v !== 1 || !Number.isFinite(s.t) || !Array.isArray(s.coins) || s.coins.length % 7 || s.coins.length > P.max * 7 || !s.coins.every((n) => Number.isInteger(n) && Math.abs(n) < 2e4)) return false;
+    if (s?.v !== 1 || (s.half ?? BASE.half) !== P.half || !Number.isFinite(s.t) || !Array.isArray(s.coins) || s.coins.length % 7 || s.coins.length > P.max * 7 || !s.coins.every((n) => Number.isInteger(n) && Math.abs(n) < 2e4)) return false;
     S.t = s.t; table.setTranslation({ x: 0, y: P.top / 2, z: S.front - 3 }, true);
     for (let i = 0; i < s.coins.length; i += 7) {
       const [x, y, z, a, b, c, w] = s.coins.slice(i, i + 7).map((n) => n / 1000), l = Math.hypot(a, b, c, w) || 1;
@@ -77,8 +81,8 @@ export function createPusher(R, { saved = null, on = {} } = {}) {
   // 初めての時は、両方の段にメダルを敷いて落ち着かせる
   if (!restore(saved)) {
     quiet = true;
-    for (let i = 0; i < FILL; i++) {
-      const up = i % 4 === 0, z = up ? rnd(0.6, 1.6) : rnd(3.4, P.edge - 1.1), w = (up ? P.half : halfAt(z)) - 0.6;
+    for (let i = 0; i < P.fill; i++) {
+      const up = i % 4 === 0, z = up ? rnd(0.6, 1.6) : rnd(3.4, P.edge - 1.1), w = (up ? P.half : halfAt(z, P)) - 0.6;
       S.drop(rnd(-w, w), (up ? P.top : 0) + 0.5 + (i % 10) * 0.2, z);
       if (i % 10 === 9) for (let k = 0; k < 24; k++) step();
     }

@@ -2,12 +2,13 @@
 //   node tools/kids-balance.mjs [台 frog,circus,crow] [枚数] [上手さの番号 0〜4]
 import RAPIER from '@dimforge/rapier3d-simd-compat';
 import { createFrog, SPOTS, powerFor, holdFor } from '../src/games/arcade/kids/frog.js';
-import { createCircus, ENTER, HOLES, SPIN, TRAVEL } from '../src/games/arcade/kids/circus.js';
+import { createCircus, HOLES, SPIN } from '../src/games/arcade/kids/circus.js';
 import { createCrow, BITE, CYCLE, ROLL, INBOX } from '../src/games/arcade/kids/crow.js';
 
 const kinds = (process.argv[2] || 'frog,circus,crow').split(','), N = +process.argv[3] || 1200, DT = 1 / 60, TAU = Math.PI * 2;
 const gauss = () => { let s = 0; for (let i = 0; i < 12; i++) s += Math.random(); return s - 6; };
 const PLAYERS = { 'でたらめ': null, '小さい子（ずれ±0.15秒）': 0.15, 'ふつう（±0.09秒）': 0.09, '上手（±0.045秒）': 0.045, '達人（±0.02秒）': 0.02 };
+const AIM = 0.1; // ピエロの台で、入れるのにいちばん良い時の台の角度（スキマの間隔に対する割合）。circus.js の寸法を変えたら tools/circus-slots.mjs で測り直す
 const wrap = (a) => ((a % TAU) + TAU) % TAU;
 
 const RUN = {
@@ -34,7 +35,7 @@ const RUN = {
   },
   circus: (sd) => RUN.pusher(createCircus, (S, step) => {
     let k = Math.random() * 1.2;
-    if (sd !== null) { const a = ENTER - S.angle - SPIN * TRAVEL, p = TAU / HOLES; k = (wrap(a) % p) / SPIN + 1.2 + gauss() * sd; }
+    if (sd !== null) { const p = TAU / HOLES; k = (wrap(AIM * p - S.angle) % p) / SPIN + p / SPIN + gauss() * sd; } // 1つ先のスキマを待つ
     for (; k > 0; k -= DT) step();
   }),
   crow: (sd) => RUN.pusher(createCrow, (S, step) => {
