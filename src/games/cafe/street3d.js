@@ -2,6 +2,7 @@
 import { THREE, mkRenderer, softShadow, grad, gradSoft, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood, FOOT } from './scene3d.js';
 import { STREET, SHOP_OF } from './story.js';
 import { CAST, makeLook, seeded } from './people.js';
+import { createStroll } from './stroll3d.js';
 
 const LEN = 3.3, HALF = 2.5, WALL = 3.35, RIDGE = 5.1; // 1軒の幅 / 店先まで / 柱の高さ / 屋根のてっぺん
 const zOf = (i) => -Math.floor(i / 2) * LEN, sideOf = (i) => (i % 2 ? 1 : -1);
@@ -137,7 +138,7 @@ export function createStreet(canvas) {
   const ridge = rbox(0.1, 0.1, L, 0.03, post); ridge.position.set(0, RIDGE, mid); scene.add(ridge);
   const sign = (() => { // 入口の看板
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 110; const c = cv.getContext('2d'); c.fillStyle = '#7a4b2c'; c.fillRect(0, 0, 512, 110); c.fillStyle = '#ffe9c0'; c.font = 'bold 62px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ひだまり通り', 256, 58);
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.69), new THREE.MeshBasicMaterial({ map: t })); m.position.set(0, 3.75, LEN / 2 + 0.12); const b = rbox(3.36, 0.83, 0.1, 0.05, 0x4a2c1a); b.position.set(0, 3.75, LEN / 2 + 0.04); return grp(b, m); })(); scene.add(sign);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.69), new THREE.MeshBasicMaterial({ map: t })); m.position.set(0, 3.75, LEN / 2 + 0.12); const b = rbox(3.36, 0.83, 0.1, 0.05, 0x4a2c1a); b.position.set(0, 3.75, LEN / 2 + 0.04); const back = m.clone(); back.rotation.y = Math.PI; back.position.z = LEN / 2 - 0.03; return grp(b, m, back); })(); scene.add(sign);
 
   // はりから下がる明かり（夕方から灯る）
   const bulb = new THREE.MeshToonMaterial({ color: 0xfff1c8, emissive: 0xffc860, emissiveIntensity: 0.25, gradientMap: grad });
@@ -146,18 +147,22 @@ export function createStreet(canvas) {
     cord.position.set(0, WALL - 0.24, z); shade.position.set(0, WALL - 0.5, z); b.position.set(0, WALL - 0.56, z);
     for (const m of [cord, shade, b]) { m.castShadow = false; scene.add(m); }
   }
-  { // 通りの奥: 向こうの町なみと木
-    const z0 = LEN / 2 - 6 * LEN;
+  // 通りの奥: 向こうの町なみと木
+  const town = () => {
+    const g = new THREE.Group(), z0 = LEN / 2 - 6 * LEN;
     [[-8.4, 4.4], [-5.0, 3.6], [-1.7, 4.9], [1.7, 3.9], [5.0, 4.6], [8.4, 3.5]].forEach(([x, h], j) => {
-      const b = rbox(3.2, h, 2, 0.05, [0xcbbfa8, 0xb9c4b6, 0xd2bfae, 0xb8c0c8][j % 4]); b.position.set(x, h / 2, z0 - 7); b.castShadow = false; scene.add(b);
-      const f = new THREE.Mesh(geo(THREE.PlaneGeometry, 3.2, 3.3), wallMat(j + 1)); f.position.set(x, h - 1.65, z0 - 5.99); scene.add(f);
-      const cap = rbox(3.4, 0.16, 2.2, 0.05, 0x6b5546); cap.position.set(x, h + 0.05, z0 - 7); cap.castShadow = false; scene.add(cap);
+      const b = rbox(3.2, h, 2, 0.05, [0xcbbfa8, 0xb9c4b6, 0xd2bfae, 0xb8c0c8][j % 4]); b.position.set(x, h / 2, z0 - 7); b.castShadow = false; g.add(b);
+      const f = new THREE.Mesh(geo(THREE.PlaneGeometry, 3.2, 3.3), wallMat(j + 1)); f.position.set(x, h - 1.65, z0 - 5.99); g.add(f);
+      const cap = rbox(3.4, 0.16, 2.2, 0.05, 0x6b5546); cap.position.set(x, h + 0.05, z0 - 7); cap.castShadow = false; g.add(cap);
     });
     for (const [x, z, k] of [[-3.4, -2.6, 1], [3.5, -3.2, 1.15], [-6.6, -4.2, 1.3], [6.8, -3.8, 1.1]]) {
       const tr = cyl(0.07, 0.1, 1.1 * k, 0x7a5a3c, 8), top = sph(0.62 * k, 0x7fae6a), top2 = sph(0.42 * k, 0x8fbe78);
-      tr.position.set(x, 0.55 * k, z0 + z); top.position.set(x, 1.45 * k, z0 + z); top.scale.y = 0.9; top2.position.set(x + 0.28 * k, 1.85 * k, z0 + z + 0.1); scene.add(tr, top, top2);
+      tr.position.set(x, 0.55 * k, z0 + z); top.position.set(x, 1.45 * k, z0 + z); top.scale.y = 0.9; top2.position.set(x + 0.28 * k, 1.85 * k, z0 + z + 0.1); g.add(tr, top, top2);
     }
-  }
+    scene.add(g); return g;
+  };
+  town();
+  const gate = town(); gate.rotation.y = Math.PI; gate.position.z = mid * 2; gate.visible = false; // 入口の外の町なみ（ふり返れる徘徊モードだけ）
 
   // 12軒
   const soot = new THREE.Color(0x4d453d), glass = new THREE.Color(0xd8f0ff), frostC = new THREE.Color(0xf2f0ea);
@@ -183,11 +188,22 @@ export function createStreet(canvas) {
   });
 
   // 人（立ち姿: 足の裏を地面に合わせる）
+  let t = 0;
   function stand(look) {
-    const P = mkPerson(look, true); P.calm = true; P.g.position.y = FOOT; const g = grp(P.g); g.scale.setScalar(0.72); scene.add(g); return { P, g };
+    const P = mkPerson(look, true); P.calm = true; P.g.position.y = FOOT; const g = grp(P.g); g.scale.setScalar(0.72); scene.add(g); return { P, g, born: t };
   }
   const owners = {}, walkers = [], r = seeded(5);
   for (let i = 0; i < 9; i++) walkers.push({ look: makeLook(r), at: 1.5 + i * 1.3, sp: (i % 2 ? 1 : -1) * (0.35 + r() * 0.25), x: (i % 2 ? 1 : -1) * (0.35 + r() * 0.5), seed: i * 1.7, o: null });
+
+  // 徘徊モードで通りにいる人（店を持たない人）。z の範囲を行き来する。sp 0 は立ったまま
+  const extras = [['kaicho', -0.5, 0.35, 0.6, -7], ['kid', 0.75, 1.15, 0, -9], ['nagi', -1.75, 0, 0.95, 0.95], ['master', 1.0, 0, -16.2, -16.2]].map(([id, x, sp, hi, lo], i) => ({ id, look: CAST[id].look, x, sp, hi, lo, z: hi === lo ? hi : (hi + lo) / 2, seed: 20 + i * 1.3, o: null }));
+  const FAR = -LEN * 5.4, NEAR = LEN / 2 + 0.7;
+  const stroll = createStroll({ cam, stand, near: NEAR, far: FAR, shopAt: (id) => { const i = STREET.findIndex((x) => x.id === id); return { x: sideOf(i) * HALF, z: zOf(i), s: sideOf(i) }; } });
+  const folk = []; // いま通りにいる人 [{ id, o }]
+  const faceMe = (o, base, dt, id) => { // 店長が近くに来たら、そちらを向く
+    const q = o.g.position, dx = stroll.p.x - q.x, dz = stroll.p.z - q.z, want = stroll.on && (stroll.chat === id || Math.hypot(dx, dz) < 2.6) ? Math.atan2(dx, dz) : base;
+    o.g.rotation.y += Math.atan2(Math.sin(want - o.g.rotation.y), Math.cos(want - o.g.rotation.y)) * (1 - Math.exp(-dt * 6));
+  };
 
   // 雨・ひだまり市のかざり・脚立
   const rain = (() => { const n = 160, p = new Float32Array(n * 6), g = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 11, y = 3 + Math.random() * 5, z = 3 - Math.random() * L; p.set([x, y, z, x + 0.03, y - 0.45, z], i * 6); } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xcfe4ff, transparent: true, opacity: 0.6 })); m.visible = false; m.frustumCulled = false; scene.add(m); return m; })();
@@ -199,13 +215,27 @@ export function createStreet(canvas) {
   const ladder = new THREE.Group(); ladder.visible = false; scene.add(ladder);
   loadModel('ladder').then((m) => { const o = m.clone(true), b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()); o.scale.setScalar(2.9 / s.y); o.updateMatrixWorld(true); b.setFromObject(o); const c = b.getCenter(new THREE.Vector3()); o.position.set(-c.x, -b.min.y, -c.z); ladder.add(o); }, () => {});
 
+  // 徘徊モードの歩く人: 端で折り返し、店長がすぐそばに来たら少し足を止める
+  function pace(w, id, z, lo, hi, dt, put) {
+    const g = w.o.g, d = Math.hypot(stroll.p.x - g.position.x, stroll.p.z - z), base = !w.sp ? 0 : w.sp > 0 ? Math.PI : 0;
+    w.rest = d < 1.5 ? (w.rest || 0) + dt : 0;
+    const stop = !w.sp || stroll.holds(id) || (w.rest > 0 && w.rest < 6);
+    if (!stop) { z -= w.sp * dt; if ((z < lo && w.sp > 0) || (z > hi && w.sp < 0)) w.sp = -w.sp; put(z); }
+    const f = t * (3 + Math.abs(w.sp) * 5) + w.seed;
+    g.position.set(w.x, stop ? 0 : Math.abs(Math.sin(f)) * 0.05, z); w.o.P.step = stop ? null : f;
+    if (stop) faceMe(w.o, base, dt, id); else g.rotation.y += Math.atan2(Math.sin(base - g.rotation.y), Math.cos(base - g.rotation.y)) * (1 - Math.exp(-dt * 6));
+    setMood(w.o.P, stroll.chat === id ? stroll.mood : 'ok', t, w.seed);
+  }
+
   // ---------- 毎フレーム ----------
   const camP = new THREE.Vector3(0, 1.9, 7), camT = new THREE.Vector3(0, 1.9, 0), wantP = new THREE.Vector3(), wantT = new THREE.Vector3();
-  let t = 0, first = true, aspect = 1;
+  let first = true, aspect = 1;
   const amb = { hemi: 1, sun: 1, beam: 1, lamp: 0 }, sky = new THREE.Color(0xbfe0f5), tmp = new THREE.Color();
   // V: { open: Set, roof: Set, frost, tod, rain, fest, focus, ladder, me, wide }
   function sync(V, dt) {
     t += dt;
+    if (stroll.on && !V.stroll) stroll.end();
+    stroll.step(dt, folk.slice(), t); folk.length = 0;
     const k = first ? 1 : 1 - Math.exp(-dt * 1.6), T = TOD[V.tod === 'day' && V.rain ? 'rain' : V.tod] || TOD.day;
     for (const x of ['hemi', 'sun', 'beam', 'lamp']) amb[x] += (T[x] - amb[x]) * k;
     sky.lerp(tmp.set(T.sky), k); scene.background.copy(sky); scene.fog.color.copy(sky); sun.color.lerp(tmp.set(T.sunC), k);
@@ -226,28 +256,55 @@ export function createStreet(canvas) {
       // 店の人
       const who = OWNER[s.id], show = op && !V.cast?.has(who) && V.tod !== 'night' && !(s.id === 'cafe' && !V.sota) && !(s.id === 'book' && V.frost && !V.roof.has('book'));
       if (show && !owners[s.id]) { const o = stand(CAST[who].look); o.g.position.set(s.s * 1.95, 0, s.z - 1.15); o.g.rotation.y = -s.s * 0.45; owners[s.id] = o; }
-      if (owners[s.id]) { owners[s.id].g.visible = show && owners[s.id].g.position.distanceTo(cam.position) > 2.9; if (show) { setMood(owners[s.id].P, V.rain && lit < 0.6 ? 'ok' : 'happy', t, i); owners[s.id].g.position.y = Math.abs(Math.sin(t * 1.6 + i)) * 0.02; } }
+      if (owners[s.id]) { owners[s.id].g.visible = show && owners[s.id].g.position.distanceTo(cam.position) > 2.9; if (show) { folk.push({ id: who, o: owners[s.id] }); faceMe(owners[s.id], -s.s * 0.45, dt, who); setMood(owners[s.id].P, stroll.chat === who ? stroll.mood : V.rain && lit < 0.6 ? 'ok' : 'happy', t, i); owners[s.id].g.position.y = Math.abs(Math.sin(t * 1.6 + i)) * 0.02; } }
     });
     // 通りを歩く人: 屋根が透きとおるほどふえる
-    const n = V.tod === 'night' ? Math.floor(V.roof.size / 6) : Math.min(9, Math.floor(V.roof.size * 0.75) + (V.fest ? 3 : 0));
+    const n = V.tod === 'night' ? Math.floor(V.roof.size / 6) : Math.min(9, Math.floor(V.roof.size * 0.75) + (V.fest ? 3 : 0)), nn = stroll.on ? Math.max(2, n) : n;
     walkers.forEach((w, i) => {
-      if (i < n && !w.o) w.o = stand(w.look);
-      if (!w.o) return; w.o.g.visible = i < n; if (i >= n) return;
+      if (i < nn && !w.o) w.o = stand(w.look);
+      if (!w.o) return; w.o.g.visible = i < nn; if (i >= nn) return;
+      folk.push({ id: 'w' + i, o: w.o });
+      if (stroll.on) { pace(w, 'w' + i, 2 - w.at, FAR, NEAR, dt, (z) => (w.at = 2 - z)); return; }
       w.at = (w.at + w.sp * dt + L + 4) % (L + 4); w.o.g.position.set(w.x, Math.abs(Math.sin(t * 5 + w.seed)) * 0.05, 2 - w.at); w.o.g.rotation.y = w.sp > 0 ? Math.PI : 0; { const near = w.o.g.position.distanceTo(cam.position); if (near < 3.4 || w.o.g.position.z > cam.position.z) w.o.g.visible = false; }
       w.o.P.step = t * 5 + w.seed; setMood(w.o.P, 'ok', t, w.seed);
     });
+    for (const e of extras) {
+      const here = stroll.on && !!V.folk?.has(e.id);
+      if (here && !e.o) e.o = stand(e.look);
+      if (!e.o) continue; e.o.g.visible = here; if (!here) continue;
+      folk.push({ id: e.id, o: e.o }); pace(e, e.id, e.z, e.lo, e.hi, dt, (z) => (e.z = z));
+    }
+    stroll.lips();
     rain.visible = !!V.rain; if (V.rain) { const p = rain.geometry.attributes.position; for (let i = 0; i < p.count; i += 2) { let y = p.getY(i) - dt * 11; if (y < (Math.abs(p.getX(i)) < HALF ? 4.2 : 0.3)) y += 5; p.setY(i, y); p.setY(i + 1, y - 0.45); } p.needsUpdate = true; }
     fest.visible = !!V.fest; sign.visible = !V.wide && !V.bare;
     // カメラ: 選んでいる店の向かいから、ななめに見る
     const i = V.focus ? STREET.findIndex((x) => x.id === V.focus) : -1, sway = Math.sin(t * 0.35) * 0.12;
     if (i < 0) { wantP.set(sway * 2, 2.0, 7.0); wantT.set(0, V.wide ? 2.6 : 2.2, -4); }
     else { const s = sideOf(i), z = zOf(i); wantP.set(-s * 1.75 + sway, 2.05, z + 4.7); wantT.set(s * 1.55, 1.7, z - 0.1); }
-    const ck = first ? 1 : 1 - Math.exp(-dt * 2.6); camP.lerp(wantP, ck); camT.lerp(wantT, ck); cam.position.copy(camP); cam.lookAt(camT);
+    if (stroll.on) { const [a, b] = stroll.camera(); wantP.copy(a); wantT.copy(b); }
+    gate.visible = stroll.on;
+    const ck = first ? 1 : 1 - Math.exp(-dt * (stroll.on ? 4.5 : 2.6)); camP.lerp(wantP, ck); camT.lerp(wantT, ck); cam.position.copy(camP); cam.lookAt(camT); stroll.hide();
     ladder.visible = !!V.ladder; if (i >= 0) ladder.position.set(sideOf(i) * 1.3, 0, zOf(i) - 0.5);
     first = false;
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let W = 1, H = 1;
-  function pick(x, y) { ndc.set((x / W) * 2 - 1, 1 - (y / H) * 2); ray.setFromCamera(ndc, cam); for (const h of ray.intersectObjects(shops.flatMap((s) => [s.open.visible ? s.open : s.shut, s.g.children[0]]), true)) for (let o = h.object; o; o = o.parent) if (o.userData.shop) return o.userData.shop; return null; }
+  // 画面のどこをタップしたか: 人 { who } → 店 { shop } → 地面 { x, z }（空なら、その向きの先）
+  const v3 = new THREE.Vector3();
+  function hit(x, y) {
+    let who = null, best = 1e9;
+    for (const { id, o } of folk) {
+      if (!o.g.visible) continue;
+      const p = o.g.position, d = p.distanceTo(cam.position); v3.copy(p).setY(1.5).project(cam); if (v3.z > 1 || d > best) continue;
+      const hx = ((v3.x + 1) / 2) * W, y0 = ((1 - v3.y) / 2) * H; v3.copy(p).setY(0).project(cam); const y1 = ((1 - v3.y) / 2) * H;
+      if (Math.abs(x - hx) < Math.max(20, (y1 - y0) * 0.24) && y > y0 - 6 && y < y1 + 6) { who = id; best = d; }
+    }
+    if (who) return { who };
+    ndc.set((x / W) * 2 - 1, 1 - (y / H) * 2); ray.setFromCamera(ndc, cam);
+    const { origin: o, direction: d } = ray.ray, k = d.y < -0.01 ? -o.y / d.y : Infinity;
+    if (k < Infinity && Math.abs(o.x + d.x * k) < HALF - 0.1) return { x: o.x + d.x * k, z: o.z + d.z * k };
+    for (const h of ray.intersectObjects(shops.flatMap((s) => [s.open.visible ? s.open : s.shut, s.g.children[0]]), true)) for (let q = h.object; q; q = q.parent) if (q.userData.shop) return { shop: q.userData.shop };
+    return { x: o.x + d.x * 8, z: o.z + d.z * 8 };
+  }
   function resize(w, h, dy = 0) { W = w; H = h; aspect = w / h; renderer.setSize(w, h, false); cam.aspect = aspect; cam.fov = aspect < 0.8 ? 64 : 50; cam.clearViewOffset(); if (dy) cam.setViewOffset(w, h, 0, dy, w, h); cam.updateProjectionMatrix(); }
-  return { sync, pick, resize, render: () => renderer.render(scene, cam), info: () => renderer.info.render, destroy: () => { renderer.dispose(); renderer.forceContextLoss?.(); } };
+  return { sync, hit, stroll, caller: () => stroll.caller(W, H), resize, render: () => renderer.render(scene, cam), info: () => renderer.info.render, destroy: () => { renderer.dispose(); renderer.forceContextLoss?.(); } };
 }
