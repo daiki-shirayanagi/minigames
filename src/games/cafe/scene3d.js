@@ -473,7 +473,8 @@ export function mkPerson(L, shadow = false) { // shadow: 地面に影を落と�
       // 髪のモデルが届かない所を、頭に沿った髪でうめる
       const fill = (...a) => { const n = sph(0.4, hair, ...a); n.castShadow = n.receiveShadow = false; head.add(n); return n; };
       if (st === 'short') fill(Math.PI * 1.5 - 1.45, 2.9, 0.5, 1.55).scale.set(1.09, 1.02, 1.15); // えり足: 後ろ頭が、へこんだ板のように見えない
-      if (st === 'long') fill(Math.PI / 2 + 0.9, Math.PI * 2 - 1.8, 0.95, 1.45).scale.set(1.1, 1.2, 1.04); // 横の毛束のすき間から、ほおや耳がすじになって見えない
+      if (st === 'long') fill(Math.PI / 2 + 0.82, Math.PI * 2 - 1.64, 0.95, 1.45).scale.set(1.1, 1.2, 1.04); // 横の毛束のすき間から、ほおや耳がすじになって見えない
+      if (st === 'long') fill(Math.PI / 2 - 0.9, 1.8, 0.5, 0.82).scale.set(0.97, 1, 0.955); // 前髪: モデルのふちががたつくので、まっすぐ切りそろえた形でおおう
     }
     if (L.style === 'bun' && hat > 1) { // 上でまとめたおだんご
       const b = sph(0.15, hair); b.position.set(0, 0.55, -0.06); b.scale.y = 0.92; const tie = tor(0.1, 0.022, hair); tie.rotation.x = Math.PI / 2; tie.position.set(0, 0.455, -0.05); head.add(b, tie);
