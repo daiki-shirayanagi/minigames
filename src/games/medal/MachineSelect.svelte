@@ -5,7 +5,7 @@
   import { CHAPTERS } from './story.js';
   import { lastMachine, loadCredits, loadMachine } from './save.js';
 
-  let { onplay, onroom } = $props();
+  let { onplay } = $props();
 
   const credits = loadCredits();
   const list = MACHINES.map((m) => {
@@ -23,10 +23,6 @@
     <h1>台をえらぶ</h1>
     <span class="pill">🪙 <b>{credits}</b></span>
   </header>
-  <nav>
-    <button class="btn" onclick={() => onroom('shop')}>🎁 景品交換所</button>
-    <button class="btn" onclick={() => onroom('home')}>🏠 家の棚</button>
-  </nav>
 
   <div class="list" role="radiogroup" aria-label="台">
     {#each list as m (m.id)}
@@ -68,8 +64,6 @@
   .select { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-3); width: min(100%, 560px); margin: 0 auto; overflow-y: auto; touch-action: pan-y; }
   header { display: flex; align-items: center; justify-content: space-between; }
   h1 { margin: 0; font-size: var(--fs-lg); font-weight: 900; }
-  nav { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); padding: 0 3px; }
-  nav .btn { min-height: 44px; padding: 0 var(--s-2); background: var(--surface-2); color: var(--text); font-size: var(--fs-sm); }
   .list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); padding: 3px; }
   .card {
     position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s-1); padding: var(--s-2) var(--s-2) var(--s-3);
@@ -93,8 +87,6 @@
   @media (orientation: landscape) and (max-height: 560px) {
     .select { position: relative; width: 100%; }
     .play { position: absolute; top: 0; bottom: auto; right: 100px; align-self: start; width: 200px; min-height: 40px; font-size: var(--fs-md); }
-    nav { position: absolute; top: 0; left: 120px; right: 312px; gap: var(--s-2); }
-    nav .btn { min-height: 40px; }
     .list { grid-template-columns: repeat(4, 1fr); }
     .info p { min-height: 0; }
   }

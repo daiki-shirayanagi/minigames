@@ -13,16 +13,13 @@
   import { setLastMachine } from './medal/save.js';
   import CoinShop from './medal/CoinShop.svelte';
   import Guide from './medal/Guide.svelte';
-  import PrizeShop from './medal/prize/PrizeShop.svelte';
-  import PrizeHome from './medal/prize/PrizeHome.svelte';
   import { ITEMS, EARN_YEN } from './medal/shop.js';
 
-  let { game } = $props();
+  // onback: ゲームセンターの入口へ戻る
+  let { game, onback } = $props();
 
   let canvas = $state(), wrap = $state();
   let machine = $state.raw(null);      // 遊んでいる台。null なら台えらび
-  let room = $state('');               // 台えらびから開いた部屋（shop: 景品交換所 / home: 家の棚）
-  let fresh = $state(null);            // 交換したばかりで、棚に飾る景品
   let api = null;
   let loading = $state(true);
   let error = $state('');
@@ -127,13 +124,8 @@
 <svelte:window {onkeydown} {onkeyup} />
 
 <div class="game" class:choosing={!machine} class:shopping={shop} style="--accent:{game.color}">
-  {#if room === 'shop'}
-    <PrizeShop onback={() => (room = '')} ongo={(id = null) => { fresh = id; room = 'home'; }} />
-  {:else if room === 'home'}
-    <PrizeHome {fresh} onback={() => (room = '')} ongo={() => (room = 'shop')} />
-  {:else}
   <div class="topbar">
-    <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
+    <button class="btn btn--icon" onclick={onback} aria-label="ゲームセンターへ戻る">←</button>
     <ShareButton {game} />
     {#if machine}
     <div class="score">
@@ -145,7 +137,7 @@
   </div>
 
   {#if !machine}
-    <MachineSelect onplay={play} onroom={(r) => { fresh = null; room = r; }} />
+    <MachineSelect onplay={play} />
   {:else}
 
   <div class="board">
@@ -245,14 +237,13 @@
     {#if mapOpen}<RoadMap {chapter} {pos} {tours} close={() => mapDialog.close()} />{/if}
   </dialog>
   {/if}
-  {/if}
 </div>
 
 <style>
   .game {
     --on-accent: #17143a;
     display: flex; flex-direction: column; gap: var(--s-3);
-    height: calc(100dvh - var(--safe-t) - var(--safe-b) - var(--s-4) - var(--s-5));
+    flex: 1; min-height: 0;
     touch-action: none; user-select: none; -webkit-user-select: none;
   }
   .score { display: flex; gap: var(--s-2); }
