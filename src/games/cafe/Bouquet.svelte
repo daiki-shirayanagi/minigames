@@ -1,13 +1,14 @@
 <script>
-  // 特注アレンジ: 相談を聞く → 花を選ぶ → 仕上げ → 渡す。開いているあいだ、店の時計は止まる（MiniShop.svelte）
-  import { onMount } from 'svelte';
+  // 特注アレンジ: 相談を聞く → 花を選ぶ → 仕上げ → 束ねて渡す場面（gift3d.js）→ 点。開いているあいだ、店の時計は止まる（MiniShop.svelte）
+  import { onMount, untrack } from 'svelte';
   import Person from './Person.svelte';
   import FlowerGuide from './FlowerGuide.svelte';
   import { createBouquetView, shopIcons } from './shop3d.js';
+  import { createGift } from './gift3d.js';
   import { ICONS } from './icons.svelte.js';
   import { has } from './shops/core.js';
   import { FLOWERS, ROLES } from './shops/flowers.js';
-  import { SCENES, PAPERS, CARE, MAX_N, cost, count, score, stock, rate, wishText } from './shops/custom.js';
+  import { SCENES, PAPERS, CARE, MAX_N, cost, count, score, stock, rate, wishText, joy, thanks } from './shops/custom.js';
   import { finish, decline } from './shops/flower.js';
   let { S, c, emit, onclose, play, say } = $props();
   // q は渡したあとも使うので、開いたときの物を持っておく
@@ -17,6 +18,8 @@
   let step = $state('hear'), tab = $state('main'), book = $state(false), peeked = $state(null), peekAt = $state(''), res = $state(null), shown = $state(0);
   let items = $state([]), care = $state({ toge: false, kafun: false, hosui: false }), paper = $state('白');
   let canvas = $state(), box = $state(), view = $state.raw(null);
+  let giftCv = $state(), giftBox = $state(), scene = $state('gather'); // 渡す場面。scene は gift3d.js の AT の名前
+  let gift, late = []; // late: お金の音と表示は、点を見せるときに出す
   const fl = $derived(stock(S)), total = $derived(cost(items)), n = $derived(count(items));
   const chips = $derived(fl.filter((f) => FLOWERS[f].role === tab).flatMap((f) => FLOWERS[f].colors.map((c) => [f, c])));
   const numOf = (f, c) => items.find((x) => x[0] === f && x[1] === c)?.[2] || 0;
@@ -34,27 +37,50 @@
   const B = () => ({ items: $state.snapshot(items), care: $state.snapshot(care), paper });
   function go(s) { step = s; play(s === 'care' ? 'done' : 'tap'); }
   function peek() { peekAt = step; peeked = score(q, B()).total; play('done'); }
-  function hand() {
-    res = finish(S, c, B(), emit); step = 'result';
+  function hand() { res = finish(S, c, B(), (...a) => late.push(a)); scene = 'gather'; step = 'gift'; }
+  function onScene(k) { scene = k; const snd = { gather: 'set', paper: 'steam', bow: 'set', done: 'buy', give: 'give', react: joy(res.total) >= 3 && q.scene !== 'sonae' ? 'close' : joy(res.total) ? 'done' : 'no' }[k]; if (snd) play(snd); }
+  function showScore() {
+    step = 'result'; for (const a of late.splice(0)) emit(...a);
     const t0 = performance.now(), run = (t) => { const k = Math.min(1, (t - t0) / 900); shown = Math.round(res.total * k); if (k < 1 && step === 'result') requestAnimationFrame(run); };
     requestAnimationFrame(run);
+  }
+  // 画面の大きさに合わせながら、毎フレーム描く。返り値は片づけ
+  function runView(v, el) {
+    const fit = () => v.resize(el.clientWidth, el.clientHeight), ro = new ResizeObserver(fit); fit(); ro.observe(el);
+    let raf, last = performance.now(); const loop = (t) => { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000); last = t; v.render(dt); }; raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); v.destroy(); };
   }
   $effect(() => { view?.set($state.snapshot(items), step === 'care' || step === 'result' ? paper : null); });
   $effect(() => {
     if (!canvas || !box) return;
-    const v = createBouquetView(canvas), fit = () => v.resize(box.clientWidth, box.clientHeight), ro = new ResizeObserver(fit);
-    fit(); ro.observe(box); view = v;
-    let raf, last = performance.now(); const loop = (t) => { raf = requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000); last = t; v.render(dt); }; raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); v.destroy(); view = null; };
+    const v = createBouquetView(canvas), end = runView(v, box); view = v;
+    return () => { end(); view = null; };
+  });
+  $effect(() => {
+    if (!giftCv || !giftBox) return;
+    const el = giftBox, cv = giftCv;
+    return untrack(() => {
+      gift = createGift(cv, { items: $state.snapshot(items), paper, look: c.look, joy: joy(res.total), quiet: q.scene === 'sonae', danger: res.danger, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, on: onScene });
+      const end = runView(gift, el); return () => { end(); gift = null; };
+    });
   });
   onMount(() => {
     const want = fl.flatMap((f) => FLOWERS[f].colors.map((c) => [key(f, c), `bloom:${f}:${c}`])).filter(([k]) => !ICONS[k]);
     if (want.length) shopIcons(Object.fromEntries(want), 96).then((x) => Object.assign(ICONS, x), () => {});
   });
+  const cap = $derived({ gather: `選んだ${n}本を、らせんに組んで`, paper: `${paper}い包み紙で、くるりと`.replace('桃い', '桃色の').replace('橙い', '橙色の'), bow: 'リボンを、きゅっと結んで', done: 'できあがり！', give: 'お待たせしました', look: '…' }[scene]);
   const word = (p) => (p >= 100 ? '満点の花束！' : p >= 90 ? 'すばらしい！' : p >= 75 ? 'よろこんでくれた' : p >= 50 ? 'まずまず' : 'うーん…');
 </script>
 
 <div class="bq" role="dialog" aria-label="特注アレンジ">
+  {#if step === 'gift'}
+    {@const j = joy(res.total)}
+    <div class="gift j{j}" class:quiet={q.scene === 'sonae'} class:lit={scene === 'done' || (scene === 'react' && j >= 3)} class:react={scene === 'react'}>
+      <div class="gtop" aria-live="polite">{#key scene}{#if scene === 'react'}<p class="gsay">{thanks(q, res)}</p>{:else}<p class="gcap" class:big={scene === 'done'}>{cap}</p>{/if}{/key}</div>
+      <div class="gbox" bind:this={giftBox}><canvas bind:this={giftCv}></canvas></div>
+      {#if scene === 'react'}<button class="btn go" onclick={showScore}>点を見る</button>{:else}<button class="btn gskip" onclick={() => gift?.skip()}>先へ ▶▶</button>{/if}
+    </div>
+  {:else}
   <div class="bqin">
     <div class="bqh">
       <Person look={c.look} mood={res ? (res.total >= 75 ? 'happy' : res.total >= 50 ? 'ok' : 'meh') : 'ok'} size={step === 'hear' ? 72 : 44} />
@@ -115,5 +141,6 @@
       <div class="bqtwo"><button class="btn ghost2" onclick={() => (book = true)}>📒 花図鑑</button><button class="btn go" onclick={onclose}>店にもどる</button></div>
     {/if}
   </div>
+  {/if}
   {#if book}<FlowerGuide {S} onclose={() => (book = false)} />{/if}
 </div>
