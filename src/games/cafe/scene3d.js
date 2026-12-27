@@ -446,7 +446,7 @@ export const FOOT = 0.92;
 export function mkGuest(look) { const P = mkPerson(look); P.tilt = 0.06; P.size = 1.02; P.g.rotation.x = -0.76; P.g.traverse((m) => (m.castShadow = false)); return P; }
 const BODY = 1.28, HEAD = 0.55;
 const HEAD_K = 0.467, HEAD_Y = 0.12; // 頭のモデルの倍率と、中心の高さ
-export function mkPerson(L, shadow = false) { // shadow: 地面に影を落とす（通り）
+export function mkPerson(L, shadow = false) { // shadow: 地面に影を落とす（通り） / L.plain: 髪を1色で塗る（後ろから近くで見ると、画像のつなぎ目が見えるので）
   const g = new THREE.Group(), skin = soft(hex(L.skin)), hair = soft(hex(L.hair));
   const P = { g, bones: null, step: null };
   // 体（読み込めるまでは、簡単な形で立っている）
@@ -468,7 +468,7 @@ export function mkPerson(L, shadow = false) { // shadow: 地面に影を落と�
     const cap = sph(0.375, hair, 0, Math.PI * 2, 0, Math.PI * 0.5); cap.rotation.x = -0.5; cap.scale.set(1.02, 1.08, 1.03); head.add(cap); // 髪のすき間から地肌が見えないよう、下に残しておく
     const hat = { cap: 0.1, beret: 0.2, toque: 0.3 }[L.acc] ?? 9;
     if (L.style === 'curly' || L.style === 'spiky') { const m = mesh(hairGeo(L.style, hat, L.acc === 'phones'), hair); m.castShadow = m.receiveShadow = false; head.add(m); }
-    else { const st = L.style === 'pony' || L.style === 'bun' ? 'short' : L.style; wear(head, [], 'hair_' + st, HAIR_PART[st], (map) => dyeMat(map, L.hair)); }
+    else { const st = L.style === 'pony' || L.style === 'bun' ? 'short' : L.style; wear(head, [], 'hair_' + st, HAIR_PART[st], (map) => (L.plain ? toon(hex(L.hair), { side: THREE.DoubleSide }) : dyeMat(map, L.hair))); }
     if (L.style === 'bun' && hat > 1) { // 上でまとめたおだんご
       const b = sph(0.15, hair); b.position.set(0, 0.55, -0.06); b.scale.y = 0.92; const tie = tor(0.1, 0.022, hair); tie.rotation.x = Math.PI / 2; tie.position.set(0, 0.455, -0.05); head.add(b, tie);
     }

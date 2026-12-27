@@ -8,6 +8,8 @@
   import { CAST, STAFF_LOOK } from './cafe/people.js';
   import { createAudio } from './cafe/audio.js';
   import Street from './cafe/Street.svelte';
+  import Stroll from './cafe/Stroll.svelte';
+  import { folkOf } from './cafe/strollTalk.js';
   import CafeShop from './cafe/CafeShop.svelte';
   import MiniShop from './cafe/MiniShop.svelte';
   import Grow from './cafe/Grow.svelte';
@@ -23,8 +25,9 @@
   let saved = St.load();
   let W = $state(saved || St.newWorld());
   let started = $state(false), resetArm = $state(false), hidden = $state(false);
-  let paused = $state(false), growOn = $state(null), news = $state(null), sheet = $state(null); // sheet: 'album' | 'map' | 'goal'
+  let paused = $state(false), growOn = $state(null), news = $state(null), sheet = $state(null); // sheet: 'album'
   let sel = $state('cafe'), replay = $state(null), place = $state('');
+  let stroll = $state(false), street = $state.raw(null); // 徘徊モード（朝の通りを歩く） / 通りの 3D
   let fin = $state(null); // 最後の1日の店
   let P = $state(null), guide = $state(true); // 練習: { S 練習用の店, id, done, hearts }。W には書きこまない
   let toast = $state(''), toastT, muted = $state(audio.muted), bgmOn = $state(audio.bgm);
@@ -45,7 +48,7 @@
     tod: scene && !scene.startsWith('ch:') ? St.todOf(place, W.phase === 'night' ? 'night' : 'day') : W.phase === 'night' ? 'night' : ['ending', 'credits'].includes(W.phase) ? 'eve' : 'day',
     rain: St.isRain(W), fest: St.isFest(W), ladder: !!scene && St.ladderIn(scene),
     cast: scene && !scene.startsWith('ch:') ? castOf(scene) : null, // 話している人は、後ろの通りには立たせない
-    focus: !started ? null : scene ? (scene.startsWith('ch:') ? null : St.focusOf(scene)) : W.phase === 'credits' ? null : sel, wide: !started, bare: !!scene?.startsWith('ch:') || W.phase === 'credits',
+    focus: !started ? null : scene ? (scene.startsWith('ch:') ? null : St.focusOf(scene)) : W.phase === 'credits' ? null : sel, wide: !started, stroll, folk: stroll ? folkOf(W) : null, bare: !!scene?.startsWith('ch:') || W.phase === 'credits',
   });
 
   function say(m) { toast = m; clearTimeout(toastT); toastT = setTimeout(() => (toast = ''), 1900); }
@@ -84,7 +87,7 @@
     if (replay) { replay = null; sheet = 'album'; return; }
     St.sceneDone(W); step(); save();
   }
-  function work(id) { audio.unlock(); if (St.startWork(W, id)) { audio.play('arrive'); save(); } }
+  function work(id) { audio.unlock(); stroll = false; if (St.startWork(W, id)) { audio.play('arrive'); save(); } }
   function endDay() {
     if (W.phase === 'finale') { setTimeout(() => { St.finaleDone(W); save(); }, 900); return; }
     St.endWork(W); save();
@@ -105,7 +108,9 @@
     else say(`${it.icon} ${St.grow(id).name(it, it.lv + 1)} を入れた！`);
   }
   const nowGoal = $derived(St.goalLine(W, null, null));
-  const pickShop = (id) => { if (!started || scene || growOn || sheet || W.phase !== 'morning') return; if (W.shops[id]) sel = id; else if (St.isOpen(W, id)) say(`${St.SHOP_OF[id].icon} ${St.SHOP_OF[id].name}: ${St.SHOP_OF[id].give}`); else say('シャッターが閉まっている'); };
+  // 通りをタップ: 徘徊モードへ
+  function walkIn() { if (!started || scene || growOn || sheet || paused || news || W.phase !== 'morning') return false; audio.unlock(); audio.play('tap'); W.strolled = stroll = true; save(); return true; }
+  function walkOut() { audio.play('tap'); stroll = false; }
   const scenes = $derived(W.album.filter((x) => !x.startsWith('ch:')));
 
   onMount(() => {
@@ -116,7 +121,7 @@
     return () => { clearInterval(iv); clearTimeout(toastT); save(); audio.music(false); document.removeEventListener('visibilitychange', vis); removeEventListener('pagehide', save); pwa.atGameTitle = false; delete window.__cafe; };
   });
   function key(e) {
-    if (!started || e.repeat || (e.key !== 'Escape' && e.key !== 'p')) return;
+    if (!started || stroll || e.repeat || (e.key !== 'Escape' && e.key !== 'p')) return;
     if (P && !paused) endPractice(); else if (news) news = null; else if (growOn) growOn = null; else if (sheet) sheet = null; else if (inShop && W.phase !== 'result') paused = !paused;
     e.preventDefault();
   }
@@ -144,7 +149,7 @@
       {#if W.phase === 'finale' || W.cur === 'cafe'}<CafeShop {S} day={W.day} goal={line} {ui} {stop} />{:else}<MiniShop {S} day={W.day} goal={line} {ui} {stop} />{/if}
     {/key}
   {:else}
-    <Street {V} onpick={pickShop} />
+    <Street {V} onpick={walkIn} bind:sc={street} />
   {/if}
 
   {#if !started}
@@ -191,6 +196,8 @@
         <button class="btn go" onclick={() => { St.endingDone(W); pickSel(); save(); }}>つぎの朝へ<small>これからも、好きな店で働けます</small></button>
       </div>
     </div>
+  {:else if stroll && street}
+    <Stroll {W} sc={street} play={audio.play} onend={walkOut} onwork={work} />
   {:else if W.phase === 'morning'}
     <div class="col morning">
       <div class="top">
@@ -199,11 +206,9 @@
         <span class="coins">🪙 <b>{yen(W.coins)}</b></span>
         <button class="btn btn--icon pz" aria-label="メニュー" onclick={() => (paused = true)}>☰</button>
       </div>
-      <div class="side">
-        <button class="btn" onclick={() => (sheet = 'map')}>🏘️<small>通り {W.lv}/12</small></button>
-        {#if W.lv >= 9}<button class="btn" onclick={() => (sheet = 'album')}>📷<small>アルバム</small></button>{/if}
-      </div>
+      {#if W.lv >= 9}<div class="side"><button class="btn" onclick={() => (sheet = 'album')}>📷<small>アルバム</small></button></div>{/if}
       <div class="sp"></div>
+      {#if !W.strolled}<p class="walkin">👆 通りをタップすると、歩けます</p>{/if}
       {#if St.chatOf(W)}
         {@const c = St.chatOf(W)}
         <button class="chat" onclick={() => { audio.play('tap'); St.chatDone(W); save(); }}><Person look={CAST[c.who].look} mood="happy" size={48} /><span><b>{CAST[c.who].name}</b>{#each c.lines as l}<em>{l}</em>{/each}</span><i>✕</i></button>
@@ -270,18 +275,11 @@
   {/if}
 
   {#if sheet}
-    <div class="ov" role="dialog" aria-label={sheet === 'map' ? '通りの店' : 'アルバム'}>
+    <div class="ov" role="dialog" aria-label="アルバム">
       <button class="ovbg" aria-label="閉じる" tabindex="-1" onclick={() => (sheet = null)}></button>
       <div class="sheet">
-        <div class="sh"><h2>{sheet === 'map' ? '🏘️ ひだまり通り' : '📷 アルバム'}</h2><button class="x" aria-label="閉じる" onclick={() => (sheet = null)}>✕</button></div>
-        {#if sheet === 'map'}
-          {#each St.STREET as x, i (x.id)}
-            {@const op = i < W.lv}
-            <div class="item" class:locked={!op}><span class="ii">{op ? x.icon : '🔒'}</span><div class="id"><b>{op ? x.name : '閉まったシャッター'}</b><small>{op ? x.give : `${i + 1}軒目`}</small></div>{#if W.managed[x.id]}<span class="cat">おまかせ</span>{:else if op && x.own}<span class="cat">自分の店</span>{/if}</div>
-          {/each}
-        {:else}
-          {#each scenes as id (id)}<button class="item sc" onclick={() => { sheet = null; replay = id; }}><span class="ii">{St.SHOP_OF[St.focusOf(id)]?.icon || '🌞'}</span><div class="id"><b>{St.sceneTitle(id)}</b></div><i>▶</i></button>{/each}
-        {/if}
+        <div class="sh"><h2>📷 アルバム</h2><button class="x" aria-label="閉じる" onclick={() => (sheet = null)}>✕</button></div>
+        {#each scenes as id (id)}<button class="item sc" onclick={() => { sheet = null; replay = id; }}><span class="ii">{St.SHOP_OF[St.focusOf(id)]?.icon || '🌞'}</span><div class="id"><b>{St.sceneTitle(id)}</b></div><i>▶</i></button>{/each}
       </div>
     </div>
   {/if}

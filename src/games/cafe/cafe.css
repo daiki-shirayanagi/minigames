@@ -281,3 +281,18 @@
 .cafe .pfoot { flex: 1; font-size: 13px; padding: 6px 4px; }
 .cafe .morning .prac { flex: .9; }
 .cafe .morning .foot .btn { padding-inline: 6px; white-space: nowrap; }
+/* 徘徊モード */
+.cafe .stroll { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.cafe .stroll > *, .cafe .stop > .btn { pointer-events: auto; }
+.cafe .stroll > .tbox, .cafe .stroll > .stop, .cafe .stroll > .shint { pointer-events: none; }
+.cafe .stop { position: absolute; top: calc(var(--safe-t) + 10px); left: calc(var(--safe-l) + 10px); right: calc(var(--safe-r) + 10px); display: flex; align-items: center; justify-content: space-between; }
+.cafe .stop .btn { min-height: 44px; padding: 0 16px; background: #fff6e8f0; color: var(--ink); box-shadow: 0 3px 0 #2e1b10; font-size: 15px; }
+.cafe .stop span { background: #3a2012d0; color: var(--cream); border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 800; } .cafe .stop span b { font-size: 15px; color: #ffe08a; }
+.cafe .hey { position: absolute; transform: translate(-50%, -100%); min-height: 40px; border: 0; background: #fffaf0; border-radius: 14px; padding: 8px 14px; font-size: 14px; font-weight: 800; white-space: nowrap; cursor: pointer; box-shadow: 0 3px 0 #0003; animation: cf-bin .35s cubic-bezier(.3, 1.6, .5, 1); }
+.cafe .hey::after { content: ''; position: absolute; left: 50%; bottom: -7px; border: 7px solid transparent; border-top-color: #fffaf0; border-bottom: 0; transform: translateX(-50%); }
+.cafe .scard, .cafe .shint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 16px); width: min(calc(100% - 20px), 480px); }
+.cafe .scard { display: flex; align-items: center; gap: 10px; background: #fffaf0f5; border-radius: 18px; padding: 12px; box-shadow: 0 4px 0 #2e1b10; }
+.cafe .scard .btn { white-space: nowrap; min-height: 44px; padding: 0 14px; font-size: 14px; }
+.cafe .shint { width: max-content; max-width: calc(100% - 20px); margin: 0; background: #2b1a10d8; color: #fff3dc; border-radius: 14px; padding: 9px 16px; font-size: 13px; font-weight: 700; text-align: center; }
+.cafe .shint span { display: inline-block; }
+.cafe .morning .walkin { align-self: center; background: #2b1a10c0; color: #fff3dc; border-radius: 999px; padding: 6px 14px; margin: 0; font-size: 12px; font-weight: 800; pointer-events: none; }
