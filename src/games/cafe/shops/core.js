@@ -92,6 +92,13 @@ export function pay(S, c, emit, price, q = 1, love = null) {
   c.leave = 1.4; c.mood = L ? 'love' : q > 0.35 ? 'happy' : 'meh';
   emit('pay', { cid: c.id, amount: p + tip, tip });
 }
+// 決まった金額のお会計（花屋の特注）。内装の値上げやチップは付かない
+export function payFlat(S, c, emit, yen, mood) {
+  S.coins += yen; S.served++;
+  Object.assign(S.dayStats, { sales: S.dayStats.sales + yen, served: S.dayStats.served + 1, sp: (S.dayStats.sp || 0) + 1, spYen: (S.dayStats.spYen || 0) + yen });
+  c.leave = 1.4; c.mood = mood;
+  emit('pay', { cid: c.id, amount: yen, tip: 0 });
+}
 export const count = (S, k) => { S.servedBy[k] = (S.servedBy[k] || 0) + 1; };
 
 // スタッフが運ぶ（ふわっと飛んでいく）

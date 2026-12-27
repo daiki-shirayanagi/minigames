@@ -298,3 +298,49 @@
 .cafe .morning .walkin { align-self: center; background: #2b1a10c0; color: #fff3dc; border-radius: 999px; padding: 6px 14px; margin: 0; font-size: 12px; font-weight: 800; pointer-events: none; }
 .cafe .veil { position: absolute; inset: 0; background: #2a170c; pointer-events: none; opacity: 0; animation: cf-veil .4s ease-out; }
 @keyframes cf-veil { from { opacity: 1; } }
+/* 花屋: 特注アレンジと花図鑑 */
+.cafe .bub.sp { border: 0; padding: 6px 10px 6px; background: #fff3d6; box-shadow: 0 2px 0 #0002, 0 0 0 2px #e5779a; font-size: 11px; line-height: 1.35; text-align: center; cursor: pointer; pointer-events: auto; white-space: nowrap; }
+.cafe .bub.sp::after { border-top-color: #e5779a; }
+.cafe .bub.sp b, .cafe .bub.sp span { display: block; } .cafe .bub.sp b { color: #b8436a; font-size: 12px; } .cafe .bub.sp span { font-weight: 800; }
+.cafe .bub.sp em { display: block; font-style: normal; font-size: 10px; font-weight: 800; color: #fff; background: #d25f86; border-radius: 6px; margin-top: 3px; padding: 1px 0; }
+.cafe .spn { font-size: 16px; line-height: 22px; padding: 0 3px; }
+.cafe .mini .lo.ev { left: 6px; right: auto; top: 44px; background: #d25f86; display: flex; flex-direction: column; line-height: 1.25; border-radius: 10px; }
+.cafe .lo.ev small { font-size: 9px; font-weight: 700; } .cafe .lo.ev.pre { font-size: 14px; padding: 5px 12px; } .cafe .lo.ev.pre small { font-size: 11px; }
+.cafe .bq { position: absolute; inset: 0; z-index: 38; background: #f8e7e6; }
+.cafe .bqin { height: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding: calc(var(--safe-t) + 10px) calc(var(--safe-r) + 12px) calc(var(--safe-b) + 14px) calc(var(--safe-l) + 12px); }
+.cafe .bqin > * { flex: none; }
+.cafe .bqh { display: flex; align-items: center; gap: 10px; }
+.cafe .bqsay { flex: 1; background: #fffaf0; border-radius: 16px; padding: 12px 14px; box-shadow: 0 2px 0 #0001; } .cafe .bqsay p { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.7; }
+.cafe .bqmemo { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; } .cafe .bqmemo span { background: #fffaf0; border-radius: 8px; padding: 2px 8px 2px 3px; font-size: 13px; font-weight: 800; line-height: 20px; }
+.cafe .bqmemo i { font-style: normal; font-size: 10px; background: #d25f86; color: #fff; border-radius: 5px; padding: 1px 5px; margin-right: 5px; }
+.cafe .bqstop { text-align: center; font-size: 13px; font-weight: 700; color: #8a4a60; } .cafe .bqin > .bqsp { flex: 1; }
+.cafe .bqin > .bqview { position: relative; flex: 1 1 0; min-height: 110px; border-radius: 18px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #fffaf4, #f3d3d6); }
+.cafe .bqin > .bqview.small { flex: 0 0 170px; } .cafe .bqview canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cafe .bqempty { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; font-weight: 800; color: #a86a7c; }
+.cafe .bqbook, .cafe .bqpeek { position: absolute; top: 8px; min-height: 40px; padding: 0 12px; background: #fffaf0; color: var(--ink); font-size: 13px; box-shadow: 0 2px 0 #0002; }
+.cafe .bqbook { right: 8px; } .cafe .bqpeek { left: 8px; } .cafe .bqpeek small { font-size: 10px; margin-left: 4px; } .cafe .pk0 { display: flex; align-items: center; gap: 5px; border-radius: 12px; font-weight: 700; } .cafe .pk0 b { font-size: 18px; color: #b8436a; }
+.cafe .bqmoney { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; } .cafe .bqmoney .gp { flex: 1; height: 8px; } .cafe .bqmoney small { font-size: 12px; font-weight: 700; color: #7a5a44; } .cafe .bqmoney b { font-variant-numeric: tabular-nums; }
+.cafe .ftabs { display: flex; gap: 6px; } .cafe .ftabs button { flex: 1; min-height: 40px; border: 0; border-radius: 12px; background: #fffaf0; font-size: 13px; padding: 0 2px; white-space: nowrap; font-weight: 800; cursor: pointer; } .cafe .ftabs .on { background: #d25f86; color: #fff; }
+.cafe .ftabs em { font-style: normal; font-size: 11px; background: #ffd27a; color: var(--ink); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+.cafe .fgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; height: min(226px, 29dvh); overflow-y: auto; align-content: start; }
+.cafe .fchip { position: relative; } .cafe .fadd { width: 100%; height: 110px; border: 2px solid transparent; background: #fffaf0; border-radius: 14px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.cafe .fadd b { font-size: 11px; line-height: 1.2; white-space: nowrap; letter-spacing: -.5px; } .cafe .fadd small { font-size: 11px; font-weight: 700; color: #7a5a44; } .cafe .fph { width: 52px; height: 52px; }
+.cafe .fchip.on .fadd { border-color: #d25f86; } .cafe .fchip em { position: absolute; right: 4px; top: 4px; min-width: 22px; line-height: 22px; text-align: center; font-style: normal; font-size: 13px; font-weight: 900; color: #fff; background: #d25f86; border-radius: 999px; pointer-events: none; }
+.cafe .fsub { position: absolute; left: 0; top: 0; width: 36px; height: 36px; border: 0; background: none; font-size: 20px; font-weight: 900; line-height: 1; cursor: pointer; color: #b8436a; }
+.cafe .bqcare { display: flex; flex-direction: column; gap: 8px; } .cafe .bqcare h3 { margin: 0; font-size: 14px; } .cafe .bqcare h3 small { margin-left: 8px; font-weight: 700; color: #7a5a44; }
+.cafe .crow { display: flex; gap: 6px; } .cafe .cbtn, .cafe .pbtn { flex: 1; border: 3px solid transparent; background: #fffaf0; border-radius: 14px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; font-weight: 800; cursor: pointer; }
+.cafe .cbtn span { font-size: 24px; line-height: 1.2; } .cafe .cbtn small { font-size: 10px; font-weight: 700; color: #7a5a44; } .cafe .cbtn.on, .cafe .pbtn.on { border-color: #d25f86; background: #fff; }
+.cafe .pbtn i { width: 34px; height: 34px; border-radius: 50%; background: var(--p); box-shadow: inset 0 0 0 1px #0002; }
+.cafe .bqtwo { display: flex; gap: 8px; } .cafe .bqtwo .btn { flex: 1; } .cafe .bqtwo .go { flex: 1.5; } .cafe .ghost2 { background: #fffaf0; color: var(--ink); box-shadow: 0 3px 0 #0002; font-size: 14px; padding-inline: 6px; white-space: nowrap; }
+.cafe .bqin > .bqres { flex: 1 1 0; min-height: 0; overflow-y: auto; background: #fffaf0; border-radius: 18px; padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; } .cafe .bqres > * { flex: none; margin: 0; }
+.cafe .bqscore { text-align: center; font-size: 16px; font-weight: 800; } .cafe .bqscore b { font-size: 44px; line-height: 1; color: #b8436a; font-variant-numeric: tabular-nums; } .cafe .bqscore span { margin-left: 10px; }
+.cafe .bqyen { text-align: center; font-size: 22px; font-weight: 900; color: #1f9a46; } .cafe .bqyen small { font-size: 12px; color: #7a5a44; margin-left: 8px; }
+.cafe .bqpart { display: grid; grid-template-columns: 7.2em 1fr 3.4em; align-items: center; gap: 2px 8px; font-size: 13px; font-weight: 700; } .cafe .bqpart .gp { width: auto; } .cafe .bqpart .gp i { background: #f0a33d; } .cafe .bqpart.ok .gp i { background: var(--ok); } .cafe .bqpart b { text-align: right; font-variant-numeric: tabular-nums; }
+.cafe .bqpart p { grid-column: 1 / -1; margin: 0; padding: 3px 8px; background: #fbe6e2; border-radius: 8px; font-size: 13px; line-height: 1.45; }
+.cafe .bqnew { font-size: 13px; font-weight: 800; background: #fff1d8; border-radius: 10px; padding: 6px 10px; text-align: center; }
+.cafe .fguide { z-index: 50; } .cafe .fgn { font-size: 13px; font-weight: 800; color: #7a5a44; }
+.cafe .fguide .ftabs button { background: #f0e2cd; } .cafe .fguide .ftabs .on { background: #d25f86; }
+.cafe .fent { background: #fff; border-radius: 12px; padding: 8px 12px; } .cafe .fent b { display: flex; align-items: center; gap: 8px; font-size: 14px; } .cafe .fent b small { font-size: 11px; font-weight: 700; color: #7a5a44; } .cafe .fent p { margin: 2px 0 0; font-size: 13px; line-height: 1.6; }
+.cafe .fent.shut { background: #f4ede4; } .cafe .fent.shut p { color: #a89a8a; } .cafe .dots { display: flex; gap: 3px; margin-left: auto; } .cafe .dots i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0003; }
+.cafe .foot .recbtn { padding-inline: 10px; font-size: 14px; }
+.cafe .sl span.fs { font-size: 9px; padding: 0 5px; line-height: 14px; }

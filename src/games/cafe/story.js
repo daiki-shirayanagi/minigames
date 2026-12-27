@@ -46,7 +46,8 @@ export const CHAPTERS = [
 const served = (shop, max) => ({ shop, max, label: `${kindOf(shop)}でお客さんを迎える`, unit: '人', n: (W) => cnt(W, shop, 'served') });
 const item = (shop, k, name, max) => ({ shop, max, label: `${name}を出す`, unit: '', n: (W) => (W.shops[shop]?.servedBy[k] || 0) - (W.base[shop]?.by[k] || 0) });
 const own = (shop, id, name) => ({ shop, max: 1, buy: id, label: name, unit: '', n: (W) => Math.min(1, W.shops[shop]?.own[id] || 0) });
-const love = (shop, max) => ({ shop, max, label: `${kindOf(shop)}で、ぴったりの品を渡す（♥3つ）`, unit: '人', n: (W) => cnt(W, shop, 'love') });
+const love = (shop, max, what = 'ぴったりの品を渡す（♥3つ）') => ({ shop, max, label: `${kindOf(shop)}で、${what}`, unit: '人', n: (W) => cnt(W, shop, 'love') });
+const FRESH = 'みずみずしい花を渡す';
 const days = (max, label) => ({ max, label, unit: '日', n: (W) => W.day - W.base.day + (W.phase === 'result' || W.phase === 'night' ? 1 : 0) });
 const kindOf = (id) => SHOP_OF[id].kind || SHOP_OF[id].name;
 const cnt = (W, shop, k) => (W.shops[shop]?.[k] || 0) - (W.base[shop]?.[k] || 0);
@@ -71,9 +72,9 @@ export const BEATS = [
   // 第3章
   { ch: 3, title: '日だまりの鉢植え', pay: 100000, payText: '花屋の鍵を受け取る', night: ['c3_open'], open: 'flower', dawn: ['c3_roof'] },
   { ch: 3, title: '話を聞いて束ねる', goal: [served('flower', 55)], night: ['c3_kaicho'] },
-  { ch: 3, title: 'ぴったりの花束', goal: [own('flower', 'carn', 'カーネーションを仕入れる'), love('flower', 45)], night: ['c3_clock'], open: 'clock', dawn: ['c3_clockroof'] },
+  { ch: 3, title: 'ぴったりの花束', goal: [own('flower', 'carn', 'カーネーションを仕入れる'), love('flower', 45, FRESH)], night: ['c3_clock'], open: 'clock', dawn: ['c3_clockroof'] },
   { ch: 3, title: '屋根の妖精を見張る', goal: [own('flower', 'lily', 'ユリを仕入れる'), served('flower', 110)], night: ['c3_plan', 'c3_watch'] },
-  { ch: 3, title: '5軒の店先', goal: [own('flower', 'wrap', 'ラッピング台を入れる'), own('flower', 'staff', 'ミドリにお届けを頼む'), love('flower', 90)], night: ['c3_end'], manage: 'flower', next: ['c4_rain'] },
+  { ch: 3, title: '5軒の店先', goal: [own('flower', 'wrap', 'ラッピング台を入れる'), own('flower', 'staff', 'ミドリにお届けを頼む'), love('flower', 90, FRESH)], night: ['c3_end'], manage: 'flower', next: ['c4_rain'] },
   // 第4章
   { ch: 4, title: '雨もりの通り', goal: [days(3, '雨の日も、店を開ける')], night: ['c4_bike'], open: 'bike', dawn: ['c4_bikeroof'] },
   { ch: 4, title: '閉まった洋食屋', pay: 200000, payText: '洋食屋を手伝う準備をする', night: ['c4_open'], open: 'grill', dawn: ['c4_roof'] },
@@ -106,9 +107,10 @@ export function sceneTitle(id) {
 }
 
 // ---------- 通りの効果 ----------
+const SEASON = { 1: '冬', 2: '春', 3: '春', 4: '夏', 5: '夏', 6: '冬', 7: '春' }; // 章の季節（花屋の特注で使える花が変わる）
 export function perkOf(W) {
   const L = W.lv, b = beatOf(W);
-  return { lv: L, flags: { ...W.flags }, prep: L >= 6 ? 60 : 30, flower: L >= 5, fast: L >= 7, refill: L >= 10, evening: L >= 11, price: L >= 12 ? 1.1 : 1, rush: b?.fair ? 1.5 : 1 };
+  return { lv: L, flags: { ...W.flags }, prep: L >= 6 ? 60 : 30, flower: L >= 5, fast: L >= 7, refill: L >= 10, evening: L >= 11, price: L >= 12 ? 1.1 : 1, season: SEASON[W.ch] || '春', rush: b?.fair ? 1.5 : 1 };
 }
 export const isOpen = (W, id) => STREET.findIndex((x) => x.id === id) < W.lv;
 export const canWork = (W, id) => { const f = beatOf(W)?.fair; return !!W.shops[id] && (!f || f === id); };
