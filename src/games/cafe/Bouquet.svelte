@@ -22,6 +22,8 @@
   let gift, late = []; // late: お金の音と表示は、点を見せるときに出す
   const fl = $derived(stock(S)), total = $derived(cost(items)), n = $derived(count(items));
   const chips = $derived(fl.filter((f) => FLOWERS[f].role === tab).flatMap((f) => FLOWERS[f].colors.map((c) => [f, c])));
+  // まだかなえていない希望（色か花）が、どの棚にあるか。棚の名前に印を付ける
+  const wishIn = $derived(Object.keys(ROLES).filter((r) => q.wish.some((w) => { const hit = ([f, c]) => (w.c ? c === w.c : f === w.f); return !w.no && !items.some(hit) && fl.some((f) => FLOWERS[f].role === r && FLOWERS[f].colors.some((c) => hit([f, c]))); })));
   // いまは使えない花も、理由を付けて並べる。まだ仕入れていないか、季節がちがう
   const shut = $derived(Object.keys(FLOWERS).filter((f) => FLOWERS[f].role === tab && !fl.includes(f)).map((f) => ({ f, own: have(S).includes(f), when: FLOWERS[f].season?.join('と') })));
   const whyShut = (x) => (x.own ? `${FLOWERS[x.f].name}を特注に使えるのは、${x.when}だけ` : `${FLOWERS[x.f].name}は、「お店を育てる」で仕入れると使える`);
@@ -99,7 +101,7 @@
       <button class="btn ghost" onclick={() => { decline(c); onclose(); }}>今日は受けない</button>
     {:else}
       <div class="bqview" class:small={step === 'result'} bind:this={box}><canvas bind:this={canvas}></canvas>
-        {#if !n}<p class="bqempty">下の棚から、花を選ぼう</p>{/if}
+        {#if !n}<p class="bqempty">下の4つの棚から、花を選ぼう</p>{/if}
         {#if step !== 'result'}<button class="btn bqbook" onclick={() => (book = true)}>📒 花図鑑</button>{/if}
         {#if step !== 'result' && has(S, 'note') && n}
           {#if peeked == null}<button class="btn bqpeek" onclick={peek}>いまの点を見る<small>1回だけ</small></button>{:else}<span class="bqpeek pk0">{peekAt === 'pick' ? '仕上げ前の点' : '見たときの点'} <b>{peeked}</b></span>{/if}
@@ -109,13 +111,13 @@
 
     {#if step === 'pick'}
       <div class="bqmoney"><span>{n}本</span><div class="gp"><i style="transform:scaleX({Math.min(1, total / q.budget)})"></i></div><b>{yen(total)}</b><small>のこり {yen(q.budget - total)}</small></div>
-      <div class="ftabs">{#each Object.entries(ROLES) as [k, t] (k)}<button class:on={tab === k} aria-pressed={tab === k} onclick={() => { tab = k; play('tap'); }}>{t}{#if roleN(k)}<em>{roleN(k)}</em>{/if}</button>{/each}</div>
+      <div class="ftabs">{#each Object.entries(ROLES) as [k, t] (k)}<button class:on={tab === k} aria-pressed={tab === k} onclick={() => { tab = k; play('tap'); }}>{t}{#if roleN(k)}<em>{roleN(k)}</em>{/if}{#if wishIn.includes(k)}<i>希望</i>{/if}</button>{/each}</div>
       <div class="fgrid">
         {#each chips as [f, col] (f + col)}
           {@const m = numOf(f, col)}
           <div class="fchip" class:on={m > 0}>
             <button class="fadd" data-f="{f}:{col}" aria-label="{FLOWERS[f].name}（{col}）を足す" onclick={() => add(f, col)}>
-              {#if ICONS[key(f, col)]}<img src={ICONS[key(f, col)]} width="52" height="52" alt="" draggable="false" />{:else}<span class="fph"></span>{/if}
+              {#if ICONS[key(f, col)]}<img src={ICONS[key(f, col)]} width="44" height="44" alt="" draggable="false" />{:else}<span class="fph"></span>{/if}
               <b>{FLOWERS[f].name}</b><small>{col === '緑' ? '' : col + '・'}{FLOWERS[f].price}円</small>
             </button>
             {#if m}<button class="fsub" aria-label="{FLOWERS[f].name}（{col}）を減らす" onclick={() => sub(f, col)}>−</button><em>{m}</em>{/if}
@@ -123,7 +125,7 @@
         {/each}
         {#each shut as x (x.f)}
           <div class="fchip shut"><button class="fadd" aria-label={whyShut(x)} onclick={() => { say(whyShut(x)); play('no'); }}>
-            {#if ICONS[key(x.f, FLOWERS[x.f].colors[0])]}<img src={ICONS[key(x.f, FLOWERS[x.f].colors[0])]} width="52" height="52" alt="" draggable="false" />{:else}<span class="fph"></span>{/if}
+            {#if ICONS[key(x.f, FLOWERS[x.f].colors[0])]}<img src={ICONS[key(x.f, FLOWERS[x.f].colors[0])]} width="44" height="44" alt="" draggable="false" />{:else}<span class="fph"></span>{/if}
             <b>{FLOWERS[x.f].name}</b><small>{x.own ? `${x.when}だけ` : '🔒 仕入れ前'}</small>
           </button></div>
         {/each}
