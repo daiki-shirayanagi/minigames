@@ -229,6 +229,7 @@ export function createStreet(canvas) {
 
   // ---------- 毎フレーム ----------
   const camP = new THREE.Vector3(0, 1.9, 7), camT = new THREE.Vector3(0, 1.9, 0), wantP = new THREE.Vector3(), wantT = new THREE.Vector3();
+  let cuts = 0, view = 'off'; // 場面の切りかえの数 / いまのカメラ
   let first = true, aspect = 1;
   const amb = { hemi: 1, sun: 1, beam: 1, lamp: 0 }, sky = new THREE.Color(0xbfe0f5), tmp = new THREE.Color();
   // V: { open: Set, roof: Set, frost, tod, rain, fest, focus, ladder, me, wide }
@@ -283,7 +284,9 @@ export function createStreet(canvas) {
     else { const s = sideOf(i), z = zOf(i); wantP.set(-s * 1.75 + sway, 2.05, z + 4.7); wantT.set(s * 1.55, 1.7, z - 0.1); }
     if (stroll.on) { const [a, b] = stroll.camera(); wantP.copy(a); wantT.copy(b); }
     gate.visible = stroll.on;
-    const ck = first ? 1 : 1 - Math.exp(-dt * (stroll.on ? 4.5 : 2.6)); camP.lerp(wantP, ck); camT.lerp(wantT, ck); cam.position.copy(camP); cam.lookAt(camT); stroll.hide();
+    // 徘徊モードのカメラは、遅れずに付いていく。入る・出る・話す所は、カメラを流さずに切りかえる
+    const now = !stroll.on ? 'off' : stroll.chat || 'walk', jump = now !== view; if (jump) { view = now; cuts++; }
+    const ck = first || jump || stroll.on ? 1 : 1 - Math.exp(-dt * 2.6); camP.lerp(wantP, ck); camT.lerp(wantT, ck); cam.position.copy(camP); cam.lookAt(camT); stroll.hide();
     ladder.visible = !!V.ladder; if (i >= 0) ladder.position.set(sideOf(i) * 1.3, 0, zOf(i) - 0.5);
     first = false;
   }
@@ -306,5 +309,5 @@ export function createStreet(canvas) {
     return { x: o.x + d.x * 8, z: o.z + d.z * 8 };
   }
   function resize(w, h, dy = 0) { W = w; H = h; aspect = w / h; renderer.setSize(w, h, false); cam.aspect = aspect; cam.fov = aspect < 0.8 ? 64 : 50; cam.clearViewOffset(); if (dy) cam.setViewOffset(w, h, 0, dy, w, h); cam.updateProjectionMatrix(); }
-  return { sync, hit, stroll, caller: () => stroll.caller(W, H), resize, render: () => renderer.render(scene, cam), info: () => renderer.info.render, destroy: () => { renderer.dispose(); renderer.forceContextLoss?.(); } };
+  return { sync, hit, stroll, caller: () => stroll.caller(W, H), cuts: () => cuts, resize, render: () => renderer.render(scene, cam), info: () => renderer.info.render, destroy: () => { renderer.dispose(); renderer.forceContextLoss?.(); } };
 }

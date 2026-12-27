@@ -197,7 +197,7 @@
       </div>
     </div>
   {:else if stroll && street}
-    <Stroll {W} sc={street} play={audio.play} onend={walkOut} onwork={work} />
+    <Stroll {W} sc={street} play={audio.play} {say} onend={walkOut} onwork={work} />
   {:else if W.phase === 'morning'}
     <div class="col morning">
       <div class="top">

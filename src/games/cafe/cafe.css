@@ -296,3 +296,5 @@
 .cafe .shint { width: max-content; max-width: calc(100% - 20px); margin: 0; background: #2b1a10d8; color: #fff3dc; border-radius: 14px; padding: 9px 16px; font-size: 13px; font-weight: 700; text-align: center; }
 .cafe .shint span { display: inline-block; }
 .cafe .morning .walkin { align-self: center; background: #2b1a10c0; color: #fff3dc; border-radius: 999px; padding: 6px 14px; margin: 0; font-size: 12px; font-weight: 800; pointer-events: none; }
+.cafe .veil { position: absolute; inset: 0; background: #2a170c; pointer-events: none; opacity: 0; animation: cf-veil .4s ease-out; }
+@keyframes cf-veil { from { opacity: 1; } }
