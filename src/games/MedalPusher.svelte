@@ -13,12 +13,16 @@
   import { setLastMachine } from './medal/save.js';
   import CoinShop from './medal/CoinShop.svelte';
   import Guide from './medal/Guide.svelte';
+  import PrizeShop from './medal/prize/PrizeShop.svelte';
+  import PrizeHome from './medal/prize/PrizeHome.svelte';
   import { ITEMS, EARN_YEN } from './medal/shop.js';
 
   let { game } = $props();
 
   let canvas = $state(), wrap = $state();
   let machine = $state.raw(null);      // 遊んでいる台。null なら台えらび
+  let room = $state('');               // 台えらびから開いた部屋（shop: 景品交換所 / home: 家の棚）
+  let fresh = $state(null);            // 交換したばかりで、棚に飾る景品
   let api = null;
   let loading = $state(true);
   let error = $state('');
@@ -123,6 +127,11 @@
 <svelte:window {onkeydown} {onkeyup} />
 
 <div class="game" class:choosing={!machine} class:shopping={shop} style="--accent:{game.color}">
+  {#if room === 'shop'}
+    <PrizeShop onback={() => (room = '')} ongo={(id = null) => { fresh = id; room = 'home'; }} />
+  {:else if room === 'home'}
+    <PrizeHome {fresh} onback={() => (room = '')} ongo={() => (room = 'shop')} />
+  {:else}
   <div class="topbar">
     <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
     <ShareButton {game} />
@@ -136,7 +145,7 @@
   </div>
 
   {#if !machine}
-    <MachineSelect onplay={play} />
+    <MachineSelect onplay={play} onroom={(r) => { fresh = null; room = r; }} />
   {:else}
 
   <div class="board">
@@ -235,6 +244,7 @@
   <dialog class="map-page" bind:this={mapDialog} aria-label="すごろくの全体マップ" onclose={readEnd} onclick={(e) => e.target === mapDialog && mapDialog.close()}>
     {#if mapOpen}<RoadMap {chapter} {pos} {tours} close={() => mapDialog.close()} />{/if}
   </dialog>
+  {/if}
   {/if}
 </div>
 

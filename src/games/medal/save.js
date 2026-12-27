@@ -2,6 +2,7 @@
 //   medal-wallet          全台共通: { credits, stake }。知らない項目は残す
 //   medal-machine-<id>    台ごと: JP、カギ、すごろく、払い残し、盤面
 //   medal-machine         前回遊んだ台
+//   medal-prizes          景品と家の棚（prize/prizes.js）
 //   medal-progress        1台だけだった頃のデータ。最初の1回だけ、共通の分と1台目に分けて引き継ぐ
 import { MACHINES, machineOf } from './machines.js';
 
@@ -28,6 +29,8 @@ export function loadCredits() {
   return int(w?.credits, START_CREDITS) + int(w?.stake, 0, 1000);
 }
 export const saveCredits = (credits, stake) => set(WALLET, { ...get(WALLET), credits, stake });
+// 台を開いていない時に、保有メダルから n 枚を払う。台が動いている間は engine.js が枚数を持っているので使わない
+export const spendCredits = (n) => saveCredits(Math.max(0, loadCredits() - n), 0);
 
 export function loadMachine(id) { migrate(); return get(keyOf(id)); }
 export const saveMachine = (id, data) => set(keyOf(id), data);
