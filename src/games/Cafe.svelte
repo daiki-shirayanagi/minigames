@@ -93,7 +93,7 @@
     St.endWork(W); save();
   }
   function closeDay() { audio.play('tap'); growOn = null; St.toNight(W); step(); save(); }
-  function pay() { if (St.payGoal(W)) { audio.play('buy'); step(); save(); } }
+  function pay() { if (St.payGoal(W)) { audio.play('buy'); pickSel(); step(); save(); } }
   function doBuy(it) {
     audio.unlock();
     const id = growOn, T = W.shops[id];
@@ -104,7 +104,7 @@
     save();
     const look = id === 'cafe' ? STAFF_LOOK[it.id] : it.look ? CAST[it.look].look : null;
     if (W.phase === 'open' && id === 'cafe' && it.cat === 'メニュー') growOn = null; // 新メニューは、営業にもどるときに作り方を開く
-    else if (it.how || (id !== 'cafe' && (it.cat === 'メニュー' || look))) news = { ...it, look, how: it.how || [it.desc] };
+    else if (it.how || look || (id !== 'cafe' && it.cat === 'メニュー')) news = { ...it, look, how: it.how || [it.desc] };
     else say(`${it.icon} ${St.grow(id).name(it, it.lv + 1)} を入れた！`);
   }
   const nowGoal = $derived(St.goalLine(W, null, null));

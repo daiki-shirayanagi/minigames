@@ -2,6 +2,7 @@
   // カフェの1日: 豆を挽いて一杯ずつ淹れる店（engine.js）。物語の最後の日（finale）もここで
   import { onMount, untrack } from 'svelte';
   import * as G from './engine.js';
+  import { tidyBubbles } from './bubbles.js';
   import Cup from './Cup.svelte';
   import Bar from './Bar.svelte';
   import PracticeBar from './PracticeBar.svelte';
@@ -160,6 +161,7 @@
     S.dragKettle = drags.some((d) => d.src === 'kettle');
     if (G.isSrv(src)) G.srvOf(S, src).cupT = 0;
     lastAct = now;
+    if (e.type === 'pointercancel') return; // 通知などで指が途切れたときは、何もしない
     if (!moved) {
       // カップ・グラスはタップするだけで、受け渡し台の空いている所へ順に置ける
       if (src === 'cups' || src === 'glasses' || src === 'ice') {
@@ -178,6 +180,8 @@
     if (over && G.isHold(src, over)) { const c = G.check(S, src, over); if (!c.ok && c.msg) { say(c.msg); audio.play('no'); } return; }
     if (!over || (dumped && over === 'trash') || (laid && over.startsWith('slot:'))) return;
     const r = G.drop(S, src, over, emit);
+    // マシンのカップを取ると、右のカップの番号がつまる。もう片方の指が持っている物も合わせる
+    if (r.ok && G.outIdx(src) >= 0) for (const d of drags) if (G.outIdx(d.src) > G.outIdx(src)) d.src = G.outSrc(G.outIdx(d.src) - 1);
     if (!r.ok && r.msg) { say(r.msg); audio.play('no'); }
   }
   function idleTip(src) {
@@ -189,6 +193,8 @@
       pitcher: 'ミルクをスチームノズルへドラッグして泡立てよう', pitcher2: 'ミルクをスチームノズルへドラッグして泡立てよう',
       case: 'オーブンでケーキを焼こう',
       dripper: 'ドリップ中は動かせないよ',
+      bread: S.st.basket.bread ? '' : 'つぎのパンが届くのを待とう', veg: S.st.basket.veg ? '' : 'つぎの野菜が届くのを待とう',
+      toaster: S.st.toaster.n ? '' : S.st.toaster.busy ? '焼いているところ' : 'パンをトースターへ入れると焼ける',
     }[src] || (G.isSrv(src) ? (G.srvAt(S, src) ? 'いま抽出中' : '空っぽだよ') : '') || `${G.LABEL[src] || 'カップ'}をドラッグして運ぼう`;
     say(msg);
   }
@@ -324,6 +330,7 @@
     scene = sc;
     return () => { ro.disconnect(); sc.destroy(); scene = null; };
   });
+  $effect(() => { frame; if (stageEl) tidyBubbles(stageEl); }); // 位置が決まったあと、描かれる前にずらす
 </script>
 
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
@@ -335,7 +342,7 @@
 <div class="shop" bind:this={root} class:dragging={drags.length > 0}>
   <div class="col">
     {#if S.practice}<PracticeBar {S} {ui} {text} />{:else}<Bar {S} {day} {goal} {ui} time={G.clockText(S)} p={G.dayProgress(S)}>
-      {#if G.peakOf(S)}{@const pk = G.peakOf(S)}<span class="pk" title="{pk.name}のピーク: {G.ITEM_NAME[pk.k]}が人気"><Cup k={pk.k} size={18} chip />人気</span>{/if}
+      {#if G.peakOf(S)}{@const pk = G.peakOf(S)}<span class="pk" title="{pk.name}のピーク: {G.ITEM_NAME[pk.k]}が人気"><Cup k={pk.k} size={18} chip /><small>人気</small></span>{/if}
     </Bar>{/if}
     <!-- お店（3D） -->
     <div class="stage" bind:this={stageEl} role="application" aria-label="カウンター" onpointerdown={stageDown}>
@@ -348,7 +355,7 @@
             {#if p && !c.leave}
               <div class="bub" class:big={c.big} class:can={can('cust:' + c.id)} class:over={isOver('cust:' + c.id)} style="left:{p.x}px;top:{S.practice ? Math.max(p.y, 66) : p.y}px">
                 {#if c.big}<b class="bigt">たくさん</b>{/if}
-                <div class="ois" class:many={c.order.length > 3}>
+                <div class="ois" class:many={c.order.length > 3} class:tall={c.order.length === 3 && G.seats(S) > 3}>
                   {#each orderView(c) as o}
                     <span class="oi {o.s}" role="button" tabindex="-1" onpointerdown={(e) => e.stopPropagation()} onclick={() => openBook(o.k)}><Cup k={o.k} size={c.order.length > 3 ? 24 : 34} chip />{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>
                   {/each}
