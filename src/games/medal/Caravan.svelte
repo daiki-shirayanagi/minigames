@@ -84,7 +84,7 @@
     {/if}
   </div>
   <footer>
-    {#if phase === 'game'}<strong>{game.name}{#if game.coin}<em>メダルを使う</em>{/if}</strong><p>{game.rule}</p>
+    {#if phase === 'game'}<strong>{game.name}</strong><p>{game.rule}</p>
     {:else}<p class="say" aria-live="polite">{text}</p>
       {#if phase === 'event'}<strong>▶ {game.name}</strong>{/if}
     {/if}
@@ -101,7 +101,6 @@
   @keyframes open { from { transform: translateX(-50%) scaleY(.05); opacity: 0; } }
   .tap { cursor: pointer; }
   header { padding: 3px 12px; background: linear-gradient(90deg, #a8125f, #4d1033); font-weight: 800; font-size: var(--fs-sm); color: #ffe9a3; }
-  em { display: inline-block; white-space: nowrap; margin-left: 8px; padding: 1px 8px; border-radius: 9px; background: #00c45a; color: #04240f; font-style: normal; font-size: 11px; font-weight: 900; }
   .view { position: relative; flex: 0 1 auto; min-height: 0; aspect-ratio: 360 / 200; overflow: hidden; }
   .tall { aspect-ratio: 360 / 236; } /* らくだ4頭が入る高さ */
   .dim { position: absolute; inset: 0; filter: brightness(.38); }
