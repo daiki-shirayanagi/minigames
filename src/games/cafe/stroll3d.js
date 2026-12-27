@@ -1,23 +1,25 @@
-// 徘徊モード: 店長が通りを歩く。上下のスワイプ（ホイール・矢印キー）で前後に歩き、左右のスワイプで向きを変える。
-// 酔わないように、カメラは指の動きにだけ合わせて動かす（勝手に回さない・ゆらさない）。大きく移る所は street3d.js で場面を切りかえる
+// 徘徊モード: 店長が通りを歩く。操作は極寒キャンプと同じ、画面のどこでも出る仮想スティック（少し倒せば全速、離せば止まる）。
+// 酔わないように、カメラは向きを変えず、少し高い所から付いていくだけ。ふり向きや会話は street3d.js で場面を切りかえる
 // 角度 h は、(sin h, cos h) の向き。通りの奥（-z）は h = π
 import { THREE, setMood } from './scene3d.js';
 import { CAST } from './people.js';
 
-const SPEED = 2.1, FAST = 4, SIDE = 1.95, BACK = 3.1, EYE = 2.05, REACH = 3.2; // 歩く速さ（キー・スワイプの上限） / 歩ける横幅 / カメラまでの距離と高さ / 話せる近さ
+const SPEED = 2.8, SIDE = 1.95, BACK = 4.4, EYE = 2.6, REACH = 3.2; // 歩く速さ / 歩ける横幅 / カメラまでの距離と高さ / 話せる近さ
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // a から b への、近いほうの回り方
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function createStroll({ cam, stand, near, far, shopAt }) { // near / far: 歩ける z の端、shopAt(id): { x, z, s }
   const p = { x: 0, z: 0, h: Math.PI }, wantP = new THREE.Vector3(), wantT = new THREE.Vector3(), v = new THREE.Vector3();
-  let me = null, on = false, yaw = Math.PI, rest = 0, camX = 0, chat = null, told = null, side = 0, mouth = 0, myMood = 'ok', walk = 0, folk = [], t = 0;
-  const keys = { turn: 0, go: 0 }, cb = { meet: null, shop: null, far: null };
+  let me = null, on = false, yaw = Math.PI, camX = 0, camZ = 0, chat = null, told = null, side = 0, mouth = 0, myMood = 'ok', walk = 0, folk = [], t = 0;
+  const joy = { x: 0, y: 0 }, keys = { x: 0, y: 0 }, cb = { meet: null, shop: null, far: null };
   const find = (id) => folk.find((f) => f.id === id);
 
-  function begin(id) {
-    const s = id && shopAt(id);
-    p.x = camX = 0; p.z = s ? clamp(s.z + 1.3, far, near) : near; p.h = yaw = Math.PI;
-    rest = 0; chat = null; keys.turn = keys.go = 0; on = true;
+  const still = () => { joy.x = joy.y = keys.x = keys.y = 0; };
+  // id: 目の前の店 / from: { z, back } 見渡していた所から入るときの、カメラの z と、入口のほうを向いているか
+  function begin(id, from) {
+    const s = id && shopAt(id); yaw = from?.back ? 0 : Math.PI;
+    p.x = camX = 0; p.z = camZ = clamp(from ? from.z + Math.cos(yaw) * BACK : s ? s.z + 1.3 : near, far, near); p.h = yaw;
+    chat = null; still(); on = true;
     me ||= stand({ ...CAST.me.look, plain: true });
   }
   function end() { on = false; chat = null; if (me) me.g.visible = false; }
@@ -27,36 +29,31 @@ export function createStroll({ cam, stand, near, far, shopAt }) { // near / far:
     const f = hit.who && find(hit.who);
     if (f) { if (Math.hypot(f.o.g.position.x - p.x, f.o.g.position.z - p.z) < REACH) cb.meet?.(f.id); else cb.far?.(); } else if (hit.shop) cb.shop?.(hit.shop);
   }
-  const look = (rad) => { if (!chat) yaw += rad; };
-  const walkBy = (m) => { if (!chat) rest = clamp(rest + m, -2.5, 2.5); }; // 向いているほうへ m だけ歩く（マイナスは手前へ）
-  const halt = () => { rest = 0; };
+  const setJoy = (x, y) => { joy.x = x; joy.y = y; }; // 画面の右が +x、下が +y。長さは 0〜1
+  const flip = () => { if (!chat) { yaw = yaw ? 0 : Math.PI; still(); } }; // うしろを向く
   function talk(id) { // 話しはじめ・おわり（null）。相手のそばに立つ
     if (chat) told = chat;
-    chat = id; rest = 0; side = 0;
+    chat = id; still(); side = 0;
     const f = id && find(id); if (!f) return;
     const q = f.o.g.position, dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz) || 0.01;
-    p.x = camX = clamp(q.x + (dx / d) * 1.05, -SIDE, SIDE); p.z = clamp(q.z + (dz / d) * 1.05, far, near); p.h = Math.atan2(-dx, -dz);
+    p.x = clamp(q.x + (dx / d) * 1.05, -SIDE, SIDE); p.z = clamp(q.z + (dz / d) * 1.05, far, near); p.h = Math.atan2(-dx, -dz); camX = p.x; camZ = p.z;
   }
 
   function step(dt, list, time) { // 店長を動かす。list: 通りにいる人 [{ id, o: { P, g } }]
     folk = list; t = time; if (!on) return;
-    let go = 0; // このコマで歩く長さ
-    if (!chat) {
-      if (keys.turn || keys.go) { yaw -= keys.turn * dt * 1.6; if (keys.go) rest = 0; }
-      if (keys.go) go = keys.go * SPEED * dt; else { go = clamp(rest * (1 - Math.exp(-dt * 12)), -FAST * dt, FAST * dt); rest -= go; if (Math.abs(rest) < 0.004) rest = 0; }
-    }
-    const moving = Math.abs(go) > 0.08 * dt;
+    let jx = joy.x + keys.x, jy = joy.y + keys.y; const jl = Math.hypot(jx, jy), moving = !chat && jl > 0.1;
     if (moving) {
-      const k = Math.sign(go), mx = Math.sin(yaw) * k, mz = Math.cos(yaw) * k, len = Math.abs(go);
+      if (jl > 1) { jx /= jl; jy /= jl; }
+      const fz = Math.cos(yaw), mx = -fz * jx, mz = -fz * jy, len = SPEED * dt * Math.min(1, jl); // カメラの向きは奥か入口の2つだけ
       p.x += mx * len; p.z += mz * len;
       for (const f of folk) { // 人にはぶつからず、よけて通る
         const q = f.o.g.position, dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz) || 0.01;
         if (d < 0.5) { const w = Math.min((0.5 - d) / d, len * 1.5 / d), dir = mz * dx - mx * dz < 0 ? -1 : 1; p.x += (dx - dz * dir) * w; p.z += (dz + dx * dir) * w; }
       }
       p.x = clamp(p.x, -SIDE, SIDE); p.z = clamp(p.z, far, near);
-      p.h += turn(p.h, Math.atan2(mx, mz)) * (1 - Math.exp(-dt * 10)); walk += len * 4.3;
+      p.h += turn(p.h, Math.atan2(mx, mz)) * (1 - Math.exp(-dt * 14)); walk += len * 4.3;
     }
-    camX += (p.x - camX) * (1 - Math.exp(-dt * 2.5)); // 人をよけた横の動きは、カメラにはゆっくり伝える
+    const ck = 1 - Math.exp(-dt * 6); camX += (p.x - camX) * ck; camZ += (p.z - camZ) * ck;
     me.g.position.set(p.x, moving ? Math.abs(Math.sin(walk)) * 0.04 : 0, p.z); me.g.rotation.y = p.h;
     me.P.step = moving ? walk : null; setMood(me.P, chat ? myMood : 'ok', t, 3);
     if (chat && mouth < 0) me.P.mouth.scale.y *= 1 + 0.9 * Math.sin(t * 17);
@@ -72,8 +69,8 @@ export function createStroll({ cam, stand, near, far, shopAt }) { // near / far:
       side ||= gap(1) - gap(-1) + (Math.abs(p.x - uz) - Math.abs(p.x + uz)) * 0.05 >= 0 ? 1 : -1; at(side); // 差がなければ、通りのまん中のほう。話のあいだは変えない
       wantT.set(q.x - ux * 0.2, 0.92, q.z - uz * 0.2);
     } else {
-      const sx = Math.sin(yaw), sz = Math.cos(yaw);
-      wantP.set(clamp(camX - sx * BACK, -2.15, 2.15), EYE, p.z - sz * BACK); wantT.set(camX + sx * 1.6, 1.15, p.z + sz * 1.6);
+      const f = Math.cos(yaw), x = camX * 0.75; // 横は少しだけ付いていく
+      wantP.set(x, EYE, camZ - f * BACK); wantT.set(x, 0.85, camZ + f * 0.7);
     }
     return [wantP, wantT];
   }
@@ -100,11 +97,11 @@ export function createStroll({ cam, stand, near, far, shopAt }) { // near / far:
   // 話している相手の口を動かす（表情を決めたあとに呼ぶ）
   function lips() { const P = chat && mouth > 0 && find(chat)?.o.P; if (P) P.mouth.scale.y *= 1 + 0.9 * Math.sin(t * 17); }
   const api = {
-    p, keys, cb, lips, mood: 'happy', begin, end, tap, look, walkBy, halt, talk, step, camera, hide, caller,
+    p, keys, cb, lips, mood: 'happy', begin, end, tap, setJoy, flip, talk, step, camera, hide, caller,
     // 会話の1行: 店長のことばか、表情、いま文字が出ている途中か
     say(isMe, mood, talking) { mouth = talking ? (isMe ? -1 : 1) : 0; if (isMe) myMood = mood; else { api.mood = mood; myMood = 'ok'; } },
     holds: (id) => on && chat === id, // 話しているあいだ、待っている人
-    get on() { return on; }, get chat() { return chat; },
+    get on() { return on; }, get chat() { return chat; }, get back() { return !yaw; },
   };
   return api;
 }
