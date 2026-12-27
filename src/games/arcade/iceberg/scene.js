@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { canvasTex, coinFace, starTile, star } from '../../medal/theme.js';
+import { canvasTex, star } from '../../medal/theme.js';
+import { createVendor } from '../vendor.js';
 import { SHAPES, BALL } from './table.js';
 
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a);
@@ -377,25 +378,12 @@ export function createScene(canvas, G) {
   }
   const render = () => renderer.render(scene, camera);
 
-  // コイン購入の演出は、メダルプッシャーの販売機をそのまま使う。初めて買う時にだけ読み込む
-  async function makeShop({ audio, onPhase, onArrive }) {
-    const [{ createShop }, { loadPhysics }, { C }] = await Promise.all([import('../../medal/shop3d.js'), import('../../medal/rapier.js'), import('../../medal/physics.js')]);
-    const RAPIER = await loadPhysics();
-    const std = (o) => new THREE.MeshStandardMaterial(o);
-    const M = {
-      gold: std({ color: '#f0be4a', metalness: 0.9, roughness: 0.28 }), face: std({ map: coinFace(false), bumpMap: coinFace(true), bumpScale: 1.4, metalness: 0.85, roughness: 0.3 }),
-      trim: std({ color: '#d8f2ff', metalness: 0.9, roughness: 0.2 }), dark: std({ color: '#0c0a24', roughness: 0.8 }),
-      ruby: std({ color: '#ff5fae', metalness: 0.4, roughness: 0.15, emissive: '#7a0a44' }), turquoise: std({ color: '#5fd8ff', metalness: 0.45, roughness: 0.25, emissive: '#04344f' }),
-      carpet: std({ map: starTile({ bg: '#0b5a8a', fill: '#1f8fc4', inner: '#0a3d6c', line: '#cfefff' }), roughness: 0.85 }),
-      lattice: std({ map: starTile({ bg: '#0c2a5a', fill: '#17498c', inner: '#0c2a5a', line: '#9fdcff', lw: 9 }), metalness: 0.3, roughness: 0.45, envMapIntensity: 0.5 }),
-    };
-    shop = createShop({
-      RAPIER, renderer, M, coinGeo: new THREE.CylinderGeometry(C.coinR, C.coinR, C.coinHH * 2, 32, 1), environment: scene.environment, burst, audio, onPhase, onArrive,
-      main: { scene, camera, target, pose, render },
-    });
-    shop.resize(vw, vh);
-    return shop;
-  }
+  // 氷の色の販売機
+  const makeShop = async (o) => (shop = await createVendor({
+    ...o, renderer, scene, camera, target, pose, render, burst,
+    colors: { trim: '#d8f2ff', ruby: '#ff5fae', dome: '#5fd8ff', carpet: ['#0b5a8a', '#1f8fc4', '#0a3d6c', '#cfefff'], wall: ['#0c2a5a', '#17498c', '#9fdcff'] },
+    size: [vw, vh],
+  }));
 
   return {
     on, update, render, resize, makeShop, burst,
