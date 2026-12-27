@@ -17,13 +17,14 @@
   let pop = $state.raw(null), popKey = $state(0);   // 出た枚数
   let reel = $state.raw(null);                      // 小さな抽選 { kind, text, done }
   let banner = $state.raw(null);
-  let popT, reelT, bannerT;
+  let up = $state.raw(null), upKey = $state(0);    // UP の大きな文字
+  let popT, reelT, bannerT, upT;
   const NAMES = { yellow: 'きいろトーチ', green: 'みどりトーチ' };
   const face = (kind, v) => (kind === 'q' ? `×${v}` : kind === 'gem' ? (v ? `💎${v}個` : 'はずれ') : v ? NAMES[v] : 'はずれ');
 
   const EVENT = {
     stage({ stage, balls, won }) {
-      if (stage === 't1') say = 'UPに入れば、上の段へ！';
+      if (stage === 't1') say = 'ゆらゆら… UPのゲートに入れば上の段へ！';
       else if (stage === 't2') say = 'HOLDでボールをためて、UPをねらおう';
       else if (stage === 't3') say = balls > 1 ? `${balls}球で頂上に挑戦！ ★に入ればオーロララッシュ` : '頂上に挑戦！ ★に入ればオーロララッシュ';
       else if (stage === 'back') say = 'もどり抽選。HOLDに入ったボールは、また残る';
@@ -33,9 +34,13 @@
     fall({ hole, back, id }) {
       if (back) return;
       if (hole.t === 'up') say = id === 't1' ? 'UP！ 2段目へ' : 'UP！ 頂上へ！';
-      if (hole.t === 'out') say = 'OUT…';
+      if (hole.t === 'torch') say = 'OUT… でも、トーチチャンス！';
+      if (hole.t === 'gem') say = 'ダイヤチャンス！';
     },
-    climb({ balls }) { show(`${balls}球チャレンジ`, balls > 1 ? 'HOLDのボールも一緒に登る' : '', 1700); },
+    climb({ from, balls }) {
+      upKey++; up = { text: from === 't1' ? 'UP!!' : 'UP!!!', sub: from === 't1' ? 'オーロラロードで2段目へ' : balls > 1 ? `オーロラクジラと${balls}球で頂上へ` : 'オーロラクジラと頂上へ' };
+      clearTimeout(upT); upT = setTimeout(() => (up = null), 1900);
+    },
     win({ n, kind, double }) { pop = { n, note: kind === 'gems' ? `ダイヤボーナス${double ? ' 2倍' : ''}` : '' }; popKey++; clearTimeout(popT); popT = setTimeout(() => (pop = null), 1400); },
     lottery({ kind, value, table, sec }) {
       clearInterval(reelT);
@@ -69,11 +74,11 @@
       ro.observe(wrap);
       if (new URLSearchParams(location.search).has('debug')) window.__iceberg = api;
     }).catch((e) => { console.error(e); error = String(e?.message || e); });
-    return () => { dead = true; ro?.disconnect(); api?.dispose(); clearTimeout(popT); clearInterval(reelT); clearTimeout(reelT); clearTimeout(bannerT); clearTimeout(rep); };
+    return () => { dead = true; ro?.disconnect(); api?.dispose(); clearTimeout(popT); clearInterval(reelT); clearTimeout(reelT); clearTimeout(bannerT); clearTimeout(upT); clearTimeout(rep); };
   });
 
-  // 押し続けると、続けて発射する
-  function press(e) { e.preventDefault(); holding = true; api?.fire(bet); e.currentTarget.setPointerCapture?.(e.pointerId); }
+  // 押し続けると、続けて発射する。UP の演出中に押すと早送り
+  function press(e) { e.preventDefault(); holding = true; api?.hurry(); api?.fire(bet); e.currentTarget.setPointerCapture?.(e.pointerId); }
   function release() { holding = false; }
   // BET は押し続けると早く変わる
   let rep;
@@ -84,7 +89,7 @@
 
   function onkeydown(e) {
     if (guide?.open || shop || e.target.closest?.('button:not(.fire), a')) return;
-    if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) { holding = true; api?.fire(bet); } }
+    if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) { holding = true; api?.hurry(); api?.fire(bet); } }
   }
   function onkeyup(e) { if (e.code === 'Space' || e.key === 'Enter') release(); }
   const broke = $derived(api && s.medals === 0 && !s.stage && !shop);
@@ -125,6 +130,7 @@
     {/if}
     {#if reel}<div class="reel {reel.kind}" class:done={reel.done} class:miss={reel.miss}>{reel.text}</div>{/if}
     {#if pop}{#key popKey}<div class="pop"><strong>+{pop.n.toLocaleString()}</strong>{#if pop.note}<span>{pop.note}</span>{/if}</div>{/key}{/if}
+    {#if up}{#key upKey}<div class="upshow"><strong>{up.text}</strong><span>{up.sub}</span></div>{/key}{/if}
     {#if banner}<div class="banner"><strong>{banner.title}</strong>{#if banner.sub}<span>{banner.sub}</span>{/if}</div>{/if}
     {#if broke}
       <div class="cover">
@@ -146,23 +152,23 @@
       <span>BET<b>{bet}</b></span>
       <button aria-label="BETを増やす" disabled={!!shop} onpointerdown={() => step(1)} onpointerup={stepEnd} onpointerleave={stepEnd} onpointercancel={stepEnd} onkeydown={stepKey(1)}>＋</button>
     </div>
-    <button class="btn fire" class:busy={s.stage} disabled={!api || !!shop || s.medals < 1} onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release} oncontextmenu={(e) => e.preventDefault()}>発射</button>
+    <button class="btn fire" class:busy={s.stage && !s.climbing} disabled={!api || !!shop || s.medals < 1} onpointerdown={press} onpointerup={release} onpointercancel={release} onlostpointercapture={release} oncontextmenu={(e) => e.preventDefault()}>{s.climbing ? '早送り' : '発射'}</button>
   </div>
 
   <dialog bind:this={guide} aria-labelledby="ice-guide" onclick={(e) => e.target === guide && guide.close()}>
     <h2 id="ice-guide">遊び方</h2>
     <div class="text">
-      <p>メダルを賭けてボールを打ち、3段の氷山を登らせるゲーム。どの穴に入るかは、ボールの転がり方しだい。</p>
-      <h3>1段目：UPをねらう</h3>
-      <p><b class="up">UP</b>に入れば2段目へ。💎はダイヤ、🔥はトーチの抽選。</p>
-      <h3>2段目：ボールをためる</h3>
-      <p>×の数字だけ、BETしたメダルがもらえる。<b class="ho">HOLD</b>に入ったボールは、その場に残る。<b class="up">UP</b>に入ると、残っているボールも一緒に頂上へ（最大{BALLS}球）。</p>
+      <p>メダルを賭けてボールを打ち、3段の氷山を登らせるゲーム。どこに入るかは、ボールの転がり方しだい。</p>
+      <h3>1段目：回るゲート</h3>
+      <p>ボールは手前のレールをゆらゆらして、遅くなると回っているゲートに入る。銀色の<b class="up">UP</b>なら2段目へ。打つタイミングで、入りやすさが変わる。<br />OUTでも、🔥はトーチ、💎はダイヤの抽選がある。</p>
+      <h3>2段目：ゆれる流氷</h3>
+      <p>流氷が左右に傾き、まん中の溝が閉じると、手前か奥の穴に入る。×の数字だけ、BETしたメダルがもらえる。<b class="ho">HOLD</b>に入ったボールは、その場に残る。<b class="up">UP</b>に入ると、残っているボールも一緒に頂上へ（最大{BALLS}球）。</p>
       <h3>3段目：★で大当たり</h3>
       <p><b class="ru">★</b>に入ると「オーロララッシュ」。ENDに入るまで何度でももらえて、{RUSH_DOUBLE}連目からは配当が2倍。最高{RUSH_MAX}連。</p>
       <p>頂上に登ったボールは、最後に2段目へもどる。HOLDに入れば、また次に使える。</p>
       <h3>トーチとダイヤ</h3>
       <p>きいろ{TORCHES}本：次の3段目は、必ず×3以上。<br />みどり{TORCHES}本：次のダイヤボーナスが2倍。<br />ダイヤ{GEMS}個：集めた時の平均BETの{GEM_PAY}倍がもらえる。</p>
-      <p class="note">※「発射」を押し続けると、続けて打てる<br />※HOLDのボールは、打った時のBETを覚えている<br />※メダルとお金は、ゲームセンターのどの台でも共通。途中でやめても、HOLD、トーチ、ダイヤは残る</p>
+      <p class="note">※「発射」を押し続けると、続けて打てる<br />※UPの演出中に「早送り」を押すと、すぐ次へ進む<br />※HOLDのボールは、打った時のBETを覚えている<br />※メダルとお金は、ゲームセンターのどの台でも共通。途中でやめても、HOLD、トーチ、ダイヤは残る</p>
     </div>
     <button class="btn" onclick={() => guide.close()}>閉じる</button>
   </dialog>
@@ -198,6 +204,11 @@
   .pop strong { font-size: min(4rem, 15cqw); line-height: 1; font-weight: 900; color: #ffe14a; -webkit-text-stroke: 6px #5a2500; paint-order: stroke fill; }
   .pop span, .banner span { padding: 2px 12px; margin-top: 6px; border-radius: 99px; background: #06162fcc; color: #fff; font-weight: 800; font-size: var(--fs-sm); }
   @keyframes pop { 0% { transform: translate(-50%, 0) scale(.3); opacity: 0; } 18% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 28% { transform: translate(-50%, -50%); } 75% { opacity: 1; } 100% { transform: translate(-50%, -90%); opacity: 0; } }
+  .upshow { position: absolute; left: 50%; top: 24%; display: flex; flex-direction: column; align-items: center; white-space: nowrap; pointer-events: none; animation: up 1.9s ease-out both; }
+  .upshow strong { font-size: min(7rem, 27cqw); line-height: 1; font-weight: 900; font-style: italic; color: #fff; -webkit-text-stroke: 12px #d3156f; paint-order: stroke fill; filter: drop-shadow(0 0 14px #ff7cc0); }
+  .upshow span { padding: 3px 14px; margin-top: 8px; border-radius: 99px; background: #06162fdd; color: #fff; font-weight: 800; font-size: var(--fs-sm); }
+  @keyframes up { 0% { transform: translate(-50%, 60%) scale(.2); opacity: 0; } 14% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; } 24%, 78% { transform: translate(-50%, -50%); opacity: 1; } 100% { transform: translate(-50%, -190%) scale(.8); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .upshow { animation: none; transform: translate(-50%, -50%); } }
   .banner { top: 84%; transform: translate(-50%, -50%); animation: come .35s ease-out; }
   .banner strong { font-size: min(3rem, 10.5cqw); line-height: 1.15; font-weight: 900; color: #fff; -webkit-text-stroke: 7px #0b6f77; paint-order: stroke fill; }
   @keyframes come { from { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } }

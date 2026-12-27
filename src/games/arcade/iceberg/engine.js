@@ -15,10 +15,18 @@ export function createGame(canvas, ui) {
         cab.audio?.tone(240, { vol: 0.25, dec: 0.12, slide: 0.5 });
         if (back) return hole.hold ? notes([7, 12], 660) : cab.audio?.tone(220, { type: 'triangle', vol: 0.08, dec: 0.2, slide: 0.7 });
         if (hole.t === 'up') notes([0, 4, 7, 12, 16], 523);
-        else if (hole.t === 'out') notes([3, 0], 262, { dec: 0.22 });
+        else if (hole.t === 'torch' || hole.t === 'gem') notes([3, 0], 262, { dec: 0.22 });
         else if (hole.t === 'end') notes([12, 7, 4, 0], 392);
       },
-      climb: () => notes([0, 5, 9, 12, 17, 21], 440),
+      // 1段目からは虹の道をかけ上がる音、2段目からは水しぶきとクジラの声
+      climb({ from }) {
+        cab.audio?.boom();
+        if (from === 't1') return [0, 4, 7, 11, 12, 16, 19, 23, 24, 28, 31, 36].forEach((n, i) => cab.audio?.tone(330 * 2 ** (n / 12), { type: 'triangle', vol: 0.1, dec: 0.35, at: 0.5 + i * 0.24 }));
+        cab.audio?.noise({ vol: 0.3, dec: 1.1, freq: 700, q: 0.5, at: 0.95 });
+        cab.audio?.tone(210, { vol: 0.2, dec: 1.3, slide: 2.6, at: 1.2, attack: 0.15 }); cab.audio?.tone(520, { vol: 0.13, dec: 1.0, slide: 0.45, at: 2.1, attack: 0.1 });
+        cab.audio?.noise({ vol: 0.22, dec: 0.9, freq: 2600, q: 0.6, at: 3 });
+        [0, 5, 9, 12, 17, 21, 24].forEach((n, i) => cab.audio?.tone(440 * 2 ** (n / 12), { type: 'triangle', vol: 0.1, dec: 0.35, at: 3.1 + i * 0.1 }));
+      },
       hold: () => notes([7, 12, 19], 660),
       rushHit: () => { cab.audio?.boom(); cab.audio?.jackpotHit(false); },
       rush: ({ n }) => notes([0, 7], 440 * 2 ** (Math.min(n, 12) / 12), { dec: 0.15 }),
@@ -40,7 +48,7 @@ export function createGame(canvas, ui) {
       stage, G,
       busy: () => !!G.stage,
       save: G.save,
-      state: () => ({ held: [...G.held.values()], yellow: G.yellow, green: G.green, gems: G.gems, stage: G.stage, rush: G.rush && { ...G.rush } }),
+      state: () => ({ held: [...G.held.values()], yellow: G.yellow, green: G.green, gems: G.gems, stage: G.stage, climbing: !!G.climb, rush: G.rush && { ...G.rush } }),
       start: () => G.resume(),
       paused() { if (roll) roll.g.gain.value = 0; },
       onaudio({ ctx: c }) {
@@ -57,6 +65,8 @@ export function createGame(canvas, ui) {
         cab.emit();
         return true;
       },
+      // UP の演出を早送りする
+      hurry() { G.hurry(); },
       update(dt, time) {
         ui.frame();
         G.update(dt);
@@ -71,5 +81,5 @@ export function createGame(canvas, ui) {
       },
     };
   });
-  return Object.assign(api, { fire: api.machine.fire, G: api.machine.G, scene: api.machine.stage });
+  return Object.assign(api, { fire: api.machine.fire, hurry: api.machine.hurry, G: api.machine.G, scene: api.machine.stage });
 }
