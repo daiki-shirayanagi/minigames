@@ -367,6 +367,6 @@
 .cafe .joy { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; background: #fff3; border: 3px solid #ffffffa0; box-shadow: 0 0 0 1px #3b241640; pointer-events: none; }
 .cafe .joy i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: #fffaf0e0; box-shadow: 0 3px 0 #3b241650; }
 .cafe .stop .btn { white-space: nowrap; }
-/* 花屋: 台に置いた花を戻すボタン。見た目より広く押せる */
+/* 花屋: 水切り台の花を戻すボタン。見た目より広く押せる */
 .cafe .sl .undo { position: relative; pointer-events: auto; border: 0; border-radius: 999px; margin-top: -4px; padding: 0 7px; height: 22px; font: inherit; font-size: 11px; font-weight: 800; white-space: nowrap; color: #5b361e; background: #fffaf0; box-shadow: 0 2px 0 #0003; cursor: pointer; }
 .cafe .sl .undo::after { content: ''; position: absolute; inset: -6px -6px -14px; }
