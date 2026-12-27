@@ -1,119 +1,115 @@
-// ぱっくんガエルの3D: 池のはすの葉に並ぶ3匹のカエルと、メダルを飛ばすスプーン
-import { createStage, model, ball, cone, rod, clamp, smooth, rnd, TAU } from '../stage3d.js';
-import { FROGS, FROM, FULL, reach } from './frog.js';
+// カエルの台の3D: 池の絵の中を前後に動く皿、「のっけたら○枚」の数字、ピンクのジャンプ台、赤いパッド
+import { createStage, model, ball, rod, smooth, clamp, TAU } from '../stage3d.js';
+import { FROM, DISH, COIN, WALL, LOAD } from './frog.js';
+import { label } from './pusherStage.js';
 import { canvasTex } from '../../medal/theme.js';
 
-const SKIN = [['#5cc94f', '#c9f2a0'], ['#35b8b0', '#c6f5e6'], ['#8f6fe0', '#e6d8ff']]; // からだ、おなか
+// 7本の線の数字。上、右上、右下、下、左下、左上、まんなか
+const SEG = ['1111110', '0110000', '1101101', '1111001', '0110011', '1011011', '1011111', '1110000', '1111111', '1111011'];
+const BAR = [[14, 0, 62, 13], [73, 10, 13, 66], [73, 86, 13, 66], [14, 149, 62, 13], [4, 86, 13, 66], [4, 10, 13, 66], [14, 75, 62, 13]];
+function digit(g, x, y, k, n) { BAR.forEach(([a, b, w, h], i) => { const on = n === '-' ? i === 6 : n !== '' && SEG[n][i] === '1'; g.fillStyle = on ? '#ff3a2a' : '#3a0f12'; if (on) { g.shadowColor = '#ff2a1a'; g.shadowBlur = 16; } g.beginPath(); g.roundRect(x + a * k, y + b * k, w * k, h * k, 5); g.fill(); g.shadowBlur = 0; }); }
+
+const leafShape = (g, w, h, fill, edge) => { g.beginPath(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * TAU, r = 1 - (i % 2) * 0.09; g.lineTo(w / 2 + Math.cos(a) * w * 0.49 * r, h / 2 + Math.sin(a) * h * 0.49 * r); } g.closePath(); g.fillStyle = fill; g.fill(); g.lineWidth = 8; g.strokeStyle = edge; g.stroke(); };
+function drawSign(g, w, h, text) {
+  g.clearRect(0, 0, w, h); leafShape(g, w, h, '#1f8a6a', '#7fe0b0');
+  g.save(); g.globalAlpha = 0.5; g.fillStyle = '#5cc94f'; for (const [x, y, r] of [[90, 150, 0.6], [410, 480, -0.5], [120, 520, -0.4]]) { g.beginPath(); g.ellipse(x, y, 74, 34, r, 0, 7); g.fill(); } g.restore();
+  label(g, 'のっけたら', w / 2, 116, 66, '#ffe83a', '#0c2a1e', 14);
+  g.fillStyle = '#1c0608'; g.beginPath(); g.roundRect(96, 166, 270, 220, 12); g.fill(); g.lineWidth = 6; g.strokeStyle = '#0a0203'; g.stroke();
+  digit(g, 122, 190, 1.07, text[0]); digit(g, 244, 190, 1.07, text[1]);
+  label(g, 'まい', 422, 350, 50, '#ffe83a', '#0c2a1e', 11); label(g, 'でてくるよ！', w / 2, 446, 60, '#ffe83a', '#0c2a1e', 14);
+}
 
 export function createFrogStage(canvas, S) {
   const K = createStage(canvas, {
-    sky: ['#4aa3d8', '#8fd0e8', '#cfeee0'], fog: '#8fd0d8', sun: '#fff2d0', hemi: ['#d8f2ff', '#2f7a5a'],
-    fit: { y: 0.4, z: 0.35, w: 5.5, h: 10.9, tilt: 0.86 },
+    sky: ['#1f5fd0', '#3f9fe8', '#8fd8f2'], fog: '#5fb0e8', sun: '#fff8e8', hemi: ['#e8f4ff', '#4a6a9a'],
+    fit: { y: 2.25, z: 0.6, w: 3.95, h: 6.1, tilt: 0.6 },
     vendor: { trim: '#ffe07a', ruby: '#ff5f7e', dome: '#5cc94f', carpet: ['#1f7a5a', '#3fae74', '#17604a', '#d8f2a0'], wall: ['#17604a', '#2f8f62', '#d8f2a0'] },
   });
-  const { THREE, scene, add, paint } = K;
-  // 池
-  const water = new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0.1, map: canvasTex(512, (g, s) => {
-    g.fillStyle = '#1f86a0'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(190,240,240,${rnd(0.04, 0.16)})`; g.lineWidth = rnd(1, 4); g.beginPath(); g.ellipse(rnd(0, s), rnd(0, s), rnd(14, 60), rnd(4, 14), 0, 0, 7); g.stroke(); }
-  }, { repeat: [7, 7] }) });
-  const pond = add(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), water); pond.castShadow = false;
-  // はすの葉。切れこみのある円
-  const pad = (x, z, r, a, color = '#3f9f4a') => add(new THREE.CylinderGeometry(r, r * 0.96, 0.14, 40, 1, false, a, TAU - 0.5), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }), scene, x, 0.09, z);
-  const petal = ball(0.3, 14, 10), flower = model([
-    ...Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * TAU; return [petal, '#ff9ecb', Math.cos(a) * 0.36, 0.26, Math.sin(a) * 0.36, [0.55, 1.15, 0.3], [Math.sin(a) * 0.6, Math.PI / 2 - a, -Math.cos(a) * 0.6]]; }),
-    ...Array.from({ length: 5 }, (_, i) => { const a = ((i + 0.5) / 5) * TAU; return [petal, '#ffd3e6', Math.cos(a) * 0.17, 0.36, Math.sin(a) * 0.17, [0.5, 1.1, 0.3], [Math.sin(a) * 0.3, Math.PI / 2 - a, -Math.cos(a) * 0.3]]; }),
-    [ball(0.14), '#ffd23f', 0, 0.34, 0],
-  ]);
-  for (const [x, z, r, f] of [[-4.6, 4.6, 1.3, 1], [4.7, 1.2, 1.5, 0], [-4.4, -1.2, 1.2, 0], [4.3, -5.4, 1.4, 1], [-4.9, -7.2, 1.7, 1], [4.9, 6.3, 1.1, 0], [-2.7, -12.6, 1.4, 0], [3.4, -12.8, 1.6, 1]]) { pad(x, z, r, rnd(0, 6), '#368f4c'); if (f) add(flower, paint, scene, x, 0.14, z).scale.setScalar(rnd(1.1, 1.5)); }
-  // 岸の草とがま
-  const reed = model([[rod(0.05, 0.07, 4.6, 8), '#4f8f3a', 0, 2.3, 0], [rod(0.17, 0.17, 1.0, 14), '#7a4a22', 0, 4.2, 0], [cone(0.05, 0.6, 8), '#c9a35a', 0, 5, 0]]);
-  for (let i = 0; i < 30; i++) { const side = i % 2 ? 1 : -1, m = add(reed, paint, scene, side * rnd(6.2, 11), -0.2, rnd(-15, 5)); m.scale.setScalar(rnd(0.6, 1)); m.rotation.z = rnd(-0.09, 0.09); }
-  for (let i = 0; i < 26; i++) add(ball(rnd(1.6, 3.4), 18, 12), new THREE.MeshStandardMaterial({ color: ['#3f9f5a', '#56b568', '#2f8a58'][i % 3], roughness: 0.9 }), scene, (i - 13) * 2.2 + rnd(-0.6, 0.6), -0.4, -19 + rnd(-1.5, 1.5));
+  const { THREE, scene, add, paint } = K, std = (o) => new THREE.MeshStandardMaterial(o), pic = (map, o = {}) => new THREE.MeshBasicMaterial({ map, toneMapped: false, ...o });
+  const HALF = 4.1;
+  // ---------- 箱の中: 市松模様の床、池の絵、黄色い台 ----------
+  add(new THREE.PlaneGeometry(HALF * 2, 9.4).rotateX(-Math.PI / 2), std({ roughness: 0.35, map: canvasTex(512, (g, s) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#3f6fd8' : '#7f86e0'; g.fillRect(x * 64, y * 64, 64, 64); } }) }), scene, 0, 0, WALL + 4.7);
+  const back = add(new THREE.PlaneGeometry(HALF * 2, 5.6), pic(canvasTex(1024, (g, w, h) => {
+    const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#4fc0f5'); l.addColorStop(1, '#1a55c8'); g.fillStyle = l; g.fillRect(0, 0, w, h);
+    g.lineCap = 'round'; g.lineWidth = 9; g.strokeStyle = '#1f6fd8'; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo((i * 271) % w, 120 + i * 66); g.bezierCurveTo(((i * 271) % w) + 90, 100 + i * 66, ((i * 271) % w) + 170, 146 + i * 66, ((i * 271) % w) + 290, 118 + i * 66); g.stroke(); }
+    // はすの葉から、皿をめがけてとぶカエル
+    g.fillStyle = '#2f9f4a'; g.beginPath(); g.ellipse(560, 330, 250, 66, -0.05, 0, 7); g.fill(); g.lineWidth = 7; g.strokeStyle = '#17603a'; g.stroke();
+    g.fillStyle = '#ffd23f'; g.beginPath(); for (let i = 0; i < 22; i++) { const a = (i / 22) * TAU, r = i % 2 ? 46 : 96; g.lineTo(560 + Math.cos(a) * r * 1.5, 320 + Math.sin(a) * r * 0.5); } g.fill();
+    g.strokeStyle = '#17402a'; g.lineWidth = 8;
+    const oval = (c, x, y, a, b, r = 0) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fillStyle = c; g.fill(); g.stroke(); };
+    const limb = (...p) => { g.lineWidth = 40; g.strokeStyle = '#17402a'; const go = () => { g.beginPath(); g.moveTo(p[0], p[1]); g.quadraticCurveTo(p[2], p[3], p[4], p[5]); g.stroke(); }; go(); g.lineWidth = 27; g.strokeStyle = '#5fd04a'; go(); g.lineWidth = 8; g.strokeStyle = '#17402a'; };
+    limb(690, 250, 800, 260, 770, 340); limb(650, 260, 640, 330, 700, 350); limb(640, 180, 560, 190, 520, 120);
+    oval('#5fd04a', 690, 200, 76, 88, 0.3); oval('#fff6c8', 676, 214, 46, 62, 0.3); oval('#5fd04a', 700, 104, 84, 62, 0.1); oval('#fff', 668, 52, 28, 32); oval('#fff', 734, 56, 28, 32);
+    g.fillStyle = '#17202e'; for (const x of [662, 728]) { g.beginPath(); g.ellipse(x, 56, 11, 14, 0, 0, 7); g.fill(); } g.beginPath(); g.moveTo(632, 104); g.quadraticCurveTo(700, 168, 770, 108); g.closePath(); g.fillStyle = '#e8485a'; g.fill(); g.stroke();
+    // 青いおたまじゃくし
+    g.strokeStyle = '#0f1f50'; oval('#2f55d0', 320, 470, 48, 46); g.beginPath(); g.moveTo(296, 508); g.quadraticCurveTo(350, 580, 300, 610); g.lineWidth = 20; g.stroke(); g.lineWidth = 6; oval('#fff', 304, 452, 17, 20); oval('#fff', 342, 452, 17, 20); g.fillStyle = '#0f1430'; for (const x of [307, 339]) { g.beginPath(); g.arc(x, 455, 7, 0, 7); g.fill(); }
+    g.strokeStyle = '#dff4ff'; g.lineWidth = 8; g.beginPath(); g.ellipse(310, 620, 110, 24, 0, 0, 7); g.stroke();
+  }, { h: 700 })), scene, 0, 2.8, WALL); back.castShadow = false;
+  const side = std({ color: '#ffb42e', roughness: 0.4 });
+  for (const s of [-1, 1]) { const m = add(new THREE.PlaneGeometry(9.4, 4.4), std({ color: '#2f6fd8', roughness: 0.6 }), scene, s * HALF, 2.2, WALL + 4.7); m.rotation.y = -s * Math.PI / 2; m.castShadow = false; add(new THREE.BoxGeometry(0.3, 0.3, 12.6), side, scene, s * (HALF + 0.12), 0.35, 1.1); add(new THREE.BoxGeometry(0.32, 6.1, 0.32), side, scene, s * (HALF + 0.14), 2.9, WALL); }
+  add(new THREE.BoxGeometry(HALF * 2 + 0.5, 0.36, 0.4), side, scene, 0, 5.75, WALL);
+  add(new THREE.BoxGeometry(HALF * 2 + 0.5, 0.5, 3.3), std({ color: '#ffcf2e', roughness: 0.4 }), scene, 0, 0.0, 5.75);
+  // 上の赤いランプ。あたりで回る
+  const lampMat = std({ color: '#ff3a3a', roughness: 0.2, emissive: '#ff1a1a', emissiveIntensity: 0.25 });
+  add(rod(0.3, 0.36, 0.7, 24), lampMat, scene, 0, 6.2, WALL); add(ball(0.3), lampMat, scene, 0, 6.55, WALL);
+  const lamp = new THREE.PointLight('#ff4a3a', 0, 14, 1.2); lamp.position.set(0, 5.4, WALL + 1.4); scene.add(lamp);
 
-  // ---------- カエル。口は上を向いて開く「おわん」 ----------
-  const inside = new THREE.MeshStandardMaterial({ color: '#d8425a', roughness: 0.7, side: THREE.DoubleSide });
-  const frogs = FROGS.map((f, i) => {
-    const [skin, belly] = SKIN[i], R = f.r * 1.22, g = new THREE.Group(); g.position.set(0, 0.16, f.z); scene.add(g);
-    pad(0, f.z, R * 1.75, 0.6, '#4bb055');
-    const body = new THREE.Group(); g.add(body);
-    const H = f.y - 0.16; // 口の高さ
-    add(model([
-      [ball(R), skin, 0, H * 0.42, 0, [1.12, 0.62, 1.05]], [ball(R * 0.86), belly, 0, H * 0.36, R * 0.34, [1, 0.58, 0.86]],
-      ...[-1, 1].flatMap((s) => [
-        [ball(R * 0.5), skin, s * R * 0.98, 0.26, -R * 0.12, [0.8, 0.75, 1.15]], [ball(R * 0.3), skin, s * R * 1.12, 0.08, R * 0.6, [1, 0.32, 1.3]],
-        [ball(R * 0.22), skin, s * R * 0.5, 0.06, R * 1.12, [1.1, 0.35, 1.2]], [rod(R * 0.13, R * 0.17, H * 0.6, 14), skin, s * R * 0.5, H * 0.28, R * 0.98],
-        [ball(R * 0.16), '#ff9f9f', s * R * 0.92, H * 0.66, R * 0.62, [0.7, 0.55, 0.4]],
-      ]),
-    ]), paint, body);
-    // 下のくちびると、口の中
-    add(new THREE.TorusGeometry(R * 0.98, R * 0.13, 14, 48).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: skin, roughness: 0.45 }), body, 0, H, 0);
-    add(new THREE.SphereGeometry(R * 0.96, 32, 14, 0, TAU, Math.PI / 2, Math.PI / 2).scale(1, 0.62, 1), inside, body, 0, H, 0);
-    const tongue = add(ball(R * 0.5, 20, 12).scale(1, 0.3, 1.25), new THREE.MeshStandardMaterial({ color: '#ff8fa0', roughness: 0.5 }), body, 0, H - R * 0.38, R * 0.15);
-    // 上あご。奥のちょうつがいで開く
-    const jaw = new THREE.Group(); jaw.position.set(0, H + 0.05, -R * 0.95); body.add(jaw);
-    const eye = (s) => [[ball(R * 0.34), skin, s * R * 0.5, R * 0.5, R * 0.55], [ball(R * 0.27), '#ffffff', s * R * 0.5, R * 0.58, R * 0.68], [ball(R * 0.15), '#17202e', s * R * 0.48, R * 0.6, R * 0.86], [ball(R * 0.055, 10, 8), '#ffffff', s * R * 0.42, R * 0.68, R * 0.97]];
-    const crown = i === 2 ? [[rod(R * 0.38, R * 0.34, R * 0.22), '#ffcf33', 0, R * 0.72, R * 0.72], ...Array.from({ length: 5 }, (_, k) => { const a = (k / 5) * TAU; return [cone(R * 0.12, R * 0.3, 10), '#ffcf33', Math.cos(a) * R * 0.3, R * 0.95, R * 0.72 + Math.sin(a) * R * 0.3]; }), [ball(R * 0.08), '#ff4f6e', 0, R * 0.74, R * 1.1]] : [];
-    add(model([[new THREE.SphereGeometry(R * 1.06, 36, 14, 0, TAU, 0, Math.PI / 2), skin, 0, 0, R * 0.95, [1, 0.5, 1]], ...eye(-1), ...eye(1), ...crown, [ball(R * 0.05, 8, 6), '#2c5a2a', -R * 0.12, R * 0.3, R * 1.83], [ball(R * 0.05, 8, 6), '#2c5a2a', R * 0.12, R * 0.3, R * 1.83]]), paint, jaw);
-    add(new THREE.CircleGeometry(R, 36).rotateX(Math.PI / 2), inside, jaw, 0, -0.01, R * 0.95);
-    // 食べた数の札
-    const sign = add(new THREE.PlaneGeometry(R * 1.9, R * 0.5), new THREE.MeshBasicMaterial({ transparent: true, map: canvasTex(256, () => {}, { h: 68 }) }), g, 0, 0.42, R * 1.62); sign.rotation.x = -0.6; sign.castShadow = false;
-    const draw = (n) => {
-      const t = sign.material.map, c = t.image.getContext('2d'); c.clearRect(0, 0, 256, 68); c.fillStyle = 'rgba(16,48,40,.82)'; c.beginPath(); c.roundRect(2, 6, 252, 56, 28); c.fill();
-      for (let k = 0; k < FULL; k++) { c.beginPath(); c.arc(34 + k * 47, 34, 17, 0, 7); c.fillStyle = k < n ? '#ffd23f' : '#3a6a5c'; c.fill(); if (k < n) { c.lineWidth = 4; c.strokeStyle = '#a5711a'; c.stroke(); } }
-      t.needsUpdate = true;
-    };
-    draw(S.frogs[i].ate);
-    return { g, body, jaw, tongue, draw, gulp: 0, hop: 0, R, H };
-  });
+  // ---------- 皿。左からのびる黒い腕の先で前後に動く ----------
+  const dish = new THREE.Group(); scene.add(dish);
+  add(new THREE.CylinderGeometry(DISH.r, DISH.r * 0.94, 0.09, 56), std({ color: '#2fc0a8', roughness: 0.3 }), dish, 0, -0.045, 0);
+  const face = add(new THREE.CircleGeometry(DISH.r * 0.97, 56).rotateX(-Math.PI / 2), std({ roughness: 0.45, map: canvasTex(384, (g, s) => {
+    g.fillStyle = '#4fd8bc'; g.fillRect(0, 0, s, s); g.lineWidth = 14; g.strokeStyle = '#e8fff4'; g.beginPath(); g.arc(s / 2, s / 2, s * 0.45, 0, 7); g.stroke();
+    label(g, 'ここに', s / 2, 100, 56, '#fff', '#0f5a55', 12); label(g, 'のせてね', s / 2, 166, 56, '#fff', '#0f5a55', 12); label(g, 'OK!', s / 2, 272, 104, '#ffe83a', '#0f5a55', 20);
+  }) }), dish, 0, 0.004, 0); face.castShadow = false;
+  add(model([[new THREE.BoxGeometry(3.6, 0.13, 0.24), '#1c2030', -2.2, -0.17, 0], [rod(0.3, 0.3, 0.12, 24), '#1c2030', 0, -0.14, 0]]), paint, dish);
+  add(new THREE.BoxGeometry(0.14, 0.16, 7.4), std({ color: '#1c2030' }), scene, -HALF + 0.3, DISH.y - 0.2, -0.75);
 
-  // ---------- メダルを飛ばすスプーン ----------
-  const base = new THREE.Group(); base.position.set(0, 0, FROM.z + 0.9); scene.add(base);
-  add(model([[rod(1.5, 1.7, 0.35, 40), '#b9793f', 0, 0.2, 0], [rod(1.5, 1.5, 0.05, 40), '#e0b070', 0, 0.4, 0], [rod(0.16, 0.16, 1.5, 18), '#ff5f7e', 0, 0.8, 0, [1, 1, 1], [0, 0, Math.PI / 2]], ...[-1, 1].map((s) => [rod(0.2, 0.28, 0.8, 16), '#7a4a22', s * 0.65, 0.65, 0])]), paint, base);
-  const arm = new THREE.Group(); arm.position.set(0, 0.85, 0); base.add(arm);
-  add(model([[rod(0.12, 0.15, 1.7, 16), '#ffd23f', 0, 0, 0.75, [1, 1, 1], [Math.PI / 2, 0, 0]], [new THREE.SphereGeometry(0.62, 28, 12, 0, TAU, Math.PI / 2, Math.PI / 2), '#ff5f7e', 0, 0.34, 1.75, [1, 0.6, 1]], [new THREE.TorusGeometry(0.62, 0.07, 10, 32), '#ffe7ec', 0, 0.34, 1.75, [1, 1, 1], [Math.PI / 2, 0, 0]]]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, side: THREE.DoubleSide }), arm);
-  const loaded = K.coin(0.46, arm); loaded.position.set(0, 0.3, 1.75); loaded.rotation.x = -Math.PI / 2;
-  // ねらっている所の水の輪
-  const mark = add(new THREE.RingGeometry(0.62, 0.86, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff27a', transparent: true, opacity: 0.9, depthTest: false }), scene, 0, 0.2, 0); mark.castShadow = false; mark.renderOrder = 5; mark.visible = false;
+  // ---------- 数字の札（左）と、葉の上のカエル（右） ----------
+  const signTex = canvasTex(512, () => {}, { h: 560 });
+  const sign = add(new THREE.PlaneGeometry(2.75, 3.0), pic(signTex, { transparent: true }), scene, -2.65, 3.35, -2.4); sign.rotation.x = -0.25; sign.castShadow = false;
+  const pal = new THREE.Group(); pal.position.set(2.75, 0.1, -1.9); pal.rotation.y = -0.35; scene.add(pal);
+  const pink = '#ff6f9f', deep = '#e8487f';
+  add(new THREE.CylinderGeometry(1.15, 1.1, 0.16, 36, 1, false, 0.7, TAU - 0.5), std({ color: '#3fae4a', roughness: 0.6 }), pal);
+  const frog = new THREE.Group(); pal.add(frog);
+  add(model([
+    [ball(0.68), pink, 0, 0.62, 0, [1.1, 0.95, 0.95]], [ball(0.55), '#ffe3ec', 0, 0.56, 0.28, [1, 0.95, 0.75]], [ball(0.66), pink, 0, 1.28, 0.1, [1.2, 0.72, 0.95]],
+    ...[-1, 1].flatMap((s) => [[ball(0.34), deep, s * 0.66, 0.3, 0.05, [0.8, 0.75, 1.15]], [ball(0.22), pink, s * 0.62, 0.12, 0.6, [1.15, 0.35, 1.4]], [rod(0.09, 0.12, 0.6, 14), pink, s * 0.36, 0.36, 0.55], [ball(0.24), pink, s * 0.38, 1.66, 0.22], [ball(0.21), '#ffffff', s * 0.38, 1.7, 0.31], [ball(0.1, 14, 10), '#17202e', s * 0.35, 1.7, 0.47]]),
+    [new THREE.TorusGeometry(0.42, 0.035, 8, 28, Math.PI * 0.8), '#8a1f45', 0, 1.42, 0.55, [1, 0.6, 1], [0.3, 0, Math.PI * 1.1]],
+  ]), paint, frog);
 
-  const flying = new Map(), rings = [];
-  const ringMat = new THREE.MeshBasicMaterial({ color: '#dff8ff', transparent: true, depthWrite: false });
-  let snap = 0;
+  // ---------- ジャンプ台と、メダルがすべってくるピンクの腕、赤いパッド ----------
+  add(model([[new THREE.BoxGeometry(1.5, 0.12, 1.5), '#f0528f', 0, 0.29, FROM.z], [new THREE.BoxGeometry(1.0, 0.1, 1.0), '#2a2436', 0, 0.32, FROM.z], [new THREE.BoxGeometry(2.9, 0.12, 0.72), '#ff6fa8', 2.15, 1.15, FROM.z - 0.1, [1, 1, 1], [0, 0, 0.42]], [new THREE.BoxGeometry(2.9, 0.34, 0.08), '#ff8fc0', 2.15, 1.3, FROM.z - 0.44, [1, 1, 1], [0, 0, 0.42]], [new THREE.BoxGeometry(2.9, 0.34, 0.08), '#ff8fc0', 2.15, 1.3, FROM.z + 0.24, [1, 1, 1], [0, 0, 0.42]], [rod(0.12, 0.16, 1.4, 16), '#e8487f', 3.1, 0.8, FROM.z - 0.1]]), paint);
+  const plate = add(new THREE.BoxGeometry(0.92, 0.08, 0.92), std({ color: '#e8eef5', metalness: 0.7, roughness: 0.25 }), scene, 0, 0.4, FROM.z);
+  add(rod(0.92, 0.98, 0.16, 40), std({ color: '#2a2436' }), scene, 0, 0.28, 6.45);
+  const pad = add(new THREE.SphereGeometry(0.86, 40, 20, 0, TAU, 0, Math.PI / 2).scale(1, 0.62, 1), std({ color: '#e8202f', roughness: 0.28 }), scene, 0, 0.36, 6.45);
+  const loaded = Array.from({ length: LOAD }, (_, i) => { const m = K.coin(COIN); m.rotation.set(-Math.PI / 2, 0, i * 1.3); return { m, t: i < S.loaded ? 1 : 0 }; });
+
+  const flying = new Map(); let hit = 0, joy = 0, sad = 0, text = '';
   const on = {
-    shoot(c) { const m = K.coin(0.46); flying.set(c, m); snap = 1; },
-    eat({ i, full }) {
-      const f = frogs[i]; f.gulp = 0.7; f.draw(full ? FULL : S.frogs[i].ate);
-      K.burst(0, FROGS[i].y + 0.4, FROGS[i].z, 36, '#ffd23f', 4, 4);
-      if (full) { f.burp = 1.8; K.confetti(0, 4, FROGS[i].z + 1, 110, 2.5); K.shake(0.35); }
-    },
-    bonk({ i }) { frogs[i].hop = 0.3; K.burst(0, FROGS[i].y + 0.8, FROGS[i].z, 10, '#fff', 3, 2); },
-    splash(c) { K.burst(c.x, 0.2, c.z, 26, '#9fe8ff', 2.4, 4); const m = add(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), ringMat.clone(), scene, c.x, 0.05, c.z); m.castShadow = false; rings.push({ m, t: 0 }); },
+    insert() { loaded[S.loaded - 1].t = 0; },
+    hit() { hit = 1; },
+    shoot() { K.burst(0, 0.6, FROM.z, 12, '#fff', 3, 2); },
+    tap(c) { K.burst(c.x, c.y, c.z, 6, '#fff6c0', 1.5, 1.5); },
+    win({ n }) { joy = S.won; K.burst(0, DISH.y + 0.3, S.dishZ, 50, '#ffd23f', 4, 4); K.confetti(0, 4.5, S.dishZ + 1, Math.min(150, 40 + n * 3), 3); if (n >= 20) K.shake(0.3); },
+    miss() { sad = 0.8; },
   };
   return Object.assign(K, {
     on,
     tick(dt, time) {
-      water.map.offset.set(time * 0.006, Math.sin(time * 0.3) * 0.01);
-      frogs.forEach((f, i) => {
-        const a = S.frogs[i];
-        f.gulp = Math.max(0, f.gulp - dt); f.hop = Math.max(0, f.hop - dt);
-        if (f.burp) { f.burp = Math.max(0, f.burp - dt); if (!f.burp) f.draw(a.ate); }
-        const shut = f.gulp > 0.12 || f.burp ? 0 : a.open; // 食べた直後は口を閉じて、もぐもぐ
-        f.now = (f.now ?? 1) + (shut - (f.now ?? 1)) * Math.min(1, dt * 16);
-        f.jaw.rotation.x = -f.now * 1.25;
-        const q = f.burp ? 1.18 + Math.sin(time * 26) * 0.05 : 1 + Math.sin(time * 2.2 + i) * 0.015 + Math.sin(f.gulp * 26) * f.gulp * 0.12;
-        f.body.scale.set(q, 2 - q + (f.burp ? 0.14 : 0), q); f.g.position.y = 0.16 + Math.sin(time * 1.3 + i * 2) * 0.03 + Math.sin(f.hop / 0.3 * Math.PI) * 0.3;
-        f.tongue.position.z = f.R * (0.15 + Math.sin(time * 3 + i) * 0.05);
+      hit = Math.max(0, hit - dt * 4); joy = Math.max(0, joy - dt); sad = Math.max(0, sad - dt);
+      dish.position.set(DISH.x, DISH.y, S.dishZ);
+      const p = S.power; pad.scale.y = S.charge !== null ? 0.92 - p * 0.32 : 1 - Math.sin(hit * Math.PI) * 0.5;
+      plate.position.y = 0.4 + (S.charge !== null ? -p * 0.05 : Math.sin(hit * Math.PI) * 0.3);
+      loaded.forEach((l, i) => {
+        l.m.visible = i < S.loaded; l.t = Math.min(1, l.t + dt * 2.2); const k = smooth(l.t);
+        l.m.position.set((i - 1) * 0.13 + (1 - k) * 3.2, plate.position.y + 0.1 + i * 0.1 + (1 - k) * 1.5, FROM.z + (i % 2) * 0.1 - 0.05);
       });
-      snap = Math.max(0, snap - dt * 3.2);
-      arm.rotation.x = S.charge !== null ? 0.12 + S.power * 0.5 : snap > 0 ? -Math.sin(smooth(snap) * Math.PI * 0.5) * 1.5 : 0.12;
-      loaded.visible = snap < 0.05;
-      mark.visible = S.charge !== null;
-      if (mark.visible) mark.position.z = FROM.z - reach(S.power);
-      for (const [c, m] of flying) {
-        m.position.set(c.x, c.y, c.z); m.rotation.x = c.spin;
-        if (!S.coins.includes(c)) { m.removeFromParent(); flying.delete(c); }
-      }
-      for (const r of [...rings]) { r.t += dt; r.m.scale.setScalar(0.4 + r.t * 2.4); r.m.material.opacity = clamp(1 - r.t) * 0.7; if (r.t > 1) { r.m.removeFromParent(); r.m.geometry.dispose(); rings.splice(rings.indexOf(r), 1); } }
+      for (const c of S.coins) { if (!flying.has(c)) flying.set(c, K.coin(COIN)); const m = flying.get(c); m.position.set(c.x, c.y, c.z); m.rotation.set(-Math.PI / 2 - (c.on ? 0 : c.spin), 0, 0); }
+      for (const [c, m] of flying) if (!S.coins.includes(c)) { m.removeFromParent(); flying.delete(c); }
+      const odds = String(S.odds).padStart(2, ' '), t = S.won ? (Math.floor(time * 8) % 2 ? odds : '  ') : odds;
+      if (t !== text) { text = t; drawSign(signTex.image.getContext('2d'), 512, 560, [...t].map((c) => c.trim())); signTex.needsUpdate = true; }
+      frog.position.y = 0.08 + (joy ? Math.abs(Math.sin(time * 9)) * 0.7 : Math.sin(time * 2) * 0.02); frog.rotation.z = sad ? Math.sin(time * 16) * 0.12 * clamp(sad) : 0;
+      lamp.intensity = joy ? 30 + Math.sin(time * 14) * 28 : 0; lampMat.emissiveIntensity = joy ? 1.4 + Math.sin(time * 14) : 0.25;
       K.update(dt);
     },
   });
