@@ -99,7 +99,7 @@ export function createStage(canvas, o) {
   function resize(w, h) { vw = w; vh = h; aspect = w / Math.max(1, h); renderer.setSize(w, h, false); camera.aspect = aspect; camera.updateProjectionMatrix(); pose(); shop?.resize(w, h); }
 
   return {
-    THREE, scene, camera, paint, add, coin, burst, confetti, render, resize,
+    THREE, scene, camera, paint, add, coin, coinSkin: [gold, face, face], burst, confetti, render, resize,
     shake(v) { shake = Math.max(shake, v); },
     async makeShop(opt) { return (shop = await createVendor({ ...opt, renderer, scene, camera, target, pose, render, burst, colors: o.vendor, size: [vw, vh] })); },
     update(dt) {

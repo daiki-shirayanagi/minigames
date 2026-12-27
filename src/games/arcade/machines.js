@@ -49,14 +49,15 @@ const small = (main, dark, back, inside) => `
   <path d="M14 184H186L190 208H10Z" fill="#fff1d0"/><circle cx="100" cy="196" r="10" fill="#ff4f5e" stroke="#a81f3a" stroke-width="2"/>
   <rect x="26" y="208" width="148" height="30" fill="${dark}"/><rect x="60" y="214" width="80" height="15" rx="5" fill="#1c1430"/>`;
 const medal = (x, y, r = 9) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffd23f" stroke="#a5711a" stroke-width="2.5"/>`;
-const frog = small('#58c24c', '#2f8a3f', '#8fd8e8', `
-  <path d="M40 150H160V183H40Z" fill="#2a93a8"/><ellipse cx="100" cy="172" rx="50" ry="9" fill="#368f4c"/>
-  <ellipse cx="100" cy="152" rx="42" ry="25" fill="#58c24c"/><path d="M62 138A38 30 0 0 1 138 138Q100 158 62 138Z" fill="#d8425a"/><ellipse cx="100" cy="143" rx="17" ry="6" fill="#ff8fa0"/>
-  <path d="M60 132Q100 84 140 132Q100 118 60 132Z" fill="#58c24c"/>${[80, 120].map((x) => `<circle cx="${x}" cy="104" r="14" fill="#58c24c"/><circle cx="${x}" cy="103" r="10" fill="#fff"/><circle cx="${x}" cy="105" r="5.5" fill="#17202e"/>`).join('')}
-  ${medal(100, 66, 11)}<path d="M76 84Q72 66 84 56" stroke="#fff" stroke-width="3" fill="none" stroke-dasharray="4 5"/>`);
+const frog = small('#ffb42e', '#d9822a', '#3f8fe8', `
+  <path d="M40 142H160V183H40Z" fill="#ffcf2e"/><path d="M40 122H160V146H40Z" fill="#6f7fe0"/>
+  <path d="M46 74Q74 50 98 72Q106 100 88 112Q56 116 46 74Z" fill="#1f8a6a" stroke="#7fe0b0" stroke-width="2"/><rect x="55" y="74" width="36" height="24" rx="3" fill="#1c0608"/><text x="73" y="94" text-anchor="middle" font-size="22" font-weight="900" fill="#ff4a3a">99</text>
+  <ellipse cx="130" cy="112" rx="21" ry="17" fill="#ff6f9f"/><ellipse cx="130" cy="94" rx="23" ry="14" fill="#ff6f9f"/>${[118, 142].map((x) => `<circle cx="${x}" cy="80" r="9" fill="#ff6f9f"/><circle cx="${x}" cy="79" r="6.5" fill="#fff"/><circle cx="${x}" cy="80" r="3.2" fill="#17202e"/>`).join('')}<path d="M117 95Q130 104 143 95" stroke="#8a1f45" stroke-width="2.500" fill="none"/>
+  <ellipse cx="96" cy="136" rx="30" ry="9" fill="#2fc0a8" stroke="#e8fff4" stroke-width="2"/><ellipse cx="96" cy="131" rx="12" ry="5" fill="#ffd23f" stroke="#a5711a" stroke-width="2"/>
+  <ellipse cx="100" cy="176" rx="22" ry="11" fill="#2a2436"/><ellipse cx="100" cy="171" rx="20" ry="11" fill="#e8202f"/>`);
 const circus = small('#ff5f6e', '#a81f3a', '#f6e6c4', `
   ${dots(6, (i) => `<path d="M${44 + i * 20} 184V${i === 0 || i === 5 ? 80 : 50}H${54 + i * 20}V184Z" fill="#e0485a" opacity=".45"/>`)}
-  <ellipse cx="100" cy="164" rx="56" ry="17" fill="#ffcf33" stroke="#fff" stroke-width="3"/>${['#ff4f5e', '#3f9bff', '#45d17a'].map((c, i) => `<rect x="${58 + i * 32}" y="${i === 1 ? 166 : 161}" width="20" height="9" rx="3" fill="${c}" stroke="#fff" stroke-width="1.5"/>`).join('')}${medal(100, 160, 8)}
+  <ellipse cx="100" cy="164" rx="56" ry="17" fill="#ff9a2f" stroke="#fff" stroke-width="3"/>${[62, 100, 138].map((x, i) => `<ellipse cx="${x}" cy="${i === 1 ? 173 : 166}" rx="11" ry="4" fill="#3a1218"/>`).join('')}${medal(62, 158, 8)}
   <circle cx="100" cy="140" r="14" fill="#3f9bff"/><ellipse cx="100" cy="124" rx="16" ry="12" fill="#ffcf33"/>
   <circle cx="82" cy="96" r="10" fill="#ff7a2e"/><circle cx="118" cy="96" r="10" fill="#ff7a2e"/><circle cx="100" cy="98" r="18" fill="#ffe9d6"/><circle cx="93" cy="94" r="3.2" fill="#1c2440"/><circle cx="107" cy="94" r="3.2" fill="#1c2440"/><circle cx="100" cy="101" r="5" fill="#ff3344"/><path d="M91 107Q100 115 109 107" stroke="#e0303f" stroke-width="3" fill="none"/>
   <path d="M86 82L100 52L114 82Z" fill="#3f6bff"/><circle cx="100" cy="52" r="5" fill="#fff"/>`);
@@ -78,7 +79,7 @@ export const MACHINES = [
     load: () => import('./Iceberg.svelte'),
     status() { const s = read('arcade-iceberg'); return s?.live ? 'ボールの続きあり' : s?.held?.length ? `HOLD ${s.held.length}球` : undefined; },
   },
-  kid('frog', 'ぱっくんガエル', '口にメダルをとばす', '#8fe87a', frog),
-  kid('circus', 'くるくるサーカス', '回る台にさしこむ', '#ff8f9a', circus),
-  kid('crow', 'カラスのカーくん', 'くちばしでキャッチ', '#ffc46a', crow),
+  kid('frog', 'のせてピョン', 'お皿にメダルをのせる', '#8fe87a', frog),
+  kid('circus', 'くるくるサーカス', '足元の穴でキック！', '#ff8f9a', circus),
+  kid('crow', 'カラスのカーくん', 'くわえてルーレット', '#ffc46a', crow),
 ];

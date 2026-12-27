@@ -1,83 +1,59 @@
-// くるくるサーカスのルール。DOM / three に依存しない。
-//   回る台のふちに、メダルを立てるすき間が並ぶ。ボタンで上からメダルを落とし、下に来たすき間に差し込む。
-//   同じ色の3つがうまると当たり。4色を全部うめると、サーカスパレード
-import { createMeter } from './meter.js';
+// ドキドキピエロくん式の1人用プッシャーのルール。DOM / three に依存しない。
+//   入れたメダルは、台の上を右から左へ飛び、左のレールを回って、ピエロの足元の回る円盤にのる。
+//   円盤の穴に入るとキックゲーム。ピエロがけったボールが止まった枚数（90、50、10、5、2）が、プッシャーに出る。
+//   穴に入らなかったメダルは、円盤の手前からプッシャーに落ちる
+import { createBonus, ODDS, HOPPER } from './bonus.js';
+export { ODDS, HOPPER };
 
-export const COLORS = [
-  { id: 'red', name: 'あか', hex: '#ff4f5e' }, { id: 'blue', name: 'あお', hex: '#3f9bff' },
-  { id: 'yellow', name: 'きいろ', hex: '#ffcf33' }, { id: 'green', name: 'みどり', hex: '#45d17a' },
-];
-export const SLOTS = 12, SET = 3, SET_PAY = 3, PARADE = 12;
-export const R = 4.3, COIN = 0.56;                 // すき間が並ぶ半径 / メダルの半径
-export const DROP = 2.1;                           // メダルを落とす高さ（すき間の底から）
-const G = 17, FIT = 0.3, SPEED = 0.72, TAU = Math.PI * 2; // FIT: これだけずれても入る
-export const FALL = Math.sqrt((2 * DROP) / G);     // 落ちるまでの秒数
-export const colorAt = (i) => i % COLORS.length;
+const TAU = Math.PI * 2;
+export const HOLES = 5, SPIN = TAU / 6;          // 円盤の穴の数 / 回る速さ（約6秒で1周）
+export const DISC = { x: -0.3, y: 3.3, z: 0.4, r: 1.5, ring: 1.12 }; // 円盤の中心、半径、穴の位置
+export const ENTER = Math.PI * 0.86;             // レールの出口の角度（0 = 右、π/2 = 手前、π = 左）
+export const TRAVEL = 1.25, FIT = 0.11;          // 入れてから円盤にのるまでの秒数 / 穴に入る、ずれの角度
+const WOBBLE = 0.26, GAP = 0.28;                  // 転がる時間のばらつき / 続けて入れられる間隔
+export const SLIDE = 0.55, SINK = 0.3;           // 円盤から落ちるまで / 穴に沈むまで
+export const KICK = 2.4;
 
-export function createCircus({ saved = null, on = () => {}, rnd = Math.random } = {}) {
-  const meter = createMeter(saved?.meter);
-  let turn = 6 + rnd() * 6, wave = rnd() * 9, dir = 1, way = 1; // turn: 次に向きが変わるまで / way: 向かっている回転の向き
+export function createCircus({ R, saved = null, on = () => {}, rnd = Math.random } = {}) {
+  const B = createBonus(R, { saved, on, rnd, show: KICK });
+  let gap = 0;
   const S = {
-    get pace() { return meter.pace(); }, // 動きの速さ
-    angle: 0, speed: SPEED,
-    filled: Array.from({ length: SLOTS }, (_, i) => !!saved?.filled?.[i]),
-    done: COLORS.map((_, i) => !!saved?.done?.[i]),
-    coins: [],      // 落ちているメダル { y, vy, x, z, vx, vz, state }
-    hold: 0,        // 当たりを見せている間は、台が止まる
-    slotAngle: (i) => S.angle + (i / SLOTS) * TAU,
-    get ready() { return !S.hold && !S.coins.some((c) => !c.miss && c.y > DROP * 0.55); },
+    B, angle: rnd() * TAU,
+    coins: [],   // 台に落ちる前のメダル { t, arrive, state: 'roll' | 'sink' | 'slide', hole }
+    get ready() { return gap <= 0; },
     drop() {
       if (!S.ready) return false;
-      const c = { y: DROP, vy: 0, x: 0, z: R, vx: 0, vz: 0, spin: 0 };
-      S.coins.push(c); meter.in(); on('drop', c);
+      gap = GAP; B.paid();
+      const c = { t: 0, arrive: TRAVEL + (rnd() + rnd() - 1) * WOBBLE, state: 'roll' };
+      S.coins.push(c); on('drop', c);
       return true;
     },
     update(dt) {
-      if (S.hold > 0) { S.hold -= dt; if (S.hold <= 0) { S.hold = 0; clear(); } }
-      else {
-        wave += dt; turn -= dt;
-        if (turn < 0) { turn = 7 + rnd() * 7; way = -way; on('turn', way); }
-        dir += Math.sign(way - dir) * Math.min(Math.abs(way - dir), dt * 1.6);
-        S.speed = SPEED * dir * (1 + 0.22 * Math.sin(wave * 0.9)) * meter.pace();
-        S.angle += S.speed * dt;
-      }
+      gap -= dt; S.angle = (S.angle + SPIN * dt) % TAU;
       for (const c of [...S.coins]) {
-        const y0 = c.y;
-        c.vy -= G * dt; c.y += c.vy * dt; c.x += c.vx * dt; c.z += c.vz * dt;
-        if (c.miss) { c.spin += dt * 11; if (c.y < -3) S.coins.splice(S.coins.indexOf(c), 1); }
-        else if (y0 > 0 && c.y <= 0) land(c);
+        c.t += dt;
+        if (c.state === 'roll' && c.t >= c.arrive) {
+          const u = ((ENTER - S.angle) / TAU) * HOLES, off = ((u - Math.round(u)) / HOLES) * TAU;
+          c.t = 0; c.a = ENTER - S.angle; // 円盤の上での角度
+          if (Math.abs(off) < FIT) { c.state = 'sink'; c.a -= off; on('fit'); B.win(); }
+          else { c.state = 'slide'; on('miss', { near: Math.abs(off) < FIT * 2.2 }); }
+        } else if (c.state === 'sink' && c.t >= SINK) S.coins.splice(S.coins.indexOf(c), 1);
+        else if (c.state === 'slide' && c.t >= SLIDE) {
+          S.coins.splice(S.coins.indexOf(c), 1);
+          const p = S.place(c); B.pusher.drop(p.x, p.y, p.z, { x: rnd() * 1.6, y: 0, z: 0.8 + rnd() });
+        }
       }
+      B.update(dt);
     },
-    save: () => ({ filled: S.filled, done: S.done, meter: meter.save() }),
-    flying: () => S.coins.filter((c) => !c.miss).length,
+    // 円盤の上のメダルの位置。手前へすべっていき、ふちから落ちる
+    place(c) {
+      const k = Math.min(1, c.t / SLIDE), a = ENTER - (ENTER - Math.PI * 0.55) * k, r = DISC.ring + (DISC.r + 0.35 - DISC.ring) * k * k;
+      return { x: DISC.x + Math.cos(a) * r, y: DISC.y + 0.1 - Math.max(0, k - 0.7) * 0.6, z: DISC.z + Math.sin(a) * r };
+    },
+    // まだ台にのっていないメダルは、次に開いた時に返す
+    flying: () => S.coins.filter((c) => c.state !== 'sink').length,
+    busy: () => S.coins.length > 0 || B.queue > 0 || !!B.draw || B.owed > 0,
+    save: () => B.save(),
   };
-  let clearing = [];
-  function land(c) {
-    // いちばん近いすき間との、横のずれ
-    const u = ((Math.PI / 2 - S.angle) / TAU) * SLOTS, i = ((Math.round(u) % SLOTS) + SLOTS) % SLOTS, off = (u - Math.round(u)) * (TAU / SLOTS) * R;
-    if (Math.abs(off) > FIT || S.filled[i] || S.hold) {
-      Object.assign(c, { miss: true, y: 0.9, vy: 6, vx: (off > 0 ? 1 : -1) * (2 + rnd() * 1.5), vz: 3.4 + rnd() });
-      return on('miss', { near: Math.abs(off) < FIT * 1.7, full: S.filled[i] });
-    }
-    S.coins.splice(S.coins.indexOf(c), 1);
-    S.filled[i] = true;
-    const k = colorAt(i), mine = S.filled.map((_, j) => j).filter((j) => colorAt(j) === k), set = mine.every((j) => S.filled[j]);
-    let n = 1, parade = false;
-    if (set) {
-      n += SET_PAY; S.done[k] = true; clearing = mine;
-      if (S.done.every(Boolean)) { parade = true; n += PARADE; }
-      S.hold = parade ? 3.4 : 1.6;
-    }
-    meter.out(n);
-    on('fit', { i, k, n, set, parade });
-  }
-  function clear() {
-    for (const j of clearing) S.filled[j] = false;
-    if (S.done.every(Boolean)) S.done.fill(false);
-    on('clear', { slots: clearing }); clearing = [];
-  }
-  // そろった所で閉じた続き
-  COLORS.forEach((_, k) => { const mine = S.filled.map((_, j) => j).filter((j) => colorAt(j) === k); if (mine.every((j) => S.filled[j])) for (const j of mine) S.filled[j] = false; });
-  if (S.done.every(Boolean)) S.done.fill(false);
   return S;
 }
