@@ -2,6 +2,7 @@
 // ゲームの中身は engine.js。ここは S を見て形・中身・動きを合わせ、ドラッグの「つかむ物」「置く場所」を当たり判定するだけ。
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as skinClone } from 'three/addons/utils/SkeletonUtils.js';
@@ -275,19 +276,15 @@ function mkScoop(full) {
 // 置き方: w|h で大きさ、x/y/z と ay（'min' | 'max' | 'c'）・az（'max' | 'c'）で位置、rx/rz で傾き、sy で縦だけ縮める
 const HAIR_PART = {
   short: { w: 0.86, y: 0.46, ay: 'max', z: -0.03 },
-  spiky: { w: 0.84, y: 0.58, ay: 'max', z: -0.03 },
   bob: { w: 0.87, y: 0.45, sy: 0.9, ay: 'max', z: -0.02 },
   long: { w: 0.94, y: 0.45, ay: 'max', z: -0.02 },
-  bun: { w: 0.84, y: 0.62, ay: 'max', z: -0.02 },
-  curly: { w: 0.98, y: 0.52, ay: 'max', z: -0.04 },
 };
 const ACC_PART = {
   glasses: { w: 0.54, y: -0.065, ay: 'c', z: 0.4, az: 'max' },
-  beret: { w: 0.86, y: 0.24, ay: 'min', x: -0.04, z: -0.04, rz: 0.2 },
+  beret: { w: 0.94, y: 0.13, ay: 'min', x: -0.03, z: -0.03, rz: 0.17 },
   cap: { w: 0.9, y: -0.03, sy: 0.85, ay: 'min', z: 0.17, rx: -0.06 },
-  phones: { w: 1.03, y: 0.5, ay: 'max', sy: 0.78, fixed: true },
   ribbon: { w: 0.3, y: 0.32, ay: 'c', x: 0.2, z: 0.08, rz: -0.35, fixed: true },
-  toque: { w: 0.6, y: 0.24, sy: 0.55, ay: 'min', fixed: true },
+  toque: { w: 0.84, y: 0.31, sy: 0.3, ay: 'min', fixed: true },
 };
 const partCache = new Map();
 const getPart = (name) => {
@@ -357,6 +354,43 @@ function wear(parent, old, name, o, mat) {
     parent.add(m);
   });
 }
+// 頭に沿って作る髪（くせ毛・ツンツン）。モデルだと前髪がおでこに埋まるので、生えぎわより上にだけ並べる。
+// hat: かぶり物の下になる高さ（それより上の毛は出さない） / phones: ヘッドホンのバンドが通る所の毛をよける
+const hairGeos = new Map();
+function hairGeo(style, hat, phones) {
+  const k = style + hat + phones;
+  if (hairGeos.has(k)) return hairGeos.get(k);
+  const curly = style === 'curly', N = curly ? 76 : 58, parts = [], up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (2 * (i + 0.5)) / N, q = Math.sqrt(1 - y * y), a = i * 2.39996;
+    const n = new THREE.Vector3(q * Math.cos(a), y, q * Math.sin(a));
+    const line = n.z > 0 ? 0.12 + 0.4 * THREE.MathUtils.smoothstep(n.z, 0.3, 0.85) : Math.max(-0.62, 0.12 + n.z * 1.9); // 生えぎわ: 前は高く、耳の上を通って、後ろは首まで
+    if (n.x < 0 || n.y < line || n.y * 0.38 > (curly ? hat : hat - 0.13) || (phones && !curly && Math.abs(n.z) < 0.19)) continue;
+    const at = n.clone().multiply(new THREE.Vector3(0.355, 0.385, 0.36)), v = 0.5 + 0.5 * Math.sin(i * 12.9);
+    let g;
+    if (curly) { g = new THREE.SphereGeometry(0.098 + 0.024 * v, 10, 8); g.translate(at.x, at.y, at.z); } else {
+      const h = (n.y < 0 ? 0.2 : 0.23) + 0.09 * v, dir = n.clone().multiplyScalar(n.y < 0 ? 0.6 : 0.8).add(new THREE.Vector3(0, n.y < 0 ? -0.45 : 0.45, 0)).normalize();
+      g = new THREE.ConeGeometry(0.14, h, 8, 1); g.translate(0, h * 0.2, 0);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir)); g.translate(at.x, at.y, at.z);
+    }
+    parts.push(g);
+  }
+  for (const p of [...parts]) { // 右半分を左へ写して、左右対称に
+    const m = p.clone().scale(-1, 1, 1), ix = m.index.array; for (let j = 0; j < ix.length; j += 3) [ix[j], ix[j + 1]] = [ix[j + 1], ix[j]]; parts.push(m);
+  }
+  const g = mergeGeometries(parts); hairGeos.set(k, g);
+  return g;
+}
+const BAND = { spiky: 0.45, curly: 0.53 }; // ヘッドホンのバンドの高さ（髪の上に乗るように）
+function mkPhones(style) {
+  const g = new THREE.Group(), top = BAND[style] || 0.485, x = style === 'curly' ? 0.43 : 0.405;
+  const band = tor(1, 0.06, 0x5b606b, Math.PI); band.scale.set(x, top + 0.04, 0.9); band.position.y = -0.04; g.add(band);
+  for (const s of [-1, 1]) {
+    const cup = sph(0.15, 0xe0892f); cup.scale.set(0.5, 1.05, 0.9); cup.position.set(s * (x + 0.012), -0.085, 0);
+    const padd = sph(0.14, 0x3a3d45); padd.scale.set(0.45, 1, 0.86); padd.position.set(s * (x - 0.04), -0.085, 0); g.add(cup, padd);
+  }
+  return g;
+}
 // 人物。体（服ごとに1つのモデル。首から足先までつながっていて、肩と脚の付け根で動く）＋頭＋髪＋小物。
 // g の原点は胸のあたりで、足の裏は y = -FOOT。頭の中は、頭の幅を 0.7 とした大きさで組み、HEAD 倍して体にのせる
 export const FOOT = 0.92;
@@ -381,14 +415,18 @@ export function mkPerson(L) {
   onPart('head', (src) => { const m = src.clone(true); m.scale.setScalar(HEAD_K); m.position.y = -HEAD_Y * HEAD_K; m.traverse((o) => { if (o.isMesh) { o.material = skin; o.castShadow = o.receiveShadow = false; } }); face.removeFromParent(); head.add(m); });
   // 髪
   if (L.style === 'bald') {
-    for (const s of [-1, 1]) for (const [y, z, r] of [[0.02, -0.12, 0.1], [-0.06, -0.2, 0.1], [0.09, -0.2, 0.09]]) { const t = sph(r, hair); t.position.set(0.31 * s, y, z); t.scale.set(0.6, 1, 1.1); head.add(t); }
+    for (const s of [-1, 1]) for (const [y, z, r] of [[0.1, 0.02, 0.085], [0.02, -0.08, 0.1], [0.12, -0.1, 0.1], [-0.05, -0.18, 0.1], [0.08, -0.2, 0.09]]) { const t = sph(r, hair); t.position.set((0.345 + z * 0.1) * s, y, z); t.scale.set(0.8, 1.1, 1.1); head.add(t); }
   } else {
-    const cap = sph(0.375, hair, 0, Math.PI * 2, 0, Math.PI * 0.5); cap.rotation.x = L.style === 'spiky' ? -0.22 : -0.5; cap.scale.set(1.02, 1.08, 1.03); head.add(cap); // 髪のすき間から地肌が見えないよう、下に残しておく
-    const st = L.style === 'pony' ? 'short' : L.style;
-    wear(head, [], 'hair_' + st, HAIR_PART[st], (map) => dyeMat(map, L.hair));
-    if (L.style === 'pony') { // 後ろで結んだ髪
-      const tie = tor(0.06, 0.025, 0xd95d5d); tie.position.set(0, 0.1, -0.42); head.add(tie);
-      for (const [y, z, q] of [[0.1, -0.48, 0.09], [0.04, -0.56, 0.115], [-0.07, -0.6, 0.12], [-0.18, -0.59, 0.1], [-0.27, -0.56, 0.07]]) { const b = sph(q, hair); b.position.set(0, y, z); b.scale.y = 1.2; head.add(b); }
+    const cap = sph(0.375, hair, 0, Math.PI * 2, 0, Math.PI * 0.5); cap.rotation.x = -0.5; cap.scale.set(1.02, 1.08, 1.03); head.add(cap); // 髪のすき間から地肌が見えないよう、下に残しておく
+    const hat = { cap: 0.1, beret: 0.2, toque: 0.3 }[L.acc] ?? 9;
+    if (L.style === 'curly' || L.style === 'spiky') { const m = mesh(hairGeo(L.style, hat, L.acc === 'phones'), hair); m.castShadow = m.receiveShadow = false; head.add(m); }
+    else { const st = L.style === 'pony' || L.style === 'bun' ? 'short' : L.style; wear(head, [], 'hair_' + st, HAIR_PART[st], (map) => dyeMat(map, L.hair)); }
+    if (L.style === 'bun' && hat > 1) { // 上でまとめたおだんご
+      const b = sph(0.15, hair); b.position.set(0, 0.55, -0.06); b.scale.y = 0.92; const tie = tor(0.1, 0.022, hair); tie.rotation.x = Math.PI / 2; tie.position.set(0, 0.455, -0.05); head.add(b, tie);
+    }
+    if (L.style === 'pony') { // 横うしろで結んだ髪（正面からも見えるように）
+      const tie = tor(0.06, 0.025, 0xd95d5d); tie.position.set(0, 0.1, -0.42); const tail = new THREE.Group(); tail.rotation.y = -0.85; head.add(tail); tail.add(tie);
+      for (const [y, z, q] of [[0.1, -0.48, 0.09], [0.04, -0.56, 0.115], [-0.07, -0.6, 0.12], [-0.18, -0.59, 0.1], [-0.27, -0.56, 0.07]]) { const b = sph(q, hair); b.position.set(0, y, z); b.scale.y = 1.2; tail.add(b); }
     }
   }
   if (L.beard) for (const [x, y, z, sx, sy, r] of [[0, -0.34, 0.2, 1.5, 0.9, 0.12], [-0.17, -0.28, 0.17, 0.9, 1.2, 0.1], [0.17, -0.28, 0.17, 0.9, 1.2, 0.1], [-0.055, -0.19, 0.335, 1.6, 0.7, 0.042], [0.055, -0.19, 0.335, 1.6, 0.7, 0.042]]) { const b = sph(r, hair); b.position.set(x, y, z); b.scale.set(sx, sy, 1); b.rotation.z = r < 0.05 ? -Math.sign(x) * 0.35 : 0; head.add(b); }
@@ -404,6 +442,7 @@ export function mkPerson(L) {
   const brows = [];
   for (const s of [-1, 1]) { const b = rbox(0.09, 0.02, 0.02, 0.008, 0x2b1d16); b.position.set(0.135 * s, 0.04, 0.34); head.add(b); brows.push(b); }
   const sweat = sph(0.04, 0x7cc4ff); sweat.scale.set(0.8, 1.2, 0.8); sweat.position.set(0.36, 0.14, 0.2); head.add(sweat);
+  if (L.acc === 'phones') head.add(mkPhones(L.style));
   if (ACC_PART[L.acc]) wear(head, [], 'acc_' + L.acc, ACC_PART[L.acc], (map) => L.acc === 'glasses' ? rimMat(map) : tintMat(map, L.acc === 'beret' ? L.beretColor || '#3d405b' : L.capColor || L.color));
   return Object.assign(P, { head, eyes, mouth, brows, sweat, blush });
 }
