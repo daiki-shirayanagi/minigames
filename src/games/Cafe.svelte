@@ -248,7 +248,8 @@
           <dt>{St.SHOP_OF[r.shop].kind}の売上</dt><dd>{yen(r.sales)}</dd>
           <dt>うちチップ</dt><dd>{yen(r.tips)}</dd>
           <dt>お客さん</dt><dd>{r.served}人{#if r.lost}<small>（帰った {r.lost}人）</small>{/if}</dd>
-          {#if r.waste}<dt>売れ残り</dt><dd>{r.waste}個</dd>{/if}
+          {#if r.sp}<dt>うち特注 {r.sp}件</dt><dd>{yen(r.spYen)}</dd>{/if}
+          {#if r.waste}<dt>売れ残り</dt><dd>{r.waste}{r.shop === 'flower' ? '本' : '個'}</dd>{/if}
           {#each r.income as x (x.id)}<dt>{St.SHOP_OF[x.id].icon} {St.SHOP_OF[x.id].kind}（おまかせ）</dt><dd>+{yen(x.yen)}</dd>{/each}
         </dl>
         {#if goal}<div class="rgoal"><b>{goal.done ? '🎉 ' : ''}{goal.title}</b>{#if goal.pay}<div class="gpart"><span>{goal.payText}</span><b>{yen(goal.pay)}</b></div>{:else}{@render parts(goal)}{/if}</div>{/if}

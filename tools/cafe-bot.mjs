@@ -1,12 +1,14 @@
 // ひだまりカフェ: 物語を最初から最後まで自動で遊び、日数とお金のバランスを見る
-// node tools/cafe-bot.mjs [1回の操作にかかる秒数] [-v 毎日の表も出す]
+// node tools/cafe-bot.mjs [1回の操作にかかる秒数] [sp=特注で満点を取る割合] [-v 毎日の表も出す]
 // ゲームのヒントと同じ advise() に従って操作し、目標の物を先に、あとは安い物から買う
 import * as W0 from '../src/games/cafe/story.js';
 import * as G from '../src/games/cafe/engine.js';
 import * as C from '../src/games/cafe/shops/core.js';
+import * as F from '../src/games/cafe/shops/flower.js';
 import { SCENE_IDS } from '../src/games/cafe/script.js';
 
 const REACT = +process.argv[2] || 1.4, VERB = process.argv.includes('-v');
+const SP = +(process.argv.find((x) => x.startsWith('sp='))?.slice(3) ?? 0.5); // 花屋の特注で満点を取る割合（残りは、小花とグリーンを忘れる）
 const dt = 0.05, fails = {}, seen = [];
 const fail = (k) => (fails[k] = (fails[k] || 0) + 1);
 
@@ -48,7 +50,7 @@ function cafeDay(S, W) {
   }
 }
 function miniDay(D, S) {
-  let cool = 0, hold = null, think = D.id === 'flower' ? 1.2 : D.id === 'book' ? 2.5 : 0; // 言葉を読む時間
+  let cool = 0, hold = null, think = D.id === 'book' ? 2.5 : 0; // 言葉を読む時間
   for (let n = 0; S.phase === 'open' && n < 20000; n++) {
     C.tick(D, S, dt);
     D.view(S);
@@ -57,11 +59,17 @@ function miniDay(D, S) {
     const a = D.advise(S);
     if (!a) { cool = 0.1; continue; }
     if (a.hold) hold = a;
-    else { const r = a.tap ? D.tap(S, a.tap, () => {}) : C.drop(D, S, a.from, a.to); if (!r?.ok) fail(`${D.id} ${a.tap || a.from + '->' + a.to} ${r?.msg}`); }
+    else if (a.tap?.startsWith('cust:') && D.id === 'flower') { // 特注: 時計は止まっている
+      const c = S.cust.find((x) => x.id === D.tap(S, a.tap, () => {}).special), B = F.best(S, c);
+      if (!B) { fail('flower 特注が解けない'); F.decline(c); continue; }
+      if (Math.random() >= SP) B.items = B.items.filter(([f]) => !['kasumi', 'stat', 'euca'].includes(f));
+      const r = F.finish(S, c, B, () => {}); sps.push(r.total);
+    } else { const r = a.tap ? D.tap(S, a.tap, () => {}) : C.drop(D, S, a.from, a.to); if (!r?.ok) fail(`${D.id} ${a.tap || a.from + '->' + a.to} ${r?.msg}`); }
     cool = a.tap ? REACT * 0.6 : REACT + think;
   }
 }
 
+const sps = [];
 const W = W0.newWorld(), rows = [], chap = {};
 let guard = 0;
 while (W.phase !== 'credits' && guard++ < 2000) {
@@ -78,7 +86,7 @@ while (W.phase !== 'credits' && guard++ < 2000) {
     shopping(W, S, id, 0); W.coins = S.coins;
     // 目標がほかの店の買い物なら、そこも
     for (const p of W0.goalOf(W)?.parts || []) if (p.buy && !p.ok && p.shop !== id) { const T = W.shops[p.shop]; T.coins = W.coins; shopping(W, T, p.shop, 0); W.coins = T.coins; }
-    rows.push({ day: W.day, ch: W.ch, beat: W0.beatOf(W)?.title || '-', shop: id, sales: r.sales, served: r.served, lost: r.lost, love: r.love ?? '', income: r.income.reduce((a, x) => a + x.yen, 0), coins: W.coins, own: W0.grow(id).level(S) + '/' + W0.grow(id).total });
+    rows.push({ day: W.day, ch: W.ch, beat: W0.beatOf(W)?.title || '-', shop: id, sales: r.sales, served: r.served, lost: r.lost, love: r.love ?? '', waste: r.waste ?? '', sp: r.spYen ?? '', income: r.income.reduce((a, x) => a + x.yen, 0), coins: W.coins, own: W0.grow(id).level(S) + '/' + W0.grow(id).total });
     const b = W.beat; W0.toNight(W); if (W.beat > b) chap[`${W0.BEATS[b].ch}章 ${W0.BEATS[b].title}`] = W.day;
     continue;
   }
@@ -93,5 +101,6 @@ if (VERB) console.table(rows);
 if (VERB) console.table(chap);
 const byCh = {}; for (const r of rows) byCh[r.ch] = (byCh[r.ch] || 0) + 1;
 console.log('章ごとの営業日数', byCh, '合計', rows.length, '目安 14/17/15/18/15/13 = 92');
+console.log('花屋の特注', sps.length, '件', sps.join(' '));
 console.log('残りの場面', SCENE_IDS.filter((s) => !seen.includes(s)), 'phase', W.phase, 'coins', W.coins);
 if (Object.keys(fails).length) console.log('できなかった操作', fails);

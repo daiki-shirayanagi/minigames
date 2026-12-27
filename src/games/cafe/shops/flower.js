@@ -1,152 +1,267 @@
-// 花屋「相手に合う組み合わせ」: お客さんの事情を読んで、花を3本えらんで束ねる。決まった正解はなく、合うほど喜ばれる
+// 花屋: ふだんは、花とブーケを先に用意して売る（小売り）。ときどき、時計を止めて1人のために束ねる（特注。custom.js）
+// 小売りの悩みどころ: 同じ花を、単品で残すか、ブーケにしてしまうか
 import * as C from './core.js';
+import { FLOWERS, BASE, have } from './flowers.js';
+import { makeOrder, solve, score, reward, stock as spFlowers, KNOW, SCENES } from './custom.js';
 const { has, lv, ops, PZ } = C;
+export { FLOWERS };
 
-// tags: 色・雰囲気・言葉。お客さんの希望（want）と合わせて点を付ける
-export const FLOWERS = {
-  rose: { name: 'バラ', color: 0xe0364a, tags: ['赤', 'はなやか', '愛'] },
-  tulip: { name: 'チューリップ', color: 0xff8fb0, tags: ['桃', 'やさしい', '春'] },
-  gerb: { name: 'ガーベラ', color: 0xffa52e, tags: ['黄', '元気', 'はなやか'] },
-  kasumi: { name: 'かすみ草', color: 0xffffff, tags: ['白', 'やさしい', '静か'] },
-  carn: { name: 'カーネーション', color: 0xff6f91, tags: ['桃', 'ありがとう', 'やさしい'] },
-  lily: { name: 'ユリ', color: 0xfff6e0, tags: ['白', '上品', '香り'] },
-  delph: { name: 'デルフィニウム', color: 0x5b8bf0, tags: ['青', 'さわやか', '静か'] },
-  sun: { name: 'ひまわり', color: 0xffcf1f, tags: ['黄', '元気', '夏'] },
+export const T = { cut: 1.5, soak: 10, yield: 4, cap: 12, shelf: 4, hot: 45, special: 150 };
+// 出来合いのブーケ。中身は決まっている
+export const MIX = {
+  haru: { name: '春色ブーケ', price: 1000, mix: ['tulip', 'tulip', 'euca'] },
+  genki: { name: '元気ブーケ', price: 1200, mix: ['gerb', 'gerb', 'kasumi'] },
+  ari: { name: 'ありがとうブーケ', price: 1100, mix: ['carn', 'carn', 'kasumi'] },
+  sona: { name: 'お供えの花', price: 1600, mix: ['lily', 'lisi'] },
 };
-const BASE = ['rose', 'tulip', 'gerb', 'kasumi'];
-// ng: 入っていると残念な特ちょう / need: この花があると出てくる注文
-export const REQS = [
-  { t: '誕生日', say: '友だちの誕生日に。ぱっと明るくなる花がいいな', w: { 元気: 2, はなやか: 2, 黄: 1 }, ng: ['静か'] },
-  { t: 'お見舞い', say: '入院した祖母に。香りは弱めで、やさしい色を', w: { やさしい: 2, 桃: 2, 白: 1 }, ng: ['香り', '赤'] },
-  { t: '仲直り', say: 'けんかした友だちに。大げさじゃなく、素直な気持ちを', w: { やさしい: 2, 白: 2, ありがとう: 1 }, ng: ['はなやか'] },
-  { t: 'プロポーズ', say: '今日こそ言います！ 情熱的なやつをください', w: { 愛: 3, 赤: 2, はなやか: 1 }, ng: ['静か'] },
-  { t: '開店祝い', say: '友人が店を開くんだ。遠くからでも目立つように', w: { はなやか: 3, 赤: 1, 元気: 1 }, ng: ['静か'] },
-  { t: '食卓に', say: '春らしい花を食卓に。ふんわりした感じで', w: { 春: 2, やさしい: 2, 桃: 1 }, ng: ['赤'] },
-  { t: '母へ', say: '母に、いつもの感謝を伝えたくて', w: { ありがとう: 3, 桃: 1, やさしい: 1 }, ng: ['夏'], need: 'carn' },
-  { t: '発表会', say: '娘のピアノの発表会。かわいくて、少し華もほしい', w: { 桃: 2, はなやか: 2, やさしい: 1 }, ng: ['夏'] },
-  { t: '先生へ', say: '退職する先生に。きちんとした、上品な花束を', w: { 上品: 3, 白: 2, ありがとう: 1 }, ng: ['夏'], need: 'lily' },
-  { t: 'お供えに', say: '祖父の命日なんです。白くて静かな花を', w: { 白: 2, 静か: 2, 上品: 1 }, ng: ['赤', '元気'] },
-  { t: '暑気ばらい', say: '部屋がむしむしして…。すずしげな色がいい', w: { さわやか: 3, 青: 2, 白: 1 }, ng: ['赤'], need: 'delph' },
-  { t: '旅立ち', say: '旅に出る友へ。青い空みたいな、前向きな花を', w: { 青: 2, さわやか: 2, 元気: 1 }, ng: [], need: 'delph' },
-  { t: '応援', say: '試合の前の息子へ。とにかく元気が出るのを！', w: { 元気: 3, 黄: 2 }, ng: ['静か'] },
-  { t: '夏の便り', say: '夏がいちばん好きな人なんです', w: { 夏: 3, 元気: 1, さわやか: 1 }, ng: ['春'], need: 'sun' },
+export const MENU = { ...FLOWERS, ...MIX };
+// よく売れる日。3日に1日、いまそろう物の中から
+const EVENTS = [
+  { name: '母の日', k: 'ari', say: 'ありがとうブーケ' }, { name: 'お彼岸', k: 'sona', say: 'お供えの花' },
+  { name: '入学式', k: 'haru', say: '春色ブーケ' }, { name: '発表会', k: 'genki', say: '元気ブーケ' }, { name: 'バラの日', k: 'rose', say: 'バラ' },
 ];
-const have = (S) => Object.keys(FLOWERS).filter((k) => BASE.includes(k) || has(S, k));
-const nSlot = (S) => 2 + lv(S, 'mat');
-const val = (f, r) => FLOWERS[f].tags.reduce((a, t) => a + (r.w[t] || 0) - (r.ng.includes(t) ? 4 : 0), 0);
-// 3本の合計。同じ花ばかりより、2種類以上のほうが少しよい
-const raw = (fs, r) => fs.reduce((a, f) => a + val(f, r), 0) + (new Set(fs).size > 1 ? 2 : 0);
-const bestCache = new Map();
-export function best(S, ri) {
-  const hv = have(S), key = ri + hv.join();
-  if (!bestCache.has(key)) {
-    let b = { v: -99, fs: null };
-    for (const a of hv) for (const c of hv) for (const d of hv) if (a <= c && c <= d) { const v = raw([a, c, d], REQS[ri]); if (v > b.v) b = { v, fs: [a, c, d] }; }
-    bestCache.set(key, b);
-  }
-  return bestCache.get(key);
+const SHORT = { tulip: 'チューリ', carn: 'カーネ', lisi: 'トルコ', delph: 'デルフィ', sweet: 'スイトピ' }; // 2段に並べるときの名札
+const SINGLE = (k) => ['main', 'sub'].includes(FLOWERS[k].role); // 単品で売る花（小花とグリーンはブーケ用）
+export const shelfKinds = (S) => have(S).filter((k) => k !== 'stat'); // 店頭に並べる花（スターチスは特注用）
+export const mixes = (S) => { const h = have(S); return Object.keys(MIX).filter((k) => MIX[k].mix.every((f) => h.includes(f))); };
+export const event = (S) => { if (S.practice || S.days % 3) return null; const l = EVENTS.filter((e) => MIX[e.k] ? mixes(S).includes(e.k) : have(S).includes(e.k)); return l[Math.floor(S.days / 3) % l.length]; };
+const nVat = (S) => 2 + lv(S, 'vat');
+const nSlot = (S) => 1 + lv(S, 'mat');
+const n = (S, k) => S.st.f[k]?.n || 0;
+const nB = (S, k) => S.st.b[k]?.n || 0;
+const num = (id, p) => (id?.startsWith(p + ':') ? +id.slice(p.length + 1) : -1);
+const kindOf = (id, p) => (id?.startsWith(p + ':') ? id.slice(p.length + 1) : null);
+const sub = (a, b) => { const l = [...b]; for (const x of a) { const i = l.indexOf(x); if (i < 0) return null; l.splice(i, 1); } return l; }; // b から a を引いた残り
+const recipe = (S, f) => mixes(S).find((k) => sub(f, MIX[k].mix)?.length === 0);
+const canMix = (S, f) => mixes(S).some((k) => sub(f, MIX[k].mix));
+const slotX = (S, i) => -0.5 + (i + 0.5) * (2.6 / nSlot(S));
+const shelfX = (S, k) => { const m = mixes(S); return -2.05 + (m.indexOf(k) + 0.5) * (3.7 / m.length); };
+function bucketAt(S, k) { // 花のバケツ: 7種類から2段
+  const l = shelfKinds(S), i = l.indexOf(k), two = l.length > 6, top = Math.ceil(l.length / 2);
+  const row = two && i >= top ? 1 : 0, m = two ? (row ? l.length - top : top) : l.length, j = row ? i - top : i;
+  return { x: -2.05 + (j + 0.5) * (4.1 / m), z: two ? (row ? -0.24 : -1.08) : -0.6, w: 4.1 / m };
 }
-// ♥ 0〜3
-export const hearts = (S, fs, ri) => { const r = raw(fs, REQS[ri]) / best(S, ri).v; return r >= 0.82 ? 3 : r >= 0.5 ? 2 : r > 0.1 ? 1 : 0; };
-const slotX = (S, i) => -2.05 + (i + 0.5) * (3.8 / nSlot(S));
-// 花束が♥2つ以上になる人のうち、いちばん合う人（同じなら、長く待っている人）
-const fitCust = (S, f) => { let b = null, bh = 1; for (const c of C.byUrgency(S)) { const h = c.coming.length ? 0 : hearts(S, f, c.want); if (h > bh) { b = c; bh = h; } } return b; };
-const si = (id) => (id?.startsWith('slot:') ? +id.slice(5) : -1);
 
 const D = {
-  id: 'flower', name: '花屋', sign: '花みどり', icon: '💐', color: '#e5779a', wall: 0xf6e3e6,
-  think: 'お客さんの言葉から、合う花を3本。タグを見くらべて選ぼう',
-  how: ['お客さんの言葉を読む。花の下に、その花の特ちょうが書いてある', '花を台へドラッグして3本そろえる', '包み紙をかけて、リボンを結ぶ', 'できた花束をお客さんへ。合うほど♥が増えて、チップも多い'],
+  id: 'flower', name: '花屋', sign: '花みどり', icon: '💐', menu: MENU, color: '#e5779a', wall: 0xf6e3e6,
+  think: '同じ花を、単品で残すか、ブーケにするか。「このあと」を見て決めよう',
+  how: ['足りない花のバケツをタップすると、仕入れた花が水切り台に届く', 'はさみを台の上で持っていると、茎が切れる。切れたら、おけへ', '水を吸ったら、その花のバケツへ。並べたては💧の印が付き、チップが多い', 'バケツの花を束ねる台へ運ぶと、ブーケになる。包んだら棚へ', '単品の花やブーケを、お客さんへドラッグ'],
+  how2: ['📝の印のお客さんをタップすると、店の時計を止めて相談できる', 'お客さんの言葉に合う花・色・本数を選んで、仕上げをする', '点は知識だけで決まる。もらえる金額は、予算の0.3倍から6倍', '分からないことは📒花図鑑へ。一度関わったことが、書きこまれていく'],
   SHOP: [
-    { id: 'carn', icon: '🌸', cat: '花', name: 'カーネーション', cost: 18000, after: [], desc: '桃・ありがとう・やさしい' },
-    { id: 'mat', icon: '🪵', cat: '道具', name: '花を束ねる台', cost: 18000, after: [], max: 2, grow: 1.7, desc: '同時に作れる花束を1つ増やす' },
+    { id: 'carn', icon: '🌸', cat: '花', name: 'カーネーション', cost: 18000, after: [], desc: '単品と「ありがとうブーケ」に。特注でお見舞いやお供えも受けられる' },
+    { id: 'vat', icon: '🪣', cat: '道具', name: '水揚げのおけ', cost: 12000, after: [], max: 2, grow: 1.7, desc: '水を吸わせる場所を1つ増やす' },
+    { id: 'mat', icon: '🪵', cat: '道具', name: '花を束ねる台', cost: 18000, after: [], max: 2, grow: 1.7, desc: '同時に作れるブーケを1つ増やす' },
     { id: 'seat3', icon: '🚪', cat: 'お店', name: '店先のベンチ', cost: 28000, after: [], desc: '3人まで並べる' },
-    { id: 'lily', icon: '🤍', cat: '花', name: 'ユリ', cost: 32000, after: ['carn'], desc: '白・上品・香り' },
-    { id: 'delph', icon: '💙', cat: '花', name: 'デルフィニウム', cost: 40000, after: ['carn'], desc: '青・さわやか・静か' },
-    { id: 'wrap', icon: '🎀', cat: '自動化', name: 'ラッピング台', cost: 36000, after: [], desc: '花が3本そろうと、自動で包んでくれる' },
-    { id: 'sun', icon: '🌻', cat: '花', name: 'ひまわり', cost: 48000, after: ['delph'], desc: '黄・元気・夏' },
-    { id: 'note', icon: '📒', cat: '道具', name: '花言葉のノート', cost: 30000, after: ['lily'], desc: '台の花束が、どのお客さんに合うか♥で分かる' },
+    { id: 'lisi', icon: '💜', cat: '花', name: 'トルコキキョウ', cost: 24000, after: ['carn'], desc: '上品な花。特注で「恩師の退職」を受けられる' },
+    { id: 'lily', icon: '🤍', cat: '花', name: 'ユリ', cost: 32000, after: ['carn'], desc: '高く売れる花。トルコキキョウと合わせて「お供えの花」に' },
+    { id: 'delph', icon: '💙', cat: '花', name: 'デルフィニウム', cost: 40000, after: ['carn'], desc: '青い花。単品でも特注でも使える' },
+    { id: 'sweet', icon: '🩷', cat: '花', name: 'スイートピー', cost: 20000, after: ['carn'], desc: '「門出」の花。特注では冬と春に使える' },
+    { id: 'stat', icon: '🪻', cat: '花', name: 'スターチス', cost: 20000, after: ['lisi'], desc: '紫の小花。特注で使える' },
+    { id: 'wrap', icon: '🎀', cat: '自動化', name: 'ラッピング台', cost: 36000, after: [], desc: '花がそろうと、自動で包んでくれる' },
+    { id: 'sun', icon: '🌻', cat: '花', name: 'ひまわり', cost: 48000, after: ['delph'], desc: '単品で人気。特注では夏に使える' },
+    { id: 'note', icon: '📒', cat: '道具', name: '花言葉のノート', cost: 30000, after: ['lily'], desc: '特注の途中で1回だけ、いまの点を見られる' },
     { id: 'seat4', icon: '🚪', cat: 'お店', name: '店の中の椅子', cost: 52000, after: ['seat3'], desc: '4人まで並べる' },
-    { id: 'staff', icon: '', look: 'midori', cat: 'スタッフ', name: 'ミドリのお届け', cost: 60000, after: ['wrap'], desc: '包んだ花束を、合うお客さんへミドリが届けてくれる。花をえらぶのは、あなたの仕事' },
+    { id: 'staff', icon: '', look: 'midori', cat: 'スタッフ', name: 'ミドリの接客', cost: 60000, after: ['wrap'], desc: '店頭の花と棚のブーケを、お客さんへ渡してくれる。特注は、あなたの仕事' },
     C.DECO,
   ],
   core: ['carn', 'lily', 'wrap', 'staff'],
-  st: () => ({ slot: [0, 1, 2, 3].map(() => ({ f: [], w: false })) }),
+  // f: 店頭の花 / b: 棚のブーケ / vat: 水揚げ中 / board: 水切り台 / slot: 束ねる台 / spAt: 特注のお客さんが来る順番
+  st: () => ({ f: {}, b: {}, vat: [0, 1, 2, 3].map(() => ({ k: null, t: 0 })), board: { k: null, c: 0 }, slot: [0, 1, 2].map(() => ({ f: [], w: false, hot: true, t: 0 })), serve: 0, seen: 0, spAt: [] }),
+  fix(S) { // 前の版の保存: 買った物とお金は残し、台の上とお客さんは新しくする
+    if (!S.st.vat) Object.assign(S, { st: D.st(), cust: [], next: [], fly: [], nextIn: 2, seenHow: false });
+  },
+  onDay(S) {
+    const r = (a, b) => a + Math.floor(Math.random() * b);
+    S.st.spAt = S.served < 10 ? [] : C.level(D, S) >= 5 ? [r(3, 5), r(16, 6)] : [r(3, 5)];
+  },
+  onClose(S) { S.dayStats.waste = [...Object.values(S.st.f), ...Object.values(S.st.b)].reduce((a, r) => a + r.n, 0); },
   seats: (S) => (has(S, 'seat4') ? 4 : has(S, 'seat3') ? 3 : 2),
-  gap: (S) => 25 / (1 + 0.1 * C.level(D, S) + Math.min(0.6, S.served / 350)),
-  patience: () => 80,
-  want(S) { const ok = REQS.map((r, i) => i).filter((i) => !REQS[i].need || has(S, REQS[i].need)); return { want: ok[Math.floor(Math.random() * ok.length)] }; },
+  gap: (S) => 25 / (1 + 0.075 * C.level(D, S) + Math.min(0.6, S.served / 350)),
+  patience: (S, c) => (c.sp ? T.special : 66 + 8 * c.want.length),
+  want(S) {
+    if (S.st.spAt.includes(S.st.seen++)) { const sp = makeOrder(S); if (sp) return { want: [], sp }; }
+    const one = shelfKinds(S).filter(SINGLE), mx = mixes(S), ev = event(S), all = [...one, ...mx];
+    const pop = all[Math.floor(S.days * 7 + C.dayProgress(S) * 3) % all.length]; // 時間帯ごとに、よく出る物が変わる
+    const pick = () => { const r = Math.random(); return ev && r < 0.4 ? ev.k : r > 0.8 ? pop : Math.random() < 0.38 ? mx[Math.floor(Math.random() * mx.length)] : one[Math.floor(Math.random() * one.length)]; };
+    const m = 1 + (Math.random() < 0.4 ? 1 : 0) + (S.served > 10 && Math.random() < 0.15 ? 1 : 0);
+    return { want: Array.from({ length: m }, pick).sort(), hot: 0 };
+  },
   tick(S, dt, emit) {
-    S.st.slot.forEach((s, i) => { if (has(S, 'wrap') && s.f.length === 3 && !s.w && (s.t = (s.t || 0) + dt) > 0.8) { s.w = true; s.t = 0; emit('done', 'slot:' + i); } });
-    // ミドリ: 包んだ花束を、いちばん合うお客さんへ届ける。花をえらぶのはプレイヤー。合う人がいない花束は台に残す
-    if (has(S, 'staff')) for (let i = 0; i < nSlot(S); i++) {
-      const s = S.st.slot[i]; if (!s.w || (s.t = (s.t || 0) + dt) < 0.8) continue;
-      const c = fitCust(S, s.f); if (!c) continue;
-      c.coming.push(1); c.staff = s.f; C.send(S, c, 'bouq:' + s.f.join('.'), slotX(S, i), PZ); S.st.slot[i] = { f: [], w: false };
+    const st = S.st;
+    st.vat.forEach((v, i) => { if (!v.k) return; const a = v.t; v.t += dt; if (a < T.soak && v.t >= T.soak) emit('done', 'vat:' + i); });
+    for (const r of [...Object.values(st.f), ...Object.values(st.b)]) if (r.hot > 0) r.hot -= dt;
+    st.slot.forEach((s, i) => { if (has(S, 'wrap') && !s.w && recipe(S, s.f) && (s.t += dt) > 0.8) { s.w = true; s.t = 0; emit('done', 'slot:' + i); } });
+    if (has(S, 'staff') && (st.serve -= dt) <= 0) {
+      for (const c of C.byUrgency(S)) {
+        const k = left(c).find((k) => (MIX[k] ? nB(S, k) : n(S, k)) > 0); if (!k) continue;
+        const x = MIX[k] ? shelfX(S, k) : bucketAt(S, k).x, z = MIX[k] ? PZ : bucketAt(S, k).z;
+        take(S, c, k); c.coming.push(k); C.send(S, c, look(k), x, z); st.serve = 0.5; break;
+      }
     }
   },
-  deliver(S, c, k, emit) { give(S, c, c.staff, emit); },
-  canDrag(S, src) { if (FLOWERS[src]) return have(S).includes(src); if (src === 'paper') return true; const i = si(src); return i >= 0 && S.st.slot[i].f.length > 0; },
+  deliver(S, c, k, emit) { const w = c.coming.find((x) => look(x) === k); c.coming.splice(c.coming.indexOf(w), 1); give(S, c, w, emit); },
+  canDrag(S, src) {
+    const st = S.st, v = num(src, 'vat'), s = num(src, 'slot');
+    if (src === 'paper' || src === 'scis') return true;
+    if (src === 'board') return !!st.board.k && st.board.c >= 1;
+    if (v >= 0) return !!st.vat[v].k && st.vat[v].t >= T.soak;
+    if (s >= 0) return st.slot[s].f.length > 0;
+    if (src?.startsWith('f:')) return n(S, src.slice(2)) > 0;
+    if (src?.startsWith('b:')) return nB(S, src.slice(2)) > 0;
+    return false;
+  },
   act(S, src, tgt, emit) {
-    const { no, yes } = ops(emit), i = si(src), t = si(tgt), sl = S.st.slot;
-    if (FLOWERS[src]) {
-      const to = tgt === 'any' ? sl.findIndex((s, j) => j < nSlot(S) && !s.w && s.f.length < 3) : t;
-      if (to < 0) return no('花は束ねる台へ');
-      if (sl[to].w || sl[to].f.length >= 3) return no('もう3本そろっているよ');
-      return yes(() => sl[to].f.push(src), 'tap');
+    const { no, yes } = ops(emit), st = S.st, f = kindOf(src, 'f'), b = kindOf(src, 'b'), vi = num(src, 'vat'), si = num(src, 'slot'), vt = num(tgt, 'vat'), t = num(tgt, 'slot');
+    const c = C.custOf(S, tgt);
+    if (c?.sp) return no('タップして、相談を聞こう');
+    if (src === 'scis') return tgt === 'board' && st.board.k ? (st.board.c < 1 ? { ok: true, hold: true } : no('もう切れたよ。おけへ')) : no('花のバケツをタップして、仕入れてから');
+    if (src === 'board') {
+      if (tgt === 'trash') return yes(() => (st.board = { k: null, c: 0 }), 'trash');
+      if (vt < 0) return no('切った花は、水揚げのおけへ');
+      if (st.vat[vt].k) return no('そのおけは使っているよ');
+      return yes(() => { st.vat[vt] = { k: st.board.k, t: 0 }; st.board = { k: null, c: 0 }; });
+    }
+    if (vi >= 0) {
+      const v = st.vat[vi];
+      if (tgt === 'trash') return yes(() => (st.vat[vi] = { k: null, t: 0 }), 'trash');
+      if (!tgt.startsWith('f:')) return no(`${FLOWERS[v.k].name}のバケツへ`);
+      if (tgt !== 'f:' + v.k) return no(`${FLOWERS[v.k].name}は、${FLOWERS[v.k].name}のバケツへ`);
+      if (n(S, v.k) + T.yield > T.cap) return no(`${FLOWERS[v.k].name}のバケツがいっぱい`);
+      return yes(() => { st.f[v.k] = { n: n(S, v.k) + T.yield, hot: T.hot }; st.vat[vi] = { k: null, t: 0 }; });
+    }
+    if (f) {
+      if (t >= 0) {
+        const s = st.slot[t];
+        if (s.w) return no('もう包んであるよ');
+        if (!canMix(S, [...s.f, f])) return no(s.f.length ? 'その組み合わせのブーケはないよ' : 'この花を使うブーケはないよ');
+        return yes(() => { if (!s.f.length) s.hot = true; if (!(st.f[f].hot > 0)) s.hot = false; st.f[f].n--; s.f.push(f); s.t = 0; }, 'tap');
+      }
+      if (!c) return no('お客さんか、束ねる台へ');
+      if (!left(c).includes(f)) return no('ご注文とちがうよ');
+      return yes(() => { take(S, c, f); give(S, c, f, emit); }, 'give');
     }
     if (src === 'paper') {
-      if (t < 0) return no('包み紙は、3本そろった花へ');
-      if (sl[t].w) return no('もう包んであるよ');
-      if (sl[t].f.length < 3) return no(`あと${3 - sl[t].f.length}本えらぼう`);
-      return yes(() => { sl[t].w = true; sl[t].t = 0; }, 'done');
+      if (t < 0 || !st.slot[t].f.length) return no('包み紙は、束ねた花へ');
+      if (st.slot[t].w) return no('もう包んであるよ');
+      if (!recipe(S, st.slot[t].f)) return no('まだ花が足りないよ');
+      return yes(() => { st.slot[t].w = true; st.slot[t].t = 0; }, 'done');
     }
-    if (i < 0) return no();
-    if (tgt === 'trash') return yes(() => (sl[i] = { f: [], w: false }), 'trash');
-    if (t >= 0) return sl[t].f.length ? no() : yes(() => { sl[t] = sl[i]; sl[i] = { f: [], w: false }; });
-    const c = C.custOf(S, tgt);
-    if (!c || c.coming.length) return no(c ? 'いまミドリが届けているよ' : 'お客さんへ渡そう');
-    if (!sl[i].w) return no(sl[i].f.length < 3 ? '花を3本そろえて、包んでから' : '包み紙で包んでから');
-    return yes(() => { const f = sl[i].f; sl[i] = { f: [], w: false }; give(S, c, f, emit); }, 'give');
+    if (si >= 0) {
+      const s = st.slot[si], k = recipe(S, s.f), clear = () => (st.slot[si] = { f: [], w: false, hot: true, t: 0 });
+      if (tgt === 'trash') return yes(clear, 'trash');
+      if (!s.w) return no(k ? '包み紙で包んでから' : 'まだ花が足りないよ');
+      if (tgt.startsWith('b:')) {
+        if (tgt !== 'b:' + k) return no(`${MIX[k].name}の棚へ`);
+        if (nB(S, k) >= T.shelf) return no(`${MIX[k].name}の棚がいっぱい`);
+        return yes(() => { st.b[k] = { n: nB(S, k) + 1, hot: Math.max(nB(S, k) ? st.b[k].hot : 0, s.hot ? T.hot : 0) }; clear(); });
+      }
+      if (!c) return no('お客さんか、ブーケの棚へ');
+      if (!left(c).includes(k)) return no('ご注文とちがうよ');
+      return yes(() => { if (s.hot) c.hot++; clear(); give(S, c, k, emit); }, 'give');
+    }
+    if (b) {
+      if (!c) return no('お客さんへ渡そう');
+      if (!left(c).includes(b)) return no('ご注文とちがうよ');
+      return yes(() => { take(S, c, b); give(S, c, b, emit); }, 'give');
+    }
+    return no();
   },
-  tap(S, id, emit) { return FLOWERS[id] ? D.act(S, id, 'any', emit) : null; }, // 花はタップでも台へ
-  carry: (S, src) => { const i = si(src); return i >= 0 ? (S.st.slot[i].w ? 'bouq:' : 'stems:') + S.st.slot[i].f.join('.') : src === 'paper' ? 'paper' : 'stem:' + src; },
+  // バケツをタップ: 仕入れ。特注のお客さんをタップ: 相談（画面は Bouquet.svelte、時計は止まる）
+  tap(S, id, emit) {
+    const f = kindOf(id, 'f'), { no, yes } = ops(emit);
+    if (f) return S.st.board.k ? no(S.st.board.c < 1 ? '台の花を、先に切ろう' : '台の花を、先におけへ') : yes(() => (S.st.board = { k: f, c: 0 }));
+    const c = C.custOf(S, id);
+    return c?.sp ? { ok: true, special: c.id } : null;
+  },
+  hold(S, dt, src, tgt, emit) {
+    const b = S.st.board; if (src !== 'scis' || tgt !== 'board' || !b.k || b.c >= 1) return false;
+    b.c = Math.min(1, b.c + dt / T.cut); if (b.c >= 1) emit('done', 'board'); return true;
+  },
+  holdSnd: 'crunch',
+  carry(S, src) {
+    const st = S.st, v = num(src, 'vat'), s = num(src, 'slot'), four = (k) => 'stems:' + Array(T.yield).fill(k).join('.');
+    if (src === 'board') return four(st.board.k);
+    if (v >= 0) return four(st.vat[v].k);
+    if (s >= 0) return (st.slot[s].w ? 'bouq:' : 'stems:') + st.slot[s].f.join('.');
+    return src.startsWith('f:') || src.startsWith('b:') ? look(src.slice(2)) : src;
+  },
   view(S) {
-    const v = [], hv = have(S), n = nSlot(S), W = 3.75;
-    for (let i = 0; i < n; i++) {
-      const s = S.st.slot[i], x = slotX(S, i);
-      let tag = s.f.length && !s.w ? `${s.f.length}/3` : '';
-      if (has(S, 'note') && s.f.length === 3) { const b = Math.max(0, ...C.active(S).map((c) => hearts(S, s.f, c.want))); tag = '♥'.repeat(b) || '…'; }
-      v.push({ id: 'slot:' + i, k: 'mat', x, z: PZ, src: s.f.length > 0, drop: [3.7 / n, 0.7, 0.8], tag, in: s.f.length ? (s.w ? 'bouq:' : 'stems:') + s.f.join('.') : null, inAt: [0, 0.03, 0] });
+    const st = S.st, v = [], mx = mixes(S), fl = shelfKinds(S), two = fl.length > 6;
+    mx.forEach((k) => v.push({ id: 'b:' + k, k: `bshelf:${k}:${nB(S, k)}`, x: shelfX(S, k), z: PZ, src: nB(S, k) > 0, drop: [3.6 / mx.length, 0.6, 0.75], lz: 0.3, label: `${mx.length > 3 ? MIX[k].name.replace('ブーケ', '') : MIX[k].name} ${nB(S, k)}`, tag: st.b[k]?.hot > 0 && nB(S, k) ? '💧' : '' }));
+    fl.forEach((k) => { const p = bucketAt(S, k); v.push({ id: 'f:' + k, k: `bucket:${k}:${n(S, k)}`, x: p.x, z: p.z, s: two ? 0.95 : 1.05, src: n(S, k) > 0, tap: true, drop: [p.w * 0.95, 0.7, 0.75], chip: 'fs', label: two ? SHORT[k] || FLOWERS[k].name : FLOWERS[k].name, lz: 0.3, tag: n(S, k) ? (st.f[k].hot > 0 ? '💧' : '') + n(S, k) : '' }); });
+    const m = nVat(S), Z1 = 0.98, Z2 = 2.1;
+    for (let i = 0; i < m; i++) { const a = st.vat[i], ok = a.k && a.t >= T.soak; v.push({ id: 'vat:' + i, k: 'tub', x: -2.0 + (i + 0.5) * (2.8 / m), z: Z1, s: m > 3 ? 0.95 : 1.1, src: ok, drop: [2.7 / m, 0.6, 0.85], in: a.k ? 'stems:' + Array(T.yield).fill(a.k).join('.') : null, inAt: [0, 0.03, 0], inS: 0.8, bar: a.k && !ok ? a.t / T.soak : null, tag: ok ? 'できた！' : '', lz: 0.42, label: a.k ? '' : i ? '' : '水揚げのおけ' }); }
+    v.push({ id: 'paper', k: 'paper', x: 1.5, z: Z1 + 0.1, s: 0.9, src: true, label: '包み紙' });
+    v.push({ id: 'board', k: 'cutb', x: -1.5, z: Z2, src: !!st.board.k && st.board.c >= 1, drop: [1.1, 0.6, 0.9], in: st.board.k ? `${st.board.c >= 1 ? 'lie' : 'lie0'}:${st.board.k}` : null, inAt: [0, 0.07, 0], bar: st.board.k && st.board.c < 1 ? st.board.c : null, tag: st.board.c >= 1 ? 'おけへ' : '', label: st.board.k ? '' : '水切り台', lz: 0.42 });
+    v.push({ id: 'scis', k: 'scis', x: -0.68, z: Z2 + 0.12, src: true });
+    for (let i = 0; i < nSlot(S); i++) {
+      const s = st.slot[i], k = recipe(S, s.f), near = s.f.length && !k ? mx.find((x) => sub(s.f, MIX[x].mix)) : null;
+      v.push({ id: 'slot:' + i, k: 'mat', x: slotX(S, i), z: Z2, src: s.f.length > 0, drop: [2.5 / nSlot(S), 0.7, 0.9], in: s.f.length ? (s.w ? 'bouq:' : 'stems:') + s.f.join('.') : null, inAt: [0, 0.03, 0], tag: near ? `${s.f.length}/${MIX[near].mix.length}` : k && !s.w ? '包もう' : '', label: s.f.length ? '' : '束ねる台', lz: 0.42 });
     }
-    // 花のバケツ: 4つずつ奥から
-    hv.forEach((k, i) => { const r = Math.floor(i / 4), m = Math.min(4, hv.length - r * 4); v.push({ id: k, k: 'bucket:' + k, x: -1.95 + ((i % 4) + 0.5) * (3.9 / m), z: (hv.length > 4 ? -0.65 : 0) + r * 1.65, s: 1.15, src: true, tap: true, label: FLOWERS[k].name, sub: FLOWERS[k].tags.join('・'), lz: hv.length > 4 ? 0.25 : 0.42 }); });
-    v.push({ id: 'paper', k: 'paper', x: 0, z: hv.length > 4 ? 2.3 : 2.05, s: 1.1, src: true, label: '包み紙とリボン' });
     return v;
   },
+  // 次の一手（最初の案内・練習のお手本・自動プレイ）
   advise(S) {
-    const sl = S.st.slot, n = nSlot(S);
-    const cs = C.byUrgency(S).filter((c) => !c.coming.length);
-    const used = new Set();
-    for (let i = 0; i < n; i++) {
-      const s = sl[i]; if (!s.f.length) continue;
-      const fit = (c) => !used.has(c.id) && [...s.f].every((f) => s.f.filter((x) => x === f).length <= best(S, c.want).fs.filter((x) => x === f).length);
-      const c = cs.find(fit);
-      if (!c) return { from: 'slot:' + i, to: 'trash' };
-      used.add(c.id);
-      if (s.w && has(S, 'staff') && fitCust(S, s.f)) continue; // ミドリが届ける
-      if (s.w) return { from: 'slot:' + i, to: 'cust:' + c.id };
-      if (s.f.length === 3) { if (has(S, 'wrap')) continue; return { from: 'paper', to: 'slot:' + i }; }
-      const r = [...best(S, c.want).fs]; for (const f of s.f) r.splice(r.indexOf(f), 1);
-      return { from: r[0], to: 'slot:' + i };
+    const st = S.st, cs = C.byUrgency(S), mx = mixes(S), ns = nSlot(S), nv = nVat(S), hand = !has(S, 'staff');
+    const sp = cs.find((c) => c.sp); if (sp) return { tap: 'cust:' + sp.id };
+    for (const c of cs) for (const k of left(c)) {
+      const s = MIX[k] ? st.slot.findIndex((x) => x.w && recipe(S, x.f) === k) : -1;
+      if (hand && (MIX[k] ? nB(S, k) : n(S, k)) > 0) return { from: (MIX[k] ? 'b:' : 'f:') + k, to: 'cust:' + c.id };
+      if (s >= 0) return { from: 'slot:' + s, to: 'cust:' + c.id };
     }
-    const c = cs.find((c) => !used.has(c.id)), e = sl.findIndex((s, i) => i < n && !s.f.length);
-    return c && e >= 0 ? { from: best(S, c.want).fs[0], to: 'slot:' + e } : null;
+    for (let i = 0; i < ns; i++) { const s = st.slot[i], k = recipe(S, s.f); if (s.w && nB(S, k) < T.shelf) return { from: 'slot:' + i, to: 'b:' + k }; if (k && !s.w && !has(S, 'wrap')) return { from: 'paper', to: 'slot:' + i }; }
+    for (let i = 0; i < nv; i++) { const v = st.vat[i]; if (v.k && v.t >= T.soak && n(S, v.k) + T.yield <= T.cap) return { from: 'vat:' + i, to: 'f:' + v.k }; }
+    if (st.board.k) { if (st.board.c < 1) return { from: 'scis', to: 'board', hold: true }; const i = st.vat.findIndex((v, i) => i < nv && !v.k); if (i >= 0) return { from: 'board', to: 'vat:' + i }; }
+    // 見込み: 注文とこのあとのお客さん。ブーケは中身の花に直す
+    const wantB = Object.fromEntries(mx.map((k) => [k, -nB(S, k)])), needF = Object.fromEntries(shelfKinds(S).map((k) => [k, -n(S, k)]));
+    for (const v of st.vat) if (v.k) needF[v.k] -= T.yield;
+    if (st.board.k) needF[st.board.k] -= T.yield;
+    const add = (k) => (MIX[k] ? wantB[k]++ : needF[k]++), now = {};
+    for (const c of cs) for (const k of left(c)) { add(k); if (!MIX[k]) now[k] = (now[k] || 0) + 1; }
+    for (const c of S.next) for (const k of c.want) add(k);
+    const goal = st.slot.map((s, i) => { if (i >= ns || !s.f.length) return null; const k = mx.filter((x) => sub(s.f, MIX[x].mix)).sort((a, b) => wantB[b] - wantB[a])[0]; wantB[k]--; return s.w ? null : k; });
+    for (let i = 0; i < ns; i++) if (goal[i]) { const r = sub(st.slot[i].f, MIX[goal[i]].mix); for (const f of r) needF[f]++; const f = r.find((f) => n(S, f) > 0); if (f) return { from: 'f:' + f, to: 'slot:' + i }; }
+    const late = C.lastOrder(S), e = st.slot.findIndex((s, i) => i < ns && !s.f.length), top = mx.slice().sort((a, b) => wantB[b] - wantB[a]);
+    for (const k of top) if (wantB[k] > 0) { if (e >= 0 && MIX[k].mix.every((f) => n(S, f) - (now[f] || 0) >= MIX[k].mix.filter((x) => x === f).length)) return { from: 'f:' + MIX[k].mix[0], to: 'slot:' + e }; for (const f of MIX[k].mix) needF[f] += wantB[k]; }
+    if (st.board.k) return null;
+    for (const c of cs) for (const k of left(c)) for (const f of MIX[k] ? (nB(S, k) ? [] : MIX[k].mix) : [k]) if (needF[f] > 0) needF[f] += 3 * (1 - c.pat / c.patMax) + 1; // 待っている人の分を先に
+    const pipe = (k) => n(S, k) + T.yield * st.vat.filter((v) => v.k === k).length;
+    const f = Object.keys(needF).filter((k) => pipe(k) < 8).sort((a, b) => needF[b] - needF[a])[0];
+    return f && needF[f] > (late || S.practice ? 0 : -2) ? { tap: 'f:' + f } : null;
   },
 };
-function give(S, c, f, emit) {
-  const h = hearts(S, f, c.want);
-  c.hearts = h; c.got.push(1); C.count(S, 'bouquet');
-  C.pay(S, c, emit, [500, 800, 1100, 1400][h], h / 3, h === 3);
+const look = (k) => (MIX[k] ? 'bouq:' + MIX[k].mix.join('.') : 'stem:' + k);
+const left = (c) => { const l = [...(c.want || [])]; for (const x of [...c.got, ...c.coming]) { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); } return l; };
+function take(S, c, k) { const r = MIX[k] ? S.st.b[k] : S.st.f[k]; r.n--; if (r.hot > 0) c.hot++; }
+function give(S, c, k, emit) {
+  c.got.push(k);
+  if (left(c).length || c.coming.length) return;
+  for (const x of c.want) C.count(S, x);
+  C.pay(S, c, emit, c.want.reduce((a, x) => a + MENU[x].price, 0), 0.4 + 0.6 * (c.hot / c.want.length), c.hot === c.want.length);
 }
+export const orderOf = (c) => ({ all: c.want, left: left(c), coming: c.coming });
+export const orderIcon = look;
+
+// ---------- 特注 ----------
+// 花束を渡す。採点して、その場でお金をもらい、関わった知識を花図鑑に書きこむ
+export function finish(S, c, B, emit) {
+  const r = score(c.sp, B), yen = reward(c.sp, r.total), fresh = r.know.filter((k) => !S.know?.[k]);
+  S.know = { ...S.know, ...Object.fromEntries(r.know.map((k) => [k, 1])) };
+  C.count(S, 'custom'); S.bestSp = Math.max(S.bestSp || 0, r.total);
+  C.payFlat(S, c, emit, yen, r.total >= 90 ? 'love' : r.total >= 50 ? 'happy' : 'meh');
+  return { ...r, yen, fresh };
+}
+// 今日は受けない: 損はしない
+export function decline(c) { c.leave = 1.4; c.mood = ''; }
+export const best = (S, c) => solve(c.sp, spFlowers(S));
+// 花図鑑: まだ関わっていない知識は open: false（「？」で見せる）
+export function guide(S) {
+  const k = S.know || {};
+  return {
+    scenes: Object.entries(SCENES).map(([id, s]) => ({ id: 's:' + id, name: s.name, text: s.know, open: !!k['s:' + id] })),
+    rules: Object.entries(KNOW).map(([id, [name, text]]) => ({ id, name, text, open: !!k[id] })),
+    flowers: Object.entries(FLOWERS).map(([id, f]) => ({ id: 'f:' + id, f: id, name: f.name, text: f.say, own: have(S).includes(id), open: !!k['f:' + id] })),
+  };
+}
+export { BASE };
 export default D;

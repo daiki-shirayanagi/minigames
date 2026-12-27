@@ -5,21 +5,27 @@ import * as C from './shops/core.js';
 import { DEFS, perkOf } from './story.js';
 import { makeLook } from './people.js';
 import { COOK } from './shops/grill.js';
-import { FLOWERS } from './shops/flower.js';
+import { FLOWERS, MIX, mixes, shelfKinds } from './shops/flower.js';
+import { makeOrder } from './shops/custom.js';
 
 const PAT = 1e9; // 帰らないお客さん
 
-// 練習できる物 [{ k, name }]。注文が毎回変わる花屋と本屋は1つだけ
+// 練習できる物 [{ k, name }]。注文が毎回変わる本屋は1つだけ
 export function drills(S) {
   if (S.id === 'cafe') return Cafe.menuOf(S).map((k) => ({ k, name: Cafe.MENU[k].name }));
-  if (S.id === 'flower') return [{ k: 'any', name: '花束' }];
+  if (S.id === 'flower') return [{ k: 'single', name: '単品の花' }, ...mixes(S).map((k) => ({ k, name: MIX[k].name })), { k: 'sp', name: '特注アレンジ' }];
   if (S.id === 'book') return [{ k: 'any', name: '本選び' }];
   const M = DEFS[S.id].menu, first = Object.keys(M)[0];
   const l = Object.keys(M).filter((k) => k === first || S.own[k]).map((k) => ({ k, name: M[k].name }));
   if (S.id === 'grill' && S.own.set) l.push({ k: 'set', name: 'セット' });
   return l;
 }
-const wantOf = (S, k) => (S.id === 'bakery' ? { want: [k], hot: 0 } : S.id === 'grill' ? { want: k === 'set' ? ['hamb', 'bread', 'coffee'] : [k], q: 0 } : DEFS[S.id].want(S));
+const flowerWant = (S, k) => {
+  if (k === 'sp') { const sp = makeOrder(S); if (sp) return { want: [], sp }; }
+  const l = shelfKinds(S).filter((f) => FLOWERS[f].role === 'main');
+  return { want: [MIX[k] ? k : l[Math.floor(Math.random() * l.length)]], hot: 0 };
+};
+const wantOf = (S, k) => (S.id === 'flower' ? flowerWant(S, k) : S.id === 'bakery' ? { want: [k], hot: 0 } : S.id === 'grill' ? { want: k === 'set' ? ['hamb', 'bread', 'coffee'] : [k], q: 0 } : DEFS[S.id].want(S));
 
 // 練習用の店を作る。cid: お客さんの番号（やり直すたびに変えて、新しい人にする）
 export function practiceState(W, id, k, cid = 1) {
@@ -27,6 +33,7 @@ export function practiceState(W, id, k, cid = 1) {
   const S = cafe ? Cafe.newState(perk) : C.newShop(DEFS[id], perk);
   const staff = (cafe ? Cafe.SHOP : DEFS[id].SHOP).filter((x) => x.cat === 'スタッフ').map((x) => x.id);
   S.own = Object.fromEntries(Object.entries(R.own).filter(([x]) => !staff.includes(x)));
+  if (R.know) S.know = { ...R.know }; // 花図鑑
   const l = drills(S);
   S.practice = l.some((x) => x.k === k) ? k : l[0].k;
   S.cid = cid + 1;
@@ -52,7 +59,10 @@ const SAY = {
     'pan>slot': '焼けた料理を、お皿へ', 'pan>trash': 'こげた料理は、ゴミ箱へ', 'slot>cust': 'できた料理を、お客さんへ', 'slot>trash': '注文とちがう料理は、ゴミ箱へ',
     'bread>cust': 'パンを、お客さんへ', 'coffee>cust': 'コーヒーを、お客さんへ', 'tap>knob': 'つまみをタップして、弱火にする',
   },
-  flower: { 'paper>slot': '3本そろったら、包み紙をかける', 'slot>cust': 'できた花束を、お客さんへ', 'slot>trash': '合わない花は、ゴミ箱へ' },
+  flower: {
+    'tap>cust': 'お客さんをタップして、相談を聞く', 'scis>board': 'はさみを、台の上で持ったままにして茎を切る', 'board>vat': '切れた花を、水揚げのおけへ', 'vat>f': '水を吸った花を、同じ花のバケツへ',
+    'f>slot': 'バケツの花を、束ねる台へ', 'paper>slot': 'そろったら、包み紙をかける', 'slot>b': '包んだブーケを、棚へ', 'f>cust': 'バケツの花を、お客さんへ', 'b>cust': '棚のブーケを、お客さんへ', 'slot>cust': 'できたブーケを、お客さんへ',
+  },
   book: { 'tap>cust': 'お客さんをタップして、話の続きを聞く', 'book>cust': '話に合う本を、お客さんへ' },
 };
 // a: advise() の結果。null は待つところ
@@ -62,7 +72,7 @@ export function tell(S, a) {
   if (!a) return waitText(S);
   if (S.id === 'grill' && a.tap && base(a.tap) === 'pan') return `フライパンをタップして、${COOK[S.st.pan[at(a.tap)].k].flip}`;
   if (S.id === 'grill' && base(a.to) === 'pan') return { meat: 'お肉', egg: '卵', pasta: 'パスタ' }[a.from] + 'を、フライパンへ';
-  if (FLOWERS[a.from]) return `お客さんの言葉に合う花を台へ（${FLOWERS[a.from].name}）`;
+  if (S.id === 'flower' && base(a.tap) === 'f') return `${FLOWERS[a.tap.slice(2)].name}のバケツをタップして、仕入れる`;
   return SAY[S.id][a.tap ? 'tap>' + base(a.tap) : base(a.from) + '>' + base(a.to)] || '';
 }
 function waitText(S) {
@@ -70,7 +80,7 @@ function waitText(S) {
   if (S.fly.length) return '配膳の呼びりんが、お客さんへ運んでくれる';
   if (S.id === 'bakery') return st.oven.some((o) => o.k) ? '焼けるまで待つ' : st.proof.some((p) => p.on) ? 'まるくふくらむまで待つ' : st.board.on ? 'ミキサーがこねてくれるのを待つ' : '';
   if (S.id === 'grill') return st.pan.some((p) => p.k) ? '焼けるまで待つ' : st.pot.t ? '煮こめるまで待つ' : '';
-  if (S.id === 'flower') return st.slot.some((s) => s.f.length) ? '包めるまで待つ' : '';
+  if (S.id === 'flower') return st.vat.some((v) => v.k) ? '花が水を吸うまで待つ' : st.slot.some((s) => s.f.length) ? '包めるまで待つ' : '';
   return '';
 }
 function cafeTell(S, a) {

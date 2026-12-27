@@ -5,7 +5,10 @@
   import { DEFS, SHOP_OF } from './story.js';
   import { orderOf as bakeOrder, MENU as BM } from './shops/bakery.js';
   import { orderOf as grillOrder, MENU as GM } from './shops/grill.js';
-  import { REQS } from './shops/flower.js';
+  import { orderOf as flowerOrder, MENU as FM, orderIcon, event as flowerEvent } from './shops/flower.js';
+  import { SCENES } from './shops/custom.js';
+  import Bouquet from './Bouquet.svelte';
+  import FlowerGuide from './FlowerGuide.svelte';
   import { GENRE, MOOD, LEN } from './shops/book.js';
   import { createShopScene, shopIcons, loadFiles } from './shop3d.js';
   import { ICONS } from './icons.svelte.js';
@@ -20,15 +23,18 @@
   const { audio, say } = ui;
   const D = DEFS[S.id], yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
   let how = $state(!S.seenHow), card = $state(null), hint = $state(null);
+  let special = $state(null), book = $state(false); // 特注の相談 / 花図鑑。どちらも時計が止まる
   let text = $state(''); // 練習のお手本の文
   let fx = $state([]), drags = $state([]);
   let root, stageEl = $state(), canvas = $state(), scene = $state.raw(null), frame = $state(0);
   let now = 0, lastAct = 0, sndAt = 0;
-  const running = $derived(!stop && !how && !card && S.phase === 'open');
+  const running = $derived(!stop && !how && !card && !special && !book && S.phase === 'open');
   const canBuy = $derived(C.shopList(D, S).some((x) => S.coins >= x.price));
-  const orderOf = { bakery: bakeOrder, grill: grillOrder }[S.id];
-  const KEYS = S.id === 'bakery' ? Object.fromEntries(Object.keys(BM).map((k) => [k, 'bread:' + k])) : S.id === 'grill' ? Object.fromEntries(Object.keys(GM).map((k) => ['g_' + k, 'dish:' + k])) : {};
-  const icon = (k) => ICONS[S.id === 'grill' ? 'g_' + k : k];
+  const orderOf = { bakery: bakeOrder, grill: grillOrder, flower: flowerOrder }[S.id];
+  const KEYS = S.id === 'bakery' ? Object.fromEntries(Object.keys(BM).map((k) => [k, 'bread:' + k])) : S.id === 'grill' ? Object.fromEntries(Object.keys(GM).map((k) => ['g_' + k, 'dish:' + k])) : S.id === 'flower' ? Object.fromEntries(Object.keys(FM).map((k) => ['fl_' + k, orderIcon(k)])) : {};
+  const pre = { grill: 'g_', flower: 'fl_' }[S.id] || '', M = { grill: GM, flower: FM }[S.id] || BM;
+  const ev = $derived(S.id === 'flower' ? flowerEvent(S) : null);
+  const icon = (k) => ICONS[pre + k];
   const items = $derived((frame, scene ? D.view(S) : []));
   const isMenu = (x) => x.cat === 'メニュー';
   const hows = $derived(D.SHOP.filter((x) => x.how && C.has(S, x.id)).sort((a, b) => isMenu(b) - isMenu(a))); // 買った物の作り方・使い方。作り方が先
@@ -61,10 +67,14 @@
     if (!d.moved) {
       r = D.tap?.(S, d.src, emit);
       if (r?.card) { card = r.card; audio.play('tap'); return; }
+      if (r?.special) { consult(r.special); return; }
       if (!r && d.live) say('ドラッグして運ぼう');
     } else if (d.live && d.over && !d.held && C.canDrag(D, S, d.src)) { r = C.drop(D, S, d.src, d.over, emit); if (r?.hold) return; }
     if (r && !r.ok && r.msg) { say(r.msg); audio.play('no'); }
   }
+
+  function consult(id) { special = S.cust.find((c) => c.id === id && !c.leave) || null; hint = null; audio.play('arrive'); }
+  function endConsult() { special = null; lastAct = now; ui.save(); }
 
   // ---------- できごと ----------
   let fxId = 0;
@@ -122,12 +132,12 @@
     const sc = createShopScene(canvas, D), fit = () => sc.resize(stageEl.clientWidth, stageEl.clientHeight);
     fit(); const ro = new ResizeObserver(fit); ro.observe(stageEl); scene = sc;
     // S は読まない: 練習のやり直しで S が替わっても、3D を作り直さないように
-    const files = { bakery: ['bread_shoku', 'bread_anpan', 'bread_croi', 'bread_melon'], grill: ['dish_hamb', 'dish_omu', 'dish_napo', 'bread_anpan'] }[D.id];
+    const files = { bakery: ['bread_shoku', 'bread_anpan', 'bread_croi', 'bread_melon'], grill: ['dish_hamb', 'dish_omu', 'dish_napo', 'bread_anpan'], flower: [] }[D.id];
     // 注文の絵は、モデルが読めてから作る（読めるまでは文字）
-    if (files && !untrack(() => icon(Object.keys(D.id === 'grill' ? GM : BM)[0]))) loadFiles(files).then(() => shopIcons(KEYS)).then((x) => Object.assign(ICONS, x), () => {});
+    if (files && !untrack(() => icon(Object.keys(M)[0]))) loadFiles(files).then(() => shopIcons(KEYS)).then((x) => Object.assign(ICONS, x), () => {});
     return () => { ro.disconnect(); sc.destroy(); scene = null; };
   });
-  const nameOf = (k) => (S.id === 'grill' ? GM : BM)[k].name;
+  const nameOf = (k) => M[k].name;
 </script>
 
 <svelte:window onpointermove={move} onpointerup={up} onpointercancel={up} />
@@ -142,24 +152,24 @@
       {#if scene && frame >= 0}
         {#if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
         {#if C.isPrep(S)}<div class="lo prep">仕込み時間<small>開店まで あと{C.prepLeft(S)}分</small></div>{/if}
-        {#if S.id === 'bakery' && S.next.length && !C.lastOrder(S)}
-          <div class="fore"><b>このあと</b>{#each S.next.slice(0, 3) as n, i (i)}<span>{#each n.want as k}{@render oi(k, 22)}{/each}</span>{/each}</div>
+        {#if ev}<div class="lo ev" class:pre={C.isPrep(S)}>🎏 {ev.name}<small>{ev.say}がよく売れる日</small></div>{/if}
+        {#if (S.id === 'bakery' || S.id === 'flower') && S.next.length && !C.lastOrder(S)}
+          <div class="fore"><b>このあと</b>{#each S.next.slice(0, 3) as n, i (i)}<span>{#if n.sp}<b class="spn">📝</b>{/if}{#each n.want as k}{@render oi(k, 22)}{/each}</span>{/each}</div>
         {/if}
         {#each S.cust as c (c.id)}
           {@const p = pr('cust:' + c.id)}
           {#if p && !c.leave}
             {@const n = D.seats(S)}
-            <div class="bub" class:say={!orderOf} class:can={drags.some((d) => d.moved && d.live && okTo(d.src, 'cust:' + c.id))} class:over={drags.some((d) => d.over === 'cust:' + c.id)} style="left:{p.x}px;top:{p.y}px;{orderOf ? '' : `width:${n > 3 ? 92 : n > 2 ? 116 : 150}px`}">
+            {#if c.sp}<button class="bub sp" style="left:{p.x}px;top:{p.y}px" onclick={() => running && consult(c.id)}><b>📝 特注の相談</b><span>{SCENES[c.sp.scene].name}</span><em>タップで聞く</em><div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div></button>
+            {:else}<div class="bub" class:say={!orderOf} class:can={drags.some((d) => d.moved && d.live && okTo(d.src, 'cust:' + c.id))} class:over={drags.some((d) => d.over === 'cust:' + c.id)} style="left:{p.x}px;top:{p.y}px;{orderOf ? '' : `width:${n > 3 ? 92 : n > 2 ? 116 : 150}px`}">
               {#if orderOf}
                 <div class="ois" class:many={c.want.length > 3}>{#each ois(c) as o}<span class="oi {o.s}">{@render oi(o.k, 34)}{#if o.s === 'got'}<i>✓</i>{:else if o.s === 'coming'}<i class="run">…</i>{/if}</span>{/each}</div>
-              {:else if S.id === 'flower'}
-                <b>{REQS[c.want].t}</b><p>{REQS[c.want].say}</p>{#if c.coming.length}<em>ミドリがお届け中</em>{/if}
               {:else}
                 {#each c.say.slice(0, c.heard) as [k, text]}<p class="hk">{text}</p>{/each}
                 {#if c.heard < 3}<em>タップで聞く {c.heard}/3</em>{:else}<div class="ktags">{#each ['g', 'm', 'l'] as k}<span>{TAG[k](c.want[k])}</span>{/each}</div>{/if}
               {/if}
               <div class="pat"><i style="transform:scaleX({Math.max(0, c.pat / c.patMax)});background:{patColor(c.pat / c.patMax)}"></i></div>
-            </div>
+            </div>{/if}
           {:else if p && c.mood !== 'angry' && c.mood}
             <svg class="emo" style="left:{p.x}px;top:{p.y}px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 C4 15 1 11 3.5 6.8 C5.6 3.4 10 4 12 7.4 C14 4 18.4 3.4 20.5 6.8 C23 11 20 15 12 21 Z" fill={c.mood === 'love' ? '#ff5a7a' : c.mood === 'meh' ? '#b9aea4' : '#ffb13b'} stroke="#fff" stroke-width="1.5" /></svg>
           {/if}
@@ -173,7 +183,7 @@
               {#if v.label}<span class={v.chip}>{v.label}</span>{/if}{#if v.sub}<span class="sub2" class:hot={v.hot}>{v.sub}</span>{/if}
             </div>
           {/if}
-          {#if v.tag}{@const q = pr('tag:' + v.id)}{#if q}<div class="tag" class:hot={v.hot || /！|焼けた|ふくらんだ/.test(v.tag)} class:hr={v.tag[0] === '♥'} style="left:{q.x}px;top:{q.y}px">{v.tag}</div>{/if}{/if}
+          {#if v.tag}{@const q = pr('tag:' + v.id)}{#if q}<div class="tag" class:hot={v.hot || /！|焼けた|ふくらんだ|包もう|おけへ/.test(v.tag)} class:hr={v.tag[0] === '♥'} style="left:{q.x}px;top:{q.y}px">{v.tag}</div>{/if}{/if}
         {/each}
         {#if hint}
           {#key hint.key}<div class="finger" class:tap={hint.tap} class:hold={hint.hold} style="--x1:{hint.x1}px;--y1:{hint.y1}px;--x2:{hint.x2}px;--y2:{hint.y2}px"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 30 C8 26 5 21 5 18 c0 -2 3 -2 4 0 l2 3 V5 c0 -3 4 -3 4 0 v9 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v7 c0 4 -2 7 -4 9 Z" fill="#fff" stroke="#3b2416" stroke-width="1.6" stroke-linejoin="round" /></svg></div>{/key}
@@ -184,6 +194,7 @@
     <div class="foot">
       {#if S.practice}<PracticeFoot {ui} book={() => (how = true)} bookLabel="やり方" />{:else}
         <button class="btn shopbtn" class:glow={canBuy} onclick={ui.grow}>🛒 お店を育てる{#if canBuy}<span class="dot"></span>{/if}</button>
+        {#if S.id === 'flower'}<button class="btn recbtn" onclick={() => (book = true)}>📒 花図鑑</button>{/if}
         <button class="btn recbtn" onclick={() => (how = true)}>📖 やり方</button>
       {/if}
     </div>
@@ -196,6 +207,7 @@
         <h2>{SHOP_OF[S.id].kind}のやり方</h2>
         <div class="hows">
           <ol>{#each D.how as h}<li>{h}</li>{/each}</ol>
+          {#if D.how2}<h3>📝 特注アレンジ</h3><ol>{#each D.how2 as h}<li>{h}</li>{/each}</ol>{/if}
           {#each hows as x (x.id)}
             <h3>{x.icon} {x.name}の{isMenu(x) ? '作り方' : '使い方'}</h3>
             <ol>{#each x.how as h}<li>{h}</li>{/each}</ol>
@@ -207,6 +219,8 @@
       </div>
     </div>
   {/if}
+  {#if special}<Bouquet {S} c={special} {emit} play={audio.play} {say} onclose={endConsult} />{/if}
+  {#if book}<FlowerGuide {S} onclose={() => (book = false)} />{/if}
   {#if card}
     <div class="ov" role="dialog" aria-label={card.title}>
       <button class="ovbg" aria-label="閉じる" tabindex="-1" onclick={() => (card = null)}></button>
