@@ -1,11 +1,11 @@
 // 物語の場面の人物: 正面から見た 3D。左に店長、右に話し相手。背景は透けて、後ろの通りが見える
-import { THREE, mkPerson, setMood } from './scene3d.js';
+import { THREE, mkRenderer, mkPerson, setMood } from './scene3d.js';
 import { CAST } from './people.js';
 
 const VIEW = 1.78, BOTTOM = -0.62; // 画面の縦に入る長さと、下の端（ひざの上）
 export function createTalk(canvas, cast) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
+  const renderer = mkRenderer(canvas, { alpha: true });
+  renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(14, 1, 1, 30);
   const hemi = new THREE.HemisphereLight(0xfff4e0, 0x8a6a50, 1.7), sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-3, 5, 6); scene.add(hemi, sun);
   const all = new Map(); // だれ → 立っている人

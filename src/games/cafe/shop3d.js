@@ -1,6 +1,6 @@
 // パン屋・花屋・洋食屋・本屋の 3D 表示。店の決まり（shops/*.js）の view(S) が返す「何を、どこに」を並べるだけで、店ごとの表示コードはない
 // 物の形は mkItem(k)。まずコードの形で出し、Meshy のモデル（models/*.glb）が読めたら差しかえる
-import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, pad, steamFx, mkCup, mkTrash, mkMark, overTrash, besideTrash, mkGuest, setMood } from './scene3d.js';
+import { THREE, mkRenderer, softShadow, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, pad, steamFx, mkCup, mkTrash, mkMark, overTrash, besideTrash, mkGuest, setMood } from './scene3d.js';
 import { buildRoom } from './rooms.js';
 import * as C from './shops/core.js';
 import { FLOWERS } from './shops/flower.js';
@@ -185,15 +185,13 @@ export const loadFiles = (files) => Promise.all(files.map((f) => loadModel(f).ca
 
 // ---------- シーン ----------
 export function createShopScene(canvas, D) {
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 1.5, alpha: false, powerPreference: 'low-power' });
-  renderer.setPixelRatio(dpr); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  const renderer = mkRenderer(canvas, { alpha: false });
   const scene = new THREE.Scene(); scene.background = new THREE.Color(D.wall);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60), T0 = new THREE.Vector3(0, 0, -0.3);
   cam.position.copy(T0).add(new THREE.Vector3(0, Math.sin(TILT), Math.cos(TILT)).multiplyScalar(20)); cam.lookAt(T0);
   scene.add(new THREE.HemisphereLight(0xfff4e0, 0x8a6a50, 1.6));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-3, 8, 5); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 }); sun.shadow.bias = -0.0015; scene.add(sun);
+  softShadow(renderer, sun); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 }); sun.shadow.bias = -0.0015; scene.add(sun);
 
   const room = buildRoom(scene, D.id, { bread, stem, color: D.color }, `${D.icon} ${D.sign}`); // 壁・床・窓・飾り（rooms.js）
   const counter = rbox(5, 1.1, 5.4, 0.08, 0x7a4f33), top = rbox(5.1, 0.08, 5.5, 0.04, 0xb07a4f), pass = rbox(5.1, 0.05, 0.85, 0.025, 0xe9d3b4);

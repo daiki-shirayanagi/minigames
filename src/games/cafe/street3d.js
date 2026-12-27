@@ -1,5 +1,5 @@
 // ひだまり通りの 3D。左右6軒ずつの商店街と、12枚の屋根。店が開くと、その店の上の屋根だけが透きとおって、足もとに日だまりができる
-import { THREE, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood, FOOT } from './scene3d.js';
+import { THREE, mkRenderer, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood, FOOT } from './scene3d.js';
 import { STREET } from './story.js';
 import { CAST, makeLook, seeded } from './people.js';
 
@@ -32,9 +32,7 @@ const beamMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: 
 const glowTex = (() => { let t; return () => { if (t) return t; const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), r = c.createRadialGradient(64, 64, 20, 64, 64, 64); r.addColorStop(0, '#fff'); r.addColorStop(0.7, '#ffffffc0'); r.addColorStop(1, '#ffffff00'); c.fillStyle = r; c.fillRect(0, 0, 128, 128); return (t = new THREE.CanvasTexture(cv)); }; })();
 
 export function createStreet(canvas) {
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 1.5, powerPreference: 'low-power' });
-  renderer.setPixelRatio(dpr);
+  const renderer = mkRenderer(canvas);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0xbfe0f5); scene.fog = new THREE.Fog(0xbfe0f5, 10, 34);
   const cam = new THREE.PerspectiveCamera(56, 1, 0.1, 60);
   const hemi = new THREE.HemisphereLight(0xfff4e4, 0x8a7460, 1); scene.add(hemi);
