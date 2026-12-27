@@ -5,7 +5,7 @@ export const ROLES = { main: '主役', sub: '脇役', fill: '小花', green: '�
 export const TONE = { 赤: 0xe0364a, 桃: 0xff8fb0, 白: 0xfffaf2, 黄: 0xffcf3a, 橙: 0xffa04a, 紫: 0x9a78d6, 青: 0x5b8bf0, 緑: 0x86b096 };
 export const FLOWERS = {
   rose: { name: 'バラ', role: 'main', price: 500, colors: ['赤', '桃', '白', '黄'], say: '赤は「あなたを愛しています」。黄色は友情や幸せのほかに、嫉妬の意味もある。茎にトゲがある' },
-  gerb: { name: 'ガーベラ', role: 'main', price: 350, colors: ['橙', '桃', '黄'], say: '「希望」「常に前進」。桃色は「感謝」' },
+  gerb: { name: 'ガーベラ', role: 'main', price: 350, colors: ['橙', '桃', '黄'], say: '「希望」「常に前進」。桃色は「感謝」。香りはひかえめ' },
   lily: { name: 'ユリ', role: 'main', price: 800, colors: ['白'], say: '「純粋」。香りが強く、花粉が落ちやすい。猫には毒になる' },
   sun: { name: 'ひまわり', role: 'main', price: 450, colors: ['黄'], season: ['夏'], say: '「あなただけを見つめる」。夏の花' },
   tulip: { name: 'チューリップ', role: 'sub', price: 300, colors: ['桃', '赤', '黄'], shop: 0xffea7a, season: ['冬', '春'], say: '「思いやり」。黄色は「実らぬ恋」。散るときに花首が落ちる。冬から春の花' },
