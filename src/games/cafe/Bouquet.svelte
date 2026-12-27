@@ -7,7 +7,7 @@
   import { createGift } from './gift3d.js';
   import { ICONS } from './icons.svelte.js';
   import { has } from './shops/core.js';
-  import { FLOWERS, ROLES } from './shops/flowers.js';
+  import { FLOWERS, ROLES, have } from './shops/flowers.js';
   import { SCENES, PAPERS, CARE, MAX_N, cost, count, score, stock, rate, wishText, joy, thanks } from './shops/custom.js';
   import { finish, decline } from './shops/flower.js';
   let { S, c, emit, onclose, play, say } = $props();
@@ -22,6 +22,9 @@
   let gift, late = []; // late: お金の音と表示は、点を見せるときに出す
   const fl = $derived(stock(S)), total = $derived(cost(items)), n = $derived(count(items));
   const chips = $derived(fl.filter((f) => FLOWERS[f].role === tab).flatMap((f) => FLOWERS[f].colors.map((c) => [f, c])));
+  // いまは使えない花も、理由を付けて並べる。まだ仕入れていないか、季節がちがう
+  const shut = $derived(Object.keys(FLOWERS).filter((f) => FLOWERS[f].role === tab && !fl.includes(f)).map((f) => ({ f, own: have(S).includes(f), when: FLOWERS[f].season?.join('と') })));
+  const whyShut = (x) => (x.own ? `${FLOWERS[x.f].name}を特注に使えるのは、${x.when}だけ` : `${FLOWERS[x.f].name}は、「お店を育てる」で仕入れると使える`);
   const numOf = (f, c) => items.find((x) => x[0] === f && x[1] === c)?.[2] || 0;
   const roleN = (r) => items.filter((x) => FLOWERS[x[0]].role === r).reduce((a, x) => a + x[2], 0);
   const memo = [['場面', SCENES[q.scene].name], ...q.wish.map((w) => ['希望', wishText(w)]), ...(q.cat ? [['家', '猫がいる']] : []), ...(q.far ? [['移動', '長い']] : []), ['予算', yen(q.budget)]];
@@ -65,7 +68,7 @@
     });
   });
   onMount(() => {
-    const want = fl.flatMap((f) => FLOWERS[f].colors.map((c) => [key(f, c), `bloom:${f}:${c}`])).filter(([k]) => !ICONS[k]);
+    const want = Object.keys(FLOWERS).flatMap((f) => FLOWERS[f].colors.map((c) => [key(f, c), `bloom:${f}:${c}`])).filter(([k]) => !ICONS[k]);
     if (want.length) shopIcons(Object.fromEntries(want), 96).then((x) => Object.assign(ICONS, x), () => {});
   });
   const cap = $derived({ gather: `選んだ${n}本を、らせんに組んで`, paper: `${paper}い包み紙で、くるりと`.replace('桃い', '桃色の').replace('橙い', '橙色の'), bow: 'リボンを、きゅっと結んで', done: 'できあがり！', give: 'お待たせしました', look: '…' }[scene]);
@@ -117,6 +120,12 @@
             </button>
             {#if m}<button class="fsub" aria-label="{FLOWERS[f].name}（{col}）を減らす" onclick={() => sub(f, col)}>−</button><em>{m}</em>{/if}
           </div>
+        {/each}
+        {#each shut as x (x.f)}
+          <div class="fchip shut"><button class="fadd" aria-label={whyShut(x)} onclick={() => { say(whyShut(x)); play('no'); }}>
+            {#if ICONS[key(x.f, FLOWERS[x.f].colors[0])]}<img src={ICONS[key(x.f, FLOWERS[x.f].colors[0])]} width="52" height="52" alt="" draggable="false" />{:else}<span class="fph"></span>{/if}
+            <b>{FLOWERS[x.f].name}</b><small>{x.own ? `${x.when}だけ` : '🔒 仕入れ前'}</small>
+          </button></div>
         {/each}
       </div>
       <button class="btn go" disabled={!n} onclick={() => go('care')}>束ねて、仕上げへ</button>
