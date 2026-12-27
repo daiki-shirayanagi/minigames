@@ -8,6 +8,7 @@ import bakery from './shops/bakery.js';
 import flower from './shops/flower.js';
 import grill from './shops/grill.js';
 import book from './shops/book.js';
+import * as Mem from './memory.js';
 import { CHATS } from './script.js';
 
 export const SAVE_KEY = 'cafe-story-v1';
@@ -110,7 +111,7 @@ export function sceneTitle(id) {
 const SEASON = { 1: '冬', 2: '春', 3: '春', 4: '夏', 5: '夏', 6: '冬', 7: '春' }; // 章の季節（花屋の特注で使える花が変わる）
 export function perkOf(W) {
   const L = W.lv, b = beatOf(W);
-  return { lv: L, flags: { ...W.flags }, prep: L >= 6 ? 60 : 30, flower: L >= 5, fast: L >= 7, refill: L >= 10, evening: L >= 11, price: L >= 12 ? 1.1 : 1, season: SEASON[W.ch] || '春', rush: b?.fair ? 1.5 : 1 };
+  return { lv: L, day: W.day, flags: { ...W.flags }, prep: L >= 6 ? 60 : 30, flower: L >= 5, fast: L >= 7, refill: L >= 10, evening: L >= 11, price: L >= 12 ? 1.1 : 1, season: SEASON[W.ch] || '春', rush: b?.fair ? 1.5 : 1 };
 }
 // 店が開いた効果を、すぐ全部の店へ。朝の「育てる」で、その店のおかげで買える物が鍵のままにならないように
 function spread(W) { for (const S of Object.values(W.shops)) if (S) S.perk = perkOf(W); }
@@ -139,6 +140,7 @@ export function load(store = storage()) {
   try {
     const W = JSON.parse(store.getItem(SAVE_KEY));
     if (!W || W.v !== 1 || !W.shops?.cafe) return null;
+    for (const S of Object.values(W.shops)) if (S) Mem.fix(S, W.day); // fixState が mem を足す前に
     Cafe.fixState(W.shops.cafe);
     for (const id of Object.keys(DEFS)) if (W.shops[id]) DEFS[id].fix?.(W.shops[id]);
     if (W.phase === 'morning') spread(W); // 前の版で、朝に保存したデータ
@@ -178,6 +180,7 @@ export function endWork(W) {
   const income = incomes(W, W.cur);
   for (const x of income) W.coins += x.yen;
   S.coins = W.coins;
+  Mem.closed(S, dayOf(S));
   W.report = { shop: W.cur, day: dayOf(S), ...S.dayStats, best: S.best, income };
   W.phase = 'result';
   return W.report;

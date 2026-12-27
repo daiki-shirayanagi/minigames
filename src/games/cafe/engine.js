@@ -3,6 +3,7 @@
 // 持ったまま続ける操作: pour(S, dt)（ケトルをドリッパーの上で傾ける）/ pourCup(S, dt, i)（サーバーを受け渡し台のカップの上で傾ける）
 // S はセーブできる素のオブジェクト。画面（Cafe.svelte）は S を $state にして表示するだけ。tools/cafe-bot.mjs から node でも動く。
 import { makeLook, seeded } from './people.js';
+import * as Mem from './memory.js';
 
 // ---------- メニュー ----------
 export const MENU = {
@@ -290,6 +291,7 @@ export function newState(perk = { lv: 1, flags: {} }) {
     fly: [], // ホール係が運んでいる途中の物 { id, cid, k, i（台の場所）, t（経過秒） }
     fid: 1,
     dayStats: { sales: 0, tips: 0, served: 0, lost: 0 },
+    mem: [], // 思い出（memory.js）
   };
 }
 // 抜けている所を補う（作り方の画面で使う、とちゅうの状態にも）
@@ -894,6 +896,7 @@ function pay(S, c, emit) {
   for (const k of c.order) S.servedBy[k] = (S.servedBy[k] || 0) + 1;
   S.dayStats.sales += price + tip; S.dayStats.tips += tip; S.dayStats.served++;
   c.paid = price + tip;
+  Mem.served(S, c);
   // 本屋が開くと、本を読みながらおかわりをする人がいる
   if (S.perk.refill && !c.big && !c.again && !S.finale && S.clock < LAST_ORDER && Math.random() < 0.3) {
     const d = c.order.filter((k) => !['cake', 'toast', 'sand'].includes(k));

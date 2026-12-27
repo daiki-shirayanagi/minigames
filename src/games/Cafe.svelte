@@ -17,6 +17,9 @@
   import { practiceState, drills } from './cafe/practice.js';
   import { castOf } from './cafe/script.js';
   import Person from './cafe/Person.svelte';
+  import Roll from './cafe/Roll.svelte';
+  import { memories } from './cafe/memory.js';
+  import { titles } from './cafe/memoryText.js';
   import { pwa } from '../pwa.svelte.js';
   import { countPlay } from '../stats.js';
 
@@ -109,8 +112,12 @@
   }
   const nowGoal = $derived(St.goalLine(W, null, null));
   // 通りをタップ: 徘徊モードへ
-  function walkIn() { if (!started || scene || growOn || sheet || paused || news || W.phase !== 'morning') return false; audio.unlock(); audio.play('tap'); W.strolled = stroll = true; save(); return true; }
+  function walkIn() { if (!started || scene || growOn || sheet || roll || paused || news || W.phase !== 'morning') return false; audio.unlock(); audio.play('tap'); W.strolled = stroll = true; save(); return true; }
   function walkOut() { audio.play('tap'); stroll = false; }
+  // 思い出: エンドロールで流す。アルバムからも見返せる
+  const mems = $derived(memories(W)), decoOf = (id) => W.shops[id]?.own.deco || 0;
+  let roll = $state(null), rolled = $state(false); // roll: アルバムから見ている { list, once } / rolled: エンドロールを流し終えた
+  const todays = $derived(W.phase === 'result' ? mems.filter((m) => m.day === W.day && m.shop === W.report?.shop).flatMap(titles) : []);
   const scenes = $derived(W.album.filter((x) => !x.startsWith('ch:')));
 
   onMount(() => {
@@ -122,7 +129,7 @@
   });
   function key(e) {
     if (!started || stroll || e.repeat || (e.key !== 'Escape' && e.key !== 'p')) return;
-    if (P && !paused) endPractice(); else if (news) news = null; else if (growOn) growOn = null; else if (sheet) sheet = null; else if (inShop && W.phase !== 'result') paused = !paused;
+    if (P && !paused) endPractice(); else if (news) news = null; else if (growOn) growOn = null; else if (roll) { roll = null; sheet = 'album'; } else if (sheet) sheet = null; else if (inShop && W.phase !== 'result') paused = !paused;
     e.preventDefault();
   }
 </script>
@@ -186,6 +193,8 @@
     {:else}
       {#key scene}<Talk id={scene} onend={talkEnd} onplace={(p) => (place = p)} play={audio.play} />{/key}
     {/if}
+  {:else if W.phase === 'credits' && mems.length && !rolled}
+    <Roll list={mems} {decoOf} play={audio.play} onend={() => (rolled = true)} />
   {:else if W.phase === 'credits'}
     <div class="ov credits">
       <div class="roll">
@@ -193,7 +202,7 @@
         <p>{W.day}日目。12軒の店に、明かりがついた。</p>
         <div class="faces">{#each Object.entries(CAST) as [k, c] (k)}<span><Person look={c.look} mood="happy" size={52} /><small>{c.name}</small></span>{/each}</div>
         <p class="thx">遊んでくれて、ありがとう</p>
-        <button class="btn go" onclick={() => { St.endingDone(W); pickSel(); save(); }}>つぎの朝へ<small>これからも、好きな店で働けます</small></button>
+        <button class="btn go" onclick={() => { rolled = false; St.endingDone(W); pickSel(); save(); }}>つぎの朝へ<small>これからも、好きな店で働けます</small></button>
       </div>
     </div>
   {:else if stroll && street}
@@ -252,6 +261,7 @@
           {#if r.waste}<dt>売れ残り</dt><dd>{r.waste}{r.shop === 'flower' ? '本' : '個'}</dd>{/if}
           {#each r.income as x (x.id)}<dt>{St.SHOP_OF[x.id].icon} {St.SHOP_OF[x.id].kind}（おまかせ）</dt><dd>+{yen(x.yen)}</dd>{/each}
         </dl>
+        {#if todays.length}<div class="rmem"><b>📷 思い出に残りました</b>{#each todays as x}<span>{x}</span>{/each}</div>{/if}
         {#if goal}<div class="rgoal"><b>{goal.done ? '🎉 ' : ''}{goal.title}</b>{#if goal.pay}<div class="gpart"><span>{goal.payText}</span><b>{yen(goal.pay)}</b></div>{:else}{@render parts(goal)}{/if}</div>{/if}
         <button class="btn shopbtn" class:glow={canGrow(r.shop)} onclick={() => (growOn = r.shop)}>🛒 お店を育てる</button>
         <button class="btn go" onclick={closeDay}>{goal?.done ? '今夜のできごとへ' : `☀️ ${W.day + 1}日目の朝へ`}</button>
@@ -280,10 +290,16 @@
       <button class="ovbg" aria-label="閉じる" tabindex="-1" onclick={() => (sheet = null)}></button>
       <div class="sheet">
         <div class="sh"><h2>📷 アルバム</h2><button class="x" aria-label="閉じる" onclick={() => (sheet = null)}>✕</button></div>
+        {#if W.cleared && mems.length}<button class="btn go" onclick={() => { sheet = null; roll = { list: mems, once: false }; }}>🎞️ 思い出をまとめて流す</button>{/if}
+        {#if mems.length}<h3 class="ah">お店の思い出</h3>{/if}
+        {#each mems as m, i (i)}<button class="item sc" onclick={() => { sheet = null; roll = { list: [m], once: true }; }}><span class="ii">{St.SHOP_OF[m.shop].icon}</span><div class="id"><b>{titles(m).join('・')}</b><small>{m.day}日目</small></div><i>▶</i></button>{/each}
+        {#if mems.length}<h3 class="ah">物語の名場面</h3>{/if}
         {#each scenes as id (id)}<button class="item sc" onclick={() => { sheet = null; replay = id; }}><span class="ii">{St.SHOP_OF[St.focusOf(id)]?.icon || '🌞'}</span><div class="id"><b>{St.sceneTitle(id)}</b></div><i>▶</i></button>{/each}
       </div>
     </div>
   {/if}
+
+  {#if roll}<Roll list={roll.list} once={roll.once} {decoOf} play={audio.play} onend={() => { roll = null; sheet = 'album'; }} />{/if}
 
   {#if paused}
     <div class="ov" role="dialog" aria-label="休憩中">

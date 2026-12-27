@@ -6,6 +6,8 @@ import * as G from '../src/games/cafe/engine.js';
 import * as C from '../src/games/cafe/shops/core.js';
 import * as F from '../src/games/cafe/shops/flower.js';
 import { SCENE_IDS } from '../src/games/cafe/script.js';
+import { memories } from '../src/games/cafe/memory.js';
+import { tellOf } from '../src/games/cafe/memoryText.js';
 
 const REACT = +process.argv[2] || 1.4, VERB = process.argv.includes('-v');
 const SP = +(process.argv.find((x) => x.startsWith('sp='))?.slice(3) ?? 0.5); // 花屋の特注で満点を取る割合（残りは、小花とグリーンを忘れる）
@@ -101,6 +103,8 @@ if (VERB) console.table(rows);
 if (VERB) console.table(chap);
 const byCh = {}; for (const r of rows) byCh[r.ch] = (byCh[r.ch] || 0) + 1;
 console.log('章ごとの営業日数', byCh, '合計', rows.length, '目安 14/17/15/18/15/13 = 92');
+console.log('思い出', memories(W).length, '件'); if (VERB) for (const m of memories(W)) { const t = tellOf(m); console.log(` ${t.when} ${t.titles.join(' / ')} | ${[...t.quote, ...t.body, t.thanks].filter(Boolean).join(' | ')}`); }
+if (process.env.SAVE) (await import('node:fs')).writeFileSync(process.env.SAVE, JSON.stringify(W));
 console.log('花屋の特注', sps.length, '件', sps.join(' '));
 console.log('残りの場面', SCENE_IDS.filter((s) => !seen.includes(s)), 'phase', W.phase, 'coins', W.coins);
 if (Object.keys(fails).length) console.log('できなかった操作', fails);

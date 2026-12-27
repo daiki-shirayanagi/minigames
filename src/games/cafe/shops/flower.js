@@ -2,7 +2,7 @@
 // 小売りの悩みどころ: 同じ花を、単品で残すか、ブーケにしてしまうか
 import * as C from './core.js';
 import { FLOWERS, BASE, have } from './flowers.js';
-import { makeOrder, solve, score, reward, stock as spFlowers, KNOW, SCENES } from './custom.js';
+import { makeOrder, solve, score, reward, thanks, stock as spFlowers, KNOW, SCENES } from './custom.js';
 const { has, lv, ops, PZ } = C;
 export { FLOWERS };
 
@@ -260,8 +260,9 @@ export const orderIcon = look;
 export function finish(S, c, B, emit) {
   const r = score(c.sp, B), yen = reward(c.sp, r.total), fresh = r.know.filter((k) => !S.know?.[k]);
   S.know = { ...S.know, ...Object.fromEntries(r.know.map((k) => [k, 1])) };
+  const memo = { B, total: r.total, best: S.bestSp || 0, yen, thanks: thanks(c.sp, r) };
   C.count(S, 'custom'); S.bestSp = Math.max(S.bestSp || 0, r.total);
-  C.payFlat(S, c, emit, yen, r.total >= 90 ? 'love' : r.total >= 50 ? 'happy' : 'meh', true); // その場で束ねるので、いつもみずみずしい花
+  C.payFlat(S, c, emit, yen, r.total >= 90 ? 'love' : r.total >= 50 ? 'happy' : 'meh', true, memo); // その場で束ねるので、いつもみずみずしい花
   return { ...r, yen, fresh };
 }
 // 今日は受けない: 損はしない
