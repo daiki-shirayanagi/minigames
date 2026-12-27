@@ -229,6 +229,8 @@ export function createStreet(canvas) {
 
   // ---------- 毎フレーム ----------
   const camP = new THREE.Vector3(0, 1.9, 7), camT = new THREE.Vector3(0, 1.9, 0), wantP = new THREE.Vector3(), wantT = new THREE.Vector3();
+  // 見渡す（朝の画面を左右になぞる）: いつものカメラから回した角度。大きく回すほど、通りのまん中へ寄る
+  let pan = 0, panTo = 0, panOf = null; const panK = () => THREE.MathUtils.smoothstep(Math.abs(Math.atan2(Math.sin(pan), Math.cos(pan))), 0, 1.5), UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
   let cuts = 0, view = 'off'; // 場面の切りかえの数 / いまのカメラ
   let first = true, aspect = 1;
   const amb = { hemi: 1, sun: 1, beam: 1, lamp: 0 }, sky = new THREE.Color(0xbfe0f5), tmp = new THREE.Color();
@@ -237,6 +239,10 @@ export function createStreet(canvas) {
     t += dt;
     if (stroll.on && !V.stroll) stroll.end();
     stroll.step(dt, folk.slice(), t); folk.length = 0;
+    let back = false; // 見渡すのをやめて、いつものカメラへもどった
+    if (!V.pan || panOf !== V.focus) { back = Math.abs(pan) > 0.05; pan = panTo = 0; panOf = V.focus; }
+    pan += (panTo - pan) * (1 - Math.exp(-dt * 16));
+    const wide = panK() > 0.02; // 見渡し中は、近くや後ろの人も見せる
     const k = first ? 1 : 1 - Math.exp(-dt * 1.6), T = TOD[V.tod === 'day' && V.rain ? 'rain' : V.tod] || TOD.day;
     for (const x of ['hemi', 'sun', 'beam', 'lamp']) amb[x] += (T[x] - amb[x]) * k;
     sky.lerp(tmp.set(T.sky), k); scene.background.copy(sky); scene.fog.color.copy(sky); sun.color.lerp(tmp.set(T.sunC), k);
@@ -257,7 +263,7 @@ export function createStreet(canvas) {
       // 店の人
       const who = OWNER[s.id], show = op && !V.cast?.has(who) && V.tod !== 'night' && !(s.id === 'cafe' && !V.sota) && !(s.id === 'book' && V.frost && !V.roof.has('book'));
       if (show && !owners[s.id]) { const o = stand(CAST[who].look); o.g.position.set(s.s * 1.95, 0, s.z - 1.15); o.g.rotation.y = -s.s * 0.45; owners[s.id] = o; }
-      if (owners[s.id]) { owners[s.id].g.visible = show && owners[s.id].g.position.distanceTo(cam.position) > 2.9; if (show) { folk.push({ id: who, o: owners[s.id] }); faceMe(owners[s.id], -s.s * 0.45, dt, who); setMood(owners[s.id].P, stroll.chat === who ? stroll.mood : V.rain && lit < 0.6 ? 'ok' : 'happy', t, i); owners[s.id].g.position.y = Math.abs(Math.sin(t * 1.6 + i)) * 0.02; } }
+      if (owners[s.id]) { owners[s.id].g.visible = show && owners[s.id].g.position.distanceTo(cam.position) > (wide ? 1.4 : 2.9); if (show) { folk.push({ id: who, o: owners[s.id] }); faceMe(owners[s.id], -s.s * 0.45, dt, who); setMood(owners[s.id].P, stroll.chat === who ? stroll.mood : V.rain && lit < 0.6 ? 'ok' : 'happy', t, i); owners[s.id].g.position.y = Math.abs(Math.sin(t * 1.6 + i)) * 0.02; } }
     });
     // 通りを歩く人: 屋根が透きとおるほどふえる
     const n = V.tod === 'night' ? Math.floor(V.roof.size / 6) : Math.min(9, Math.floor(V.roof.size * 0.75) + (V.fest ? 3 : 0)), nn = stroll.on ? Math.max(2, n) : n;
@@ -266,7 +272,7 @@ export function createStreet(canvas) {
       if (!w.o) return; w.o.g.visible = i < nn; if (i >= nn) return;
       folk.push({ id: 'w' + i, o: w.o });
       if (stroll.on) { pace(w, 'w' + i, 2 - w.at, FAR, NEAR, dt, (z) => (w.at = 2 - z)); return; }
-      w.at = (w.at + w.sp * dt + L + 4) % (L + 4); w.o.g.position.set(w.x, Math.abs(Math.sin(t * 5 + w.seed)) * 0.05, 2 - w.at); w.o.g.rotation.y = w.sp > 0 ? Math.PI : 0; { const near = w.o.g.position.distanceTo(cam.position); if (near < 3.4 || w.o.g.position.z > cam.position.z) w.o.g.visible = false; }
+      w.at = (w.at + w.sp * dt + L + 4) % (L + 4); w.o.g.position.set(w.x, Math.abs(Math.sin(t * 5 + w.seed)) * 0.05, 2 - w.at); w.o.g.rotation.y = w.sp > 0 ? Math.PI : 0; { const near = w.o.g.position.distanceTo(cam.position); if (wide ? near < 1.6 : near < 3.4 || w.o.g.position.z > cam.position.z) w.o.g.visible = false; }
       w.o.P.step = t * 5 + w.seed; setMood(w.o.P, 'ok', t, w.seed);
     });
     for (const e of extras) {
@@ -283,14 +289,19 @@ export function createStreet(canvas) {
     if (i < 0) { wantP.set(sway * 2, 2.0, 7.0); wantT.set(0, V.wide ? 2.6 : 2.2, -4); }
     else { const s = sideOf(i), z = zOf(i); wantP.set(-s * 1.75 + sway, 2.05, z + 4.7); wantT.set(s * 1.55, 1.7, z - 0.1); }
     if (stroll.on) { const [a, b] = stroll.camera(); wantP.copy(a); wantT.copy(b); }
-    gate.visible = stroll.on;
+    gate.visible = stroll.on || wide;
     // 徘徊モードのカメラは、遅れずに付いていく。入る・出る・話す所は、カメラを流さずに切りかえる
-    const now = !stroll.on ? 'off' : stroll.chat || 'walk', jump = now !== view; if (jump) { view = now; cuts++; }
-    const ck = first || jump || stroll.on ? 1 : 1 - Math.exp(-dt * 2.6); camP.lerp(wantP, ck); camT.lerp(wantT, ck); cam.position.copy(camP); cam.lookAt(camT); stroll.hide();
+    const now = !stroll.on ? 'off' : stroll.chat || (stroll.back ? 'back' : 'walk'), jump = now !== view || back; if (jump) { view = now; cuts++; }
+    const ck = first || jump || stroll.on ? 1 : 1 - Math.exp(-dt * 2.6); camP.lerp(wantP, ck); camT.lerp(wantT, ck); cam.position.copy(camP);
+    if (pan) { const k = panK(); dir.copy(camT).sub(camP).applyAxisAngle(UP, pan); cam.position.x *= 1 - k; cam.position.z += (Math.min(camP.z, 0.9) - camP.z) * k; cam.lookAt(dir.add(cam.position)); } else cam.lookAt(camT);
+    stroll.hide();
     ladder.visible = !!V.ladder; if (i >= 0) ladder.position.set(sideOf(i) * 1.3, 0, zOf(i) - 0.5);
     first = false;
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let W = 1, H = 1;
+  const look = (rad) => { panTo += rad; };
+  // 徘徊モードに入る。見渡していたら、その場所・その向き（奥か入口の近いほう）から
+  function enter(id) { cam.getWorldDirection(dir); stroll.begin(id, Math.abs(pan) > 0.05 ? { z: cam.position.z, back: dir.z > 0 } : null); }
   // 画面のどこをタップしたか: 人 { who } → 店 { shop } → 地面 { x, z }（空なら、その向きの先）
   const v3 = new THREE.Vector3();
   function hit(x, y) {
@@ -309,5 +320,5 @@ export function createStreet(canvas) {
     return { x: o.x + d.x * 8, z: o.z + d.z * 8 };
   }
   function resize(w, h, dy = 0) { W = w; H = h; aspect = w / h; renderer.setSize(w, h, false); cam.aspect = aspect; cam.fov = aspect < 0.8 ? 64 : 50; cam.clearViewOffset(); if (dy) cam.setViewOffset(w, h, 0, dy, w, h); cam.updateProjectionMatrix(); }
-  return { sync, hit, stroll, caller: () => stroll.caller(W, H), cuts: () => cuts, resize, render: () => renderer.render(scene, cam), info: () => renderer.info.render, destroy: () => { renderer.dispose(); renderer.forceContextLoss?.(); } };
+  return { sync, hit, look, enter, stroll, caller: () => stroll.caller(W, H), cuts: () => cuts, resize, render: () => renderer.render(scene, cam), info: () => renderer.info.render, destroy: () => { renderer.dispose(); renderer.forceContextLoss?.(); } };
 }

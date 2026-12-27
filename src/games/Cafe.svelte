@@ -48,7 +48,7 @@
     tod: scene && !scene.startsWith('ch:') ? St.todOf(place, W.phase === 'night' ? 'night' : 'day') : W.phase === 'night' ? 'night' : ['ending', 'credits'].includes(W.phase) ? 'eve' : 'day',
     rain: St.isRain(W), fest: St.isFest(W), ladder: !!scene && St.ladderIn(scene),
     cast: scene && !scene.startsWith('ch:') ? castOf(scene) : null, // 話している人は、後ろの通りには立たせない
-    focus: !started ? null : scene ? (scene.startsWith('ch:') ? null : St.focusOf(scene)) : W.phase === 'credits' ? null : sel, wide: !started, stroll, folk: stroll ? folkOf(W) : null, bare: !!scene?.startsWith('ch:') || W.phase === 'credits',
+    focus: !started ? null : scene ? (scene.startsWith('ch:') ? null : St.focusOf(scene)) : W.phase === 'credits' ? null : sel, wide: !started, stroll, pan: started && !scene && !stroll && W.phase === 'morning', folk: stroll ? folkOf(W) : null, bare: !!scene?.startsWith('ch:') || W.phase === 'credits',
   });
 
   function say(m) { toast = m; clearTimeout(toastT); toastT = setTimeout(() => (toast = ''), 1900); }
@@ -208,7 +208,7 @@
       </div>
       {#if W.lv >= 9}<div class="side"><button class="btn" onclick={() => (sheet = 'album')}>📷<small>アルバム</small></button></div>{/if}
       <div class="sp"></div>
-      {#if !W.strolled}<p class="walkin">👆 通りをタップすると、歩けます</p>{/if}
+      {#if !W.strolled}<p class="walkin">👆 左右になぞると見渡せる・タップで歩ける</p>{/if}
       {#if St.chatOf(W)}
         {@const c = St.chatOf(W)}
         <button class="chat" onclick={() => { audio.play('tap'); St.chatDone(W); save(); }}><Person look={CAST[c.who].look} mood="happy" size={48} /><span><b>{CAST[c.who].name}</b>{#each c.lines as l}<em>{l}</em>{/each}</span><i>✕</i></button>

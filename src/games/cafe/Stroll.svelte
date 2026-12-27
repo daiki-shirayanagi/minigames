@@ -30,7 +30,7 @@
       raf = requestAnimationFrame(loop);
       const c = sc.caller(); if (c || call) call = c;
       if (hint && Math.abs(s.p.z - z0) > 2) hint = false;
-      if (shop && Math.abs(s.p.z - at) > 2) shop = null; // 歩きだしたら、案内をしまう
+      if (shop && Math.abs(s.p.z - at) > 2.5) shop = null; // 歩きだしたら、案内をしまう
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); s.cb.meet = s.cb.shop = s.cb.far = null; };
@@ -40,11 +40,11 @@
 
   // キーボード: 矢印（WASD）で歩く
   const held = new Set(), KEY = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r' };
-  const apply = () => { sc.stroll.keys.turn = held.has('r') - held.has('l'); sc.stroll.keys.go = held.has('u') - held.has('d') * 0.6; };
+  const apply = () => { sc.stroll.keys.x = held.has('r') - held.has('l'); sc.stroll.keys.y = held.has('d') - held.has('u'); };
   function down(e) {
     if (e.key === 'Escape') { e.preventDefault(); if (chat) bye(); else onend(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && e.target?.tagName !== 'BUTTON') { if (chat) next(); else if (call) goTo(call.id); else return; e.preventDefault(); return; }
-    const k = KEY[e.key]; if (!k || e.ctrlKey || e.metaKey) return;
+    const k = KEY[e.key]; if (chat || !k || e.ctrlKey || e.metaKey) return;
     e.preventDefault(); held.add(k); apply();
   }
   const up = (e) => { const k = KEY[e.key]; if (k) { held.delete(k); apply(); } };
@@ -56,6 +56,7 @@
     <div class="stop">
       <button class="btn" onclick={onend}>← もどる</button>
       <span>ひだまり通り <b>{W.lv}</b>/12軒</span>
+      <button class="btn" onclick={() => { play('tap'); sc.stroll.flip(); }}>🔄 ふり返る</button>
     </div>
     {#if call}
       {#key call.id}<button class="hey" style="left:clamp(80px, {call.x}px, calc(100% - 80px));top:{call.y}px" onclick={() => goTo(call.id)}>{callOf(call.id)}</button>{/key}
@@ -66,7 +67,7 @@
         <div class="id"><b>{open ? X.name : '閉まったシャッター'}</b><small>{open ? X.give : 'まだ、だれも開けていない'}</small></div>
         {#if W.shops[shop] && St.canWork(W, shop)}<button class="btn go" onclick={() => onwork(shop)}>ここで働く</button>{/if}
       </div>
-    {:else if hint}<p class="shint"><span>上下にスワイプで歩く、</span><span>左右で向きを変える、</span><span>人をタップで話す</span></p>{/if}
+    {:else if hint}<p class="shint"><span>押したまま指を動かすと歩く、</span><span>人をタップで話す</span></p>{/if}
   {:else}
     <button class="tnext" aria-label="つぎへ" onclick={next}></button>
     <div class="tbox">
