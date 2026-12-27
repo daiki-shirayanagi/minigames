@@ -17,6 +17,15 @@ const grad = (() => {
   const t = new THREE.DataTexture(d, N, 1, THREE.RGBAFormat);
   t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 })();
+// 人と店の正面（Meshy の形）用: 影は1段で、境目を広くぼかす。形のでこぼこが、かくかくした影にならない
+const gradSoft = (() => {
+  const N = 256, d = new Uint8Array(N * 4);
+  for (let i = 0; i < N; i++) { const u = (i + 0.5) / N, t = Math.min(1, Math.max(0, (u - 0.3) / 0.34)), v = 158 + (255 - 158) * t * t * (3 - 2 * t); d.set([v, v, v, 255], i * 4); }
+  const t = new THREE.DataTexture(d, N, 1, THREE.RGBAFormat);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+})();
+const softMats = new Map();
+const soft = (color) => { let m = softMats.get(color); if (!m) softMats.set(color, (m = new THREE.MeshToonMaterial({ color, gradientMap: gradSoft }))); return m; };
 // ---------- 描画の細かさ ----------
 // 画面の細かさ（3倍まで）にそろえて描き、輪郭はアンチエイリアスでなめらかにする。
 // 3倍で描いてコマ落ちが続く端末では、2倍まで少しずつ下げる
@@ -334,7 +343,7 @@ function tintMat(map, color) {
   const k = `${map?.uuid}|${color}`;
   let m = tintCache.get(k);
   if (!m) {
-    m = new THREE.MeshToonMaterial({ map, gradientMap: grad });
+    m = new THREE.MeshToonMaterial({ map, gradientMap: gradSoft });
     const tint = new THREE.Color(color);
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTint = { value: tint };
@@ -360,15 +369,18 @@ function dyeMat(map, color, skin) {
   const k = `dye|${map.uuid}|${color}|${skin}`;
   let m = tintCache.get(k);
   if (!m) {
-    m = new THREE.MeshToonMaterial({ map, gradientMap: grad, side: THREE.DoubleSide });
+    m = new THREE.MeshToonMaterial({ map, gradientMap: gradSoft, side: THREE.DoubleSide });
     const uC = { value: new THREE.Color(color) }, uS = { value: new THREE.Color(skin || color) };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uC, uS });
       sh.fragmentShader = 'uniform vec3 uC, uS;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         { vec3 t = diffuseColor.rgb; float s = max(0.0, t.g - max(t.r, t.b)), c = max(0.0, min(t.r, t.b) - t.g);
-          diffuseColor.rgb = ${skin ? 't - vec3(c, s, c) + s * uS + c * 1.25 * uC' : 'max(t.r, t.b) * 1.25 * uC'}; }`);
+          // 画像のむら（すじ・ざらつき）は消して、色をそろえる。ふちだけは元のなめらかさを残す
+          ${skin ? `float ws = smoothstep(0.08, 0.3, s), wc = smoothstep(0.08, 0.3, c);
+          vec3 rest = (t - vec3(c, s, c)) * (1.0 - 0.8 * max(ws, wc));
+          diffuseColor.rgb = rest + mix(s, 1.0, ws) * uS + mix(c, mix(c, 0.84, 0.8), wc) * 1.25 * uC;` : 'diffuseColor.rgb = mix(max(t.r, t.b), 0.8, 0.55) * 1.25 * uC;'} }`);
     };
-    m.customProgramCacheKey = () => (skin ? 'dye' : 'dyeHair');
+    m.customProgramCacheKey = () => (skin ? 'dye2' : 'dyeHair2');
     tintCache.set(k, m);
   }
   return m;
@@ -434,8 +446,8 @@ export const FOOT = 0.92;
 export function mkGuest(look) { const P = mkPerson(look); P.tilt = 0.06; P.size = 1.02; P.g.rotation.x = -0.76; P.g.traverse((m) => (m.castShadow = false)); return P; }
 const BODY = 1.28, HEAD = 0.55;
 const HEAD_K = 0.467, HEAD_Y = 0.12; // 頭のモデルの倍率と、中心の高さ
-export function mkPerson(L) {
-  const g = new THREE.Group(), skin = toon(hex(L.skin)), hair = toon(hex(L.hair));
+export function mkPerson(L, shadow = false) { // shadow: 地面に影を落とす（通り）
+  const g = new THREE.Group(), skin = soft(hex(L.skin)), hair = soft(hex(L.hair));
   const P = { g, bones: null, step: null };
   // 体（読み込めるまでは、簡単な形で立っている）
   const torso = new THREE.Group(); torso.position.y = -FOOT; torso.scale.setScalar(BODY * (L.kid ? 0.86 : 1)); g.add(torso);
@@ -443,12 +455,12 @@ export function mkPerson(L) {
   onPart('body_' + L.top, (src) => {
     const m = skinClone(src);
     P.bones = {};
-    m.traverse((o) => { if (o.isBone) { P.bones[o.name] = o; } if (o.isMesh) { o.material = dyeMat(o.material.map, L.color, L.skin); o.castShadow = o.receiveShadow = false; o.frustumCulled = false; } });
+    m.traverse((o) => { if (o.isBone) { P.bones[o.name] = o; } if (o.isMesh) { o.material = dyeMat(o.material.map, L.color, L.skin); o.castShadow = shadow; o.receiveShadow = false; o.frustumCulled = false; } });
     stub.removeFromParent(); torso.add(m);
   });
   const head = new THREE.Group(); head.position.y = 1.135; head.scale.setScalar(HEAD * (L.kid ? 1.1 : 1)); torso.add(head);
   const face = sph(0.36, skin); head.add(face);
-  onPart('head', (src) => { const m = src.clone(true); m.scale.setScalar(HEAD_K); m.position.y = -HEAD_Y * HEAD_K; m.traverse((o) => { if (o.isMesh) { o.material = skin; o.castShadow = o.receiveShadow = false; } }); face.removeFromParent(); head.add(m); });
+  onPart('head', (src) => { const m = src.clone(true); m.scale.setScalar(HEAD_K); m.position.y = -HEAD_Y * HEAD_K; m.traverse((o) => { if (o.isMesh) { o.material = skin; o.castShadow = shadow; o.receiveShadow = false; } }); face.removeFromParent(); head.add(m); });
   // 髪
   if (L.style === 'bald') {
     for (const s of [-1, 1]) for (const [y, z, r] of [[0.1, 0.02, 0.085], [0.02, -0.08, 0.1], [0.12, -0.1, 0.1], [-0.05, -0.18, 0.1], [0.08, -0.2, 0.09]]) { const t = sph(r, hair); t.position.set((0.345 + z * 0.1) * s, y, z); t.scale.set(0.8, 1.1, 1.1); head.add(t); }
@@ -743,7 +755,7 @@ export function makeIcons(kinds, px = 128) {
 }
 
 // shop3d.js / street3d.js と共有する部品
-export { THREE, mkRenderer, softShadow, grad, toon, loadModel, applySkin, glassMat, mesh, geo, rbox, cyl, sph, tor, grp, hex, pad, steamFx, padMat };
+export { THREE, mkRenderer, softShadow, grad, gradSoft, toon, loadModel, applySkin, glassMat, mesh, geo, rbox, cyl, sph, tor, grp, hex, pad, steamFx, padMat };
 
 // ---------- シーン ----------
 export function createScene(canvas) {

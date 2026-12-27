@@ -1,5 +1,5 @@
 // ひだまり通りの 3D。左右6軒ずつの商店街と、12枚の屋根。店が開くと、その店の上の屋根だけが透きとおって、足もとに日だまりができる
-import { THREE, mkRenderer, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood, FOOT } from './scene3d.js';
+import { THREE, mkRenderer, softShadow, gradSoft, toon, loadModel, mesh, geo, rbox, cyl, sph, tor, grp, mkPerson, setMood, FOOT } from './scene3d.js';
 import { STREET } from './story.js';
 import { CAST, makeLook, seeded } from './people.js';
 
@@ -14,8 +14,11 @@ const TOD = { // 時間帯: 空, 環境光, 日ざし, 日だまりの濃さ, �
   night: { sky: 0x1c2444, hemi: 0.6, sun: 0.22, sunC: 0x9fb4ff, beam: 0.16, lamp: 1 },
 };
 
+const frontMats = new Map(); // 店の正面は、影の境目をやわらかく
+const frontMat = (m) => { let f = frontMats.get(m); if (!f) { f = m.clone(); f.gradientMap = gradSoft; frontMats.set(m, f); } return f; };
 function fit(src, side, w, h) { // 店の正面を通りに向けて、店先の線にそろえる
   const m = src.clone(true); m.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2; m.updateMatrixWorld(true);
+  m.traverse((o) => { if (o.isMesh) o.material = frontMat(o.material); });
   const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3());
   m.scale.setScalar(Math.min(w / s.z, h / s.y)); m.updateMatrixWorld(true); b.setFromObject(m);
   const c = b.getCenter(new THREE.Vector3());
@@ -36,7 +39,11 @@ export function createStreet(canvas) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0xbfe0f5); scene.fog = new THREE.Fog(0xbfe0f5, 10, 34);
   const cam = new THREE.PerspectiveCamera(56, 1, 0.1, 60);
   const hemi = new THREE.HemisphereLight(0xfff4e4, 0x8a7460, 1); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffffff, 1); sun.position.set(-3, 9, 6); scene.add(sun);
+  const sun = new THREE.DirectionalLight(0xffffff, 1); scene.add(sun, sun.target);
+  { // 影: 通りぜんたいに、人と店と柱の影を落とす
+    const z = -LEN * 2.5; sun.target.position.set(0, 0, z); sun.position.set(-3 * 2.2, 9 * 2.2, z + 6 * 2.2); sun.castShadow = true; softShadow(renderer, sun);
+    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 13, bottom: -13, near: 1, far: 50 }); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.03;
+  }
 
   // 床・柱・はり
   const L = LEN * 6, mid = -L / 2 + LEN / 2;
@@ -77,7 +84,7 @@ export function createStreet(canvas) {
 
   // 人（立ち姿: 足の裏を地面に合わせる）
   function stand(look) {
-    const P = mkPerson(look); P.calm = true; P.g.position.y = FOOT; const g = grp(P.g); g.scale.setScalar(0.72); scene.add(g); return { P, g };
+    const P = mkPerson(look, true); P.calm = true; P.g.position.y = FOOT; const g = grp(P.g); g.scale.setScalar(0.72); scene.add(g); return { P, g };
   }
   const owners = {}, walkers = [], r = seeded(5);
   for (let i = 0; i < 9; i++) walkers.push({ look: makeLook(r), at: 1.5 + i * 1.3, sp: (i % 2 ? 1 : -1) * (0.35 + r() * 0.25), x: (i % 2 ? 1 : -1) * (0.35 + r() * 0.5), seed: i * 1.7, o: null });
