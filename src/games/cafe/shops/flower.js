@@ -21,10 +21,29 @@ const EVENTS = [
   { name: '入学式', k: 'haru', say: '春色ブーケ' }, { name: '発表会', k: 'genki', say: '元気ブーケ' }, { name: 'バラの日', k: 'rose', say: 'バラ' },
 ];
 const SHORT = { tulip: 'チューリ', carn: 'カーネ', lisi: 'トルコ', delph: 'デルフィ', sweet: 'スイトピ' }; // 2段に並べるときの名札
-const SINGLE = (k) => ['main', 'sub'].includes(FLOWERS[k].role); // 単品で売る花（小花とグリーンはブーケ用）
-export const shelfKinds = (S) => have(S).filter((k) => k !== 'stat'); // 店頭に並べる花（スターチスは特注用）
-export const mixes = (S) => { const h = have(S); return Object.keys(MIX).filter((k) => MIX[k].mix.every((f) => h.includes(f))); };
-export const event = (S) => { if (S.practice || S.days % 3) return null; const l = EVENTS.filter((e) => MIX[e.k] ? mixes(S).includes(e.k) : have(S).includes(e.k)); return l[Math.floor(S.days / 3) % l.length]; };
+const SINGLE = (k) => ['main', 'sub'].includes(FLOWERS[k]?.role); // 単品で売る花（小花とグリーンはブーケ用）
+const retail = (S) => have(S).filter((k) => k !== 'stat'); // 小売りで使える花（スターチスは特注用）
+const mixOf = (l) => Object.keys(MIX).filter((k) => MIX[k].mix.every((f) => l.includes(f))); // 花 l で作れるブーケ
+// 店頭に並べる花は日替わり（S.st.today）。注文もこの中からだけ出る。練習と、日替わりになる前の保存の続きでは、ぜんぶ並べる
+export const shelfKinds = (S) => retail(S).filter((k) => !S.st.today || S.st.today.includes(k));
+export const mixes = (S) => mixOf(shelfKinds(S));
+export const event = (S) => { if (S.practice || S.days % 3) return null; const l = EVENTS.filter((e) => (MIX[e.k] ? mixOf(retail(S)) : retail(S)).includes(e.k)); return l[Math.floor(S.days / 3) % l.length]; };
+// 1日に並べる花の種類。お店のレベル（買った物の数。最大12）につれて増え、10からは仕入れた花がぜんぶ並ぶ
+const kinds = (S) => { const l = C.level(D, S); return l >= 10 ? Infinity : 3 + Math.floor(l / 2); };
+// 今日の花を決める: よく売れる日の花、ブーケ1つ分、仕入れたばかりの花、残りは単品の花。どれも、しばらく並べていない物から（S.shown: 最後に並べた日）
+function lineup(S) {
+  const all = retail(S), max = kinds(S), shown = (S.shown ??= {}), news = S.newF || [], l = [], ev = event(S);
+  if (all.length <= max) l.push(...all);
+  const add = (fs) => { const x = [...new Set(fs)].filter((f) => !l.includes(f)); if (l.length + x.length <= max) l.push(...x); };
+  const old = (ks, day) => ks.map((k) => [k, day(k) + Math.random() * 0.5]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+  const last = (f) => shown[f] || 0;
+  if (ev) add(MIX[ev.k]?.mix || [ev.k]);
+  for (const k of old(mixOf(all), (k) => (MIX[k].mix.some((f) => news.includes(f)) ? -1 : Math.max(...MIX[k].mix.filter(SINGLE).map(last))))) if (!mixOf(l).length) add(MIX[k].mix);
+  for (const f of [...news, ...old(all.filter(SINGLE), last)]) add([f]);
+  S.newF = news.filter((f) => !l.includes(f));
+  for (const f of l) shown[f] = S.days;
+  return l;
+}
 const nVat = (S) => 2 + lv(S, 'vat');
 const nSlot = (S) => 1 + lv(S, 'mat');
 const n = (S, k) => S.st.f[k]?.n || 0;
@@ -33,8 +52,8 @@ const num = (id, p) => (id?.startsWith(p + ':') ? +id.slice(p.length + 1) : -1);
 const kindOf = (id, p) => (id?.startsWith(p + ':') ? id.slice(p.length + 1) : null);
 const sub = (a, b) => { const l = [...b]; for (const x of a) { const i = l.indexOf(x); if (i < 0) return null; l.splice(i, 1); } return l; }; // b から a を引いた残り
 const recipe = (S, f) => mixes(S).find((k) => sub(f, MIX[k].mix)?.length === 0);
-// やり方にのせる、ブーケの材料。lack はまだ仕入れていない花
-export const recipes = (S) => Object.entries(MIX).map(([k, { mix }]) => ({ k, parts: [...new Set(mix)].map((f) => ({ f, n: mix.filter((x) => x === f).length })), lack: [...new Set(mix)].filter((f) => !have(S).includes(f)) }));
+// やり方にのせる、ブーケの材料。lack はまだ仕入れていない花、off は今日は作れない印
+export const recipes = (S) => Object.entries(MIX).map(([k, { mix }]) => ({ k, parts: [...new Set(mix)].map((f) => ({ f, n: mix.filter((x) => x === f).length })), lack: [...new Set(mix)].filter((f) => !have(S).includes(f)), off: !mixes(S).includes(k) }));
 const canMix = (S, f) => mixes(S).some((k) => sub(f, MIX[k].mix));
 const slotX = (S, i) => -0.5 + (i + 0.5) * (2.6 / nSlot(S));
 const shelfX = (S, k) => { const m = mixes(S); return -2.05 + (m.indexOf(k) + 0.5) * (3.7 / m.length); };
@@ -47,7 +66,7 @@ function bucketAt(S, k) { // 花のバケツ: 7種類から2段
 const D = {
   id: 'flower', name: '花屋', sign: '花みどり', icon: '💐', menu: MENU, color: '#e5779a', wall: 0xf6e3e6,
   think: '同じ花を、単品で残すか、ブーケにするか。「このあと」を見て決めよう',
-  how: ['足りない花のバケツをタップすると、仕入れた花が水切り台に届く', 'はさみを台の上で持っていると、茎が切れる。切れたら、おけへ', '水を吸ったら、その花のバケツへ。並べたては💧の印が付き、チップが多い。作りたてのブーケも同じ', 'バケツの花を束ねる台へ運ぶと、ブーケになる。包んだら棚へ', '置きまちがえた花は、水切り台なら「戻す」で、束ねる台ならバケツのほうへ動かすと戻る。包んだら戻せない', '単品の花やブーケを、お客さんへドラッグ'],
+  how: ['店に並ぶ花は日替わり。お客さんは、今日並んでいる花と、それで作れるブーケだけを注文する', '足りない花のバケツをタップすると、仕入れた花が水切り台に届く', 'はさみを台の上で持っていると、茎が切れる。切れたら、おけへ', '水を吸ったら、その花のバケツへ。並べたては💧の印が付き、チップが多い。作りたてのブーケも同じ', 'バケツの花を束ねる台へ運ぶと、ブーケになる。包んだら棚へ', '置きまちがえた花は、水切り台なら「戻す」で、束ねる台ならバケツのほうへ動かすと戻る。包んだら戻せない', '単品の花やブーケを、お客さんへドラッグ'],
   mixHow: (S) => (has(S, 'wrap') ? '下の花をバケツから束ねる台へ。順番は自由。そろうと自動で包まれるので、棚へ' : '下の花をバケツから束ねる台へ。順番は自由。そろったら包み紙をかけて、棚へ'),
   how2: ['📝の印のお客さんをタップすると、店の時計を止めて相談できる', 'お客さんの言葉に合う花・色・本数を選んで、仕上げをする', '点は知識だけで決まる。もらえる金額は、予算の0.3倍から6倍', '分からないことは📒花図鑑へ。一度関わったことが、書きこまれていく'],
   SHOP: [
@@ -68,14 +87,20 @@ const D = {
     C.DECO,
   ],
   core: ['carn', 'lily', 'wrap', 'staff'],
-  // f: 店頭の花 / b: 棚のブーケ / vat: 水揚げ中 / board: 水切り台 / slot: 束ねる台 / spAt: 特注のお客さんが来る順番
+  // today: 今日並べる花（lineup。開店のときに決まる） / f: 店頭の花 / b: 棚のブーケ / vat: 水揚げ中 / board: 水切り台 / slot: 束ねる台 / spAt: 特注のお客さんが来る順番
   st: () => ({ f: {}, b: {}, vat: [0, 1, 2, 3].map(() => ({ k: null, t: 0 })), board: { k: null, c: 0 }, slot: [0, 1, 2].map(() => ({ f: [], w: false, t: 0 })), serve: 0, seen: 0, spAt: [] }),
   fix(S) { // 前の版の保存: 買った物とお金は残し、台の上とお客さんは新しくする
     if (!S.st.vat) Object.assign(S, { st: D.st(), cust: [], next: [], fly: [], nextIn: 2, seenHow: false });
   },
   onDay(S) {
+    S.st.today = lineup(S);
     const r = (a, b) => a + Math.floor(Math.random() * b);
     S.st.spAt = S.served < 10 ? [] : C.level(D, S) >= 5 ? [r(3, 5), r(16, 6)] : [r(3, 5)];
+  },
+  onBuy(S, id) { // 仕入れた花は、営業中ならすぐに並べる。次の日からも先に並べる
+    if (!SINGLE(id)) return;
+    (S.newF ??= []).push(id);
+    if (S.phase === 'open') S.st.today?.push(id);
   },
   onClose(S) { S.dayStats.waste = [...Object.values(S.st.f), ...Object.values(S.st.b)].reduce((a, r) => a + r.n, 0); },
   seats: (S) => (has(S, 'seat4') ? 4 : has(S, 'seat3') ? 3 : 2),
@@ -136,7 +161,7 @@ const D = {
       if (t >= 0) {
         const s = st.slot[t];
         if (s.w) return no('もう包んであるよ');
-        if (!canMix(S, [...s.f, f])) return no(s.f.length ? 'その組み合わせのブーケはないよ' : 'この花を使うブーケはないよ');
+        if (!canMix(S, [...s.f, f])) return no(s.f.length ? 'その組み合わせのブーケはないよ' : '今日は、この花を使うブーケはないよ');
         return yes(() => { st.f[f].n--; s.f.push(f); s.t = 0; }, 'tap');
       }
       if (!c) return no('お客さんか、束ねる台へ');

@@ -231,7 +231,7 @@
                   {@render oi(r.k, 40)}
                   <div><b>{nameOf(r.k)} <small>{yen(M[r.k].price)}</small></b>
                     <span class="mixp">{#each r.parts as p (p.f)}<span>{@render oi(p.f, 24)}{nameOf(p.f)}<em>×{p.n}</em></span>{/each}</span>
-                    {#if r.lack.length}<small class="lack">🔒 「お店を育てる」で{r.lack.map(nameOf).join('と')}を仕入れると作れる</small>{/if}</div>
+                    {#if r.lack.length}<small class="lack">🔒 「お店を育てる」で{r.lack.map(nameOf).join('と')}を仕入れると作れる</small>{:else if r.off}<small class="lack">今日は花が並ばないので、お休み</small>{/if}</div>
                 </li>{/each}</ul>
             </section>
           {/if}
