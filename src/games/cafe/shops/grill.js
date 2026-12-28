@@ -66,6 +66,13 @@ function lack(S, l) {
 }
 const orders = (S) => C.active(S).flatMap(left).filter((k) => !SIDE.includes(k));
 const onSale = (S, w = []) => { const l = [...orders(S), ...w.filter((k) => !SIDE.includes(k))]; return mains(S).filter((k) => !lack(S, [...l, k])); }; // いま注文を受けられる料理
+// 「売り切れ」と知らせてよい料理か。注文を止めるのは onSale が先で、知らせるのは、最後の食材で作った料理を出すか捨てるかしたあと
+const FROM = { hamb: ['hamb'], omu: ['omu', 'rice', 'base'], napo: ['napo', 'base'], stew: [] };
+function gone(S, k) {
+  if (!lack(S, [k])) return false; // まだ作れる（ほかの注文の分に取ってあるだけのときも）
+  const cs = C.active(S);
+  return !cs.some((c) => left(c).includes(k) || c.coming.includes(k)) && !(cs.length && S.st.pan.some((p) => FROM[k].includes(p.k))); // こげた物、冷めた物は、捨てるまで
+}
 // こがしたり使いすぎたりして、受けた注文の分が足りなくなったら、ほかの料理に替えてもらう。何もなければ、あやまって帰ってもらう
 function shortage(S, emit) {
   for (let n = lack(S, orders(S)); n > 0; n = lack(S, orders(S))) {
@@ -196,9 +203,9 @@ const D = {
     for (const [at, k] of Object.entries(STATION)) if (st.work[at].on) { st.work[at] = { on: false, p: 0 }; st.stock[k] += MAKE[k]; } // やりかけの仕込みは、開店のときに仕上げておく
     if (st.pot.beef) Object.assign(st.pot, { s: 0, beef: false, veg: false }); // 煮こみ始めていないシチューは、間に合わなかった
     shortage(S, emit);
-    const sale = onSale(S), out = mains(S).filter((k) => !sale.includes(k) && !st.out.includes(k));
-    if (out.length) { st.out.push(...out); if (sale.length) emit('soldout', out.map((k) => MENU[k].name).join('・')); }
-    if (sale.length) st.all = false; else if (!st.all) { st.all = true; emit('allout'); } // 全部なくなったら、いまのお客さんで閉店（core.js の tick）
+    const no = mains(S).filter((k) => gone(S, k)), out = no.filter((k) => !st.out.includes(k)), all = no.length === mains(S).length;
+    if (out.length) { st.out.push(...out); if (!all) emit('soldout', out.map((k) => MENU[k].name).join('・')); }
+    if (!all) st.all = false; else if (!st.all) { st.all = true; emit('allout'); } // 全部なくなったら、いまのお客さんで閉店（core.js の tick）
   },
   deliver(S, c, k, emit) { k = k.slice(5); c.coming.splice(c.coming.indexOf(k), 1); give(S, c, k, 0, emit); },
   canDrag(S, src) {
@@ -334,7 +341,7 @@ const D = {
       v.push({ id: 'knob:' + i, k: `knob:${p.off ? 0 : p.hi ? 2 : 1}${two ? ':s' : ''}`, x: two ? x - 0.58 : x, z: z + (two ? 0.06 : 0.66), s: 1, /* 2段のときは、つまみをコンロの左に */ tap: true, label: p.off ? '火を止めた' : p.hi ? '強火' : '弱火', lz: 0.12, chip: p.off ? 'out' : p.hi ? 'hi' : 'lo' });
     }
     if (boil) { const [x, z] = at(np), b = st.boil, done = boiled(S), bad = soggy(S); v.push({ id: 'boil', k: 'boil:' + (done ? 2 : b.on ? 1 : 0), x, z, s, src: done, drop, flame: b.on ? 2 : 0, steam: b.on, bar: b.on && !done ? b.t / T.boil : null, warn: done && !bad ? over(S) / T.soft : null, tag: !done ? '' : bad ? 'のびた…' : over(S) > T.al ? 'のびそう！' : 'ゆでたて！', hot: done && !bad, label: done ? '' : b.on ? 'ゆで中' : 'ゆで鍋' }); }
-    if (pot) { const [x, z] = shut ? [colX('beef'), WZ] : at(tot - 1), q = st.pot, out = !q.n && !q.t && !prep; v.push({ id: 'pot', k: q.n || q.t || q.beef ? 'pot' : 'potE', x, z, s: s * 0.95, src: q.n > 0, drop, flame: q.s > 0 ? 2 : q.t > 0 || q.beef ? 1 : 0, steam: q.n > 0 || q.s > 0, bar: q.s > 0 ? 1 - q.s / T.sear : q.t > 0 ? 1 - q.t / T.stew : null, tag: q.beef && !q.s ? '野菜を' : '', hot: true, chip: out ? 'out' : '', label: q.t ? '煮こみ中' : q.s ? '牛肉を焼き中' : q.beef ? 'あと野菜' : q.veg ? 'あと牛肉' : q.n ? `あと${q.n}皿` : out ? '売り切れ' : '牛肉と野菜' }); }
+    if (pot) { const [x, z] = shut ? [colX('beef'), WZ] : at(tot - 1), q = st.pot, out = !q.n && !q.t && !prep; v.push({ id: 'pot', k: q.n || q.t || q.beef ? 'pot' : 'potE', x, z, s: s * 0.95, src: q.n > 0, drop, flame: q.s > 0 ? 2 : q.t > 0 || q.beef ? 1 : 0, steam: q.n > 0 || q.s > 0, bar: q.s > 0 ? 1 - q.s / T.sear : q.t > 0 ? 1 - q.t / T.stew : null, tag: q.beef && !q.s ? '野菜を' : '', hot: true, chip: out ? 'out' : '', label: q.t ? '煮こみ中' : q.s ? '牛肉を焼き中' : q.beef ? 'あと野菜' : q.veg ? 'あと牛肉' : q.n ? `あと${q.n}皿` : out ? (gone(S, 'stew') ? '売り切れ' : '空っぽ') : '牛肉と野菜' }); }
     // 手前: 開店前は仕込みの台、開店したら流しとパン・コーヒー
     if (table(S)) {
       for (const [k, wx] of [['patty', -1.45], ...(has(S, 'omu') ? [['egg', 0]] : []), ['veg', 1.45]]) {
