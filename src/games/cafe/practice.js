@@ -55,7 +55,9 @@ const SAY = {
     'proof>trash': 'ふくらみすぎた生地は、ゴミ箱へ', 'oven>trash': 'こげたパンは、ゴミ箱へ',
   },
   grill: {
-    'plates>slot': 'お皿を、台へ', 'veg>slot': 'お皿のハンバーグに、野菜をそえる', 'meat>pot': 'お肉を、鍋へ', 'pot>slot': 'シチューを、お皿へよそう',
+    'patty>board': 'ひき肉を、調理台へ', 'veg>board': '野菜を、調理台へ', 'patty>pan': 'こねたタネを、フライパンへ', 'egg>pan': '卵を、フライパンへ', 'beef>pan': '牛肉を、フライパンで焼く', 'veg>pan': '切った野菜を、フライパンへ',
+    'noodle>boil': 'パスタを、ゆで鍋へ', 'noodle>pan': '野菜のフライパンに、ゆでた麺を足す', 'pan>pot': '焼いた牛肉を、鍋へ', 'veg>pot': '切った野菜も、鍋へ', 'tap>boil': 'ゆで鍋をタップして、湯切りする', 'tap>dirty': '食べ終わったお皿を、タップで流しへ下げる', 'sponge>sink': 'スポンジを、流しの上で持ったままにして洗う',
+    'plates>slot': 'お皿を、台へ', 'veg>slot': 'お皿のハンバーグに、野菜をそえる', 'pot>slot': 'シチューを、お皿へよそう',
     'pan>slot': '焼けた料理を、お皿へ', 'pan>trash': 'こげた料理は、ゴミ箱へ', 'slot>cust': 'できた料理を、お客さんへ', 'slot>trash': '注文とちがう料理は、ゴミ箱へ',
     'bread>cust': 'パンを、お客さんへ', 'coffee>cust': 'コーヒーを、お客さんへ', 'tap>knob': 'つまみをタップして、弱火にする',
   },
@@ -70,8 +72,12 @@ export function tell(S, a) {
   if (!S.cust.some((c) => !c.leave)) return 'できあがり！';
   if (S.id === 'cafe') return cafeTell(S, a);
   if (!a) return waitText(S);
-  if (S.id === 'grill' && a.tap && base(a.tap) === 'pan') return `フライパンをタップして、${COOK[S.st.pan[at(a.tap)].k].flip}`;
-  if (S.id === 'grill' && base(a.to) === 'pan') return { meat: 'お肉', egg: '卵', pasta: 'パスタ' }[a.from] + 'を、フライパンへ';
+  if (S.id === 'grill') {
+    const p = S.st.pan[at(a.tap || a.to)], o = base(a.tap || a.to) === 'pan';
+    if (a.tap && o) return p.f ? 'フライパンをタップして、チキンライスを器へうつす' : `フライパンをタップして、${COOK[p.k].flip}`;
+    if (a.from === 'rice') return p.k ? '半熟の卵に、チキンライスをのせる' : 'ごはんを、フライパンへ。先にチキンライスを作る';
+    if (a.from === 'tool') return S.st.board.k === 'patty' ? 'へらを、調理台の上で持ったままにしてこねる' : '包丁を、調理台の上で持ったままにして切る';
+  }
   if (S.id === 'flower' && base(a.tap) === 'f') return `${FLOWERS[a.tap.slice(2)].name}のバケツをタップして、仕入れる`;
   return SAY[S.id][a.tap ? 'tap>' + base(a.tap) : base(a.from) + '>' + base(a.to)] || '';
 }
@@ -79,7 +85,7 @@ function waitText(S) {
   const st = S.st;
   if (S.fly.length) return '配膳の呼びりんが、お客さんへ運んでくれる';
   if (S.id === 'bakery') return st.oven.some((o) => o.k) ? '焼けるまで待つ' : st.proof.some((p) => p.on) ? 'まるくふくらむまで待つ' : st.board.on ? 'ミキサーがこねてくれるのを待つ' : '';
-  if (S.id === 'grill') return st.pan.some((p) => p.k) ? '焼けるまで待つ' : st.pot.t ? '煮こめるまで待つ' : '';
+  if (S.id === 'grill') return st.pan.some((p) => p.k) ? '焼けるまで待つ' : st.boil.t ? 'ゆであがるまで待つ' : st.pot.t ? '煮こめるまで待つ' : '';
   if (S.id === 'flower') return st.vat.some((v) => v.k) ? '花が水を吸うまで待つ' : st.slot.some((s) => s.f.length) ? '包めるまで待つ' : '';
   return '';
 }
