@@ -203,6 +203,17 @@ function veggies() {
   for (const [x, z] of [[-0.12, 0.05], [0.02, -0.06]]) g.add(at(sph(0.085, 0x5f9a3a), x, 0.1, z), at(sph(0.06, 0x74b04a), x + 0.05, 0.14, z));
   const c = mesh(geo(THREE.ConeGeometry, 0.06, 0.24, 12), toon(0xf08a3c)); c.rotation.z = 1.9; g.add(at(c, 0.14, 0.09, 0.07)); return g;
 }
+// まな板の野菜。i: 0 玉ねぎ / 1 にんじん / 2 ブロッコリー、n: タップした回数（むいた皮、分けた房）
+function rawVeg(i, n) {
+  const g = new THREE.Group(), skin = i ? 0xd9702a : 0xc98a45;
+  if (i === 0) for (const [j, x] of [-0.15, 0.15].entries()) { const col = n > j ? 0xfbf6e4 : skin, o = sph(0.14, col), t = mesh(geo(THREE.ConeGeometry, 0.045, 0.1, 10), toon(col)); o.scale.y = 0.85; g.add(at(o, x, 0.11, 0), at(t, x, 0.25, 0)); }
+  if (i === 1) for (const [j, z] of [-0.1, 0.1].entries()) { const c = mesh(geo(THREE.ConeGeometry, 0.075, 0.46, 14), toon(n > j ? 0xff9a45 : 0xc8703a)), t = sph(0.05, 0x5f9a3a); c.rotation.z = Math.PI / 2; g.add(at(c, 0, 0.08, z), at(t, 0.25, 0.09, z)); }
+  if (i === 2) for (let j = 0; j < 5; j++) { // 中心の株から、1つずつ離れていく
+    const r = j < n ? 0.31 : j < 4 ? 0.1 : 0, q = j * Math.PI / 2 + 0.5, b = grp(at(cyl(0.03, 0.035, 0.09, 0xb7cf86), 0, 0.05, 0), at(sph(0.085, 0x4f8f38), 0, 0.13, 0), at(sph(0.05, 0x6aa84a), 0.05, 0.16, 0.03)); g.add(at(b, Math.cos(q) * r, 0, Math.sin(q) * r * 0.65));
+  }
+  if (i < 2) for (let j = 0; j < n; j++) { const p = rbox(0.13, 0.012, 0.05, 0.005, skin); p.rotation.y = j * 1.7 + 0.4; g.add(at(p, -0.38 + j * 0.03, 0.01, 0.16 - j * 0.3)); }
+  return g;
+}
 const tray = () => at(rbox(0.46, 0.04, 0.36, 0.015, 0x9aa0a8), 0, 0.02, 0);
 const usedPlate = (i) => { const p = plate(); p.add(at(cyl(0.12, 0.1, 0.006, [0x9a5a34, 0xe0782a, 0x7a3a20][i % 3], 14), 0.03 - (i % 2) * 0.06, 0.034, 0.02)); return p; };
 const plate = () => { const p = cyl(0.27, 0.2, 0.03, 0xffffff); p.position.y = 0.015; const r = tor(0.25, 0.012, 0xe8d4c0); r.rotation.x = Math.PI / 2; r.position.y = 0.032; return grp(p, r); };
@@ -240,7 +251,7 @@ function ghost(g, o = 0.28) { g.traverse((x) => { if (x.isMesh) { x.material = x
 const LIFT = new Set(['pin', 'scis', 'knife', 'spat', 'whisk', 'sponge', 'dirty']); // 持つと、置いてあった所から消える物
 // ---------- 物の一覧 ----------
 export function mkItem(key) {
-  const [k, a, b, c] = key.split(':');
+  const [k, a, b, c, d] = key.split(':');
   switch (k) {
     case 'flour': { const s = rbox(0.34, 0.4, 0.28, 0.08, 0xd9b98a); s.position.y = 0.2; return skin(grp(s, at(sph(0.13, 0xffffff), 0, 0.4, 0)), 'flour', { h: 0.62 }); }
     case 'an': { const bw = sph(0.22, toon(0xf4efe6, DS), 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); bw.position.y = 0.22; const c = sph(0.19, 0x4a2430); c.scale.y = 0.55; c.position.y = 0.22; return grp(bw, c); }
@@ -306,13 +317,14 @@ export function mkItem(key) {
       const j = cyl(0.1, 0.12, 0.3, 0xa9d8ee), h = tor(0.07, 0.015, 0xd3e9f3); return grp(at(j, -0.12, 0.15, 0), at(h, -0.24, 0.17, 0), at(rbox(0.2, 0.09, 0.26, 0.015, 0x6a2f18), 0.12, 0.05, 0.02), at(rbox(0.2, 0.02, 0.02, 0.004, 0x4a1f10), 0.12, 0.1, 0.02), pad(0.55, 0.35, 0.42)); }
     case 'gboard': { // 仕込みの台。a: veg まな板（木） / egg ボウルの台（水色） / patty 肉の台（桃色）、b: 進みぐあい（0 は空 / 1 これから / 2 もう少し）
       const g = grp(at(rbox(1.05, 0.06, 0.62, 0.03, a === 'patty' ? 0xefb3aa : a === 'egg' ? 0xcfe0ea : 0xe3c493), 0, 0.03, 0));
-      if (a === 'patty') { const bw = cyl(0.31, 0.2, 0.17, toon(0xc9d1d8, DS), 28, true); g.add(at(bw, 0, 0.15, 0), at(cyl(0.21, 0.2, 0.02, 0xaeb7bf), 0, 0.07, 0)); if (b === '0') return g; if (b === '1') { g.add(at(one('patty', true), 0, 0.06, 0)); for (let i = 0; i < 9; i++) g.add(at(rbox(0.04, 0.03, 0.04, 0.008, 0xfffaf0), Math.cos(i * 2.4) * 0.15, 0.2, Math.sin(i * 2.4) * 0.12)); } else { const d = sph(0.23, 0xdb8474); d.scale.set(1, 0.6, 0.95); g.add(at(d, 0, 0.17, 0)); } }
+      if (a === 'patty') { const bw = cyl(0.31, 0.2, 0.17, toon(0xc9d1d8, DS), 28, true); g.add(at(bw, 0, 0.15, 0), at(cyl(0.21, 0.2, 0.02, 0xaeb7bf), 0, 0.07, 0)); if (b === '0') return g; if (b === '1') { g.add(at(one('patty', true), 0, 0.06, 0)); for (let i = 0; i < 9; i++) g.add(at(rbox(0.04, 0.03, 0.04, 0.008, 0xfffaf0), Math.cos(i * 2.4) * 0.15, 0.2, Math.sin(i * 2.4) * 0.12)); } else { const n = +c || 0, w = 1 - n * 0.17, m = sph(0.23, 0xdb8474); m.scale.set(w, 0.6 * w, 0.95 * w); g.add(at(m, 0, 0.08 + 0.09 * w, 0)); } // c: 形を作った数。そのぶん、残りが減る
+        }
       if (a === 'egg') { // c: 割った数。残りの卵は、ボウルの左右に置いておく
         const n = +c || 0; g.add(at(bowl(b === '0' || !n ? 0xb9c3ca : b === '1' ? 0xfff3d0 : 0xffc93a, 0.29), 0, 0.06, 0));
         if (b === '1') for (const [i, [x, z]] of [[-0.11, 0.03], [0.07, -0.09], [0.09, 0.1]].entries()) { if (i < n) { const y = sph(0.065, 0xff9f2e); y.scale.y = 0.6; g.add(at(y, x, 0.23, z)); } }
         if (b === '1') for (const [i, [x, z]] of [[-0.41, 0.12], [0.41, 0.12], [-0.41, -0.1]].entries()) if (i >= n) { const e = sph(0.085, 0xfff0dc); e.scale.y = 1.25; g.add(at(e, x, 0.15, z)); }
       }
-      if (a === 'veg' && b !== '0') { if (b === '1') { const v = veggies(); v.scale.setScalar(1.35); g.add(at(v, -0.05, 0.05, 0)); } else { const c = chopped(false, 0.26, 20); g.add(at(c, 0, 0.06, 0)); } }
+      if (a === 'veg' && b !== '0') { if (b === '1') g.add(at(rawVeg(+c, +d), 0, 0.06, 0)); else { const c = chopped(false, 0.26, 20); g.add(at(c, 0, 0.06, 0)); } }
       return g; }
     case 'knife': { const g = grp(at(rbox(0.34, 0.02, 0.1, 0.008, 0xd3dade), -0.12, 0.05, 0), at(rbox(0.22, 0.04, 0.055, 0.015, 0x4a2e20), 0.16, 0.05, -0.02), pad(0.8, 0.25, 0.32)); return g; }
     case 'spat': { const h = cyl(0.022, 0.022, 0.34, 0xb98050); h.rotation.z = Math.PI / 2; const e = sph(0.085, 0xc98a4a); e.scale.set(1.35, 0.3, 0.85); return grp(at(h, 0.12, 0.05, 0), at(e, -0.13, 0.05, 0), pad(0.8, 0.25, 0.32)); }

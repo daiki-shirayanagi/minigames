@@ -29,7 +29,8 @@
   let fx = $state([]), drags = $state([]);
   let root, stageEl = $state(), canvas = $state(), scene = $state.raw(null), frame = $state(0);
   let now = 0, lastAct = 0, sndAt = 0;
-  const running = $derived(!stop && !how && !card && !special && !book && S.phase === 'open');
+  let opening = $state(false); // 開店の看板を裏返している間。時計もお客さんも止めておく
+  const running = $derived(!stop && !how && !card && !special && !book && !opening && S.phase === 'open');
   const canBuy = $derived(C.shopList(D, S).some((x) => S.coins >= x.price));
   const orderOf = { bakery: bakeOrder, grill: grillOrder, flower: flowerOrder }[S.id];
   const KEYS = S.id === 'bakery' ? Object.fromEntries(Object.keys(BM).map((k) => [k, 'bread:' + k])) : S.id === 'grill' ? Object.fromEntries(Object.keys(GM).map((k) => ['g_' + k, 'dish:' + k])) : S.id === 'flower' ? Object.fromEntries(Object.keys(FM).map((k) => ['fl_' + k, orderIcon(k)])) : {};
@@ -89,12 +90,16 @@
   }
 
   // ---------- できごと ----------
-  let fxId = 0;
+  let fxId = 0, signT = 0;
   function addFx(cid, text, kind) { const id = ++fxId; fx = [...fx, { id, cid, text, kind }]; setTimeout(() => (fx = fx.filter((f) => f.id !== id)), 1500); }
   function emit(e, x) {
     if (e === 'pay' && S.practice) { const h = S.cust.find((c) => c.id === x.cid)?.hearts; addFx(x.cid, h != null ? '♥'.repeat(h) || 'うーん…' : 'できた！', 'tip'); ui.practice.done(h); audio.play('pay'); return; }
     if (e === 'pay') { const c = S.cust.find((c) => c.id === x.cid); addFx(x.cid, (c?.hearts != null ? '♥'.repeat(c.hearts) + ' ' : '') + '+' + yen(x.amount), x.tip > 0 ? 'tip' : ''); audio.play('pay'); return; }
-    if (e === 'open') { say('開店！ いらっしゃいませ'); audio.play('arrive'); return; }
+    if (e === 'open') {
+      audio.play('arrive');
+      if (S.id !== 'grill') { say('開店！ いらっしゃいませ'); return; }
+      drags = []; opening = true; signT = setTimeout(() => { opening = false; lastAct = now; }, 2100); return;
+    }
     if (e === 'allout') { say('全部売り切れ。今日は早めに閉店'); audio.play('no'); return; }
     if (e === 'soldout') { say(`${x}は、本日売り切れ`); audio.play('no'); return; }
     if (e === 'swap') { say(x); audio.play('no'); return; }
@@ -140,7 +145,7 @@
     raf = requestAnimationFrame(loop);
     const vis = () => { if (document.hidden) drags = []; };
     document.addEventListener('visibilitychange', vis);
-    return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', vis); delete window.__cafeAdv; delete window.__cafeAt; };
+    return () => { clearTimeout(signT); cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', vis); delete window.__cafeAdv; delete window.__cafeAt; };
   });
   $effect(() => {
     if (!canvas || !stageEl) return;
@@ -168,6 +173,8 @@
       {#if scene && frame >= 0}
         {#if S.st.all && S.phase === 'open'}<div class="lo">全品売り切れ・まもなく閉店</div>{:else if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
         {#if C.isPrep(S)}<div class="lo prep">仕込み時間<small>開店まで あと{C.prepLeft(S)}分</small></div>{/if}
+        {#if C.canOpen(D, S)}<button class="btn openbtn" onpointerdown={(e) => e.stopPropagation()} onclick={() => { C.openNow(D, S); lastAct = now; }}>もう開店する</button>{/if}
+        {#if opening}<div class="osign" role="status"><div class="rope"></div><div class="plate"><b class="cl">CLOSED<small>仕込み中</small></b><b class="op">OPEN<small>いらっしゃいませ</small></b></div></div>{/if}
         {#if ev}<div class="lo ev" class:pre={C.isPrep(S)}>🎏 {ev.name}<small>{ev.say}がよく売れる日</small></div>{/if}
         {#if (S.id === 'bakery' || S.id === 'flower') && S.next.length && !C.lastOrder(S)}
           <div class="fore"><b>このあと</b>{#each S.next.slice(0, 3) as n, i (i)}<span>{#if n.sp}<b class="spn">📝</b>{/if}{#each n.want as k}{@render oi(k, 22)}{/each}</span>{/each}</div>
