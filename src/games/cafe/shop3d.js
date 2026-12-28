@@ -189,12 +189,15 @@ const pattyRaw = () => { const p = sph(0.12, 0xe08474); p.scale.set(1.1, 0.42, 0
 function one(k, raw) {
   if (k === 'patty') return raw ? grp(at(sph(0.15, 0xe89a8a), 0, 0.12, 0), at(sph(0.09, 0xd97a6a), 0.09, 0.09, 0.06), at(sph(0.09, 0xe08474), -0.09, 0.09, 0.05)) : grp(at(pattyRaw(), 0, 0.08, 0));
   if (k === 'veg') return raw ? veggies() : grp(chopped(false, 0.13));
+  if (k === 'egg') { if (raw) { const g = new THREE.Group(); for (const x of [-0.07, 0.07]) { const e = sph(0.075, 0xfff0dc); e.scale.y = 1.25; g.add(at(e, x, 0.1, 0)); } return g; } return bowl(0xffc93a, 0.2); }
   if (k === 'rice') return grp(at(grains(raw ? 0xfff6e6 : 0xf08a4a, 0.14), 0, 0.03, 0));
   const g = new THREE.Group(); // 麺
   if (raw) { const p = cyl(0.06, 0.05, 0.5, 0xf6dc9a, 9); p.rotation.z = 1.1; return grp(at(p, 0, 0.18, 0)); }
   for (let i = 0; i < 5; i++) { const t = tor(0.05 + (i % 3) * 0.03, 0.016, 0xf6dc9a); t.rotation.set(Math.PI / 2 + (i % 2 ? 0.25 : -0.2), 0, i); g.add(at(t, 0, 0.03 + i * 0.016, 0)); }
   return g;
 }
+// 液の入ったボウル
+function bowl(c, r) { return grp(at(cyl(r, r * 0.65, r * 0.7, toon(0xc9d1d8, DS), 28, true), 0, r * 0.35, 0), at(cyl(r * 0.66, r * 0.65, 0.015, 0xaeb7bf), 0, 0.01, 0), at(cyl(r * 0.93, r * 0.88, 0.02, c), 0, r * 0.52, 0)); }
 function veggies() {
   const g = new THREE.Group();
   for (const [x, z] of [[-0.12, 0.05], [0.02, -0.06]]) g.add(at(sph(0.085, 0x5f9a3a), x, 0.1, z), at(sph(0.06, 0x74b04a), x + 0.05, 0.14, z));
@@ -235,7 +238,7 @@ function bookItem(i) {
 }
 // 売り切れの見本: うすくする
 function ghost(g, o = 0.28) { g.traverse((x) => { if (x.isMesh) { x.material = x.material.clone(); x.material.transparent = true; x.material.opacity = o; x.material.depthWrite = false; x.castShadow = false; } }); return g; }
-const LIFT = new Set(['pin', 'scis', 'knife', 'spat', 'sponge', 'dirty']); // 持つと、置いてあった所から消える物
+const LIFT = new Set(['pin', 'scis', 'knife', 'spat', 'whisk', 'sponge', 'dirty']); // 持つと、置いてあった所から消える物
 // ---------- 物の一覧 ----------
 export function mkItem(key) {
   const [k, a, b, c] = key.split(':');
@@ -293,20 +296,23 @@ export function mkItem(key) {
     case 'stk': { // 仕込んだ材料の入れ物。a: 材料、b: 数（0 は仕込む前の姿、out は売り切れ）
       const m = +b || 0;
       if (a === 'patty') { const g = grp(tray(), pad(0.5, 0.25, 0.4)); if (b === 'out') return g; if (!m) { const r = one('patty', true); r.scale.setScalar(0.95); g.add(at(r, 0, 0.01, 0)); } for (let i = 0; i < m; i++) { const p = pattyRaw(); p.scale.multiplyScalar(0.72); g.add(at(p, -0.13 + (i % 3) * 0.13, 0.075, i < 3 ? 0.08 : -0.08)); } return g; }
-      if (a === 'veg') { const g = grp(at(rbox(0.46, 0.1, 0.36, 0.03, 0xb98a5c), 0, 0.05, 0), pad(0.5, 0.3, 0.4)); g.add(at(m ? chopped(false, 0.16, 6 + m * 2) : veggies(), 0, 0.09, 0)); return g; }
+      if (a === 'veg') { const g = grp(at(rbox(0.46, 0.1, 0.36, 0.03, 0xb98a5c), 0, 0.05, 0), pad(0.5, 0.3, 0.4)); if (b === 'out') return g; g.add(at(m ? chopped(false, 0.16, 6 + m * 2) : veggies(), 0, 0.09, 0)); return g; }
+      if (a === 'egg') return b === 'out' ? bowl(0xb9c3ca, 0.22) : m ? grp(bowl(0xffc93a, 0.22), pad(0.48, 0.3, 0.44)) : mkItem('egg');
       const bw = cyl(0.22, 0.15, 0.16, toon(a === 'rice' ? 0xf4efe6 : 0xc9d1d8, DS), 28, true), g = grp(at(bw, 0, 0.08, 0), at(cyl(0.16, 0.15, 0.02, 0xd8d2c6), 0, 0.02, 0), pad(0.48, 0.35, 0.44));
       if (a === 'rice') { const r = grains(m ? 0xf08a4a : 0xfff6e6, 0.18); r.scale.y = m ? 0.45 + m * 0.07 : 0.7; g.add(at(r, 0, 0.09, 0)); }
       else if (m) for (let i = 0; i < 3 + m; i++) { const t = tor(0.06 + (i % 3) * 0.04, 0.017, 0xf6dc9a); t.rotation.set(Math.PI / 2 + (i % 2 ? 0.25 : -0.2), 0, i); g.add(at(t, ((i * 5) % 7 - 3) * 0.012, 0.09 + i * 0.012, 0)); }
       else { const p = cyl(0.09, 0.07, 0.44, 0xf6dc9a, 9); p.rotation.z = -0.25; g.add(at(p, 0, 0.26, 0)); }
       return g; }
     case 'beef': { const g = grp(tray(), pad(0.5, 0.25, 0.4)); const f = food('beef', 'r'); g.add(at(f, -0.02, 0.03, 0)); return g; }
-    case 'gboard': { // 調理台。a: 仕込み中の物、b: 進みぐあい（1・2）
-      const g = grp(at(rbox(1.05, 0.06, 0.62, 0.03, 0xe3c493), 0, 0.03, 0));
-      if (a === 'patty') { const bw = cyl(0.31, 0.2, 0.17, toon(0xc9d1d8, DS), 28, true); g.add(at(bw, 0, 0.15, 0), at(cyl(0.21, 0.2, 0.02, 0xaeb7bf), 0, 0.07, 0)); if (b === '1') { g.add(at(one('patty', true), 0, 0.06, 0)); for (let i = 0; i < 9; i++) g.add(at(rbox(0.04, 0.03, 0.04, 0.008, 0xfffaf0), Math.cos(i * 2.4) * 0.15, 0.2, Math.sin(i * 2.4) * 0.12)); } else { const d = sph(0.23, 0xdb8474); d.scale.set(1, 0.6, 0.95); g.add(at(d, 0, 0.17, 0)); } }
-      if (a === 'veg') { if (b === '1') { const v = veggies(); v.scale.setScalar(1.35); g.add(at(v, -0.05, 0.05, 0)); } else { const c = chopped(false, 0.26, 20); g.add(at(c, 0, 0.06, 0)); } }
+    case 'gboard': { // 仕込みの台。a: veg まな板（木） / egg ボウルの台（水色） / patty 肉の台（桃色）、b: 進みぐあい（0 は空）
+      const g = grp(at(rbox(1.05, 0.06, 0.62, 0.03, a === 'patty' ? 0xefb3aa : a === 'egg' ? 0xcfe0ea : 0xe3c493), 0, 0.03, 0));
+      if (a === 'patty') { const bw = cyl(0.31, 0.2, 0.17, toon(0xc9d1d8, DS), 28, true); g.add(at(bw, 0, 0.15, 0), at(cyl(0.21, 0.2, 0.02, 0xaeb7bf), 0, 0.07, 0)); if (b === '0') return g; if (b === '1') { g.add(at(one('patty', true), 0, 0.06, 0)); for (let i = 0; i < 9; i++) g.add(at(rbox(0.04, 0.03, 0.04, 0.008, 0xfffaf0), Math.cos(i * 2.4) * 0.15, 0.2, Math.sin(i * 2.4) * 0.12)); } else { const d = sph(0.23, 0xdb8474); d.scale.set(1, 0.6, 0.95); g.add(at(d, 0, 0.17, 0)); } }
+      if (a === 'egg') { g.add(at(bowl(b === '0' ? 0xb9c3ca : b === '1' ? 0xfff3d0 : 0xffc93a, 0.29), 0, 0.06, 0)); if (b === '1') for (const [x, z] of [[-0.11, 0.03], [0.07, -0.09], [0.09, 0.1]]) { const y = sph(0.065, 0xff9f2e); y.scale.y = 0.6; g.add(at(y, x, 0.23, z)); } }
+      if (a === 'veg' && b !== '0') { if (b === '1') { const v = veggies(); v.scale.setScalar(1.35); g.add(at(v, -0.05, 0.05, 0)); } else { const c = chopped(false, 0.26, 20); g.add(at(c, 0, 0.06, 0)); } }
       return g; }
     case 'knife': { const g = grp(at(rbox(0.34, 0.02, 0.1, 0.008, 0xd3dade), -0.12, 0.05, 0), at(rbox(0.22, 0.04, 0.055, 0.015, 0x4a2e20), 0.16, 0.05, -0.02), pad(0.8, 0.25, 0.32)); return g; }
     case 'spat': { const h = cyl(0.022, 0.022, 0.34, 0xb98050); h.rotation.z = Math.PI / 2; const e = sph(0.085, 0xc98a4a); e.scale.set(1.35, 0.3, 0.85); return grp(at(h, 0.12, 0.05, 0), at(e, -0.13, 0.05, 0), pad(0.8, 0.25, 0.32)); }
+    case 'whisk': { const h = cyl(0.026, 0.026, 0.26, 0x8a5a3b); h.rotation.z = Math.PI / 2; const g = grp(at(h, 0.17, 0.07, 0), pad(0.8, 0.25, 0.32)); for (const r of [0, Math.PI / 2, Math.PI / 4]) { const w = tor(0.085, 0.008, 0xb9c1c8); w.scale.x = 1.55; w.rotation.x = r; g.add(at(w, -0.08, 0.07, 0)); } return g; }
     case 'sponge': return grp(at(rbox(0.19, 0.08, 0.28, 0.03, 0xffd23f), 0, 0.09, 0), at(rbox(0.19, 0.03, 0.28, 0.012, 0x4f9a5a), 0, 0.04, 0), pad(0.4, 0.25, 0.6));
     case 'sink': { // 流し。a: 洗い物の数、b: 1 なら食器洗い機
       const g = new THREE.Group(), steel = 0xb9c1c8;

@@ -55,7 +55,7 @@ const SAY = {
     'proof>trash': 'ふくらみすぎた生地は、ゴミ箱へ', 'oven>trash': 'こげたパンは、ゴミ箱へ',
   },
   grill: {
-    'patty>board': 'ひき肉を、調理台へ', 'veg>board': '野菜を、調理台へ', 'patty>pan': 'こねたタネを、フライパンへ', 'egg>pan': '卵を、フライパンへ', 'beef>pan': '牛肉を、フライパンで焼く', 'veg>pan': '切った野菜を、フライパンへ',
+    'patty>meat': 'ひき肉を、肉用の台へ', 'spat>meat': 'へらを、肉用の台の上で持ったままにしてこねる', 'veg>board': '野菜を、まな板へ', 'egg>bowl': '卵を、ボウルへ', 'knife>board': '包丁を、まな板の上で持ったままにして切る', 'whisk>bowl': '泡立て器を、ボウルの上で持ったままにして混ぜる', 'patty>pan': 'こねたタネを、フライパンへ', 'egg>pan': '卵液を、フライパンへ', 'beef>pan': '牛肉を、フライパンで焼く', 'veg>pan': '切った野菜を、フライパンへ',
     'noodle>boil': 'パスタを、ゆで鍋へ', 'noodle>pan': '野菜のフライパンに、ゆでた麺を足す', 'pan>pot': '焼いた牛肉を、鍋へ', 'veg>pot': '切った野菜も、鍋へ', 'tap>boil': 'ゆで鍋をタップして、湯切りする', 'tap>dirty': '食べ終わったお皿を、タップで流しへ下げる', 'sponge>sink': 'スポンジを、流しの上で持ったままにして洗う',
     'plates>slot': 'お皿を、台へ', 'veg>slot': 'お皿のハンバーグに、野菜をそえる', 'pot>slot': 'シチューを、お皿へよそう',
     'pan>slot': '焼けた料理を、お皿へ', 'pan>trash': 'こげた料理は、ゴミ箱へ', 'slot>cust': 'できた料理を、お客さんへ', 'slot>trash': '注文とちがう料理は、ゴミ箱へ',
@@ -74,9 +74,8 @@ export function tell(S, a) {
   if (!a) return waitText(S);
   if (S.id === 'grill') {
     const p = S.st.pan[at(a.tap || a.to)], o = base(a.tap || a.to) === 'pan';
-    if (a.tap && o) return p.f ? 'フライパンをタップして、チキンライスを器へうつす' : `フライパンをタップして、${COOK[p.k].flip}`;
-    if (a.from === 'rice') return p.k ? '半熟の卵に、チキンライスをのせる' : 'ごはんを、フライパンへ。先にチキンライスを作る';
-    if (a.from === 'tool') return S.st.board.k === 'patty' ? 'へらを、調理台の上で持ったままにしてこねる' : '包丁を、調理台の上で持ったままにして切る';
+    if (a.tap && o) return p.f ? 'フライパンをタップして、ケチャップライスを器へうつす' : `フライパンをタップして、${COOK[p.k].flip}`;
+    if (a.from === 'rice') return p.k === 'omu' ? '半熟の卵に、ケチャップライスをのせる' : '野菜のフライパンに、ごはんを足す';
   }
   if (S.id === 'flower' && base(a.tap) === 'f') return `${FLOWERS[a.tap.slice(2)].name}のバケツをタップして、仕入れる`;
   return SAY[S.id][a.tap ? 'tap>' + base(a.tap) : base(a.from) + '>' + base(a.to)] || '';
