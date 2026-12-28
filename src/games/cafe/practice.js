@@ -56,7 +56,7 @@ const SAY = {
   },
   grill: {
     'patty>meat': 'ひき肉を、肉用の台へ', 'spat>meat': 'へらを、肉用の台の上で持ったままにしてこねる', 'veg>board': '野菜を、まな板へ', 'egg>bowl': '卵を、ボウルへ', 'knife>board': '包丁を、まな板の上で持ったままにして切る', 'whisk>bowl': '泡立て器を、ボウルの上で持ったままにして混ぜる', 'patty>pan': 'こねたタネを、フライパンへ', 'egg>pan': '卵液を、フライパンへ', 'beef>pan': '牛肉を、フライパンで焼く', 'veg>pan': '切った野菜を、フライパンへ',
-    'noodle>boil': 'パスタを、ゆで鍋へ', 'noodle>pan': '野菜のフライパンに、ゆでた麺を足す', 'pan>pot': '焼いた牛肉を、鍋へ', 'veg>pot': '切った野菜も、鍋へ', 'tap>boil': 'ゆで鍋をタップして、湯切りする', 'tap>dirty': '食べ終わったお皿を、タップで流しへ下げる', 'sponge>sink': 'スポンジを、流しの上で持ったままにして洗う',
+    'noodle>boil': 'パスタを、ゆで鍋へ', 'boil>pan': 'ゆでたての麺を、野菜のフライパンへ', 'boil>trash': 'のびた麺は、ゴミ箱へ', 'pan>pot': '焼いた牛肉を、鍋へ', 'veg>pot': '切った野菜も、鍋へ', 'tap>dirty': '食べ終わったお皿を、タップで流しへ下げる', 'sponge>sink': 'スポンジを、流しの上で持ったままにして洗う',
     'plates>slot': 'お皿を、台へ', 'veg>slot': 'お皿のハンバーグに、野菜をそえる', 'pot>slot': 'シチューを、お皿へよそう',
     'pan>slot': '焼けた料理を、お皿へ', 'pan>trash': 'こげた料理は、ゴミ箱へ', 'slot>cust': 'できた料理を、お客さんへ', 'slot>trash': '注文とちがう料理は、ゴミ箱へ',
     'bread>cust': 'パンを、お客さんへ', 'coffee>cust': 'コーヒーを、お客さんへ', 'tap>knob': 'つまみをタップして、弱火にする',
@@ -75,7 +75,8 @@ export function tell(S, a) {
   if (S.id === 'grill') {
     const p = S.st.pan[at(a.tap || a.to)], o = base(a.tap || a.to) === 'pan';
     if (a.tap && o) return p.f ? 'フライパンをタップして、ケチャップライスを器へうつす' : `フライパンをタップして、${COOK[p.k].flip}`;
-    if (a.from === 'rice') return p.k === 'omu' ? '半熟の卵に、ケチャップライスをのせる' : '野菜のフライパンに、ごはんを足す';
+    if (base(a.from) === 'pan' && S.st.pan[at(a.from)].k === 'omu' && base(a.to) === 'slot') return '焼けた卵を、お皿のケチャップライスにのせる';
+    if (a.from === 'rice') return base(a.to) === 'slot' ? 'ケチャップライスを、お皿に盛る' : '野菜のフライパンに、ごはんを足す';
   }
   if (S.id === 'flower' && base(a.tap) === 'f') return `${FLOWERS[a.tap.slice(2)].name}のバケツをタップして、仕入れる`;
   return SAY[S.id][a.tap ? 'tap>' + base(a.tap) : base(a.from) + '>' + base(a.to)] || '';
@@ -84,7 +85,7 @@ function waitText(S) {
   const st = S.st;
   if (S.fly.length) return '配膳の呼びりんが、お客さんへ運んでくれる';
   if (S.id === 'bakery') return st.oven.some((o) => o.k) ? '焼けるまで待つ' : st.proof.some((p) => p.on) ? 'まるくふくらむまで待つ' : st.board.on ? 'ミキサーがこねてくれるのを待つ' : '';
-  if (S.id === 'grill') return st.pan.some((p) => p.k) ? '焼けるまで待つ' : st.boil.t ? 'ゆであがるまで待つ' : st.pot.t ? '煮こめるまで待つ' : '';
+  if (S.id === 'grill') return st.pan.some((p) => p.k) ? '焼けるまで待つ' : st.boil.on ? 'ゆであがるまで待つ' : st.pot.t ? '煮こめるまで待つ' : '';
   if (S.id === 'flower') return st.vat.some((v) => v.k) ? '花が水を吸うまで待つ' : st.slot.some((s) => s.f.length) ? '包めるまで待つ' : '';
   return '';
 }
