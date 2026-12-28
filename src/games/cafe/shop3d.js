@@ -169,10 +169,9 @@ function food(k, st, n = 2) {
     for (const [c, a] of [[up, 0], [dn, Math.PI / 2]]) { const p = sph(0.17, c, 0, Math.PI * 2, a, Math.PI / 2); p.scale.set(1.15, 0.38, 0.9); g.add(at(p, 0, PATTY_Y, 0)); }
     if (st === 'd' || st === 'f' || st === 'g') for (const x of [-0.06, 0, 0.06]) { const l = rbox(0.02, 0.01, 0.2, 0.004, 0x4a2614); g.add(at(l, x, 0.125, 0)); }
   }
-  if (k === 'omu') { // n 0: 卵だけ / 1: ライスをのせた / 2: 包んだ
+  if (k === 'omu') { // n 0: 広げた卵 / 2: まとめた
     const c = b ? 0x3a2a18 : st === 'r' ? 0xffe9a0 : st === 'm' ? 0xffdc62 : 0xffc93a;
     if (n < 2) { const e = cyl(0.225, 0.215, 0.025, c); g.add(at(e, 0, 0.02, 0)); if (st === 'r') g.add(at(sph(0.05, 0xffa52e), 0.05, 0.03, 0.03), at(sph(0.05, 0xffa52e), -0.06, 0.03, -0.02)); }
-    if (n === 1) { const r = grains(b ? 0x4a2a18 : 0xf08a4a, 0.115); r.scale.set(1.25, 0.8, 0.85); g.add(at(r, 0, 0.03, 0)); }
     if (n === 2) { const p = sph(0.19, c); p.scale.set(1.1, 0.42, 0.72); g.add(at(p, 0, 0.06, 0)); }
   }
   if (k === 'napo') { // n 0: 野菜だけ / 1: 麺を足した / 2: まぜた
@@ -210,7 +209,8 @@ function dish(k) {
   if (k === 'coffee') return mkCup('hot');
   const g = plate();
   if (k === 'hamb0') { const f = food('hamb', 'd'); f.position.y = 0.02; g.add(f); }
-  if (k === 'hamb' || k === 'omu' || k === 'napo') { const f = food(k, 'd'); f.position.y = 0.02; g.add(f); if (k === 'hamb') for (const [x, c] of [[-0.12, 0x5f9a3a], [0.1, 0xf08a3c]]) g.add(at(sph(0.045, c), x, 0.06, -0.12)); skin(g, 'dish_' + k, { w: 0.56 }); }
+  if (k === 'omu0' || k === 'omu') { const f = food('rice', 'd'); f.scale.set(1.15, 0.75, 0.9); f.position.y = 0.02; g.add(f); } // ケチャップライス
+  if (k === 'hamb' || k === 'omu' || k === 'napo') { const f = food(k, 'd'); f.position.y = k === 'omu' ? 0.08 : 0.02; g.add(f); if (k === 'hamb') for (const [x, c] of [[-0.12, 0x5f9a3a], [0.1, 0xf08a3c]]) g.add(at(sph(0.045, c), x, 0.06, -0.12)); skin(g, 'dish_' + k, { w: 0.56 }); }
   if (k === 'stew') { const bowl = cyl(0.22, 0.13, 0.13, toon(0xf4efe6, DS), 28, true); bowl.position.y = 0.09; const s = cyl(0.205, 0.17, 0.05, 0x6a2f18); s.position.y = 0.11; g.add(bowl, s); for (const [x, z, c] of [[-0.07, 0.02, 0xf08a3c], [0.06, -0.05, 0xf3dc9a], [0.03, 0.08, 0x5a2412]]) { const b = rbox(0.08, 0.05, 0.07, 0.015, c); b.rotation.y = x * 9; g.add(at(b, x, 0.14, z)); } }
   if (k === 'bread') { for (const x of [-0.07, 0.07]) { const b = bread('anpan'); b.scale.setScalar(0.75); g.add(at(b, x, 0.03, 0)); } }
   return g;
@@ -300,7 +300,6 @@ export function mkItem(key) {
       if (a === 'egg') return b === 'out' ? bowl(0xb9c3ca, 0.22) : m ? grp(bowl(0xffc93a, 0.22), pad(0.48, 0.3, 0.44)) : mkItem('egg');
       const bw = cyl(0.22, 0.15, 0.16, toon(a === 'rice' ? 0xf4efe6 : 0xc9d1d8, DS), 28, true), g = grp(at(bw, 0, 0.08, 0), at(cyl(0.16, 0.15, 0.02, 0xd8d2c6), 0, 0.02, 0), pad(0.48, 0.35, 0.44));
       if (a === 'rice') { const r = grains(m ? 0xf08a4a : 0xfff6e6, 0.18); r.scale.y = m ? 0.45 + m * 0.07 : 0.7; g.add(at(r, 0, 0.09, 0)); }
-      else if (m) for (let i = 0; i < 3 + m; i++) { const t = tor(0.06 + (i % 3) * 0.04, 0.017, 0xf6dc9a); t.rotation.set(Math.PI / 2 + (i % 2 ? 0.25 : -0.2), 0, i); g.add(at(t, ((i * 5) % 7 - 3) * 0.012, 0.09 + i * 0.012, 0)); }
       else { const p = cyl(0.09, 0.07, 0.44, 0xf6dc9a, 9); p.rotation.z = -0.25; g.add(at(p, 0, 0.26, 0)); }
       return g; }
     case 'beef': { const g = grp(tray(), pad(0.5, 0.25, 0.4)); const f = food('beef', 'r'); g.add(at(f, -0.02, 0.03, 0)); return g; }
