@@ -159,7 +159,7 @@ export function tick(D, S, dt, emit = () => {}) {
   }
 }
 // 営業中に、出せる物が全部なくなったか。なくなったら新しいお客さんは来ず、いまのお客さんが帰ったら閉店
-export const soldOut = (D, S) => S.phase === 'open' && S.clock >= openMin(S) && !S.practice && !!D.soldOut?.(S);
+const soldOut = (D, S) => S.phase === 'open' && S.clock >= openMin(S) && !S.practice && !!D.soldOut?.(S);
 // 新しい日（片付いた店から）
 export function startDay(D, S, perk) {
   S.perk = perk;

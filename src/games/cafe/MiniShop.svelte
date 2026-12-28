@@ -166,7 +166,7 @@
     <div class="stage" bind:this={stageEl} role="application" aria-label={D.name} onpointerdown={stageDown}>
       <canvas bind:this={canvas}></canvas>
       {#if scene && frame >= 0}
-        {#if C.soldOut(D, S)}<div class="lo">全品売り切れ・いまのお客さんで閉店</div>{:else if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
+        {#if S.st.all && S.phase === 'open'}<div class="lo">全品売り切れ・まもなく閉店</div>{:else if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
         {#if C.isPrep(S)}<div class="lo prep">仕込み時間<small>開店まで あと{C.prepLeft(S)}分</small></div>{/if}
         {#if ev}<div class="lo ev" class:pre={C.isPrep(S)}>🎏 {ev.name}<small>{ev.say}がよく売れる日</small></div>{/if}
         {#if (S.id === 'bakery' || S.id === 'flower') && S.next.length && !C.lastOrder(S)}
