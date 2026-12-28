@@ -82,7 +82,7 @@ export const BEATS = [
   { ch: 4, title: 'ゴロウの手の代わり', goal: [served('grill', 45)], night: ['c4_busy'] },
   { ch: 4, title: 'ひとりで抱えこむ', goal: [own('grill', 'omu', 'オムライスを始める'), own('grill', 'napo', 'ナポリタンを始める'), served('grill', 120)], night: ['c4_busy2'], fall: true, dawn: ['c4_fall', 'c4_rest'] },
   { ch: 4, title: '雨やどりの通り', goal: [own('grill', 'set', 'セットメニューを始める'), item('grill', 'setm', 'セット', 40)], night: ['c4_shelter'] },
-  { ch: 4, title: '親父の代からの鍋', goal: [own('grill', 'stew', 'ビーフシチューを始める'), own('grill', 'staff', 'ゴロウに火の番を頼む'), item('grill', 'stew', 'シチュー', 60)], night: ['c4_end'], manage: 'grill', next: ['c5_summer'] },
+  { ch: 4, title: '親父の代からの鍋', goal: [own('grill', 'stew', 'ビーフシチューを始める'), own('grill', 'staff', 'ゴロウに火の番を頼む'), item('grill', 'stew', 'シチュー', 40)], night: ['c4_end'], manage: 'grill', next: ['c5_summer'] },
   // 第5章
   { ch: 5, title: '夏の通り', goal: [days(2, '好きな店で働く')], night: ['c5_photo'], open: 'photo', dawn: ['c5_photoroof'] },
   { ch: 5, title: '黒い布の本屋', pay: 400000, payText: '本屋の「準備営業」を手伝う', night: ['c5_open'], start: 'book' },

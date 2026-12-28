@@ -38,7 +38,7 @@
   const icon = (k) => ICONS[pre + k];
   const items = $derived((frame, scene ? D.view(S) : []));
   const isMenu = (x) => x.cat === 'メニュー';
-  const hows = $derived(D.SHOP.filter((x) => x.how && C.has(S, x.id)).sort((a, b) => isMenu(b) - isMenu(a))); // 買った物の作り方・使い方。作り方が先
+  const hows = $derived([...(D.first ? [D.first] : []), ...D.SHOP.filter((x) => x.how && C.has(S, x.id)).sort((a, b) => isMenu(b) - isMenu(a))]); // はじめからある料理と、買った物の作り方・使い方。作り方が先
   const worker = $derived(D.SHOP.find((x) => x.id === 'staff'));
   const patColor = (r) => (r > 0.5 ? '#5ccf7a' : r > 0.25 ? '#ffc43d' : '#ff5d5d');
   const pr = (k) => (frame, scene?.project(k));
@@ -95,6 +95,8 @@
     if (e === 'pay' && S.practice) { const h = S.cust.find((c) => c.id === x.cid)?.hearts; addFx(x.cid, h != null ? '♥'.repeat(h) || 'うーん…' : 'できた！', 'tip'); ui.practice.done(h); audio.play('pay'); return; }
     if (e === 'pay') { const c = S.cust.find((c) => c.id === x.cid); addFx(x.cid, (c?.hearts != null ? '♥'.repeat(c.hearts) + ' ' : '') + '+' + yen(x.amount), x.tip > 0 ? 'tip' : ''); audio.play('pay'); return; }
     if (e === 'open') { say('開店！ いらっしゃいませ'); audio.play('arrive'); return; }
+    if (e === 'soldout') { say(`${x}は、本日売り切れ`); audio.play('no'); return; }
+    if (e === 'swap') { say(x); audio.play('no'); return; }
     if (e === 'angry') addFx(x, '帰っちゃった…', 'bad');
     if (e === 'close') { ui.end(); }
     audio.play({ staffServe: 'give', angry0: 'no', stale: 'no' }[e] || e);
@@ -113,7 +115,7 @@
         C.tick(D, S, dt, emit);
         for (const d of drags) {
           d.holding = !!(d.live && d.moved && d.over && D.hold && C.check(D, S, d.src, d.over).hold && D.hold(S, dt, d.src, d.over, emit));
-          if (d.holding) { d.held = true; if (now - sndAt > 0.45) { sndAt = now; audio.play(D.holdSnd); } }
+          if (d.holding) { d.held = true; if (now - sndAt > 0.45) { sndAt = now; audio.play(typeof D.holdSnd === 'function' ? D.holdSnd(d.src) : D.holdSnd); } }
         }
         // はじめの3人までと、手が止まったとき: つぎの操作を指で見せる
         if ((hintT -= dt) <= 0) {
@@ -194,10 +196,10 @@
           {#if p}
             <div class="sl" style="left:{p.x}px;top:{p.y}px">
               {#if v.bar != null}<div class="bar show"><i style="transform:scaleX({v.bar})"></i></div>{:else if v.warn != null}<div class="bar show warn"><i style="transform:scaleX({Math.min(1, v.warn)})"></i></div>{/if}
-              {#if v.label}<span class={v.chip}>{v.label}</span>{/if}{#if v.undo}<button class="undo" onpointerdown={(e) => e.stopPropagation()} onclick={() => undo(v.id)}>{v.undo}</button>{/if}{#if v.sub}<span class="sub2" class:hot={v.hot}>{v.sub}</span>{/if}
+              {#if v.label}<span class={v.chip || ''}>{v.label}</span>{/if}{#if v.undo}<button class="undo" onpointerdown={(e) => e.stopPropagation()} onclick={() => undo(v.id)}>{v.undo}</button>{/if}{#if v.sub}<span class="sub2" class:hot={v.hot}>{v.sub}</span>{/if}
             </div>
           {/if}
-          {#if v.tag}{@const q = pr('tag:' + v.id)}{#if q}<div class="tag" class:hot={v.hot || /！|焼けた|ふくらんだ|包もう|おけへ/.test(v.tag)} class:hr={v.tag[0] === '♥'} style="left:{q.x}px;top:{q.y}px">{v.tag}</div>{/if}{/if}
+          {#if v.tag}{@const q = pr('tag:' + v.id)}{#if q}<div class="tag" class:hot={v.hot || /！|焼けた|下げる|ふくらんだ|包もう|おけへ/.test(v.tag)} class:hr={v.tag[0] === '♥'} style="left:{q.x}px;top:{q.y}px">{v.tag}</div>{/if}{/if}
         {/each}
         {#if hint}
           {#key hint.key}<div class="finger" class:tap={hint.tap} class:hold={hint.hold} style="--x1:{hint.x1}px;--y1:{hint.y1}px;--x2:{hint.x2}px;--y2:{hint.y2}px"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 30 C8 26 5 21 5 18 c0 -2 3 -2 4 0 l2 3 V5 c0 -3 4 -3 4 0 v9 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v1 c0 -2 4 -2 4 0 v7 c0 4 -2 7 -4 9 Z" fill="#fff" stroke="#3b2416" stroke-width="1.6" stroke-linejoin="round" /></svg></div>{/key}

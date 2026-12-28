@@ -2,11 +2,13 @@
 // 店ごとの遊びは bakery.js / flower.js / grill.js / book.js の「店の決まり（D）」に書く。DOM なしで tools/cafe-bot.mjs からも動く
 //
 // D = {
-//   id, name, icon, menu, SHOP（育てる物）, how（作り方の説明）
+//   id, name, icon, menu, SHOP（育てる物）, how（作り方の説明）, first（はじめからあるメニューの作り方。なくてもよい）
 //   st()              作業台の最初の状態
 //   seats(S), gap(S)  席の数 / お客さんの来る間隔（秒）
 //   want(S)           次のお客さんの注文 { ... }
 //   patience(S, c)    待ってくれる秒数
+//   late?             true なら、注文はお客さんが来たときに決める（先の人の注文は作らない）
+//   ready(S)?         false のあいだは、仕込み時間が終わらない / soldOut(S)? true なら、もうお客さんは来ない / blocked(S, i)? true なら、席 i は使えない
 //   tick(S, dt, emit) 店ごとの毎フレーム
 //   canDrag(S, src), act(S, src, tgt, emit), hold(S, dt, src, tgt, emit)?, tap(S, id, emit)?
 //   deliver(S, c, k, emit)  スタッフが運び終わったとき
@@ -20,11 +22,15 @@ import * as Mem from '../memory.js';
 export const OPEN_MIN = 480, CLOSE_MIN = 1200, DAY = 300;
 const SPEED = (CLOSE_MIN - OPEN_MIN) / DAY; // 時計の進み方（ゲームの分/秒）。仕込み中も営業中も、カフェ（engine.js）とどの店でも同じにする
 // 店ごとの時刻: open は開店、close は閉店（書いていない店は OPEN_MIN・CLOSE_MIN）、prep は仕込み時間の倍率
-const HOURS = { bakery: { open: 360, close: 1080, prep: 3 } }; // パン屋は朝が早く、閉まるのも早い。ふくらませて焼くまで約20秒かかるので、仕込みも長い
+// first: 1日目から仕込み時間がある
+const HOURS = {
+  bakery: { open: 360, close: 1080, prep: 3 }, // パン屋は朝が早く、閉まるのも早い。ふくらませて焼くまで約20秒かかるので、仕込みも長い
+  grill: { open: 660, close: 1320, prep: (S) => 1.5 + 0.5 * ['omu', 'napo', 'stew'].filter((k) => has(S, k)).length, first: true }, // 洋食屋は、朝から仕込んで昼に開ける。料理が増えると、仕込みも長くなる。仕込んだ分だけで営業するので、1日目から仕込みがある
+};
 export const openMin = (S) => HOURS[S.id]?.open ?? OPEN_MIN;
 export const closeMin = (S) => HOURS[S.id]?.close ?? CLOSE_MIN;
 const lastMin = (S) => closeMin(S) - 30; // ラストオーダー
-const prepMin = (S, perk) => perk.prep * (HOURS[S.id]?.prep ?? 1);
+const prepMin = (S, perk) => { const k = HOURS[S.id]?.prep ?? 1; return perk.prep * (typeof k === 'function' ? k(S) : k); };
 export const PZ = -2.0; // お客さんとの受け渡し台の奥行き
 
 export function newShop(D, perk = {}) {
@@ -82,7 +88,7 @@ function lastFew(D, S) {
   S.left = SEEN; S.next.length = Math.min(S.next.length, SEEN);
 }
 function fillNext(D, S) {
-  while (!S.practice && S.next.length < (S.left ?? 4)) S.next.push({ look: makeLook(), ...D.want(S) });
+  while (!S.practice && !D.late && S.next.length < (S.left ?? 4)) S.next.push({ look: makeLook(), ...D.want(S) });
 }
 const spots = (D, S) => Math.min(D.seats(S), S.served < 1 ? 1 : S.served < 4 ? 2 : 9);
 export const seatX = (n, i) => -2.0 + (i + 0.5) * (4.0 / n);
@@ -118,7 +124,8 @@ export function tick(D, S, dt, emit = () => {}) {
   if (S.phase !== 'open') return;
   S.t += dt;
   const open = openMin(S), close = closeMin(S), prep = S.clock < open;
-  if (S.served >= 2 || S.days > 1) S.clock = Math.min(close, S.clock + dt * SPEED);
+  if (S.served >= 2 || S.days > 1 || prep) S.clock = Math.min(close, S.clock + dt * SPEED);
+  if (prep && S.clock >= open && D.ready && !D.ready(S)) S.clock = open - 0.5;
   if (prep && S.clock >= open) emit('open');
   if (S.clock >= open) lastFew(D, S);
   fillNext(D, S);
@@ -131,12 +138,13 @@ export function tick(D, S, dt, emit = () => {}) {
     if (c.pat <= 0) { c.leave = 1.4; c.mood = 'angry'; S.lost++; S.dayStats.lost++; emit('angry', c.id); }
   }
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
-  if (S.clock < lastMin(S)) {
+  const sold = S.clock >= open && !S.practice && !!D.soldOut?.(S);
+  if (S.clock < lastMin(S) && !sold) {
     if (S.clock >= open) S.nextIn -= dt;
     if (S.nextIn <= 0 && S.left !== 0) {
-      if (S.cust.length < spots(D, S)) {
-        const c = { id: S.cid++, slot: 0, got: [], coming: [], leave: 0, mood: '', ...S.next.shift() };
-        while (S.cust.some((x) => x.slot === c.slot)) c.slot++;
+      let slot = 0; while (S.cust.some((x) => x.slot === slot) || D.blocked?.(S, slot)) slot++;
+      if (S.cust.length < spots(D, S) && slot < D.seats(S)) {
+        const c = { id: S.cid++, slot, got: [], coming: [], leave: 0, mood: '', ...(S.next.shift() || { look: makeLook(), ...D.want(S) }) };
         const p = D.patience(S, c) * (S.served < 3 ? 3 : 1) * (S.perk.flower ? 1.25 : 1);
         c.pat = c.patMax = p;
         S.cust.push(c); if (S.left) S.left--; fillNext(D, S); emit('arrive');
@@ -154,7 +162,7 @@ export function tick(D, S, dt, emit = () => {}) {
 export function startDay(D, S, perk) {
   S.perk = perk;
   if (S.phase === 'closed') { S.days++; S.phase = 'open'; }
-  S.clock = openMin(S) - (S.days > 1 ? prepMin(S, perk) : 0);
+  S.clock = openMin(S) - (S.days > 1 || HOURS[S.id]?.first ? prepMin(S, perk) : 0);
   Object.assign(S, { st: D.st(), cust: [], next: [], left: null, fly: [], nextIn: 2, dayStats: stats() });
   D.onDay?.(S);
   fillNext(D, S);
