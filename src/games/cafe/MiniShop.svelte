@@ -147,7 +147,7 @@
     const sc = createShopScene(canvas, D), fit = () => sc.resize(stageEl.clientWidth, stageEl.clientHeight);
     fit(); const ro = new ResizeObserver(fit); ro.observe(stageEl); scene = sc;
     // S は読まない: 練習のやり直しで S が替わっても、3D を作り直さないように
-    const files = { bakery: ['bread_shoku', 'bread_anpan', 'bread_croi', 'bread_melon'], grill: ['dish_hamb', 'dish_omu', 'dish_napo', 'bread_anpan'], flower: [] }[D.id];
+    const files = { bakery: ['bread_shoku', 'bread_anpan', 'bread_croi', 'bread_melon'], grill: ['dish_hamb', 'dish_omu', 'dish_napo'], flower: [] }[D.id];
     // 注文の絵は、モデルが読めてから作る（読めるまでは文字）
     if (files && !untrack(() => icon(Object.keys(M)[0]))) loadFiles(files).then(() => shopIcons(KEYS)).then((x) => Object.assign(ICONS, x), () => {});
     return () => { ro.disconnect(); sc.destroy(); scene = null; };

@@ -19,7 +19,8 @@ const ORDER = ['sp100', 'fit', 'hot', 'stew', 'setm', 'refill', 'big', 'sold', '
 export const titles = (m) => ORDER.filter((k) => m.ks.includes(k) && !(k === 'sp1' && m.ks.includes('sp100') && m.late.includes('sp1'))).map((k) => TITLE[k][m.late.includes(k) ? 1 : 0]);
 const yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
 const time = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
-const nameOf = (shop, k) => (shop === 'cafe' ? CAFE : DEFS[shop].menu)[k].name;
+const OLD = { bread: 'パン', coffee: 'コーヒー' }; // なくしたメニュー。前の版の思い出にだけ残っている（setm も）
+const nameOf = (shop, k) => (shop === 'cafe' ? CAFE : DEFS[shop].menu)[k]?.name || OLD[k];
 function listOf(m) { const n = {}; for (const k of m.want) n[k] = (n[k] || 0) + 1; return Object.entries(n).map(([k, x]) => nameOf(m.shop, k) + (x > 1 ? ` ${x}つ` : '')).join('、'); }
 
 // { titles, icon, when, quote お客さんの言葉, body 内容, thanks 受け取ったときの言葉 }
