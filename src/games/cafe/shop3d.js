@@ -125,9 +125,38 @@ function bouquet(list) {
   return g;
 }
 // ---------- 料理 ----------
+// ハンバーグの [上の面, 下の面] の色。r・m: 返す前 / f・g: 返したあと / d: 焼けた / b: こげた
+const PATTY = { r: [0xd97a6a, 0x8a4e2c], m: [0xa8604a, 0x7a4326], f: [0x8a4e2c, 0xd97a6a], g: [0x8a4e2c, 0xa8604a], d: [0x7a4326, 0x8a4e2c], b: [0x231815, 0x231815] };
+const PATTY_Y = 0.06;
+// 返す動き: フライ返しを差しこみ（〜up）、宙で裏返し（〜down）、着地ではずんで油がはねる（〜end）。秒
+const FLIP = { up: 0.16, down: 0.52, end: 0.9 };
+function mkFlip() {
+  const turner = new THREE.Group(), steel = 0xc9d1d8, drops = new THREE.Group();
+  turner.add(at(rbox(0.26, 0.014, 0.22, 0.006, steel), 0, 0, 0)); // 先が原点。柄は左手前へ
+  const arm = grp(at(rbox(0.2, 0.016, 0.035, 0.006, steel), -0.1, 0, 0), at(rbox(0.26, 0.035, 0.05, 0.015, 0x8a5a3b), -0.32, 0, 0)); arm.position.x = -0.12; arm.rotation.z = -0.5; turner.add(arm);
+  for (let i = 0; i < 7; i++) drops.add(sph(0.014, 0xffd98a));
+  const g = grp(turner, drops); g.traverse((m) => (m.castShadow = false)); return Object.assign(g, { userData: { turner, drops } });
+}
+// q: 返しはじめてからの秒数。inn: 返したあとのハンバーグ（裏返しの向きから始めて、もとの向きで着地する）
+function poseFlip(g, inn, q) {
+  const { turner, drops } = g.userData, { up, down, end } = FLIP, k = inn.scale.x, [x0, y0, z0] = inn.position.toArray();
+  const a = Math.min(1, Math.max(0, (q - up) / (down - up))), b = Math.max(0, (q - down) / (end - down)), c = Math.min(1, q / up);
+  const lift = Math.sin(a * Math.PI) * 0.5 + (a > 0 ? 0 : c * 0.03) + Math.sin(Math.min(1, b * 2) * Math.PI) * 0.035, th = -Math.PI * (1 - a * a * (3 - 2 * a));
+  const sq = b > 0 ? Math.sin(Math.min(1, b * 1.6) * Math.PI) * 0.16 : 0;
+  inn.rotation.z = -th; inn.scale.set(k * (1 + sq), k * (1 - sq), k * (1 + sq));
+  const h = PATTY_Y * inn.scale.y; inn.position.set(x0 + Math.sin(-th) * h, y0 + PATTY_Y * k + lift - Math.cos(th) * h, z0); // まん中を軸に回す
+  const out = Math.min(1, Math.max(0, (q - up - 0.12) / 0.22)); turner.visible = out < 1;
+  turner.position.set(x0 - 0.5 * (1 - c) - 0.45 * out, y0 + 0.03 + Math.min(0.2, lift * 0.6) + 0.1 * (1 - c), z0 + 0.02); turner.rotation.set(0, 0.35, Math.min(1, a * 3) * 0.7);
+  drops.visible = b > 0 && b < 0.8;
+  drops.children.forEach((d, i) => { const w = i * 0.9 + 0.3, r = 0.14 + b * (0.16 + (i % 3) * 0.05); d.position.set(x0 + Math.cos(w) * r, y0 + 0.06 + Math.sin(Math.min(1, b / 0.8) * Math.PI) * (0.1 + (i % 2) * 0.07), z0 + Math.sin(w) * r); });
+}
 function food(k, st) {
   const g = new THREE.Group(), b = st === 'b';
-  if (k === 'hamb') { const p = sph(0.17, b ? 0x231815 : st === 'r' ? 0xd97a6a : st === 'm' ? 0xa8604a : 0x7a4326); p.scale.set(1.15, 0.38, 0.9); g.add(at(p, 0, 0.06, 0)); if (st === 'd') for (const x of [-0.06, 0, 0.06]) { const l = rbox(0.02, 0.01, 0.2, 0.004, 0x4a2614); g.add(at(l, x, 0.125, 0)); } }
+  if (k === 'hamb') { // 上の面と下の面で、焼き色がちがう
+    const [up, dn] = PATTY[st] || PATTY.d;
+    for (const [c, a] of [[up, 0], [dn, Math.PI / 2]]) { const p = sph(0.17, c, 0, Math.PI * 2, a, Math.PI / 2); p.scale.set(1.15, 0.38, 0.9); g.add(at(p, 0, PATTY_Y, 0)); }
+    if (st === 'd' || st === 'f' || st === 'g') for (const x of [-0.06, 0, 0.06]) { const l = rbox(0.02, 0.01, 0.2, 0.004, 0x4a2614); g.add(at(l, x, 0.125, 0)); }
+  }
   if (k === 'omu') { const p = sph(0.19, b ? 0x3a2a18 : st === 'r' ? 0xffe9a0 : st === 'm' ? 0xffdc62 : 0xffc93a); p.scale.set(1.1, st === 'd' ? 0.42 : 0.2, 0.85); g.add(at(p, 0, 0.05, 0)); if (st === 'r') g.add(at(sph(0.06, 0xffa52e), 0, 0.08, 0)); }
   if (k === 'napo') { for (let i = 0; i < 7; i++) { const t = tor(0.06 + (i % 3) * 0.035, 0.016, b ? 0x2e1a12 : st === 'r' ? 0xf6dc9a : st === 'm' ? 0xe8944a : 0xe0602a); t.rotation.set(Math.PI / 2 + (i % 2 ? 0.25 : -0.2), 0, i); t.position.set(((i * 5) % 7 - 3) * 0.018, 0.03 + i * 0.013, ((i * 3) % 5 - 2) * 0.02); g.add(t); } if (!b) for (const [x, z, c] of [[0.07, 0.04, 0x5f9a3a], [-0.06, -0.03, 0xd9685a], [0.0, 0.08, 0x5f9a3a]]) { const s = cyl(0.03, 0.03, 0.02, c, 12); g.add(at(s, x, 0.13, z)); } }
   return g;
@@ -332,6 +361,7 @@ export function createShopScene(canvas, D) {
     Z.used = true; Z.box.position.set(x, y + h / 2, z); Z.box.scale.set(w, h, d); Z.mark.position.set(x, 0.035, z); Z.mark.scale.set(Math.min(w, d * 1.3), Math.min(d, w * 1.3), 1);
   }
   const fx = { steam: () => steamFx(), flame: () => { const g = new THREE.Group(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.add(at(mesh(geo(THREE.ConeGeometry, 0.035, 0.1, 8), toon(0x4aa8ff, { emissive: 0x1a5aff })), Math.cos(a) * 0.24, 0.12, Math.sin(a) * 0.24)); } return g; },
+    flip: mkFlip,
     fire: () => { const g = new THREE.Group(); for (let i = 0; i < 3; i++) g.add(at(mesh(geo(THREE.ConeGeometry, 0.07, 0.2, 8), toon(i === 1 ? 0xffd23f : 0xff7a2a, { emissive: 0xff5a00, emissiveIntensity: 0.7 })), -0.09 + i * 0.09, 0.32, 0.36)); return g; } };
   const giveFx = (it, k, on) => { if (on && !it.fx[k]) { it.fx[k] = fx[k === 'smoke' ? 'steam' : k](); it.g.add(it.fx[k]); } if (it.fx[k]) it.fx[k].visible = !!on; return on ? it.fx[k] : null; };
   let t = 0, lastDeco = -1;
@@ -362,6 +392,12 @@ export function createShopScene(canvas, D) {
       const fl = giveFx(it, 'flame', v.flame); if (fl) fl.children.forEach((c, i) => (c.scale.y = (v.flame > 1 ? 1.5 : 0.6) + Math.sin(t * 20 + i) * 0.25));
       const fr = giveFx(it, 'fire', v.fire); if (fr) fr.children.forEach((c, i) => (c.scale.y = 1 + Math.sin(t * 16 + i * 2) * 0.35));
       if (v.k === 'pan' && it.inn) it.inn.position.x = v.flame ? Math.sin(t * 22) * 0.004 : 0;
+      if (v.flipped && it.flipped === false && !hid) it.flipT = 0; // 返した瞬間（途中から読みこんだときは動かさない）
+      it.flipped = v.flipped;
+      if (it.flipT != null) {
+        it.flipT += dt; const on = v.flipped && it.inn && !hid && it.flipT < FLIP.end, fp = giveFx(it, 'flip', on);
+        if (fp) poseFlip(fp, it.inn, it.flipT); else { it.flipT = null; if (it.inn) it.inn.rotation.z = 0; }
+      }
       if (v.drop) {
         zone(v.id, v.x, 0, v.z, ...v.drop); const mk = zones.get(v.id).mark, kind = v.k.split(':')[0];
         if (kind === 'rack' || kind === 'board') mk.position.y = 0.1; // 平たい台は、丸が隠れないよう台の上に
