@@ -2,7 +2,7 @@
 // 店ごとの遊びは bakery.js / flower.js / grill.js / book.js の「店の決まり（D）」に書く。DOM なしで tools/cafe-bot.mjs からも動く
 //
 // D = {
-//   id, name, icon, menu, SHOP（育てる物）, how（作り方の説明）
+//   id, name, icon, menu, SHOP（育てる物）, how（作り方の説明）, first（はじめからあるメニューの作り方。なくてもよい）
 //   st()              作業台の最初の状態
 //   seats(S), gap(S)  席の数 / お客さんの来る間隔（秒）
 //   want(S)           次のお客さんの注文 { ... }

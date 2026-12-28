@@ -38,7 +38,7 @@
   const icon = (k) => ICONS[pre + k];
   const items = $derived((frame, scene ? D.view(S) : []));
   const isMenu = (x) => x.cat === 'メニュー';
-  const hows = $derived(D.SHOP.filter((x) => x.how && C.has(S, x.id)).sort((a, b) => isMenu(b) - isMenu(a))); // 買った物の作り方・使い方。作り方が先
+  const hows = $derived([...(D.first ? [D.first] : []), ...D.SHOP.filter((x) => x.how && C.has(S, x.id)).sort((a, b) => isMenu(b) - isMenu(a))]); // はじめからある料理と、買った物の作り方・使い方。作り方が先
   const worker = $derived(D.SHOP.find((x) => x.id === 'staff'));
   const patColor = (r) => (r > 0.5 ? '#5ccf7a' : r > 0.25 ? '#ffc43d' : '#ff5d5d');
   const pr = (k) => (frame, scene?.project(k));
