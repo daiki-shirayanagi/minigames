@@ -75,7 +75,7 @@ export const BEATS = [
   { ch: 3, title: '話を聞いて束ねる', goal: [served('flower', 55)], night: ['c3_kaicho'] },
   { ch: 3, title: 'ぴったりの花束', goal: [own('flower', 'carn', 'カーネーションを仕入れる'), love('flower', 45, FRESH)], night: ['c3_clock'], open: 'clock', dawn: ['c3_clockroof'] },
   { ch: 3, title: '屋根の妖精を見張る', goal: [own('flower', 'lily', 'ユリを仕入れる'), served('flower', 110)], night: ['c3_plan', 'c3_watch'] },
-  { ch: 3, title: '5軒の店先', goal: [own('flower', 'wrap', 'ラッピング台を入れる'), own('flower', 'staff', 'ミドリに接客を頼む'), love('flower', 90, FRESH)], night: ['c3_end'], manage: 'flower', next: ['c4_rain'] },
+  { ch: 3, title: '5軒の店先', goal: [own('flower', 'wrap', 'ラッピング台を入れる'), own('flower', 'staff', 'ミドリに接客を頼む'), love('flower', 40, FRESH)], night: ['c3_end'], manage: 'flower', next: ['c4_rain'] },
   // 第4章
   { ch: 4, title: '雨もりの通り', goal: [days(3, '雨の日も、店を開ける')], night: ['c4_bike'], open: 'bike', dawn: ['c4_bikeroof'] },
   { ch: 4, title: '閉まった洋食屋', pay: 200000, payText: '洋食屋を手伝う準備をする', night: ['c4_open'], open: 'grill', dawn: ['c4_roof'] },
