@@ -180,6 +180,7 @@ function food(k, st, n = 2) {
     if (n === 0) g.add(chopped(b, 0.17));
   }
   if (k === 'rice') { const r = grains(b ? 0x2e1a12 : n < 2 ? 0xfff6e6 : 0xf08a4a, 0.17); r.scale.y = 0.6; g.add(at(r, 0, 0.02, 0)); if (!b) for (let i = 0; i < 6; i++) g.add(at(rbox(0.035, 0.03, 0.035, 0.008, i % 2 ? 0xe8b48a : 0x74b04a), Math.cos(i * 2.4) * 0.1, 0.11, Math.sin(i * 2.4) * 0.09)); }
+  if (k === 'fry') { g.add(chopped(b, 0.2)); const m = food('beef', 'd'); m.scale.setScalar(0.8); g.add(m); } // 鍋で炒めた牛肉と野菜
   if (k === 'beef') for (const [x, z, r] of [[-0.09, 0.04, 0.3], [0.08, 0.06, -0.4], [0, -0.08, 0.8], [0.13, -0.06, 0.1]]) { const m = rbox(0.12, 0.09, 0.11, 0.025, b ? 0x231815 : st === 'r' ? 0xc9484a : st === 'm' ? 0x9a5040 : 0x6b3a22); m.rotation.y = r; g.add(at(m, x, 0.05, z)); }
   return g;
 }
@@ -303,6 +304,8 @@ export function mkItem(key) {
       else { const p = cyl(0.09, 0.07, 0.44, 0xf6dc9a, 9); p.rotation.z = -0.25; g.add(at(p, 0, 0.26, 0)); }
       return g; }
     case 'beef': { const g = grp(tray(), pad(0.5, 0.25, 0.4)); const f = food('beef', 'r'); g.add(at(f, -0.02, 0.03, 0)); return g; }
+    case 'sauce': { // 水とルー
+      const j = cyl(0.1, 0.12, 0.3, 0xa9d8ee), h = tor(0.07, 0.015, 0xd3e9f3); return grp(at(j, -0.12, 0.15, 0), at(h, -0.24, 0.17, 0), at(rbox(0.2, 0.09, 0.26, 0.015, 0x6a2f18), 0.12, 0.05, 0.02), at(rbox(0.2, 0.02, 0.02, 0.004, 0x4a1f10), 0.12, 0.1, 0.02), pad(0.55, 0.35, 0.42)); }
     case 'gboard': { // 仕込みの台。a: veg まな板（木） / egg ボウルの台（水色） / patty 肉の台（桃色）、b: 進みぐあい（0 は空 / 1 これから / 2 もう少し）
       const g = grp(at(rbox(1.05, 0.06, 0.62, 0.03, a === 'patty' ? 0xefb3aa : a === 'egg' ? 0xcfe0ea : 0xe3c493), 0, 0.03, 0));
       if (a === 'patty') { const bw = cyl(0.31, 0.2, 0.17, toon(0xc9d1d8, DS), 28, true); g.add(at(bw, 0, 0.15, 0), at(cyl(0.21, 0.2, 0.02, 0xaeb7bf), 0, 0.07, 0)); if (b === '0') return g; if (b === '1') { g.add(at(one('patty', true), 0, 0.06, 0)); for (let i = 0; i < 9; i++) g.add(at(rbox(0.04, 0.03, 0.04, 0.008, 0xfffaf0), Math.cos(i * 2.4) * 0.15, 0.2, Math.sin(i * 2.4) * 0.12)); } else { const d = sph(0.23, 0xdb8474); d.scale.set(1, 0.6, 0.95); g.add(at(d, 0, 0.17, 0)); } }
