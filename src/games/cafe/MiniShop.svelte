@@ -223,6 +223,18 @@
         <h2>{SHOP_OF[S.id].kind}のやり方</h2>
         <div class="hows">
           {#if D.mixHow}<h3>🌷 花の用意と売り方</h3>{/if}
+          {#if D.prepHow}
+            <section class="hsec">
+              <h3>🔪 開店前の仕込み</h3>
+              <p>{D.prepHow.text}</p>
+              {#each D.prepHow.list(S) as x (x.name)}<h4>{x.icon} {x.name} <small>{x.use}</small></h4><p>{x.how}</p>{/each}
+            </section>
+            <section class="hsec">
+              <h3>🍳 メニュー別の作り方</h3>
+              {#each hows.filter(isMenu) as x (x.id)}<h4>{x.icon} {x.name}</h4><ol>{#each x.how as h}<li>{h}</li>{/each}</ol>{/each}
+            </section>
+            <h3>🍽️ 盛りつけと片付け</h3>
+          {/if}
           <ol>{#each D.how as h}<li>{h}</li>{/each}</ol>
           {#if D.mixHow}
             <section class="mixes" class:first={S.seenHow}>
@@ -238,7 +250,7 @@
             </section>
           {/if}
           {#if D.how2}<h3>📝 特注アレンジ</h3><ol>{#each D.how2 as h}<li>{h}</li>{/each}</ol>{/if}
-          {#each hows as x (x.id)}
+          {#each D.prepHow ? hows.filter((x) => !isMenu(x)) : hows as x (x.id)}
             <h3>{x.icon} {x.name}の{isMenu(x) ? '作り方' : '使い方'}</h3>
             <ol>{#each x.how as h}<li>{h}</li>{/each}</ol>
           {/each}
