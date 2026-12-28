@@ -7,7 +7,7 @@ const { has, lv, ops, PZ } = C;
 // t: 強火で焼きあがるまでの秒数 / add: とちゅうで足す物（addA から） / flip: とちゅうで一度する事（flipA から） / low: 返したあとは弱火で、中まで火を通す / to: 焼けたら移す先（なければお皿）
 export const COOK = {
   hamb: { name: 'ハンバーグ', t: 12, flip: '返す', flipA: 0.4, low: true },
-  omu: { name: '卵', t: 8, flip: 'まとめる', flipA: 0.5 }, // 焼けたら、お皿のケチャップライスにのせる
+  omu: { name: '卵', t: 8 }, // 焼くだけ。焼けたら、お皿のケチャップライスにのせる
   base: { name: '炒めた野菜', t: 9, add: 'any', addA: 0.3 }, // 足した物で、ケチャップライスかナポリタンになる
   napo: { name: 'ナポリタン', t: 10, flip: 'まぜる', flipA: 0.55 },
   rice: { name: 'ケチャップライス', t: 8, flip: '炒める', flipA: 0.55, to: 'rice' },
@@ -24,7 +24,7 @@ const MAKE = { patty: 4, veg: 8, egg: 6, rice: 3, stew: 6 }, MAX = { patty: 12, 
 const PREP = { veg: { at: 'board', tool: 'knife', t: 1.5 }, egg: { at: 'bowl', tool: 'whisk', t: 1.5 }, patty: { at: 'meat', tool: 'spat', t: 1.8 } };
 const STATION = Object.fromEntries(Object.entries(PREP).map(([k, p]) => [p.at, k])), TOOL = Object.fromEntries(Object.entries(PREP).map(([k, p]) => [p.tool, k]));
 // boil: パスタがゆであがるまで / al: ゆであがってから、おいしく使える秒数 / soft: のびて使えなくなるまで
-export const T = { flipB: 0.85, good: 1.45, burn: 1.75, hard: 0.3, stew: 20, boil: 9, al: 6, soft: 14, side: 9, wash: 0.7, washer: 2.2 };
+export const T = { flipB: 0.85, good: 1.45, burn: 1.75, hard: 0.3, stew: 20, boil: 9, al: 6, soft: 14, side: 9, wash: 0.7, washer: 2.2, cut: 1.6 };
 const mains = (S) => ['hamb', 'omu', 'napo', 'stew'].filter((k) => k === 'hamb' || has(S, k));
 const nPan = (S) => 2 + lv(S, 'pan');
 const nSlot = (S) => (has(S, 'plate5') ? 5 : 4);
@@ -43,6 +43,7 @@ const tone = (p) => (burnt(p) ? 'b' : p.k === 'hamb' && p.f && p.c < 1 ? (p.c > 
 const ready = (p) => p.k && p.c >= 1 && p.c < T.burn && (p.f || !COOK[p.k].flip) && (p.a || !COOK[p.k].add);
 const boiled = (S) => S.st.boil.on && S.st.boil.t >= T.boil, over = (S) => S.st.boil.t - T.boil, soggy = (S) => boiled(S) && over(S) >= T.soft; // ゆであがった / そこからの秒数 / のびた
 const riceOK = (S) => has(S, 'omu') && (!!S.practice || !C.isPrep(S)); // ライスを炒めるのは、開店してから
+const cutting = (S) => has(S, 'garnish') && C.isPrep(S) && S.st.stock.veg < MAX.veg; // 「野菜の下ごしらえ」が、野菜を切っているか
 const prepOK = (S) => !!S.practice || C.isPrep(S); // タネとシチューを仕込める時間か
 
 // 仕込みの台を出しておくか。出している間は、流しとパン・コーヒーをしまう
@@ -102,12 +103,12 @@ const D = {
   // 「やり方」は、仕込み（prepHow）、メニュー別の作り方（first と SHOP の how）、盛りつけと片付け（how）の順に出す
   prepHow: {
     text: '開店は11時。その前に、材料をそろえておく。足りなくなった料理は、その日は売り切れ',
-    list: (S) => PREP_HOW.filter((x) => x.use.some((k) => mains(S).includes(k))).map((x) => ({ ...x, use: x.use.filter((k) => mains(S).includes(k)).map((k) => MENU[k].name).join('・') })),
+    list: (S) => PREP_HOW.filter((x) => x.use.some((k) => mains(S).includes(k))).map((x) => ({ ...x, use: x.use.filter((k) => mains(S).includes(k)).map((k) => MENU[k].name).join('・'), how: x.how + (x.name === '切った野菜' && has(S, 'garnish') ? '。買った「野菜の下ごしらえ」が、開店まで自動でも切ってくれる' : '') })),
   },
   how: ['お皿を台に置き、焼けた料理をこげる前に盛りつけて、お客さんへドラッグ', '食べ終わったお皿は、タップで流しへ下げる。下げるまで、その席に次の人は座れない', 'スポンジを流しの上で持っていると、お皿が洗える。お皿の数には限りがある'],
   first: { id: 'hamb', icon: '🥩', cat: 'メニュー', name: 'ハンバーグ', how: ['タネをフライパンへ。「返す！」が出たら、フライパンをタップ', '返したら、つまみをタップして弱火に。強火のままだと、かたくなってチップが減る', '焼けたらお皿へ。切った野菜をそえる'] },
   SHOP: [
-    { id: 'omu', icon: '🥚', cat: 'メニュー', name: 'オムライス', cost: 39000, after: [], desc: '野菜とごはんを炒めたケチャップライスに、焼いた卵をのせる', how: ['切った野菜を空いたフライパンへ。「ごはんを」が出たら、ごはんを足す', '「炒める！」が出たらタップ。できたらもう一度タップで、ケチャップライスが器に3皿分うつる', 'お皿を台に置き、ケチャップライスを盛る', '卵液をフライパンへ。「まとめる！」が出たら、フライパンをタップ', '焼けた卵を、お皿のケチャップライスにのせる'] },
+    { id: 'omu', icon: '🥚', cat: 'メニュー', name: 'オムライス', cost: 39000, after: [], desc: '野菜とごはんを炒めたケチャップライスに、焼いた卵をのせる', how: ['切った野菜を空いたフライパンへ。「ごはんを」が出たら、ごはんを足す', '「炒める！」が出たらタップ。できたらもう一度タップで、ケチャップライスが器に3皿分うつる', 'お皿を台に置き、ケチャップライスを盛る', '卵液をフライパンへ。「焼けた！」が出たら、お皿のケチャップライスにのせる'] },
     { id: 'pan', icon: '🍳', cat: '道具', name: 'コンロを増やす', cost: 45000, after: [], max: 2, grow: 1.7, desc: '同時に使えるフライパンを1つ増やす' },
     { id: 'seat3', icon: '🪑', cat: 'お店', name: 'カウンター席', cost: 50000, after: [], desc: '3人まで座れる' },
     { id: 'fridge', icon: '🧊', cat: '道具', name: '大きな冷蔵庫', cost: 48000, after: [], desc: 'ハンバーグのタネと卵液を、24皿分まで仕込んでおける' },
@@ -120,7 +121,7 @@ const D = {
     { id: 'garnish', icon: '🥦', cat: '自動化', name: '野菜の下ごしらえ', cost: 73000, after: [], desc: '開店前に、野菜をどんどん切ってくれる。お皿のハンバーグにもそえてくれる' },
     { id: 'seat4', icon: '🪑', cat: 'お店', name: 'テーブル席', cost: 90000, after: ['seat3'], desc: '4人まで座れる' },
     { id: 'waiter', icon: '🛎️', cat: '自動化', name: '配膳の呼びりん', cost: 95000, after: [], desc: 'できた料理をお客さんへ運び、食べ終わったお皿を流しへ下げてくれる' },
-    { id: 'staff', icon: '', look: 'goro', cat: 'スタッフ', name: 'ゴロウの火の番', cost: 106000, after: ['thick'], desc: '返す・まとめる・まぜると、火を弱めるのを、ゴロウがやってくれる' },
+    { id: 'staff', icon: '', look: 'goro', cat: 'スタッフ', name: 'ゴロウの火の番', cost: 106000, after: ['thick'], desc: '返す・炒める・まぜると、火を弱めるのを、ゴロウがやってくれる' },
     C.DECO,
   ],
   core: ['omu', 'napo', 'stew', 'staff'],
@@ -170,7 +171,7 @@ const D = {
     if (st.boil.on) { const a = boiled(S); st.boil.t += dt; if (!a && boiled(S)) emit('brew', 'boil'); }
     if (has(S, 'set')) { const wait = T.side * (S.perk.fast ? 0.5 : 1); if ((st.sideT += dt) > wait) { st.sideT = 0; for (const s of SIDE) st.side[s] = Math.min(6, st.side[s] + 1); } }
     if (has(S, 'garnish')) {
-      if (C.isPrep(S) && (st.cutT += dt) > 1.6) { st.cutT = 0; if (st.stock.veg < MAX.veg) st.stock.veg++; }
+      if (cutting(S) && (st.cutT += dt) > T.cut) { st.cutT = 0; st.stock.veg++; }
       st.slot.forEach((s, i) => { if (s?.k === 'hamb0' && st.stock.veg > 0) { s.k = 'hamb'; st.stock.veg--; emit('done', 'slot:' + i); } });
     }
     if (has(S, 'washer') && st.sink.n > 0) wash(S, dt, T.washer, emit);
@@ -186,7 +187,8 @@ const D = {
     for (const [at, k] of Object.entries(STATION)) if (st.work[at].on) { st.work[at] = { on: false, p: 0 }; st.stock[k] += MAKE[k]; } // やりかけの仕込みは、開店のときに仕上げておく
     shortage(S, emit);
     const sale = onSale(S), out = mains(S).filter((k) => !sale.includes(k) && !st.out.includes(k));
-    if (out.length) { st.out.push(...out); emit('soldout', out.map((k) => MENU[k].name).join('・')); }
+    if (out.length) { st.out.push(...out); if (sale.length) emit('soldout', out.map((k) => MENU[k].name).join('・')); }
+    if (sale.length) st.all = false; else if (!st.all) { st.all = true; emit('allout'); } // 全部なくなったら、いまのお客さんで閉店（core.js の tick）
   },
   deliver(S, c, k, emit) { k = k.slice(5); c.coming.splice(c.coming.indexOf(k), 1); give(S, c, k, 0, emit); },
   canDrag(S, src) {
@@ -324,8 +326,8 @@ const D = {
     // 手前: 開店前は仕込みの台、開店したら流しとパン・コーヒー
     if (table(S)) {
       for (const [k, x] of [['veg', -1.45], ...(has(S, 'omu') ? [['egg', 0]] : []), ['patty', 1.45]]) {
-        const { at: id, tool } = PREP[k], w = st.work[id];
-        v.push({ id, k: `gboard:${k}:${w.on ? (w.p > 0.5 ? 2 : 1) : 0}`, x, z: WORK, s: 1, drop: [1.3, 0.6, 0.85], bar: w.on ? w.p : null, label: w.on ? '' : PLACE[id], lz: w.on ? 0.36 : 0.06 }, { id: tool, k: tool, x, z: WORK + 0.66, s: 1, src: true });
+        const { at: id, tool } = PREP[k], w = st.work[id], auto = k === 'veg' && !w.on && cutting(S);
+        v.push({ id, k: `gboard:${k}:${w.on ? (w.p > 0.5 ? 2 : 1) : auto ? 2 : 0}`, x, z: WORK, s: 1, drop: [1.3, 0.6, 0.85], bar: w.on ? w.p : auto ? Math.min(1, st.cutT / T.cut) : null, label: w.on ? '' : auto ? '自動カット中' : PLACE[id], lz: w.on ? 0.36 : 0.06 }, { id: tool, k: tool, x, z: WORK + 0.66, s: 1, src: true });
       }
       return v;
     }
@@ -407,7 +409,7 @@ const PLACE = { board: 'まな板', bowl: 'ボウル', meat: '肉用の台' };
 const RAW = { patty: 'ひき肉', veg: '野菜', rice: 'ごはん', noodle: 'パスタ', egg: '卵', beef: '牛肉' };
 const slotX = (S, i) => -2.05 + (i + 0.5) * (3.8 / nSlot(S));
 const SIDE_X = [0.8, 1.5]; // パンとコーヒーの場所
-const foodKey = (p) => `${p.k === 'base' ? 'napo' : p.k}:${tone(p)}:${p.f ? 2 : p.a ? 1 : 0}`;
+const foodKey = (p) => `${p.k === 'base' ? 'napo' : p.k}:${tone(p)}:${p.f || (p.k === 'omu' && p.c >= 1) ? 2 : p.a ? 1 : 0}`;
 const potBusy = (S) => S.st.pot.t > 0 || S.st.pot.n + MAKE.stew > MAX.stew;
 function simmer(S) { const q = S.st.pot; if (q.beef && q.veg) Object.assign(q, { beef: false, veg: false, t: T.stew }); }
 const left = (c) => { const l = [...c.want]; for (const x of [...c.got, ...c.coming]) { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); } return l; };

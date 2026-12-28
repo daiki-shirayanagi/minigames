@@ -169,7 +169,7 @@ function food(k, st, n = 2) {
     for (const [c, a] of [[up, 0], [dn, Math.PI / 2]]) { const p = sph(0.17, c, 0, Math.PI * 2, a, Math.PI / 2); p.scale.set(1.15, 0.38, 0.9); g.add(at(p, 0, PATTY_Y, 0)); }
     if (st === 'd' || st === 'f' || st === 'g') for (const x of [-0.06, 0, 0.06]) { const l = rbox(0.02, 0.01, 0.2, 0.004, 0x4a2614); g.add(at(l, x, 0.125, 0)); }
   }
-  if (k === 'omu') { // n 0: 広げた卵 / 2: まとめた
+  if (k === 'omu') { // n 0: 焼いている卵 / 2: 焼けた卵
     const c = b ? 0x3a2a18 : st === 'r' ? 0xffe9a0 : st === 'm' ? 0xffdc62 : 0xffc93a;
     if (n < 2) { const e = cyl(0.225, 0.215, 0.025, c); g.add(at(e, 0, 0.02, 0)); if (st === 'r') g.add(at(sph(0.05, 0xffa52e), 0.05, 0.03, 0.03), at(sph(0.05, 0xffa52e), -0.06, 0.03, -0.02)); }
     if (n === 2) { const p = sph(0.19, c); p.scale.set(1.1, 0.42, 0.72); g.add(at(p, 0, 0.06, 0)); }

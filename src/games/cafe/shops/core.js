@@ -138,7 +138,7 @@ export function tick(D, S, dt, emit = () => {}) {
     if (c.pat <= 0) { c.leave = 1.4; c.mood = 'angry'; S.lost++; S.dayStats.lost++; emit('angry', c.id); }
   }
   if (S.cust.some((c) => c.gone)) S.cust = S.cust.filter((c) => !c.gone);
-  const sold = S.clock >= open && !S.practice && !!D.soldOut?.(S);
+  const sold = soldOut(D, S);
   if (S.clock < lastMin(S) && !sold) {
     if (S.clock >= open) S.nextIn -= dt;
     if (S.nextIn <= 0 && S.left !== 0) {
@@ -158,6 +158,8 @@ export function tick(D, S, dt, emit = () => {}) {
     emit('close');
   }
 }
+// 営業中に、出せる物が全部なくなったか。なくなったら新しいお客さんは来ず、いまのお客さんが帰ったら閉店
+export const soldOut = (D, S) => S.phase === 'open' && S.clock >= openMin(S) && !S.practice && !!D.soldOut?.(S);
 // 新しい日（片付いた店から）
 export function startDay(D, S, perk) {
   S.perk = perk;
