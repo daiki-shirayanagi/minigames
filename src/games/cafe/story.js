@@ -79,7 +79,7 @@ export const BEATS = [
   // 第4章
   { ch: 4, title: '雨もりの通り', goal: [days(3, '雨の日も、店を開ける')], night: ['c4_bike'], open: 'bike', dawn: ['c4_bikeroof'] },
   { ch: 4, title: '閉まった洋食屋', pay: 200000, payText: '洋食屋を手伝う準備をする', night: ['c4_open'], open: 'grill', dawn: ['c4_roof'] },
-  { ch: 4, title: '皿洗いから始める', goal: [served('grill', 45)], night: ['c4_busy'] },
+  { ch: 4, title: 'ゴロウの手の代わり', goal: [served('grill', 45)], night: ['c4_busy'] },
   { ch: 4, title: 'ひとりで抱えこむ', goal: [own('grill', 'omu', 'オムライスを始める'), own('grill', 'napo', 'ナポリタンを始める'), served('grill', 120)], night: ['c4_busy2'], fall: true, dawn: ['c4_fall', 'c4_rest'] },
   { ch: 4, title: '雨やどりの通り', goal: [own('grill', 'set', 'セットメニューを始める'), item('grill', 'setm', 'セット', 40)], night: ['c4_shelter'] },
   { ch: 4, title: '親父の代からの鍋', goal: [own('grill', 'stew', 'ビーフシチューを始める'), own('grill', 'staff', 'ゴロウに火の番を頼む'), item('grill', 'stew', 'シチュー', 60)], night: ['c4_end'], manage: 'grill', next: ['c5_summer'] },
