@@ -193,10 +193,10 @@
         {/each}
         {#each fx as f (f.id)}{@const p = pr('cust:' + f.cid)}{#if p}<div class="fx {f.kind}" style="left:{p.x}px;top:{p.y}px">{f.text}</div>{/if}{/each}
         {#each items as v (v.id)}
-          {@const p = v.label || v.sub || v.undo || v.bar != null || v.warn != null ? pr('lab:' + v.id) : null}
+          {@const p = v.label || v.sub || v.undo || v.bar != null || v.warn != null || v.cold != null ? pr('lab:' + v.id) : null}
           {#if p}
             <div class="sl" style="left:{p.x}px;top:{p.y}px">
-              {#if v.bar != null}<div class="bar show"><i style="transform:scaleX({v.bar})"></i></div>{:else if v.warn != null}<div class="bar show warn"><i style="transform:scaleX({Math.min(1, v.warn)})"></i></div>{/if}
+              {#if v.bar != null}<div class="bar show"><i style="transform:scaleX({v.bar})"></i></div>{:else if v.cold != null}<div class="bar show cold"><i style="transform:scaleX({Math.min(1, v.cold)})"></i></div>{:else if v.warn != null}<div class="bar show warn"><i style="transform:scaleX({Math.min(1, v.warn)})"></i></div>{/if}
               {#if v.label}<span class={v.chip || ''}>{v.label}</span>{/if}{#if v.undo}<button class="undo" onpointerdown={(e) => e.stopPropagation()} onclick={() => undo(v.id)}>{v.undo}</button>{/if}{#if v.sub}<span class="sub2" class:hot={v.hot}>{v.sub}</span>{/if}
             </div>
           {/if}

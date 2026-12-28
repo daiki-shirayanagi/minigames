@@ -11,7 +11,6 @@ export const COOK = {
   base: { name: '炒めた野菜', t: 9, add: 'any', addA: 0.3 }, // 足した物で、ケチャップライスかナポリタンになる
   napo: { name: 'ナポリタン', t: 10, flip: 'まぜる', flipA: 0.55 },
   rice: { name: 'ケチャップライス', t: 8, flip: '炒める', flipA: 0.55, to: 'rice' },
-  beef: { name: '牛肉', t: 5, to: 'pot' },
 };
 export const MENU = {
   hamb: { name: 'ハンバーグ', price: 980 }, omu: { name: 'オムライス', price: 850 }, napo: { name: 'ナポリタン', price: 880 }, stew: { name: 'ビーフシチュー', price: 1150 },
@@ -23,8 +22,9 @@ const MAKE = { patty: 4, veg: 8, egg: 6, rice: 3, stew: 6 }, MAX = { patty: 12, 
 // 仕込みの台: 材料 → 台・使う道具・かかる秒数。肉・卵・野菜で台も道具も分け、開店したら片付ける
 const PREP = { veg: { at: 'board', tool: 'knife', t: 1.5 }, egg: { at: 'bowl', tool: 'whisk', t: 1.5 }, patty: { at: 'meat', tool: 'spat', t: 1.8 } };
 const STATION = Object.fromEntries(Object.entries(PREP).map(([k, p]) => [p.at, k])), TOOL = Object.fromEntries(Object.entries(PREP).map(([k, p]) => [p.tool, k]));
+// sear: シチューの牛肉を、鍋で焼く秒数 / cool: 火を止めてから、冷めて出せなくなるまで / thick: 厚いフライパンなら、その何倍か
 // boil: パスタがゆであがるまで / al: ゆであがってから、おいしく使える秒数 / soft: のびて使えなくなるまで
-export const T = { flipB: 0.85, good: 1.45, burn: 1.75, hard: 0.3, stew: 20, boil: 9, al: 6, soft: 14, side: 9, wash: 0.7, washer: 2.2, cut: 1.6 };
+export const T = { flipB: 0.85, good: 1.45, burn: 1.75, hard: 0.3, sear: 5, stew: 20, boil: 9, al: 6, soft: 14, side: 9, wash: 0.7, washer: 2.2, cut: 1.6, cool: 12, thick: 3 };
 const mains = (S) => ['hamb', 'omu', 'napo', 'stew'].filter((k) => k === 'hamb' || has(S, k));
 const nPan = (S) => 2 + lv(S, 'pan');
 const nSlot = (S) => (has(S, 'plate5') ? 5 : 4);
@@ -32,8 +32,11 @@ const nPlate = (S) => (has(S, 'plate5') ? 9 : 7);
 const maxOf = (S, k) => ((k === 'patty' || k === 'egg') && has(S, 'fridge') ? 24 : MAX[k]);
 const room = (S, k) => S.st.stock[k] + MAKE[k] <= maxOf(S, k);
 const idx = (id, p) => (id?.startsWith(p + ':') ? +id.slice(p.length + 1) : -1);
-const newPan = (k = null) => ({ k, c: 0, f: false, a: false, h: 0, hi: true }); // c 火の通り / a 具を足した / f 返した / h 弱火にしなかった分
+const newPan = (k = null) => ({ k, c: 0, f: false, a: false, h: 0, hi: true, off: false, cool: 0 }); // c 火の通り / a 具を足した / f 返した / h 弱火にしなかった分 / off 火を止めた / cool 止めてからの秒数
 const burnt = (p) => p.k && p.c >= T.burn;
+const coolAt = (S) => T.cool * (has(S, 'thick') ? T.thick : 1);
+const cools = (p) => p.k && !COOK[p.k].to && p.k !== 'base'; // 冷めるのは、そのままお客さんに出す料理だけ
+const cold = (S, p) => cools(p) && p.cool >= coolAt(S), dead = (S, p) => burnt(p) || cold(S, p); // 冷めた / もう出せない
 const canAdd = (p) => p.k && COOK[p.k].add && !p.a && p.c >= COOK[p.k].addA && p.c < T.burn;
 const canFlip = (p) => p.k && COOK[p.k].flip && !p.f && (p.a || !COOK[p.k].add) && p.c >= COOK[p.k].flipA && p.c < T.burn;
 const wantLow = (p) => p.k && COOK[p.k].low && p.f && p.c < 1 && p.hi;
@@ -53,7 +56,7 @@ const table = (S) => (S.practice ? NEED[S.practice].some((k) => S.st.stock[k] < 
 // ---------- 売り切れ ----------
 // 注文の一覧 l を作るのに、足りない材料の数。0 なら全部作れる
 function lack(S, l) {
-  const st = S.st, K = st.stock, n = (k) => l.filter((x) => x === k).length, slot = (k) => st.slot.filter((s) => s?.k === k).length, pan = (f) => st.pan.filter((p) => p.k && !burnt(p) && f(p)).length;
+  const st = S.st, K = st.stock, n = (k) => l.filter((x) => x === k).length, slot = (k) => st.slot.filter((s) => s?.k === k).length, pan = (f) => st.pan.filter((p) => p.k && !dead(S, p) && f(p)).length;
   const have = (k) => K[k] + (st.work[PREP[k].at].on ? MAKE[k] : 0), up = (x) => Math.max(0, x);
   const h = up(n('hamb') - slot('hamb')), patty = up(h - slot('hamb0') - pan((p) => p.k === 'hamb'));
   const o = up(n('omu') - slot('omu')), egg = up(o - pan((p) => p.k === 'omu'));
@@ -94,18 +97,18 @@ const PREP_HOW = [
   { icon: '🥕', name: '切った野菜', use: ['hamb', 'omu', 'napo', 'stew'], how: '野菜をまな板へ。包丁を上で持っていると、8つ分が切れる' },
   { icon: '🥩', name: 'タネ', use: ['hamb'], how: 'ひき肉を肉用の台へ。へらを上で持っていると、4つできる' },
   { icon: '🥚', name: '卵液', use: ['omu'], how: '卵をボウルへ。泡立て器を上で持っていると、6皿分できる' },
-  { icon: '🍲', name: 'シチュー', use: ['stew'], how: '牛肉をフライパンで焼いて鍋へ。切った野菜も入れると、約20秒で6皿分が煮こめる。急げば2回分まで作れる' },
+  { icon: '🍲', name: 'シチュー', use: ['stew'], how: '牛肉を鍋へ入れて焼く。「野菜を」が出たら切った野菜を入れると、約20秒で6皿分が煮こめる。急げば2回分まで作れる' },
 ];
 
 const D = {
   id: 'grill', name: '洋食屋', sign: 'グリル ゴロウ', icon: '🍳', menu: MENU, color: '#c0483a', wall: 0xead2b4,
-  think: 'つまみをタップで弱火・強火。焼けたら弱火にすると、こげずに待てる',
+  think: 'つまみをタップで弱火・強火。焼けたあとは、火を止められる。こげないかわりに、冷めていく',
   // 「やり方」は、仕込み（prepHow）、メニュー別の作り方（first と SHOP の how）、盛りつけと片付け（how）の順に出す
   prepHow: {
     text: '開店は11時。その前に、材料をそろえておく。足りなくなった料理は、その日は売り切れ',
     list: (S) => PREP_HOW.filter((x) => x.use.some((k) => mains(S).includes(k))).map((x) => ({ ...x, use: x.use.filter((k) => mains(S).includes(k)).map((k) => MENU[k].name).join('・'), how: x.how + (x.name === '切った野菜' && has(S, 'garnish') ? '。買った「野菜の下ごしらえ」が、開店まで自動でも切ってくれる' : '') })),
   },
-  how: ['お皿を台に置き、焼けた料理をこげる前に盛りつけて、お客さんへドラッグ', '食べ終わったお皿は、タップで流しへ下げる。下げるまで、その席に次の人は座れない', 'スポンジを流しの上で持っていると、お皿が洗える。お皿の数には限りがある'],
+  how: ['焼けたら、つまみをタップで火を止められる。こげないかわりに冷めていき、冷めた料理は出せない', 'お皿を台に置き、焼けた料理をこげる前に盛りつけて、お客さんへドラッグ', '食べ終わったお皿は、タップで流しへ下げる。下げるまで、その席に次の人は座れない', 'スポンジを流しの上で持っていると、お皿が洗える。お皿の数には限りがある'],
   first: { id: 'hamb', icon: '🥩', cat: 'メニュー', name: 'ハンバーグ', how: ['タネをフライパンへ。「返す！」が出たら、フライパンをタップ', '返したら、つまみをタップして弱火に。強火のままだと、かたくなってチップが減る', '焼けたらお皿へ。切った野菜をそえる'] },
   SHOP: [
     { id: 'omu', icon: '🥚', cat: 'メニュー', name: 'オムライス', cost: 39000, after: [], desc: '野菜とごはんを炒めたケチャップライスに、焼いた卵をのせる', how: ['切った野菜を空いたフライパンへ。「ごはんを」が出たら、ごはんを足す', '「炒める！」が出たらタップ。できたらもう一度タップで、ケチャップライスが器に3皿分うつる', 'お皿を台に置き、ケチャップライスを盛る', '卵液をフライパンへ。「焼けた！」が出たら、お皿のケチャップライスにのせる'] },
@@ -115,19 +118,19 @@ const D = {
     { id: 'napo', icon: '🍝', cat: 'メニュー', name: 'ナポリタン', cost: 62000, after: ['omu'], desc: '注文が入ってからパスタをゆで、炒めた野菜とまぜる', how: ['注文が入ったら、パスタをゆで鍋へ。1皿分ずつゆでる', 'ゆでている間に、切った野菜を空いたフライパンへ', '「ゆでたて！」が出たら、鍋から野菜のフライパンへ。置いておくと麺がのびて、チップが減る', '「まぜる！」が出たら、フライパンをタップ。焼けたらお皿へ'] },
     { id: 'set', icon: '☕', cat: 'メニュー', name: 'セットメニュー', cost: 56000, after: [], desc: 'パン屋のパンと、カフェのコーヒーを付けられる', how: ['パンとコーヒーを、注文したお客さんへドラッグ。お皿はいらない', '減った分は、少しずつ届く'] },
     { id: 'stew', icon: '🍲', cat: 'メニュー', name: 'ビーフシチュー', cost: 78000, after: ['omu'], desc: '開店前に煮こんでおく。一度に6皿分できる', how: ['煮こんだ鍋から、お皿へよそう。こげないので、待たせておける'] },
-    { id: 'thick', icon: '🥘', cat: '道具', name: '厚いフライパン', cost: 67000, after: [], desc: '焼けたあと、こげるまでがゆっくりになる' },
+    { id: 'thick', icon: '🥘', cat: '道具', name: '厚いフライパン', cost: 67000, after: [], desc: '火を止めてから冷めるまでの時間が、3倍にのびる。こげるのも、ゆっくりになる' },
     { id: 'plate5', icon: '🍽️', cat: '道具', name: '台とお皿を増やす', cost: 42000, after: [], desc: '台に5枚まで置ける。お皿も2枚増える' },
     { id: 'washer', icon: '🫧', cat: '自動化', name: '食器洗い機', cost: 58000, after: [], desc: '流しに下げたお皿を、自動で洗ってくれる' },
     { id: 'garnish', icon: '🥦', cat: '自動化', name: '野菜の下ごしらえ', cost: 73000, after: [], desc: '開店前に、野菜をどんどん切ってくれる。お皿のハンバーグにもそえてくれる' },
     { id: 'seat4', icon: '🪑', cat: 'お店', name: 'テーブル席', cost: 90000, after: ['seat3'], desc: '4人まで座れる' },
     { id: 'waiter', icon: '🛎️', cat: '自動化', name: '配膳の呼びりん', cost: 95000, after: [], desc: 'できた料理をお客さんへ運び、食べ終わったお皿を流しへ下げてくれる' },
-    { id: 'staff', icon: '', look: 'goro', cat: 'スタッフ', name: 'ゴロウの火の番', cost: 106000, after: ['thick'], desc: '返す・炒める・まぜると、火を弱めるのを、ゴロウがやってくれる' },
+    { id: 'staff', icon: '', look: 'goro', cat: 'スタッフ', name: 'ゴロウの火の番', cost: 106000, after: ['thick'], desc: '返す・炒める・まぜると、火を弱める・止めるのを、ゴロウがやってくれる' },
     C.DECO,
   ],
   core: ['omu', 'napo', 'stew', 'staff'],
   st: () => ({
     pan: [0, 1, 2, 3].map(() => newPan()), slot: [null, null, null, null, null], stock: { patty: 0, veg: 0, egg: 0, rice: 0 }, work: { board: { on: false, p: 0 }, bowl: { on: false, p: 0 }, meat: { on: false, p: 0 } },
-    boil: { on: false, t: 0 }, pot: { n: 0, t: 0, beef: false, veg: false }, dirty: [0, 0, 0, 0], sink: { n: 0, p: 0 }, side: { bread: 4, coffee: 4 }, sideT: 0, cutT: 0, serve: 0, out: [],
+    boil: { on: false, t: 0 }, pot: { n: 0, t: 0, s: 0, beef: false, veg: false }, dirty: [0, 0, 0, 0], sink: { n: 0, p: 0 }, side: { bread: 4, coffee: 4 }, sideT: 0, cutT: 0, serve: 0, out: [],
   }),
   // 前の版の保存（仕込みがないころ）: 営業の途中なら、その日の分を仕込みずみにして続ける
   fix(S) {
@@ -138,6 +141,8 @@ const D = {
     }
     if ('noodle' in S.st.stock) { delete S.st.stock.noodle; S.st.boil = D.st().boil; } // 麺をゆでて置いておけた前の版
     for (const p of S.st.pan) { if (p.k === 'napo' && !p.a) p.k = 'base'; if (p.k === 'rice') p.a = true; if (p.k === 'omu' && p.a) { p.a = false; S.st.stock.rice++; } } // 野菜とごはんを、いっしょに炒める前の版。卵にのせてあったライスは、器へもどす
+    // 仕込み中もフライパンを使えた前の版: 使いかけの材料をもどす
+    for (const [i, p] of S.st.pan.entries()) if (p.k === 'beef' || (p.k && C.isPrep(S))) { const k = { hamb: 'patty', omu: 'egg', base: 'veg', rice: 'veg', napo: 'veg' }[p.k]; if (k) S.st.stock[k]++; S.st.pan[i] = newPan(); }
   },
   late: true, // 注文は、お客さんが来たときに決める（そのとき残っている料理だけ）
   ready: (S) => onSale(S).length > 0, // 出せる料理ができるまで、開店を待つ
@@ -157,16 +162,20 @@ const D = {
     for (const c of S.cust) if (c.leave && !c.ate) { c.ate = true; st.dirty[c.slot] += mainsOf(c.got); } // 食べ終わったお皿は、席に残る
     for (let i = 0; i < nPan(S); i++) {
       const p = st.pan[i]; if (!p.k) continue;
+      if (cold(S, p)) continue;
+      if (p.off) { if (cools(p)) p.cool += dt; continue; } // 火を止めると、こげないかわりに冷めていく
+      p.cool = Math.max(0, (p.cool || 0) - dt * 3); // 冷めきる前なら、火をつければ温まる
       const K = COOK[p.k], a = p.c, add = canAdd(p), flip = canFlip(p);
       let r = (p.hi ? 1 : K.low && p.f ? 0.8 : 0.45) / K.t;
-      if (p.c >= 1) r *= p.hi ? (has(S, 'thick') ? 0.55 : 1) : 0.12; // 焼けたあと弱火なら、ほとんど進まない
+      if (p.c >= 1) r *= (has(S, 'thick') ? 0.55 : 1) * (p.hi || !K.low ? 1 : 0.5); // 焼けたあとは、弱火でもゆっくりこげていく
       if (wantLow(p)) p.h += r * dt;
       p.c += r * dt;
       if (K.flip && !p.f && p.c > T.flipB && p.hi) p.c += r * dt; // 返さないと、片面だけ早くこげる
       if ((!add && canAdd(p)) || (!flip && canFlip(p))) emit('done', 'pan:' + i);
       if (a < 1 && p.c >= 1) emit('brew', 'pan:' + i);
-      if (has(S, 'staff')) { if (canFlip(p)) { p.f = true; emit(flipSnd(p)); } if ((p.c >= 1 || wantLow(p)) && p.hi) p.hi = false; }
+      if (has(S, 'staff')) { if (canFlip(p)) { p.f = true; emit(flipSnd(p)); } if ((p.c >= 1 || wantLow(p)) && p.hi) p.hi = false; if (p.c > 1.35) p.off = true; }
     }
+    if (st.pot.s > 0 && (st.pot.s -= dt) <= 0) { st.pot.s = 0; emit('done', 'pot'); simmer(S); }
     if (st.pot.t > 0 && (st.pot.t -= dt) <= 0) { st.pot.t = 0; st.pot.n += MAKE.stew; emit('brew', 'pot'); }
     if (st.boil.on) { const a = boiled(S); st.boil.t += dt; if (!a && boiled(S)) emit('brew', 'boil'); }
     if (has(S, 'set')) { const wait = T.side * (S.perk.fast ? 0.5 : 1); if ((st.sideT += dt) > wait) { st.sideT = 0; for (const s of SIDE) st.side[s] = Math.min(6, st.side[s] + 1); } }
@@ -185,6 +194,7 @@ const D = {
     }
     if (S.practice || C.isPrep(S)) return;
     for (const [at, k] of Object.entries(STATION)) if (st.work[at].on) { st.work[at] = { on: false, p: 0 }; st.stock[k] += MAKE[k]; } // やりかけの仕込みは、開店のときに仕上げておく
+    if (st.pot.beef) Object.assign(st.pot, { s: 0, beef: false, veg: false }); // 煮こみ始めていないシチューは、間に合わなかった
     shortage(S, emit);
     const sale = onSale(S), out = mains(S).filter((k) => !sale.includes(k) && !st.out.includes(k));
     if (out.length) { st.out.push(...out); if (sale.length) emit('soldout', out.map((k) => MENU[k].name).join('・')); }
@@ -211,7 +221,7 @@ const D = {
     const { no, yes } = ops(emit), st = S.st, K = st.stock;
     const pi = idx(src, 'pan'), pt = idx(tgt, 'pan'), si = idx(src, 'slot'), t = idx(tgt, 'slot'), di = idx(src, 'dirty'), c = C.custOf(S, tgt);
     const plate = t >= 0 && st.slot[t]?.k === 'plate', P = pt >= 0 ? st.pan[pt] : null;
-    const put = (k) => yes(() => { st.pan[pt] = newPan(k); }, 'steam');
+    if (pt >= 0 && !S.practice && C.isPrep(S)) return no('フライパンは、開店してから');
     // 仕込みの台
     if (STATION[tgt] && !TOOL[src]) {
       const w = st.work[tgt];
@@ -222,13 +232,13 @@ const D = {
     if (src === 'sponge') return tgt === 'sink' && st.sink.n > 0 ? { ok: true, hold: true } : no(st.sink.n ? '流しの上で持ったままにして洗おう' : '洗うお皿は、まだないよ');
     if (di >= 0) return tgt === 'sink' ? yes(() => clear(S, di)) : no('食べ終わったお皿は、流しへ');
     if (src === 'patty') return !P ? no('タネはフライパンへ') : K.patty < 1 ? no(table(S) ? '先に肉用の台でこねよう' : '今日のタネは、もうない') : P.k ? no('そのフライパンは使っているよ') : yes(() => { K.patty--; st.pan[pt] = newPan('hamb'); }, 'steam');
-    if (src === 'egg') return !P ? no('卵は、ボウルかフライパンへ') : K.egg < 1 ? no(table(S) ? '先にボウルで溶こう' : '今日の卵液は、もうない') : P.k ? no('そのフライパンは使っているよ') : !riceOK(S) ? no('卵を焼くのは、開店してから') : yes(() => { K.egg--; st.pan[pt] = newPan('omu'); }, 'steam');
-    if (src === 'beef') return !P ? no(tgt === 'pot' ? '先にフライパンで焼こう' : '牛肉はフライパンへ') : P.k ? no('そのフライパンは使っているよ') : put('beef');
+    if (src === 'egg') return !P ? no('卵は、ボウルかフライパンへ') : K.egg < 1 ? no(table(S) ? '先にボウルで溶こう' : '今日の卵液は、もうない') : P.k ? no('そのフライパンは使っているよ') : yes(() => { K.egg--; st.pan[pt] = newPan('omu'); }, 'steam');
+    if (src === 'beef') return tgt !== 'pot' ? no('牛肉は、シチューの鍋へ') : potBusy(S) ? no('鍋がいっぱい') : st.pot.beef ? no('お肉はもう入っているよ') : yes(() => Object.assign(st.pot, { beef: true, s: T.sear }), 'steam');
     if (src === 'rice') {
       if (t >= 0) return !plate ? no(st.slot[t] ? 'きれいなお皿に盛ろう' : '先にお皿を置こう') : K.rice < 1 ? no('先にケチャップライスを炒めよう') : yes(() => { K.rice--; st.slot[t] = { k: 'omu0', q: 1 }; }, 'done');
       if (!P) return no('フライパンか、お皿へ');
       if (P.k === 'omu') return no('ライスはお皿へ。卵は、あとからのせよう');
-      if (P.k === 'base') return burnt(P) ? no('こげちゃった。ゴミ箱へ') : !riceOK(S) ? no('ライスを炒めるのは、開店してから') : !canAdd(P) ? no('野菜に火が通ってから') : !room(S, 'rice') ? no('ケチャップライスは、もう十分') : yes(() => Object.assign(P, { k: 'rice', a: true }), 'steam');
+      if (P.k === 'base') return burnt(P) ? no('こげちゃった。ゴミ箱へ') : !canAdd(P) ? no('野菜に火が通ってから') : !room(S, 'rice') ? no('ケチャップライスは、もう十分') : yes(() => Object.assign(P, { k: 'rice', a: true, hi: true, off: false }), 'steam');
       return no(P.k ? 'そのフライパンは使っているよ' : '先に切った野菜を炒めよう');
     }
     if (src === 'noodle') return tgt !== 'boil' ? no('先に、ゆで鍋でゆでよう') : !S.practice && C.isPrep(S) ? no('早くゆでると、のびちゃう。注文が入ってから') : st.boil.on ? no('ゆで鍋は使っているよ') : yes(() => (st.boil = { on: true, t: 0 }), 'pour');
@@ -238,13 +248,13 @@ const D = {
       if (soggy(S)) return no('麺がのびちゃった。ゴミ箱へ');
       if (P?.k !== 'base') return no(P?.k ? 'そのフライパンは使っているよ' : '野菜を炒めたフライパンへ');
       // 麺が入ると、火の通りは少しもどる。のびかけの麺は、出来ばえが下がる（h は、かたいハンバーグと同じ数え方）
-      return burnt(P) ? no('こげちゃった。ゴミ箱へ') : !canAdd(P) ? no('野菜に火が通ってから') : yes(() => { Object.assign(P, { k: 'napo', a: true, c: Math.min(P.c, COOK.base.addA), h: over(S) > T.al ? 0.12 + T.hard * (over(S) - T.al) / (T.soft - T.al) : 0 }); drain(); }, 'steam');
+      return burnt(P) ? no('こげちゃった。ゴミ箱へ') : !canAdd(P) ? no('野菜に火が通ってから') : yes(() => { Object.assign(P, { k: 'napo', a: true, hi: true, off: false, c: Math.min(P.c, COOK.base.addA), h: over(S) > T.al ? 0.12 + T.hard * (over(S) - T.al) / (T.soft - T.al) : 0 }); drain(); }, 'steam');
     }
     if (src === 'veg') {
       if (K.veg < 1) return no(table(S) ? '先にまな板で切ろう' : '今日の野菜は、もうない');
       if (t >= 0) return st.slot[t]?.k === 'hamb0' ? yes(() => { st.slot[t].k = 'hamb'; K.veg--; }, 'done') : no('お皿のハンバーグにそえよう');
-      if (tgt === 'pot') return !prepOK(S) ? no('シチューの仕込みは、開店前だけ') : potBusy(S) ? no('鍋がいっぱい') : st.pot.veg ? no('野菜はもう入っているよ') : yes(() => { K.veg--; st.pot.veg = true; simmer(S); }, 'pour');
-      if (P) return !has(S, 'omu') ? no('まな板か、お皿のハンバーグへ') : P.k ? no('そのフライパンは使っているよ') : !riceOK(S) ? no('野菜を炒めるのは、開店してから') : yes(() => { K.veg--; st.pan[pt] = newPan('base'); }, 'steam');
+      if (tgt === 'pot') return !prepOK(S) ? no('シチューの仕込みは、開店前だけ') : potBusy(S) ? no('鍋がいっぱい') : st.pot.veg ? no('野菜はもう入っているよ') : !st.pot.beef ? no('先に牛肉を焼こう') : st.pot.s > 0 ? no('お肉に焼き色がついてから') : yes(() => { K.veg--; st.pot.veg = true; simmer(S); }, 'pour');
+      if (P) return !has(S, 'omu') ? no('まな板か、お皿のハンバーグへ') : P.k ? no('そのフライパンは使っているよ') : yes(() => { K.veg--; st.pan[pt] = newPan('base'); }, 'steam');
       return no('まな板か、料理へ');
     }
     if (src === 'plates') { const to = t >= 0 && !st.slot[t] ? t : st.slot.findIndex((x, i) => i < nSlot(S) && !x); return clean(S) < 1 ? no('きれいなお皿がない。洗おう') : t < 0 && tgt !== 'any' ? no('お皿は台へ') : to < 0 ? no('台がいっぱい') : yes(() => (st.slot[to] = { k: 'plate', q: 1 })); }
@@ -254,9 +264,9 @@ const D = {
       const p = st.pan[pi], R = COOK[p.k], free = () => { st.pan[pi] = newPan(); };
       if (tgt === 'trash') return yes(free, 'trash');
       if (burnt(p)) return no('こげちゃった。ゴミ箱へ');
+      if (cold(S, p)) return no('冷めちゃった。ゴミ箱へ');
       const wait = canFlip(p) ? `先に${R.flip}` : canAdd(p) ? `先に${addText(S)}` : 'まだ焼けていないよ';
       if (R.to === 'rice') return tgt !== 'rice' && !plate ? no('できたライスは、器かお皿へ') : ready(p) ? yes(() => { K.rice += MAKE.rice; if (plate) { K.rice--; st.slot[t] = { k: 'omu0', q: 1 }; } free(); }) : no(wait);
-      if (R.to === 'pot') return tgt !== 'pot' ? no('焼いた牛肉は、鍋へ') : !ready(p) ? no(wait) : potBusy(S) ? no('鍋がいっぱい') : st.pot.beef ? no('お肉はもう入っているよ') : yes(() => { st.pot.beef = true; free(); simmer(S); }, 'pour');
       if (p.k === 'omu') return st.slot[t]?.k !== 'omu0' ? no(plate ? '先に、お皿へケチャップライスを盛ろう' : 'お皿のケチャップライスにのせよう') : !ready(p) ? no(wait) : yes(() => { st.slot[t] = { k: 'omu', q: p.c > T.good ? 0.4 : 1 }; free(); }, 'done');
       if (!plate) return no(t >= 0 ? '先にお皿を置こう' : 'お皿へ盛りつけよう');
       if (!ready(p)) return no(wait);
@@ -286,8 +296,8 @@ const D = {
   holdSnd: (src) => (src === 'sponge' ? 'kettle' : 'crunch'),
   tap(S, id, emit) {
     const st = S.st, i = idx(id, 'knob'), j = idx(id, 'pan'), d = idx(id, 'dirty'), p = st.pan[j];
-    if (i >= 0) { st.pan[i].hi = !st.pan[i].hi; emit('tap'); return { ok: true }; }
-    if (p && canFlip(p)) { p.f = true; emit(flipSnd(p), id); return { ok: true }; }
+    if (i >= 0) { const q = st.pan[i]; if (q.k && q.c >= 1) q.off = !q.off; else q.hi = !q.hi; emit('tap'); return { ok: true }; }
+    if (p && canFlip(p) && !cold(S, p)) { p.f = true; emit(flipSnd(p), id); return { ok: true }; }
     if (p?.k === 'rice' && ready(p)) return D.act(S, id, 'rice', emit);
     if (d >= 0 && st.dirty[d]) return D.act(S, id, 'sink', emit);
     if (id === 'plates') return D.act(S, 'plates', 'any', emit);
@@ -304,30 +314,33 @@ const D = {
     return src === 'pot' ? 'ladle' : SIDE.includes(src) ? 'dish:' + src : src === 'plates' ? 'dish:plate' : src;
   },
   view(S) {
-    const st = S.st, v = [], n = nSlot(S), np = nPan(S), prep = prepOK(S), K = st.stock;
+    const st = S.st, v = [], n = nSlot(S), prep = prepOK(S), K = st.stock;
     for (let i = 0; i < n; i++) { const s = st.slot[i]; v.push({ id: 'slot:' + i, k: 'mat', x: slotX(S, i), z: PZ, src: !!s, drop: [3.7 / n, 0.7, 0.8], in: s ? 'dish:' + s.k : null, inAt: [0, 0.03, 0], tag: s?.k === 'hamb0' ? '野菜を' : s?.k === 'omu0' ? '卵を' : '' }); }
     st.dirty.forEach((m, i) => { if (m) v.push({ id: 'dirty:' + i, k: 'dirty:' + m, x: C.seatX(D.seats(S), i), z: -2.62, s: 0.95, src: true, tap: true, tag: '下げる' }); });
-    const shelf = ['plates', 'patty', ...(has(S, 'omu') ? ['egg', 'rice'] : []), ...(has(S, 'napo') ? ['noodle'] : []), 'veg', ...(has(S, 'stew') && prep ? ['beef'] : [])];
+    // 開店前は、使う物だけを出す。材料のすぐ下に、それを仕込む台や鍋を並べる
+    const shut = prep && !S.practice, cols = ['patty', ...(has(S, 'omu') ? ['egg'] : []), 'veg', ...(has(S, 'stew') ? ['beef'] : [])], colX = (k) => (cols.indexOf(k) - (cols.length - 1) / 2) * (cols.length > 3 ? 1.03 : 1.35), WZ = shut ? 0.7 : WORK;
+    const shelf = shut ? cols : ['plates', 'patty', ...(has(S, 'omu') ? ['egg', 'rice'] : []), ...(has(S, 'napo') ? ['noodle'] : []), 'veg', ...(has(S, 'stew') && prep ? ['beef'] : [])];
     shelf.forEach((k, i) => {
       const m = K[k], out = !!PREP[k] && !m && !table(S);
-      v.push({ id: k, k: k === 'plates' ? 'plates:' + Math.min(5, clean(S)) : k === 'noodle' ? 'stk:noodle' : m == null ? k : `stk:${k}:${out ? 'out' : Math.min(6, m)}`, x: -2.05 + (i + 0.5) * (4.1 / shelf.length), z: SHELF, s: shelf.length > 6 ? 0.95 : 1.1, src: D.canDrag(S, k), tap: k === 'plates', drop: k === 'rice' ? [0.6, 0.6, 0.6] : null,
+      v.push({ id: k, k: k === 'plates' ? 'plates:' + Math.min(5, clean(S)) : k === 'noodle' ? 'stk:noodle' : m == null ? k : `stk:${k}:${out ? 'out' : Math.min(6, m)}`, x: shut ? colX(k) : -2.05 + (i + 0.5) * (4.1 / shelf.length), z: SHELF, s: shut ? 1.25 : shelf.length > 6 ? 0.95 : 1.1, src: D.canDrag(S, k), tap: k === 'plates', drop: k === 'rice' ? [0.6, 0.6, 0.6] : null,
         label: k === 'plates' ? `お皿${clean(S)}` : out ? NAME[k] + 'なし' : m ? NAME[k] + m : RAW[k], chip: out ? 'out' : m === 0 && k !== 'rice' ? 'raw' : '' });
     });
-    const boil = has(S, 'napo'), pot = has(S, 'stew'), tot = np + (boil ? 1 : 0) + (pot ? 1 : 0), two = tot > 3; // 4つからは2段に
+    const np = shut ? 0 : nPan(S), boil = has(S, 'napo') && !shut, pot = has(S, 'stew'), tot = np + (boil ? 1 : 0) + (pot ? 1 : 0), two = tot > 3; // 4つからは2段に。仕込み中は、使わないフライパンとゆで鍋をしまう
     const at = (i) => (two ? [-1.95 + ((i % 3) + 0.5) * 1.3, i < 3 ? 0.08 : 1.12] : [-1.95 + (i + 0.5) * (3.9 / tot), 0.35]), s = two ? 0.88 : 1.12, drop = [1.2, 0.8, two ? 0.8 : 0.9];
     for (let i = 0; i < np; i++) {
       const p = st.pan[i], [x, z] = at(i), R = p.k && COOK[p.k], add = canAdd(p), flip = canFlip(p), low = wantLow(p);
-      v.push({ id: 'pan:' + i, k: 'pan', x, z, s, src: !!p.k, tap: true, drop, flame: p.k ? (p.hi ? 2 : 1) : 0, smoke: !!p.k && p.c > T.good, flipped: p.k === 'hamb' && p.f, in: p.k ? 'food:' + foodKey(p) : null, inAt: [0, 0.17, 0],
-        bar: p.k && p.c < 1 ? p.c : null, warn: p.k && p.c >= 1 && !burnt(p) ? (p.c - 1) / (T.burn - 1) : null, tag: !p.k ? '' : burnt(p) ? 'こげた…' : add ? addText(S) : flip ? R.flip + '！' : low ? '弱火に' : ready(p) ? (R.to === 'rice' ? '器へ！' : R.to === 'pot' ? '鍋へ！' : '焼けた！') : '', hot: add || flip || low });
-      v.push({ id: 'knob:' + i, k: `knob:${p.hi ? 2 : 1}${two ? ':s' : ''}`, x: two ? x - 0.58 : x, z: z + (two ? 0.06 : 0.66), s: 1, /* 2段のときは、つまみをコンロの左に */ tap: true, label: p.hi ? '強火' : '弱火', lz: 0.12, chip: p.hi ? 'hi' : 'lo' });
+      v.push({ id: 'pan:' + i, k: 'pan', x, z, s, src: !!p.k, tap: true, drop, flame: p.k && !p.off ? (p.hi ? 2 : 1) : 0, smoke: !!p.k && p.c > T.good, flipped: p.k === 'hamb' && p.f, in: p.k ? 'food:' + foodKey(p) : null, inAt: [0, 0.17, 0],
+        bar: p.k && p.c < 1 ? p.c : null, cold: p.off && cools(p) && !dead(S, p) ? p.cool / coolAt(S) : null, warn: p.k && p.c >= 1 && !dead(S, p) && !p.off ? (p.c - 1) / (T.burn - 1) : null, tag: !p.k ? '' : burnt(p) ? 'こげた…' : cold(S, p) ? '冷めた…' : add ? addText(S) : flip ? R.flip + '！' : low ? '弱火に' : ready(p) ? (R.to === 'rice' ? '器へ！' : p.off && p.cool > coolAt(S) * 0.6 ? '冷めそう！' : '焼けた！') : '', hot: add || flip || low });
+      v.push({ id: 'knob:' + i, k: `knob:${p.off ? 0 : p.hi ? 2 : 1}${two ? ':s' : ''}`, x: two ? x - 0.58 : x, z: z + (two ? 0.06 : 0.66), s: 1, /* 2段のときは、つまみをコンロの左に */ tap: true, label: p.off ? '火を止めた' : p.hi ? '強火' : '弱火', lz: 0.12, chip: p.off ? 'out' : p.hi ? 'hi' : 'lo' });
     }
     if (boil) { const [x, z] = at(np), b = st.boil, done = boiled(S), bad = soggy(S); v.push({ id: 'boil', k: 'boil:' + (done ? 2 : b.on ? 1 : 0), x, z, s, src: done, drop, flame: b.on ? 2 : 0, steam: b.on, bar: b.on && !done ? b.t / T.boil : null, warn: done && !bad ? over(S) / T.soft : null, tag: !done ? '' : bad ? 'のびた…' : over(S) > T.al ? 'のびそう！' : 'ゆでたて！', hot: done && !bad, label: done ? '' : b.on ? 'ゆで中' : 'ゆで鍋' }); }
-    if (pot) { const [x, z] = at(tot - 1), q = st.pot, out = !q.n && !q.t && !prep; v.push({ id: 'pot', k: q.n || q.t ? 'pot' : 'potE', x, z, s: s * 0.95, src: q.n > 0, drop, flame: q.t > 0 ? 1 : 0, steam: q.n > 0, bar: q.t > 0 ? 1 - q.t / T.stew : null, chip: out ? 'out' : '', label: q.t ? '煮こみ中' : q.beef ? 'あと野菜' : q.veg ? 'あと牛肉' : q.n ? `あと${q.n}皿` : out ? '売り切れ' : '牛肉と野菜' }); }
+    if (pot) { const [x, z] = shut ? [colX('beef'), WZ] : at(tot - 1), q = st.pot, out = !q.n && !q.t && !prep; v.push({ id: 'pot', k: q.n || q.t || q.beef ? 'pot' : 'potE', x, z, s: s * 0.95, src: q.n > 0, drop, flame: q.s > 0 ? 2 : q.t > 0 || q.beef ? 1 : 0, steam: q.n > 0 || q.s > 0, bar: q.s > 0 ? 1 - q.s / T.sear : q.t > 0 ? 1 - q.t / T.stew : null, tag: q.beef && !q.s ? '野菜を' : '', hot: true, chip: out ? 'out' : '', label: q.t ? '煮こみ中' : q.s ? '牛肉を焼き中' : q.beef ? 'あと野菜' : q.veg ? 'あと牛肉' : q.n ? `あと${q.n}皿` : out ? '売り切れ' : '牛肉と野菜' }); }
     // 手前: 開店前は仕込みの台、開店したら流しとパン・コーヒー
     if (table(S)) {
-      for (const [k, x] of [['veg', -1.45], ...(has(S, 'omu') ? [['egg', 0]] : []), ['patty', 1.45]]) {
+      for (const [k, wx] of [['patty', -1.45], ...(has(S, 'omu') ? [['egg', 0]] : []), ['veg', 1.45]]) {
+        const x = shut ? colX(k) : wx, s = shut && cols.length > 3 ? 0.92 : 1;
         const { at: id, tool } = PREP[k], w = st.work[id], auto = k === 'veg' && !w.on && cutting(S);
-        v.push({ id, k: `gboard:${k}:${w.on ? (w.p > 0.5 ? 2 : 1) : auto ? 2 : 0}`, x, z: WORK, s: 1, drop: [1.3, 0.6, 0.85], bar: w.on ? w.p : auto ? Math.min(1, st.cutT / T.cut) : null, label: w.on ? '' : auto ? '自動カット中' : PLACE[id], lz: w.on ? 0.36 : 0.06 }, { id: tool, k: tool, x, z: WORK + 0.66, s: 1, src: true });
+        v.push({ id, k: `gboard:${k}:${w.on ? (w.p > 0.5 ? 2 : 1) : auto ? 2 : 0}`, x, z: WZ, s, drop: [shut ? 1 : 1.3, 0.6, 0.85], bar: w.on ? w.p : auto ? Math.min(1, st.cutT / T.cut) : null, label: w.on ? '' : auto ? '自動カット中' : PLACE[id], lz: w.on ? 0.36 : 0.06 }, { id: tool, k: tool, x, z: WZ + 0.66, s, src: true });
       }
       return v;
     }
@@ -340,18 +353,17 @@ const D = {
   advise(S) {
     const st = S.st, K = st.stock, cs = C.byUrgency(S), prep = C.isPrep(S), m = S.practice ? mains(S).filter((k) => S.practice === k || (S.practice === 'set' && k === 'hamb')) : mains(S), on = (k) => m.includes(k);
     const free = st.pan.findIndex((p, i) => i < nPan(S) && !p.k), nFree = st.pan.filter((p, i) => i < nPan(S) && !p.k).length;
-    const wants = cs.flatMap(left), making = (k) => st.pan.some((p) => p.k === k && !burnt(p)), many = (k) => wants.filter((x) => x === k).length - st.slot.filter((s) => s?.k === k).length - st.pan.filter((p) => p.k === k && !burnt(p)).length, noRice = K.rice < 1 && !making('rice');
+    const wants = cs.flatMap(left), making = (k) => st.pan.some((p) => p.k === k && !dead(S, p)), many = (k) => wants.filter((x) => x === k).length - st.slot.filter((s) => s?.k === k).length - st.pan.filter((p) => p.k === k && !dead(S, p)).length, noRice = K.rice < 1 && !making('rice');
     // いま火にかけている物
     for (let i = 0; i < nPan(S); i++) {
       const p = st.pan[i], id = 'pan:' + i;
-      if (canFlip(p)) return { tap: id }; if (burnt(p)) return { from: id, to: 'trash' };
+      if (dead(S, p)) return { from: id, to: 'trash' }; if (canFlip(p)) return { tap: id };
       if (canAdd(p) && p.k === 'base') { // ライスがなければごはん、ゆでたての麺があれば注文のナポリタン
         const rice = riceOK(S) && on('omu') && room(S, 'rice'), dry = noRice && many('omu') > st.slot.filter((s) => s?.k === 'omu0').length, nood = on('napo') && many('napo') > 0, use = nood && boiled(S) && !soggy(S);
         if (rice && dry && !use) return { from: 'rice', to: id }; if (use) return { from: 'boil', to: id }; if (rice && !nood) return { from: 'rice', to: id };
       }
       if (wantLow(p)) return { tap: 'knob:' + i };
       if (ready(p) && p.k === 'rice') return { tap: id };
-      if (ready(p) && p.k === 'beef' && C.check(D, S, id, 'pot').ok) return { from: id, to: 'pot' };
     }
     if (soggy(S)) return { from: 'boil', to: 'trash' };
     if (!has(S, 'waiter')) for (const c of cs) for (const k of left(c)) {
@@ -369,12 +381,12 @@ const D = {
     const plate = (from) => (pl >= 0 ? { from, to: 'slot:' + pl } : fr < 0 ? null : clean(S) > 0 ? { from: 'plates', to: 'slot:' + fr } : washing);
     const rd = st.pan.map((p, i) => [p, i]).filter(([p]) => ready(p) && !COOK[p.k].to).sort((a, b) => b[0].c - a[0].c);
     // オムライス: お皿にライスを盛る → 卵を焼く → のせる。ライスのお皿は、いま焼ける卵の数まで
-    const nOmu = need.filter((k) => k === 'omu').length, nRice = st.slot.filter((s) => s?.k === 'omu0').length, nEgg = st.pan.filter((p) => p.k === 'omu' && !burnt(p)).length, onto = st.slot.findIndex((s) => s?.k === 'omu0');
+    const nOmu = need.filter((k) => k === 'omu').length, nRice = st.slot.filter((s) => s?.k === 'omu0').length, nEgg = st.pan.filter((p) => p.k === 'omu' && !dead(S, p)).length, onto = st.slot.findIndex((s) => s?.k === 'omu0');
     for (const [p, i] of rd) if (p.k === 'omu') { if (onto >= 0) return { from: 'pan:' + i, to: 'slot:' + onto }; } else if (need.includes(p.k)) { const a = plate('pan:' + i); if (a) return a; }
     if (free >= 0 && K.egg > 0 && nRice > nEgg && nOmu > nEgg) return { from: 'egg', to: 'pan:' + free };
     if (K.rice > 0 && nRice < Math.min(nOmu, nEgg + (free >= 0 && K.egg > 0 ? 1 : 0))) { const a = plate('rice'); if (a) return a; }
     if (need.includes('stew') && st.pot.n > 0) { const a = plate('pot'); if (a) return a; }
-    for (let i = 0; i < nPan(S); i++) { const p = st.pan[i]; if (p.k && p.c >= 1 && p.hi) return { tap: 'knob:' + i }; }
+    for (let i = 0; i < nPan(S); i++) { const p = st.pan[i]; if (p.k && p.c >= 1 && !p.off) return { tap: 'knob:' + i }; }
     const dirty = st.dirty.findIndex((n) => n > 0); if (dirty >= 0 && !has(S, 'waiter')) return { tap: 'dirty:' + dirty };
     // 注文の分を焼く
     for (const p of st.pan) if (p.k) take(p.k);
@@ -393,8 +405,8 @@ const D = {
       const q = st.pot, stew = on('stew') && !potBusy(S) && (S.practice ? !q.n : true), each = Math.ceil(34 / m.length);
       const goal = { patty: on('hamb') ? each : 0, egg: on('omu') ? each : 0, veg: (on('hamb') ? Math.min(each, maxOf(S, 'patty')) : 0) + (on('napo') ? each : 0) + (on('omu') ? each / 3 : 0) };
       const low = (k, n) => !S.practice && K[k] < Math.min(goal[k], n) && cook(k);
-      if (stew && !q.beef && !making('beef') && free >= 0) return { from: 'beef', to: 'pan:' + free };
-      if (stew && !q.veg && K.veg > 0) return { from: 'veg', to: 'pot' };
+      if (stew && !q.beef) return { from: 'beef', to: 'pot' };
+      if (stew && !q.s && !q.veg && K.veg > 0) return { from: 'veg', to: 'pot' };
       const a = low('patty', 4) || low('veg', 8) || low('egg', 6) || low('patty', 99) || low('veg', 99) || low('egg', 99); if (a) return a;
     }
     if (on('omu') && !S.practice && riceOK(S) && noRice && !making('base') && nFree > 1 && K.veg > 0) return { from: 'veg', to: 'pan:' + free };
@@ -411,7 +423,7 @@ const slotX = (S, i) => -2.05 + (i + 0.5) * (3.8 / nSlot(S));
 const SIDE_X = [0.8, 1.5]; // パンとコーヒーの場所
 const foodKey = (p) => `${p.k === 'base' ? 'napo' : p.k}:${tone(p)}:${p.f || (p.k === 'omu' && p.c >= 1) ? 2 : p.a ? 1 : 0}`;
 const potBusy = (S) => S.st.pot.t > 0 || S.st.pot.n + MAKE.stew > MAX.stew;
-function simmer(S) { const q = S.st.pot; if (q.beef && q.veg) Object.assign(q, { beef: false, veg: false, t: T.stew }); }
+function simmer(S) { const q = S.st.pot; if (q.beef && q.veg && !q.s) Object.assign(q, { beef: false, veg: false, t: T.stew }); }
 const left = (c) => { const l = [...c.want]; for (const x of [...c.got, ...c.coming]) { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); } return l; };
 function give(S, c, k, q, emit) {
   c.got.push(k); c.q += q;
