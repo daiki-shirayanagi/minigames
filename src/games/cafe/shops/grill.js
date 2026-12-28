@@ -21,6 +21,9 @@ const nSlot = (S) => (has(S, 'plate5') ? 5 : 4);
 const idx = (id, p) => (id?.startsWith(p + ':') ? +id.slice(p.length + 1) : -1);
 const burnt = (p) => p.k && p.c >= T.burn;
 const canFlip = (p) => p.k && COOK[p.k].flip && !p.f && p.c >= T.flipA && p.c < T.burn;
+const flipSnd = (p) => (p.k === 'hamb' ? 'flip' : 'grind');
+// 焼き色。ハンバーグは上の面の色なので、返すまでは焼き目が見えない（f・g: 返したあと、まだ焼けていない）
+const tone = (p) => (burnt(p) ? 'b' : p.k === 'hamb' && p.f && p.c < 1 ? (p.c > 0.5 ? 'g' : 'f') : p.c >= 1 && (p.k !== 'hamb' || p.f) ? 'd' : p.c > 0.5 ? 'm' : 'r');
 const ready = (p) => p.k && p.c >= 1 && p.c < T.burn && (p.f || !COOK[p.k].flip);
 
 const D = {
@@ -64,7 +67,7 @@ const D = {
       if (K.flip && !p.f && p.c > T.flipB) p.c += r * dt; // 返さないと、片面だけ早くこげる
       if (a < T.flipA && p.c >= T.flipA && K.flip) emit('done', 'pan:' + i);
       if (a < 1 && p.c >= 1) emit('brew', 'pan:' + i);
-      if (has(S, 'staff')) { if (canFlip(p)) { p.f = true; emit('grind'); } if (p.c >= 1 && p.hi) p.hi = false; }
+      if (has(S, 'staff')) { if (canFlip(p)) { p.f = true; emit(flipSnd(p)); } if (p.c >= 1 && p.hi) p.hi = false; }
     }
     if (st.pot.t > 0 && (st.pot.t -= dt) <= 0) { st.pot.t = 0; st.pot.n = T.stewN; emit('brew', 'pot'); }
     if (has(S, 'set')) { const wait = T.side * (S.perk.fast ? 0.5 : 1); if ((st.sideT += dt) > wait) { st.sideT = 0; for (const s of SIDE) st.side[s] = Math.min(6, st.side[s] + 1); } }
@@ -120,7 +123,7 @@ const D = {
   tap(S, id, emit) {
     const i = idx(id, 'knob'), j = idx(id, 'pan');
     if (i >= 0) { S.st.pan[i].hi = !S.st.pan[i].hi; emit('tap'); return { ok: true }; }
-    if (j >= 0 && canFlip(S.st.pan[j])) { S.st.pan[j].f = true; emit('grind', id); return { ok: true }; }
+    if (j >= 0 && canFlip(S.st.pan[j])) { S.st.pan[j].f = true; emit(flipSnd(S.st.pan[j]), id); return { ok: true }; }
     if (id === 'plates') return D.act(S, 'plates', 'any', emit);
     return null;
   },
@@ -134,7 +137,7 @@ const D = {
     const at = (i) => (two ? [-1.95 + ((i % 3) + 0.5) * 1.3, i < 3 ? 0.35 : 1.75] : [-1.95 + (i + 0.5) * (3.9 / tot), 0.85]);
     for (let i = 0; i < np; i++) {
       const p = st.pan[i], [x, z] = at(i), K = p.k && COOK[p.k];
-      v.push({ id: 'pan:' + i, k: 'pan', x, z, s: two ? 1 : 1.2, src: !!p.k, tap: true, drop: [1.2, 0.8, 0.9], flame: p.k ? (p.hi ? 2 : 1) : 0, smoke: !!p.k && p.c > T.good, in: p.k ? 'food:' + p.k + (burnt(p) ? ':b' : p.c >= 1 ? ':d' : p.c > 0.5 ? ':m' : ':r') : null, inAt: [0, 0.17, 0],
+      v.push({ id: 'pan:' + i, k: 'pan', x, z, s: two ? 1 : 1.2, src: !!p.k, tap: true, drop: [1.2, 0.8, 0.9], flame: p.k ? (p.hi ? 2 : 1) : 0, smoke: !!p.k && p.c > T.good, flipped: p.k === 'hamb' && p.f, in: p.k ? 'food:' + p.k + ':' + tone(p) : null, inAt: [0, 0.17, 0],
         bar: p.k && p.c < 1 ? p.c : null, warn: p.k && p.c >= 1 && !burnt(p) ? (p.c - 1) / (T.burn - 1) : null, tag: !p.k ? '' : burnt(p) ? 'こげた…' : canFlip(p) ? K.flip + '！' : ready(p) ? '焼けた！' : '', hot: canFlip(p) });
       v.push({ id: 'knob:' + i, k: 'knob:' + (p.hi ? 2 : 1), x, z: z + (two ? 0.58 : 0.72), s: 1, tap: true, label: p.hi ? '強火' : '弱火', lz: 0.12, chip: p.hi ? 'hi' : 'lo' });
     }

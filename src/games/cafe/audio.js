@@ -35,6 +35,7 @@ export function createAudio() {
     switch (name) {
       case 'tap': tone(660, t, 0.06, 0.08, 'triangle'); break;
       case 'grind': hiss(t, 0.5, 0.08, 900, 2); tone(120, t, 0.4, 0.05, 'sawtooth'); break;
+      case 'flip': hiss(t, 0.18, 0.05, 1600, 1.2); tone(150, t + 0.5, 0.1, 0.12, 'sine', 80); hiss(t + 0.5, 0.6, 0.11, 4800, 0.6); break; // すくって、着地でジュッ（shop3d.js の FLIP に合わせる）
       case 'crunch': hiss(t, 0.12, 0.07, 700, 3); tone(140 + Math.random() * 60, t, 0.08, 0.04, 'sawtooth'); break;
       case 'kettle': hiss(t, 0.35, 0.05, 3000); break;
       case 'set': tone(330, t, 0.08, 0.1, 'triangle'); break;
