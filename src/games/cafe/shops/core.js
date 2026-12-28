@@ -123,6 +123,7 @@ export function send(S, c, k, x, z) { S.fly.push({ id: S.fid++, cid: c.id, k, x,
 export function tick(D, S, dt, emit = () => {}) {
   if (S.phase !== 'open') return;
   S.t += dt;
+  if (canOpen(D, S) > 1) openNow(D, S);
   const open = openMin(S), close = closeMin(S), prep = S.clock < open;
   if (S.served >= 2 || S.days > 1 || prep) S.clock = Math.min(close, S.clock + dt * SPEED);
   if (prep && S.clock >= open && D.ready && !D.ready(S)) S.clock = open - 0.5;
@@ -180,6 +181,9 @@ export const ops = (emit) => ({
 export const clockText = (S) => { const m = Math.floor(S.clock); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 export const dayProgress = (S) => Math.max(0, (S.clock - openMin(S)) / (closeMin(S) - openMin(S)));
 export const isPrep = (S) => S.phase === 'open' && S.clock < openMin(S);
+// 仕込みがすんだら、開店時刻まで時計を飛ばせる。0 まだ飛ばせない / 1 もう飛ばしてもよい / 2 仕込む物がもうないので、自動で飛ばす（tick）
+export const canOpen = (D, S) => (isPrep(S) && !S.practice && D.prepDone?.(S)) || 0;
+export function openNow(D, S) { if (canOpen(D, S)) S.clock = openMin(S) - 0.001; } // つぎの tick で開店する
 export const prepLeft = (S) => Math.max(0, Math.ceil(openMin(S) - S.clock));
 export const lastOrder = (S) => S.clock >= lastMin(S);
 export const DECO = { id: 'deco', icon: '🪴', cat: 'お店', name: '内装', cost: 9000, after: [], max: 5, grow: 1.6, desc: '値段が少し上がり、お客さんが増える' };

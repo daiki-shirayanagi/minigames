@@ -56,7 +56,7 @@ function miniDay(D, S) {
   for (let n = 0; S.phase === 'open' && n < 20000; n++) {
     C.tick(D, S, dt);
     D.view(S);
-    if (hold) { if (D.hold(S, dt, hold.from, hold.to, () => {})) continue; hold = null; cool = 0.4; }
+    if (hold) { if (D.hold(S, dt, hold.from, hold.to, () => {}) && D.advise(S)?.hold) continue; hold = null; cool = 0.4; } // 手を止める合図（洋食屋のタネ）が出たら放す
     if ((cool -= dt) > 0) continue;
     const a = D.advise(S);
     if (!a) { cool = 0.1; continue; }
