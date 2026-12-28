@@ -13,7 +13,6 @@ const RULES = {
   hot: { shop: 'bakery', on: (S, c) => c.hot === c.want.length, was: (S) => S.love > 1 },
   sp1: { shop: 'flower', on: (S, c, x) => !!x.B, was: (S) => S.servedBy.custom > 1 },
   sp100: { shop: 'flower', on: (S, c, x) => x.total >= 100, was: (S, c, x) => x.best >= 100 },
-  setm: { shop: 'grill', on: (S, c) => c.want.some((k) => k === 'bread' || k === 'coffee'), was: (S) => S.servedBy.setm > 1 },
   stew: { shop: 'grill', on: (S, c) => c.want.includes('stew'), was: (S, c) => S.servedBy.stew > c.want.filter((k) => k === 'stew').length },
   fit: { shop: 'book', on: (S, c) => c.hearts === 3, was: (S) => S.love > 1 },
 };

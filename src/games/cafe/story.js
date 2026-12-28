@@ -24,7 +24,7 @@ export const STREET = [
   { id: 'flower', name: '花みどり', kind: '花屋', icon: '💐', own: true, give: 'どの店でも、お客さんが長く待ってくれる' },
   { id: 'clock', name: '時計店', icon: '🕰️', who: 'clock', give: 'どの店でも、朝の仕込み時間が2倍になる' },
   { id: 'bike', name: '自転車店', icon: '🚲', who: 'bike', give: '店から店へのパンや野菜の配達が、2倍速くなる' },
-  { id: 'grill', name: 'グリル ゴロウ', kind: '洋食屋', icon: '🍳', own: true, give: 'パン・野菜・コーヒーのセットを出せる' },
+  { id: 'grill', name: 'グリル ゴロウ', kind: '洋食屋', icon: '🍳', own: true, give: '仕込みから手をかけた、できたての洋食を出せる' },
   { id: 'photo', name: '写真館', icon: '📷', who: 'photo', give: 'アルバムで、名場面を見返せる' },
   { id: 'book', name: '栞堂', kind: '本屋', icon: '📚', own: true, give: '本を読む人が、カフェでおかわりをしてくれる' },
   { id: 'bath', name: '銭湯', icon: '♨️', who: 'bath', give: 'どの店でも、夕方のお客さんが増える' },
@@ -81,7 +81,7 @@ export const BEATS = [
   { ch: 4, title: '閉まった洋食屋', pay: 200000, payText: '洋食屋を手伝う準備をする', night: ['c4_open'], open: 'grill', dawn: ['c4_roof'] },
   { ch: 4, title: 'ゴロウの手の代わり', goal: [served('grill', 45)], night: ['c4_busy'] },
   { ch: 4, title: 'ひとりで抱えこむ', goal: [own('grill', 'omu', 'オムライスを始める'), own('grill', 'napo', 'ナポリタンを始める'), served('grill', 120)], night: ['c4_busy2'], fall: true, dawn: ['c4_fall', 'c4_rest'] },
-  { ch: 4, title: '雨やどりの通り', goal: [own('grill', 'set', 'セットメニューを始める'), item('grill', 'setm', 'セット', 40)], night: ['c4_shelter'] },
+  { ch: 4, title: '雨やどりの通り', goal: [own('grill', 'seat3', 'カウンター席を増やす'), served('grill', 70)], night: ['c4_shelter'] },
   { ch: 4, title: '親父の代からの鍋', goal: [own('grill', 'stew', 'ビーフシチューを始める'), own('grill', 'staff', 'ゴロウに火の番を頼む'), item('grill', 'stew', 'シチュー', 40)], night: ['c4_end'], manage: 'grill', next: ['c5_summer'] },
   // 第5章
   { ch: 5, title: '夏の通り', goal: [days(2, '好きな店で働く')], night: ['c5_photo'], open: 'photo', dawn: ['c5_photoroof'] },
@@ -142,7 +142,10 @@ export function load(store = storage()) {
     if (!W || W.v !== 1 || !W.shops?.cafe) return null;
     for (const S of Object.values(W.shops)) if (S) Mem.fix(S, W.day); // fixState が mem を足す前に
     Cafe.fixState(W.shops.cafe);
-    for (const id of Object.keys(DEFS)) if (W.shops[id]) DEFS[id].fix?.(W.shops[id]);
+    for (const id of Object.keys(DEFS)) {
+      const back = (W.shops[id] && DEFS[id].fix?.(W.shops[id])) || 0; // なくした設備のお金を返す
+      if (back) { W.coins += back; if (W.cur) W.shops[W.cur].coins += back; }
+    }
     if (W.phase === 'morning') spread(W); // 前の版で、朝に保存したデータ
     return W;
   } catch { return null; }

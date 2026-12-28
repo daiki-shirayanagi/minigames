@@ -17,7 +17,6 @@ export function drills(S) {
   if (S.id === 'book') return [{ k: 'any', name: '本選び' }];
   const M = DEFS[S.id].menu, first = Object.keys(M)[0];
   const l = Object.keys(M).filter((k) => k === first || S.own[k]).map((k) => ({ k, name: M[k].name }));
-  if (S.id === 'grill' && S.own.set) l.push({ k: 'set', name: 'セット' });
   return l;
 }
 const flowerWant = (S, k) => {
@@ -25,7 +24,7 @@ const flowerWant = (S, k) => {
   const l = shelfKinds(S).filter((f) => FLOWERS[f].role === 'main');
   return { want: [MIX[k] ? k : l[Math.floor(Math.random() * l.length)]], hot: 0 };
 };
-const wantOf = (S, k) => (S.id === 'flower' ? flowerWant(S, k) : S.id === 'bakery' ? { want: [k], hot: 0 } : S.id === 'grill' ? { want: k === 'set' ? ['hamb', 'bread', 'coffee'] : [k], q: 0 } : DEFS[S.id].want(S));
+const wantOf = (S, k) => (S.id === 'flower' ? flowerWant(S, k) : S.id === 'bakery' ? { want: [k], hot: 0 } : S.id === 'grill' ? { want: [k], q: 0 } : DEFS[S.id].want(S));
 
 // 練習用の店を作る。cid: お客さんの番号（やり直すたびに変えて、新しい人にする）
 export function practiceState(W, id, k, cid = 1) {
@@ -59,7 +58,7 @@ const SAY = {
     'noodle>boil': 'パスタを、ゆで鍋へ', 'boil>pan': 'ゆでたての麺を、野菜のフライパンへ', 'boil>trash': 'のびた麺は、ゴミ箱へ', 'veg>pot': '切った野菜も、鍋に入れて炒める', 'tap>dirty': '食べ終わったお皿を、タップで流しへ下げる', 'sponge>sink': 'スポンジを、流しの上で持ったままにして洗う',
     'plates>slot': 'お皿を、台へ', 'veg>slot': 'お皿のハンバーグに、野菜をそえる', 'pot>slot': 'シチューを、お皿へよそう',
     'pan>slot': '焼けた料理を、お皿へ', 'pan>trash': 'こげた料理は、ゴミ箱へ', 'slot>cust': 'できた料理を、お客さんへ', 'slot>trash': '注文とちがう料理は、ゴミ箱へ',
-    'bread>cust': 'パンを、お客さんへ', 'coffee>cust': 'コーヒーを、お客さんへ', 'tap>knob': 'つまみをタップして、弱火にする',
+    'tap>knob': 'つまみをタップして、弱火にする',
   },
   flower: {
     'tap>cust': 'お客さんをタップして、相談を聞く', 'scis>board': 'はさみを、台の上で持ったままにして茎を切る', 'board>vat': '切れた花を、水揚げのおけへ', 'vat>f': '水を吸った花を、同じ花のバケツへ',
