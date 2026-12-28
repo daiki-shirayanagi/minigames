@@ -95,6 +95,7 @@
     if (e === 'pay' && S.practice) { const h = S.cust.find((c) => c.id === x.cid)?.hearts; addFx(x.cid, h != null ? '♥'.repeat(h) || 'うーん…' : 'できた！', 'tip'); ui.practice.done(h); audio.play('pay'); return; }
     if (e === 'pay') { const c = S.cust.find((c) => c.id === x.cid); addFx(x.cid, (c?.hearts != null ? '♥'.repeat(c.hearts) + ' ' : '') + '+' + yen(x.amount), x.tip > 0 ? 'tip' : ''); audio.play('pay'); return; }
     if (e === 'open') { say('開店！ いらっしゃいませ'); audio.play('arrive'); return; }
+    if (e === 'allout') { say('全部売り切れ。今日は早めに閉店'); audio.play('no'); return; }
     if (e === 'soldout') { say(`${x}は、本日売り切れ`); audio.play('no'); return; }
     if (e === 'swap') { say(x); audio.play('no'); return; }
     if (e === 'angry') addFx(x, '帰っちゃった…', 'bad');
@@ -165,7 +166,7 @@
     <div class="stage" bind:this={stageEl} role="application" aria-label={D.name} onpointerdown={stageDown}>
       <canvas bind:this={canvas}></canvas>
       {#if scene && frame >= 0}
-        {#if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
+        {#if C.soldOut(D, S)}<div class="lo">全品売り切れ・いまのお客さんで閉店</div>{:else if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
         {#if C.isPrep(S)}<div class="lo prep">仕込み時間<small>開店まで あと{C.prepLeft(S)}分</small></div>{/if}
         {#if ev}<div class="lo ev" class:pre={C.isPrep(S)}>🎏 {ev.name}<small>{ev.say}がよく売れる日</small></div>{/if}
         {#if (S.id === 'bakery' || S.id === 'flower') && S.next.length && !C.lastOrder(S)}
@@ -192,10 +193,10 @@
         {/each}
         {#each fx as f (f.id)}{@const p = pr('cust:' + f.cid)}{#if p}<div class="fx {f.kind}" style="left:{p.x}px;top:{p.y}px">{f.text}</div>{/if}{/each}
         {#each items as v (v.id)}
-          {@const p = v.label || v.sub || v.undo || v.bar != null || v.warn != null ? pr('lab:' + v.id) : null}
+          {@const p = v.label || v.sub || v.undo || v.bar != null || v.warn != null || v.cold != null ? pr('lab:' + v.id) : null}
           {#if p}
             <div class="sl" style="left:{p.x}px;top:{p.y}px">
-              {#if v.bar != null}<div class="bar show"><i style="transform:scaleX({v.bar})"></i></div>{:else if v.warn != null}<div class="bar show warn"><i style="transform:scaleX({Math.min(1, v.warn)})"></i></div>{/if}
+              {#if v.bar != null}<div class="bar show"><i style="transform:scaleX({v.bar})"></i></div>{:else if v.cold != null}<div class="bar show cold"><i style="transform:scaleX({Math.min(1, v.cold)})"></i></div>{:else if v.warn != null}<div class="bar show warn"><i style="transform:scaleX({Math.min(1, v.warn)})"></i></div>{/if}
               {#if v.label}<span class={v.chip || ''}>{v.label}</span>{/if}{#if v.undo}<button class="undo" onpointerdown={(e) => e.stopPropagation()} onclick={() => undo(v.id)}>{v.undo}</button>{/if}{#if v.sub}<span class="sub2" class:hot={v.hot}>{v.sub}</span>{/if}
             </div>
           {/if}

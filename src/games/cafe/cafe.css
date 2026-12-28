@@ -215,7 +215,7 @@
   .sl span.out { background: #8a8078; } .sl span.raw { background: #2f7d5b; }
   .sl .sub2 { white-space: normal; max-width: 74px; text-align: center; border-radius: 7px; background: #fffaf0e6; color: #6a4326; font-size: 9px; padding: 0 5px; line-height: 12px; }
   .sl .sub2.hot { background: #ffd23f; box-shadow: 0 0 0 2px #ff9a2e; }
-  .bar.warn i { background: #ff5d5d; }
+  .bar.warn i { background: #ff5d5d; } .bar.cold i { background: #5db4ff; }
   .tag { position: absolute; transform: translate(-50%, -100%); font-size: 11px; font-weight: 800; background: #fffaf0; border-radius: 999px; padding: 1px 8px; white-space: nowrap; box-shadow: 0 1px 3px #0003; }
   .tag.hot { background: #ffd23f; animation: cf-hotp .7s ease-in-out infinite alternate; }
   .tag.hr { color: #ff4a6e; }
