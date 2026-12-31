@@ -7,6 +7,11 @@ export const FORK = { pivot: [0, 0.3, 1.0], z0: 0.12, gap: 0.245, len: 1.07, t: 
 // クレーン: z は旋回の中心、y はブームの付け根、min〜max はブームの長さ
 export const CRANE = { z: 0.78, y: 3.06, min: 3.3, max: 9.3, luff: 1.36, ropeMin: 0.7, ropeMax: 14, boom: 300, leg: { down: 1.04, k: 5.5e5, d: 5e4 } }; // boom 自重kg / leg アウトリガーの伸び・ばね・減衰
 export const KINGPIN = -0.6; // トラクターの後輪の真上
+// 荷台（セミトレーラー）の諸元。原点はキングピンの真下、len は荷台の長さ
+export const trailerPhys = (len) => {
+  const z1 = 0.94, z0 = 1.0 - len;
+  return { mass: 250 * len, shapes: [{ h: [1.2, 0.1, len / 2], p: [0, 1.2, 1.0 - len / 2] }, { h: [1.2, 0.5, 0.05], p: [0, 1.8, 0.98] }], com: [0, 0.8, 0.6 - len / 2], radius: 0.5, rest: 0.36, stiff: 34, rollH: 1.0, grip: 2.4, steerIdx: [], driveIdx: [], deck: { y: 1.3, x: 1.2, z0, z1 } };
+};
 
 // 諸元（m, m/s, kg）。max 最高速 / rev 後退の最高速 / acc 加速 / brake 減速 / steer 切れ角 / fall 速いほど切れ角を減らす度合い
 // lock ハンドルをいっぱいまで切ったときの角度（度） / hold 手を離しても真っすぐに戻らない
@@ -53,8 +58,7 @@ export const VEHICLES = {
     name: 'トレーラー', icon: '🚛', gears: ['P', 'R', 'N', 'D'], lock: 900,
     spec: { max: 11, acc: 3.4, brake: 6, steer: 0.8, fall: 12, eye: [-0.6, 2.5, 2.35], dist: 19 },
     phys: { mass: 5200, shapes: [{ h: [1.15, 1.05, 0.9], p: [0, 1.85, 2.72] }, { h: [0.45, 0.14, 2.4], p: [0, 0.76, 0.9] }], com: [0, 0.7, 0.9], radius: 0.5, rest: 0.36, stiff: 30, rollH: 0.9, grip: 2.4, steerIdx: [0, 1], driveIdx: [2, 3] },
-    trailer: { mass: 2600, shapes: [{ h: [1.2, 0.1, 5.2], p: [0, 1.2, -4.2] }, { h: [1.2, 0.5, 0.05], p: [0, 1.8, 0.98] }], com: [0, 0.8, -4.6], radius: 0.5, rest: 0.36, stiff: 34, rollH: 1.0, grip: 2.4, steerIdx: [], driveIdx: [],
-      deck: { y: 1.3, x: 1.2, z0: -9.4, z1: 0.94 } },
+    tow: true,
   },
   crane: {
     name: 'クレーン車', icon: '🏗️', gears: ['P', 'R', 'N', 'D'], lock: 900, crane: true,
@@ -519,27 +523,28 @@ export function createGarage() {
     for (const s of [1, -1]) { cyl(0.28, 1.0, 0xb8bcc4, 'z', s * 0.85, 0.72, 0.9, body, 10); box(0.5, 0.05, 1.2, 0x24262c, s * 0.95, 1.06, KINGPIN, body); }
     rearLamps(body, L, -1.52, 0.78);
     for (const [x, z, front] of [[-1.0, 2.75, true], [1.0, 2.75, true], [-0.92, KINGPIN, false], [0.92, KINGPIN, false]]) wheels.push(wheel(0.5, 0.28, body, x, 0.5, z, { front, dual: !front }));
-    return { root, body, cockpit, hide, wheels, sw, L, mirrors, trailer: buildTrailer() };
+    return { root, body, cockpit, hide, wheels, sw, L, mirrors };
   }
   // 原点はキングピンの真下
-  function buildTrailer() {
-    const root = new THREE.Group(), body = new THREE.Group(), wheels = [], L = mkLamps(); root.add(body);
-    box(2.4, 0.12, 10.4, 0x8a6a48, 0, 1.24, -4.2, body);
-    for (const s of [1, -1]) { box(0.14, 0.3, 9.6, 0x3a3e48, s * 0.45, 1.05, -4.5, body); box(0.06, 0.16, 10.4, 0xc9ced6, s * 1.22, 1.22, -4.2, body); box(0.1, 0.85, 0.1, 0x5a5e66, s * 0.6, 0.6, -2.2, body); }
-    box(2.4, 1.0, 0.08, 0xc9ced6, 0, 1.75, 0.98, body);                       // 鳥居
-    box(2.3, 0.12, 0.1, 0x5a5e66, 0, 0.6, -9.35, body); rearLamps(body, L, -9.42, 0.85);
-    for (const z of [-7.0, -8.2]) for (const s of [1, -1]) wheels.push(wheel(0.5, 0.28, body, s * 0.92, 0.5, z, { dual: true }));
-    return { root, body, wheels, L };
+  function buildTrailer({ len, color }) {
+    const r = 1 - len, mid = 1 - len / 2; // r: 荷台の後ろの端
+    const root = new THREE.Group(), body = new THREE.Group(), wheels = [], L = mkLamps(), legs = new THREE.Group(); root.add(body); body.add(legs);
+    box(2.4, 0.12, len, 0x8a6a48, 0, 1.24, mid, body);
+    for (const s of [1, -1]) { box(0.14, 0.3, len - 0.8, 0x3a3e48, s * 0.45, 1.05, mid - 0.3, body); box(0.06, 0.16, len, color, s * 1.22, 1.22, mid, body); box(0.15, 0.5, 0.15, 0x3a3e48, s * 0.75, 0.95, -2.2, body); box(0.1, 0.75, 0.1, 0xc9ced6, s * 0.75, 0.42, -2.2, legs); box(0.3, 0.05, 0.3, 0x24262c, s * 0.75, 0.03, -2.2, legs); }
+    box(2.4, 1.0, 0.08, color, 0, 1.75, 0.98, body);                       // 鳥居
+    box(2.3, 0.12, 0.1, 0x5a5e66, 0, 0.6, r + 0.05, body); rearLamps(body, L, r - 0.02, 0.85);
+    for (const z of [r + 2.4, r + 1.2]) for (const s of [1, -1]) wheels.push(wheel(0.5, 0.28, body, s * 0.92, 0.5, z, { dual: true }));
+    bake(root); return { root, body, wheels, L, legs };
   }
 
   const builders = { car: buildCar, bike: buildBike, truck: buildTruck, suv: buildSuv, dirt: () => buildBike({ dirt: true }), roadster: buildRoadster, forklift: buildForklift, crane: buildCrane, tractor: buildTractor };
   return {
-    MIRROR_OFF, drawMeter,
+    MIRROR_OFF, drawMeter, buildTrailer,
     build(id) {
       const m = builders[id]();
       const keep = new Set([...m.hide, ...m.mirrors.map((k) => k.mesh)]);
       m.root.traverse((o) => o.userData.keep && keep.add(o));
-      bake(m.root, keep); if (m.trailer) bake(m.trailer.root);
+      bake(m.root, keep);
       return m;
     },
   };
