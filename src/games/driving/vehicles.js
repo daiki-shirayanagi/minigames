@@ -485,7 +485,10 @@ export function createGarage() {
       box(w, w * 1.1, CRANE.min, i % 2 ? 0xfaf3df : YEL, 0, 0, CRANE.min / 2 - (i ? 0 : 0.1), g);
       if (i === 3) { box(0.22, 0.24, 0.18, BLK, 0, -0.04, CRANE.min - 0.05, g); }
     }
-    const ram = beam([0, -0.8, 0.2], [0, -0.15, 1.2], 0.1, 0xb8bcc4, boom); ram.userData.keep = true;
+    // 起伏シリンダー: 根元は支柱、先はブームの下。drawCrane で向きと長さを合わせる
+    const ram = new THREE.Group(), rod = new THREE.Group(); ram.position.set(0, 2.0, 0.25); slew.add(ram); ram.add(rod);
+    cyl(0.085, 0.98, 0x3c4048, 'z', 0, 0, 0.49, ram, 10); cyl(0.05, 1.05, 0xd5d9df, 'z', 0, 0, -0.525, rod, 10); // rod の原点がブーム側の先端
+    box(0.22, 0.2, 0.2, YEL, 0, 2.0, 0.22, slew); box(0.16, 0.16, 0.16, YEL, 0, -0.18, 0.95, boom);
     const rigs = [];
     for (const s of [1, -1]) { // アウトリガー
       const g = new THREE.Group(); body.add(g); box(1.0, 0.16, 0.18, YEL, s * 0.62, 0.95, CRANE.z, g);
@@ -495,7 +498,7 @@ export function createGarage() {
       rigs.push({ g, f, s });
     }
     for (const [x, z, front] of [[-1.0, 2.75, true], [1.0, 2.75, true], [-0.92, -2.4, false], [0.92, -2.4, false]]) wheels.push(wheel(0.5, 0.28, body, x, 0.5, z, { front, dual: !front }));
-    return { root, body, cockpit, hide, wheels, sw, L, mirrors, slew, boom, secs, rigs };
+    return { root, body, cockpit, hide, wheels, sw, L, mirrors, slew, boom, secs, rigs, ram, rod };
   }
   function rearLamps(body, L, z, y) {
     for (const s of [1, -1]) {
