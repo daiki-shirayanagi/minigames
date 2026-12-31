@@ -16,7 +16,8 @@
   let left = $state(TOTAL);
   let phase = $state('idle'); // idle | play | over
   askAtHome(() => phase === 'idle');
-  let q = $state({ word: COLORS[0], ink: COLORS[0] });
+  // raw でないと word と ink が別々のプロキシになり、同じ色でも === が成り立たない
+  let q = $state.raw({ word: COLORS[0], ink: COLORS[0] });
   let flash = $state('');
 
   let tick, t0, ft;
@@ -48,7 +49,7 @@
     const ok = yes === (q.word === q.ink);
     score = ok ? score + 1 : Math.max(0, score - 1);
     flash = ok ? 'ok' : 'ng';
-    clearTimeout(ft); ft = setTimeout(() => (flash = ''), 200);
+    clearTimeout(ft); ft = setTimeout(() => (flash = ''), 350);
     ask();
   }
 
@@ -122,8 +123,8 @@
     padding: var(--s-5); background: var(--surface); border-radius: var(--r-md);
     box-shadow: 0 0 0 3px var(--line); transition: box-shadow .1s;
   }
-  .board.ok { box-shadow: 0 0 0 3px var(--accent); }
-  .board.ng { box-shadow: 0 0 0 3px var(--danger); }
+  .board.ok { box-shadow: 0 0 0 6px #2fd573; }
+  .board.ng { box-shadow: 0 0 0 6px #ff3b3b; }
   .word { flex: 1; display: grid; place-items: center; font-size: 4.5rem; font-weight: 900; }
   .ask { color: var(--text-dim); font-size: var(--fs-sm); margin-bottom: var(--s-3); }
   .btns { display: flex; gap: var(--s-4); width: 100%; }
