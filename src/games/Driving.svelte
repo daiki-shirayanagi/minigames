@@ -21,7 +21,10 @@
   const say = (msg, ms = 2200) => { toast = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => (toast = ''), ms); };
   setTimeout(() => { if (toast.startsWith('ブレーキを踏みながら')) toast = ''; }, 7000);
   let vehicleId = $state('car');
-  let steerUI = 0, throttleUI = 0, pressed = $state({ l: false, r: false, g: false, b: false });
+  // ペダルの踏みこみ量 0〜1 と、ハンドルの切れ具合 -1（右いっぱい）〜1（左いっぱい）
+  let pedals = $state({ gas: 0, brake: 0 });
+  let turned = 0, gripped = $state(false), wheelDeg = $state(0);
+  const LOCK = { car: 150, truck: 180, bike: 70 }; // いっぱいまで切ったときの角度（度）
   const VIEWS = ['運転席', '後方（高め）', '真上'];
   const VEHICLES = [
     { id: 'car', name: '乗用車', icon: '🚗' },
@@ -856,16 +859,16 @@
     const VIEW_DEF = [{ pitch: 0, dist: 1 }, { pitch: 0.42, dist: 1 }, { pitch: 1.5, dist: 1 }];
     function setView(v) { view = v; Object.assign(look, { yaw: 0 }, VIEW_DEF[v]); labels.forEach((l) => (l.visible = v === 2)); clouds.forEach((c) => (c.visible = v !== 2)); }
     function setVehicle(id) {
-      car.id = id; vehicleId = id; car.steer = 0;
+      car.id = id; vehicleId = id; car.steer = 0; turned = 0;
       gear = id === 'bike' ? 'N' : 'P'; pbrake = id !== 'bike'; winker = '';
       Object.entries(models).forEach(([k, m]) => (m.root.visible = k === id));
       spawnVehicle(id, { x: car.x, z: car.z, th: car.th });
       setView(view);
     }
-    function respawn() { Object.assign(car, START); spawnVehicle(car.id, START); gear = car.id === 'bike' ? 'N' : 'P'; pbrake = car.id !== 'bike'; winker = ''; }
+    function respawn() { Object.assign(car, START); car.steer = 0; turned = 0; spawnVehicle(car.id, START); gear = car.id === 'bike' ? 'N' : 'P'; pbrake = car.id !== 'bike'; winker = ''; }
 
     // ---------- ギア・サイドブレーキ・ウィンカー ----------
-    const brakeHeld = () => keys.has('ArrowDown') || keys.has('Space') || throttleUI < 0;
+    const brakeHeld = () => keys.has('ArrowDown') || keys.has('Space') || pedals.brake > 0;
     function shift(g) {
       if (g === gear) return;
       const kmh = Math.abs(car.v) * 3.6;
@@ -956,7 +959,6 @@
       const sp = SPEC[car.id], P = phys;
       const kSteer = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0);
       const kThr = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('Space') ? 1 : 0);
-      const sIn = Math.max(-1, Math.min(1, kSteer + steerUI)), tIn = Math.max(-1, Math.min(1, kThr + throttleUI));
       const r = body.rotation(); bq.set(r.x, r.y, r.z, r.w);
       fwd.set(0, 0, 1).applyQuaternion(bq);
       const lv = body.linvel();
@@ -964,7 +966,7 @@
       const t = body.translation();
       const onGrass = sdf(t.x, t.z) > 0.2;
       // AT: P/R/N/D。アクセルは選んだギアの方向にしか進まない。ブレーキペダルは減速・停止保持だけ
-      const accel = Math.max(0, tIn), pedal = Math.max(0, -tIn);
+      const accel = Math.max(0, kThr, pedals.gas), pedal = Math.max(0, -kThr, pedals.brake);
       car.pedal = pedal;
       const dir = gear === 'D' ? 1 : gear === 'R' ? -1 : 0, HOLD = P.mass * 0.1;
       let force = 0, hold = 0, allWheels = false;
@@ -993,8 +995,16 @@
         ctrl.setWheelEngineForce(i, allWheels ? force / ctrl.numWheels() : P.driveIdx.includes(i) ? force / nd : 0);
         ctrl.setWheelBrake(i, hold);
       }
-      const tgt = (sIn * sp.steer) / (1 + Math.abs(v) / sp.fall);
-      car.steer += (tgt - car.steer) * Math.min(1, dt * 5);
+      // ハンドル: 握っている間はその角度のまま。離すと、走っているほど早く、止まっているとゆっくり真っすぐに戻る
+      if (!gripped) {
+        if (kSteer) turned += (kSteer - turned) * Math.min(1, dt * 5);
+        else {
+          const back = 0.8 + 2.4 * Math.min(1, Math.abs(v) / 6);
+          turned -= Math.sign(turned) * Math.min(Math.abs(turned), (Math.abs(turned) + 0.08) * back * dt);
+        }
+      }
+      const tgt = (turned * sp.steer) / (1 + Math.abs(v) / sp.fall);
+      car.steer += (tgt - car.steer) * Math.min(1, dt * 12);
       for (const i of P.steerIdx) ctrl.setWheelSteering(i, car.steer);
       ctrl.updateVehicle(dt);
       car.v = v;
@@ -1044,7 +1054,7 @@
         const sl = ctrl.wheelSuspensionLength(i);
         if (sl != null) w.steerG.position.y = P.connY - sl;
       });
-      if (m.sw) m.sw.rotation.z = -car.steer * 4;
+      if (m.sw) m.sw.rotation.z = -turned * LOCK[car.id] * Math.PI / 180;
       if (m.bar) m.bar.rotation.y = car.steer * 0.8;
       // コーン
       cones.forEach((c, i) => {
@@ -1089,6 +1099,7 @@
       scene.fog.near = view === 2 ? 600 : 80; scene.fog.far = view === 2 ? 900 : 260;
       camera.updateProjectionMatrix();
       speed = Math.round(Math.abs(car.v) * 3.6);
+      wheelDeg = -turned * LOCK[car.id];
       if (++frame % 10 === 0) area = areaAt(car.x, car.z);
     }
     const resize = () => {
@@ -1113,23 +1124,52 @@
     };
   }
 
-  function hold(key, apply) {
+  // 指1本だけを追う。grab / slide は (event, 要素の枠) を受け取る
+  function drag(grab, slide, release) {
+    let id = null;
+    const end = (e) => { if (e.pointerId === id) { id = null; release(); } };
     return {
-      onpointerdown: (e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} pressed[key] = true; apply(true); },
-      onpointerup: () => { pressed[key] = false; apply(false); },
-      onpointercancel: () => { pressed[key] = false; apply(false); },
-      onlostpointercapture: () => { if (pressed[key]) { pressed[key] = false; apply(false); } },
+      onpointerdown: (e) => {
+        e.preventDefault();
+        if (id !== null) return;
+        id = e.pointerId;
+        try { e.currentTarget.setPointerCapture(id); } catch {}
+        grab(e, e.currentTarget.getBoundingClientRect());
+      },
+      onpointermove: (e) => { if (e.pointerId === id) slide(e, e.currentTarget.getBoundingClientRect()); },
+      onpointerup: end, onpointercancel: end, onlostpointercapture: end,
     };
   }
+  // ペダル: 指の高さが踏みこみ量。上へスワイプで強く、下へで弱く（触れている間は最低 0.1）
+  function pedal(key) {
+    const set = (e, b) => { pedals[key] = Math.min(1, Math.max(0.1, (b.bottom - b.height * 0.1 - e.clientY) / (b.height * 0.75))); };
+    return drag(set, set, () => (pedals[key] = 0));
+  }
+  // ハンドル: ふちを持って回す。真ん中あたりを触ったときは左右のスワイプで回す
+  let grip = null;
+  const steering = drag(
+    (e, b) => {
+      const x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+      grip = { x, y, rim: Math.hypot(x, y) > b.width * 0.2 }; gripped = true;
+    },
+    (e, b) => {
+      const x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, R = b.width / 2;
+      let turn; // 右回りが正（ラジアン）
+      if (grip.rim) {
+        turn = Math.atan2(grip.x * y - grip.y * x, grip.x * x + grip.y * y);
+        turn *= Math.min(1, Math.hypot(x, y) / (R * 0.4)); // 中心の近くを通っても急に回らない
+      } else turn = (x - grip.x) / (R * 0.6);
+      grip.x = x; grip.y = y;
+      turned = Math.max(-1, Math.min(1, turned - (turn * 180 / Math.PI) / LOCK[vehicleId]));
+    },
+    () => (gripped = false),
+  );
   // ボタンは pointerdown で即反応させる（片手でブレーキを押したまま別の指で押しても click は来ないため）
   const tap = (fn) => ({
     onpointerdown: (e) => { e.preventDefault(); fn(); },
     onclick: (e) => { if (e.detail === 0) fn(); }, // キーボード操作（Enter/Space）
   });
-  const L = hold('l', (on) => (steerUI = on ? 1 : steerUI === 1 ? 0 : steerUI));
-  const R = hold('r', (on) => (steerUI = on ? -1 : steerUI === -1 ? 0 : steerUI));
-  const Gp = hold('g', (on) => (throttleUI = on ? 1 : throttleUI === 1 ? 0 : throttleUI));
-  const B = hold('b', (on) => (throttleUI = on ? -1 : throttleUI === -1 ? 0 : throttleUI));
+  const Gp = pedal('gas'), B = pedal('brake');
   // 長押しでの文字選択・メニュー（とそのバイブ）を出さない
   function noLongPress(node) {
     const ts = (e) => { if (!e.target.closest('a')) e.preventDefault(); };
@@ -1171,9 +1211,20 @@
         <button class="sig haz" class:on={winker === 'H'} {...tap(() => root.__winker('H'))} aria-label="ハザード">△</button>
         <button class="sig" class:on={winker === 'R'} {...tap(() => root.__winker('R'))} aria-label="右ウィンカー">▶</button>
       </div>
-      <div class="pads">
-        <button class="pad" class:on={pressed.l} {...L} aria-label="左">◀</button>
-        <button class="pad" class:on={pressed.r} {...R} aria-label="右">▶</button>
+      <div class="wheel" class:on={gripped} {...steering} role="slider" tabindex="0" aria-label="ハンドル（回して操作）"
+        aria-valuemin={-LOCK[vehicleId]} aria-valuemax={LOCK[vehicleId]} aria-valuenow={Math.round(wheelDeg)}>
+        <svg viewBox="-50 -50 100 100" style="transform:rotate({wheelDeg}deg)" aria-hidden="true">
+          {#if vehicleId === 'bike'}
+            <path d="M-34 6 L-14 -4 H14 L34 6" class="spoke" />
+            <path d="M-46 11 L-31 4 M46 11 L31 4" class="rim" />
+            <circle r="8" cy="-4" class="hub" />
+          {:else}
+            <circle r="42" class="rim" />
+            <path d="M-38 0 H38 M0 0 V38" class="spoke" />
+            <circle r="13" class="hub" />
+            <path d="M0 -47 V-37" class="mark" />
+          {/if}
+        </svg>
       </div>
     </div>
     <div class="side right">
@@ -1188,12 +1239,12 @@
         </div>
       </div>
       <div class="pads">
-        <button class="pad tall brake" class:on={pressed.b} {...B} aria-label="ブレーキ">ブレーキ</button>
-        <button class="pad tall gas" class:on={pressed.g} {...Gp} aria-label="アクセル">アクセル</button>
+        <button class="pad tall brake" class:on={pedals.brake} style="--p:{pedals.brake}" {...B} aria-label="ブレーキ"><span>ブレーキ</span></button>
+        <button class="pad tall gas" class:on={pedals.gas} style="--p:{pedals.gas}" {...Gp} aria-label="アクセル"><span>アクセル</span></button>
       </div>
     </div>
   </div>
-  <p class="hint">画面をスワイプで視点移動 ・ キー: ←→ ハンドル / ↑ アクセル / ↓ ブレーキ / P R N D ギア / G サイド / Q E ウィンカー / H ハザード / V 視点 / 1-3 車種 / T 発着点</p>
+  <p class="hint">ハンドルは回す、ペダルは上下のスワイプで加減 ・ 画面をスワイプで視点移動 ・ キー: ←→ ハンドル / ↑ アクセル / ↓ ブレーキ / P R N D ギア / G サイド / Q E ウィンカー / H ハザード / V 視点 / 1-3 車種 / T 発着点</p>
 </div>
 
 <style>
@@ -1249,13 +1300,27 @@
   .side.left { flex-direction: column; align-items: flex-start; }
   .pads { display: flex; gap: 10px; align-items: flex-end; }
   .pad {
-    width: 80px; height: 80px; border: 0; border-radius: var(--r-md); font: 900 26px/1 var(--font); color: #fff;
+    width: 80px; border: 0; border-radius: var(--r-md); font: 900 26px/1 var(--font); color: #fff;
     background: rgba(15, 13, 43, .6); box-shadow: 0 0 0 3px rgba(255, 255, 255, .35) inset; cursor: pointer;
   }
-  .pad.tall { height: 116px; font-size: 15px; }
+  .pad.tall { position: relative; overflow: hidden; height: 140px; font-size: 15px; }
+  /* 踏みこみ量を下からの高さで見せる */
+  .pad.tall::before {
+    content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .45);
+    transform: scaleY(var(--p)); transform-origin: bottom;
+  }
+  .pad.tall span { position: relative; }
+  .wheel { width: 156px; height: 156px; border-radius: 50%; background: rgba(15, 13, 43, .4); cursor: grab; touch-action: none; }
+  .wheel.on { cursor: grabbing; background: rgba(15, 13, 43, .55); }
+  .wheel svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+  .wheel path, .wheel circle { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .wheel .rim { stroke: #f6f4ff; stroke-width: 10; }
+  .wheel .spoke { stroke: #cfd6e4; stroke-width: 7; }
+  .wheel .hub { fill: #cfd6e4; }
+  .wheel .mark { stroke: #ff5a5a; stroke-width: 5; stroke-linecap: butt; }
   .gas { background: rgba(40, 170, 100, .78); }
   .brake { background: rgba(220, 70, 90, .78); }
-  .pad.on { filter: brightness(1.4); transform: scale(.96); }
+  .pad.on { box-shadow: 0 0 0 3px #fff inset; }
   .signals { display: flex; gap: 8px; }
   .sig {
     width: 50px; height: 40px; border: 0; border-radius: var(--r-sm); cursor: pointer; font: 900 16px/1 var(--font);
@@ -1292,12 +1357,13 @@
     .gbtn { width: 38px; height: 38px; }
     .pbk { width: auto; white-space: nowrap; padding: 8px 10px; display: flex; gap: 6px; align-items: center; }
     .pbk b { margin-top: 0; }
-    .pad { width: 74px; height: 74px; }
-    .pad.tall { height: 104px; }
+    .pad { width: 74px; }
+    .pad.tall { height: 140px; }
     .controls { bottom: calc(var(--safe-b) + 16px); }
   }
   @media (max-width: 380px) {
     .sig { width: 44px; } .sig.haz { width: 38px; }
+    .wheel { width: 138px; height: 138px; }
     .pad { width: 68px; } .pad.tall { font-size: 13px; } .gbtn { width: 34px; }
   }
 </style>
