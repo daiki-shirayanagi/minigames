@@ -34,7 +34,7 @@
   let tasks = $state(null);        // 倉庫: { rack: [済, 全部], yard: [済, 全部] }
   let guide = $state('');          // ツメ・クレーンの計器
   let alarm = $state(false);
-  let crane = $state({ on: false, out: 0, hooked: false, near: false });
+  let crane = $state({ on: false, out: 0, hooked: false, near: false, safe: true });
   // ペダルの踏みこみ量 0〜1 と、ハンドルの切れ具合 -1（右いっぱい）〜1（左いっぱい）
   let pedals = $state({ gas: 0, brake: 0 });
   let turned = 0, gripped = $state(false), wheelDeg = $state(0);
@@ -49,7 +49,7 @@
   let ac;
   function start(id) {
     vehicleId = COURSES.find((c) => c.id === id).vehicles[0];
-    Object.assign(pedals, { gas: 0, brake: 0 }); levers = [0, 0, 0, 0]; turned = 0; hits = 0; winker = ''; status = ''; tasks = null; guide = ''; ready = false; crane = { on: false, out: 0, hooked: false, near: false };
+    Object.assign(pedals, { gas: 0, brake: 0 }); levers = [0, 0, 0, 0]; turned = 0; hits = 0; winker = ''; status = ''; tasks = null; guide = ''; ready = false; crane = { on: false, out: 0, hooked: false, near: false, safe: true };
     courseId = id; countPlay(game);
   }
   function quit() { courseId = null; toast = ''; clearTimeout(toastTimer); }
@@ -177,8 +177,8 @@
     function remove(id) {
       const u = units[id]; if (!u) return;
       if (u.pin) world.removeImpulseJoint(u.pin, false);
+      if (u.fork) cargo.removeFork(u); if (u.crane) cargo.removeCrane(u);
       for (const p of [u.trailer, u]) if (p) { world.removeVehicleController(p.ctrl); world.removeRigidBody(p.body); }
-      if (u.crane) { world.removeRigidBody(u.crane.tip); scene.remove(u.crane.ropeMesh, u.crane.hook, u.crane.shade, ...u.crane.slings); }
       u.model.root.visible = false; delete units[id];
     }
 
@@ -186,6 +186,10 @@
     let car = { id: vehicleId };
     const look = { yaw: 0, pitch: 0, dist: 1 };
     const VIEW_DEF = [{ pitch: 0, dist: 1 }, { pitch: 0.42, dist: 1 }, { pitch: 1.5, dist: 1 }, { pitch: 0.16, dist: 0.62, yaw: Math.PI / 2 }];
+    function toggleSafe() {
+      const c = car.crane; if (!c) return; c.safe = !c.safe; crane = { ...crane, safe: c.safe }; tick(c.safe ? 500 : 380);
+      say(c.safe ? '過負荷防止装置を ON にしました' : '過負荷防止装置を OFF にしました。無理をすると車ごと横転します', 3000);
+    }
     function setView(v) {
       view = v % (car.def.fork ? 4 : 3); Object.assign(look, { yaw: 0 }, VIEW_DEF[view]);
       if (view === 0 && car.def.fork) look.pitch = -0.12;
@@ -193,7 +197,7 @@
     }
     function board(u) { // 乗り込む
       car = u; if (u.def.fork && u.anchored) { u.anchored = false; u.still = 0; u.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); } vehicleId = u.id; turned = u.turned; gear = u.gear; pbrake = u.pbrake; winker = u.winker; lastTh = null;
-      crane = { on: !!u.crane?.on, out: u.crane?.out || 0, hooked: false, near: false }; guide = ''; levers = [0, 0, 0, 0];
+      crane = { on: !!u.crane?.on, out: u.crane?.out || 0, hooked: false, near: false, safe: true }; guide = ''; levers = [0, 0, 0, 0];
       setView(u.crane?.on && view === 0 ? 1 : view);
     }
     function setVehicle(id) {
@@ -212,6 +216,15 @@
     }
     // 地面や建物を「1」の組にする（ツメが引っかからないように）
     const groups = () => { if (cargo) world.forEachCollider((c) => { if ((c.collisionGroups() >>> 0) === 0xffffffff) c.setCollisionGroups(G_FIXED); }); };
+    function stand() { // 倉庫で横転: 荷物はそのままに、近くの空いた場所へ起こす
+      const { id, x, z, th } = car, half = new RAPIER.Cuboid(1.3, 0.8, id === 'forklift' ? 1.7 : 4); remove(id);
+      let at = place.spawns[id];
+      search: for (const d of [0, 3, 5, 8, 12]) for (let i = 0; i < (d ? 8 : 1); i++) {
+        const p = { x: x + Math.sin(th + i * Math.PI / 4) * d, y: 0.1, z: z + Math.cos(th + i * Math.PI / 4) * d, th };
+        if (!world.intersectionWithShape({ x: p.x, y: 1.2, z: p.z }, yawQ(th), half)) { at = p; break search; }
+      }
+      board(spawn(id, at)); groups(); hits++; say('横転したので車を起こしました。荷物はそのままです', 3500);
+    }
     function recover() { const at = place.recover(car.x, car.z, car.th); board(spawn(car.id, at)); }
 
     // ---------- ギア・パーキングブレーキ・ウィンカー ----------
@@ -266,7 +279,7 @@
     groups();
     setView(0);
     root.__shift = shift; root.__pbrake = togglePbrake; root.__winker = setWinker; root.__crane = toggleCrane; root.__hook = () => car.crane && cargo.toggleHook(car);
-    root.__setVehicle = setVehicle; root.__setView = setView; root.__respawn = respawn; root.__recover = recover;
+    root.__setVehicle = setVehicle; root.__setView = setView; root.__respawn = respawn; root.__recover = recover; root.__safe = toggleSafe;
 
     // ---------- 入力 ----------
     const keys = new Set();
@@ -316,13 +329,19 @@
       const n = p.ctrl.numWheels(), D = p.phys.driveIdx;
       for (let i = 0; i < n; i++) { p.ctrl.setWheelEngineForce(i, all ? force / n : D.includes(i) ? force / D.length : 0); p.ctrl.setWheelBrake(i, hold); }
       p.ctrl.updateVehicle(dt, cargo ? EX : undefined, undefined, undefined);
+      // Rapier の車両は横の力を重心の高さ近くにかけるので、そのままではほとんどロールしない。
+      // 遠心力ぶんの傾ける力を足す（rollH: ロールの中心から重心までの高さ m。強すぎる力は頭打ちにして、舗装路では横転させない）
+      if (p.phys.rollH) {
+        const v = speedOf(p), a = p.body.angvel().y * v, k = p.phys.mass * p.phys.rollH * 7 * Math.tanh(a / 7) * dt; // speedOf が fwd を車の前向きにする
+        p.body.applyTorqueImpulse({ x: fwd.x * k, y: fwd.y * k, z: fwd.z * k }, true);
+      }
     };
     const speedOf = (p) => { const r = p.body.rotation(), l = p.body.linvel(); fwd.set(0, 0, 1).applyQuaternion(bq.set(r.x, r.y, r.z, r.w)); return l.x * fwd.x + l.y * fwd.y + l.z * fwd.z; };
     // パーキングブレーキをかけて止まった車は、荷役の間に少しずつ動かないよう、その場に固定する
     function anchor(u, still, dt) {
       if (!cargo || u.def.fork && u === car) return;
       u.still = still ? (u.still || 0) + dt : 0;
-      const on = u.still > 0.8 || !!u.crane?.on;
+      const on = u.still > 0.8 && !u.crane?.on; // クレーンの作業中は、アウトリガーと車輪だけで立っている
       if (on === !!u.anchored) return; u.anchored = on;
       for (const p of [u, u.trailer]) p?.body.setBodyType(on ? RAPIER.RigidBodyType.Fixed : RAPIER.RigidBodyType.Dynamic, true);
     }
@@ -406,7 +425,7 @@
       place.step(DT, u);
       // ひっくり返ったら起こす。コースから大きく落ちたら道に戻す
       const r = u.body.rotation(), upY = new V3(0, 1, 0).applyQuaternion(bq.set(r.x, r.y, r.z, r.w)).y;
-      if (upY < 0.3) { u.flip = (u.flip || 0) + 1; if (u.flip > 90) { if (place.recover) recover(); else if (persistent) respawn(); else board(spawn(u.id, { x: t.x, y: 0.1, z: t.z, th: u.th })); } }
+      if (upY < 0.3) { u.flip = (u.flip || 0) + 1; if (u.flip > 90) { if (place.recover) recover(); else if (persistent) stand(); else board(spawn(u.id, { x: t.x, y: 0.1, z: t.z, th: u.th })); } }
       else u.flip = 0;
       if (place.lost?.(t.x, t.y, t.z)) { recover(); say('道に戻しました'); }
     }
@@ -479,9 +498,9 @@
         else if (g) guide += ' ／ 奥まで入りました。リフトを上げ';
       } else if (car.crane) {
         const c = car.crane, h = cargo.hooked(); alarm = !!c.alarm;
-        const n = { on: c.on, out: c.out, hooked: !!h, near: !!h || (c.on && !!cargo.hookTarget(car)) };
+        const n = { on: c.on, out: c.out, safe: c.safe, hooked: !!h, near: !!h || (c.on && !!cargo.hookTarget(car)) };
         if (Object.keys(n).some((k) => n[k] !== crane[k])) crane = n;
-        guide = c.on ? `ブーム ${c.len.toFixed(1)}m ${Math.round(c.luff * 57.3)}° ・ 半径 ${cargo.radius(c).toFixed(1)}m ・ 荷重 ${h ? (h.mass / 1000).toFixed(1) : '0.0'} / 定格 ${cargo.rated(c).toFixed(1)}t` : '';
+        guide = c.on ? `ブーム ${c.len.toFixed(1)}m ${Math.round(c.luff * 57.3)}° ・ 半径 ${cargo.radius(c).toFixed(1)}m ・ 荷重 ${h ? (h.mass / 1000).toFixed(1) : '0.0'} / 定格 ${cargo.rated(c).toFixed(1)}t ・ 傾き ${(c.lean * 57.3).toFixed(1)}°` : '';
       } else guide = '';
     }
     const resize = () => {
@@ -666,6 +685,7 @@
         <div class="cranebtns">
           <button class="act" class:on={crane.hooked} class:near={crane.near && !crane.hooked} {...tap(() => root.__hook())}>🪝 {crane.hooked ? '玉外し' : '玉掛け'}</button>
           <button class="act" {...tap(() => root.__crane())}>🚚 格納して走行</button>
+          <button class="act safe" class:off={!crane.safe} {...tap(() => root.__safe())}>過負荷防止 {crane.safe ? 'ON' : 'OFF'}</button>
         </div>
       {:else}
       <div class="gears" {...shifter} role="group" aria-label="シフト（上下にスワイプ）">
@@ -889,6 +909,7 @@
     pointer-events: auto; min-height: 46px; padding: 0 14px; border: 0; border-radius: var(--r-sm); cursor: pointer; white-space: nowrap;
     background: rgba(15, 13, 43, .78); color: #fff; font: 800 13px/1.2 var(--font); box-shadow: 0 0 0 2px rgba(255, 255, 255, .3) inset;
   }
+  .act.safe { font-size: 12px; opacity: 0.9; } .act.off { background: #b3261e; }
   .act.near { background: #ffd23f; color: #0f0d2b; } .act.on { background: #e8622c; }
   .guide { align-self: center; background: rgba(15, 13, 43, .82); color: #ffe9a6; padding: 6px 12px; border-radius: 12px; font: 700 12px/1.35 var(--font); font-variant-numeric: tabular-nums; text-align: center; max-width: 100%; }
   .guide.alarm { background: #d8344a; color: #fff; }

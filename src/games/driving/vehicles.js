@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { V3, flat, box, ext, clipZ, beam, lamp, cyl, wheel, bake } from './kit.js';
 
 // フォークリフトのツメ: pivot はマストの根元、gap は左右のツメの中心まで、z0 は根元からツメの付け根まで
-export const FORK = { pivot: [0, 0.3, 1.0], z0: 0.12, gap: 0.245, len: 1.07, t: 0.04, min: 0.04, max: 3.2, shift: 0.12, tiltF: 0.1, tiltB: 0.17 };
+export const FORK = { pivot: [0, 0.3, 1.0], z0: 0.12, gap: 0.245, len: 1.07, t: 0.04, min: 0.04, max: 3.2, shift: 0.12, tiltF: 0.1, tiltB: 0.17, mu: 0.35 }; // mu: ツメと荷物の摩擦
 // クレーン: z は旋回の中心、y はブームの付け根、min〜max はブームの長さ
-export const CRANE = { z: 0.78, y: 3.06, min: 3.3, max: 9.3, luff: 1.36, ropeMin: 0.7, ropeMax: 14 };
+export const CRANE = { z: 0.78, y: 3.06, min: 3.3, max: 9.3, luff: 1.36, ropeMin: 0.7, ropeMax: 14, boom: 300, leg: { down: 1.04, k: 5.5e5, d: 5e4 } }; // boom 自重kg / leg アウトリガーの伸び・ばね・減衰
 export const KINGPIN = -0.6; // トラクターの後輪の真上
 
 // 諸元（m, m/s, kg）。max 最高速 / rev 後退の最高速 / acc 加速 / brake 減速 / steer 切れ角 / fall 速いほど切れ角を減らす度合い
@@ -15,7 +15,7 @@ export const VEHICLES = {
   car: {
     name: '乗用車', icon: '🚗', gears: ['P', 'R', 'N', 'D'], lock: 900,
     spec: { max: 17, acc: 6.5, brake: 9, steer: 0.74, fall: 14, eye: [-0.37, 1.22, -0.5], dist: 9 },
-    phys: { mass: 1100, shapes: [{ h: [0.85, 0.33, 2.2], p: [0, 0.85, 0] }], com: [0, 0.45, 0], radius: 0.33, rest: 0.3, stiff: 32, steerIdx: [0, 1], driveIdx: [0, 1] },
+    phys: { mass: 1100, shapes: [{ h: [0.85, 0.33, 2.2], p: [0, 0.85, 0] }], com: [0, 0.45, 0], radius: 0.33, rest: 0.3, stiff: 24, rollH: 0.6, steerIdx: [0, 1], driveIdx: [0, 1] },
   },
   bike: {
     name: 'バイク', icon: '🏍️', gears: ['N', 'D'], lock: 70, bike: true,
@@ -26,12 +26,12 @@ export const VEHICLES = {
   truck: {
     name: 'トラック', icon: '🚚', gears: ['P', 'R', 'N', 'D'], lock: 900,
     spec: { max: 13, acc: 3.6, brake: 7, steer: 0.75, fall: 12, eye: [-0.6, 2.5, 2.35], dist: 14 },
-    phys: { mass: 3500, shapes: [{ h: [1.15, 0.85, 4.0], p: [0, 1.8, -0.4] }], com: [0, 0.8, 0], radius: 0.5, rest: 0.36, stiff: 30, steerIdx: [0, 1], driveIdx: [2, 3] },
+    phys: { mass: 3500, shapes: [{ h: [1.15, 0.85, 4.0], p: [0, 1.8, -0.4] }], com: [0, 0.8, 0], radius: 0.5, rest: 0.36, stiff: 26, rollH: 1.0, steerIdx: [0, 1], driveIdx: [2, 3] },
   },
   suv: {
     name: '四駆', icon: '🚙', gears: ['P', 'R', 'N', 'D'], lock: 900,
     spec: { max: 27, acc: 6.2, brake: 9, steer: 0.72, fall: 15, eye: [-0.37, 1.6, -0.5], dist: 9, rough: 0.35 },
-    phys: { mass: 1300, shapes: [{ h: [0.85, 0.45, 2.0], p: [0, 1.2, 0] }], com: [0, 0.45, 0], radius: 0.39, rest: 0.34, stiff: 30, grip: 2.6, steerIdx: [0, 1], driveIdx: [0, 1, 2, 3] },
+    phys: { mass: 1300, shapes: [{ h: [0.85, 0.45, 2.0], p: [0, 1.2, 0] }], com: [0, 0.45, 0], radius: 0.39, rest: 0.34, stiff: 21, rollH: 0.72, grip: 2.6, steerIdx: [0, 1], driveIdx: [0, 1, 2, 3] },
   },
   dirt: {
     name: 'オフロード', icon: '🏍️', gears: ['N', 'D'], lock: 70, bike: true,
@@ -42,24 +42,24 @@ export const VEHICLES = {
   roadster: {
     name: 'オープンカー', short: 'オープン', icon: '🏎️', gears: ['P', 'R', 'N', 'D'], lock: 900,
     spec: { max: 34, acc: 8, brake: 11, steer: 0.72, fall: 17, eye: [-0.37, 1.1, -0.5], dist: 8.5 },
-    phys: { mass: 1000, shapes: [{ h: [0.84, 0.28, 1.95], p: [0, 0.7, 0] }], com: [0, 0.35, 0], radius: 0.31, rest: 0.26, stiff: 40, grip: 3, steerIdx: [0, 1], driveIdx: [2, 3] },
+    phys: { mass: 1000, shapes: [{ h: [0.84, 0.28, 1.95], p: [0, 0.7, 0] }], com: [0, 0.35, 0], radius: 0.31, rest: 0.26, stiff: 30, rollH: 0.48, grip: 3, steerIdx: [0, 1], driveIdx: [2, 3] },
   },
   forklift: {
     name: 'フォークリフト', short: 'フォーク', icon: '🚜', gears: ['F', 'N', 'R'], lock: 720, fork: true,
     spec: { max: 3.6, rev: 3.6, acc: 1.8, brake: 5, steer: -1.15, fall: 7, eye: [0, 1.72, -0.3], dist: 6, hold: true },
-    phys: { mass: 3600, shapes: [{ h: [0.52, 0.32, 1.1], p: [0, 0.68, -0.12] }, { h: [0.42, 0.6, 0.06], p: [0, 1.4, -0.7] }, { h: [0.42, 0.9, 0.06], p: [0, 1.2, 1.0] }], com: [0, 0.35, -0.25], radius: 0.3, rest: 0.12, stiff: 160, grip: 2, steerIdx: [2, 3], driveIdx: [0, 1] },
+    phys: { mass: 3300, shapes: [{ h: [0.52, 0.32, 1.1], p: [0, 0.68, -0.12] }, { h: [0.42, 0.6, 0.06], p: [0, 1.4, -0.7] }, { h: [0.42, 0.9, 0.06], p: [0, 1.2, 1.0] }], com: [0, 0.35, -0.36], radius: 0.3, rest: 0.12, stiff: 160, grip: 2, steerIdx: [2, 3], driveIdx: [0, 1] },
   },
   tractor: {
     name: 'トレーラー', icon: '🚛', gears: ['P', 'R', 'N', 'D'], lock: 900,
     spec: { max: 11, acc: 3.4, brake: 6, steer: 0.8, fall: 12, eye: [-0.6, 2.5, 2.35], dist: 19 },
-    phys: { mass: 5200, shapes: [{ h: [1.15, 1.05, 0.9], p: [0, 1.85, 2.72] }, { h: [0.45, 0.14, 2.4], p: [0, 0.76, 0.9] }], com: [0, 0.7, 0.9], radius: 0.5, rest: 0.36, stiff: 34, grip: 2.4, steerIdx: [0, 1], driveIdx: [2, 3] },
-    trailer: { mass: 2600, shapes: [{ h: [1.2, 0.1, 5.2], p: [0, 1.2, -4.2] }, { h: [1.2, 0.5, 0.05], p: [0, 1.8, 0.98] }], com: [0, 0.8, -4.6], radius: 0.5, rest: 0.36, stiff: 34, grip: 2.4, steerIdx: [], driveIdx: [],
+    phys: { mass: 5200, shapes: [{ h: [1.15, 1.05, 0.9], p: [0, 1.85, 2.72] }, { h: [0.45, 0.14, 2.4], p: [0, 0.76, 0.9] }], com: [0, 0.7, 0.9], radius: 0.5, rest: 0.36, stiff: 30, rollH: 0.9, grip: 2.4, steerIdx: [0, 1], driveIdx: [2, 3] },
+    trailer: { mass: 2600, shapes: [{ h: [1.2, 0.1, 5.2], p: [0, 1.2, -4.2] }, { h: [1.2, 0.5, 0.05], p: [0, 1.8, 0.98] }], com: [0, 0.8, -4.6], radius: 0.5, rest: 0.36, stiff: 34, rollH: 1.0, grip: 2.4, steerIdx: [], driveIdx: [],
       deck: { y: 1.3, x: 1.2, z0: -9.4, z1: 0.94 } },
   },
   crane: {
     name: 'クレーン車', icon: '🏗️', gears: ['P', 'R', 'N', 'D'], lock: 900, crane: true,
     spec: { max: 12, acc: 3.4, brake: 6.5, steer: 0.75, fall: 12, eye: [-0.6, 2.5, 2.35], dist: 14 },
-    phys: { mass: 5000, shapes: [{ h: [1.15, 1.05, 0.9], p: [0, 1.85, 2.72] }, { h: [1.15, 0.2, 2.35], p: [0, 0.95, -2.05] }, { h: [0.6, 0.9, 0.3], p: [0, 1.7, 0.78] }], com: [0, 0.75, 0], radius: 0.5, rest: 0.36, stiff: 32, grip: 2.4, steerIdx: [0, 1], driveIdx: [2, 3],
+    phys: { mass: 5000, shapes: [{ h: [1.15, 1.05, 0.9], p: [0, 1.85, 2.72] }, { h: [1.15, 0.2, 2.35], p: [0, 0.95, -2.05] }, { h: [0.6, 0.9, 0.3], p: [0, 1.7, 0.78] }], com: [0, 0.75, 0], radius: 0.5, rest: 0.36, stiff: 30, rollH: 0.9, grip: 2.4, steerIdx: [0, 1], driveIdx: [2, 3],
       deck: { y: 1.15, x: 1.15, z0: -4.4, z1: 0.22 } },
   },
 };
