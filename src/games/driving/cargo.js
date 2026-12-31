@@ -289,7 +289,12 @@ export function createCargo({ scene, world, say, beep }) {
   const cable = (m, a, b) => { dirv.copy(a).sub(b); const l = dirv.length(); m.position.copy(a); m.quaternion.copy(qq.setFromUnitVectors(UP, dirv.normalize())); m.scale.set(1, l, 1); };
   function drawCrane(u, active) {
     const c = u.crane, m = u.model, t = tipAt(u); t.y -= 0.12;
-    m.slew.rotation.y = c.slew; m.boom.rotation.x = -c.luff; m.secs.forEach((g, i) => (g.position.z = ((c.len - CRANE.min) / 3) * i));
+    m.slew.rotation.y = c.slew; m.boom.rotation.x = -c.luff;
+    { // ブーム側の取り付け点 (0, -0.2, 0.95) へ向けて、シリンダーを伸ばす
+      const s = Math.sin(c.luff), k = Math.cos(c.luff), y = CRANE.y - 0.2 * k + 0.95 * s - m.ram.position.y, z = 0.95 * k + 0.2 * s - m.ram.position.z;
+      m.ram.rotation.x = -Math.atan2(y, z); m.rod.position.z = Math.hypot(y, z);
+    }
+    m.secs.forEach((g, i) => (g.position.z = ((c.len - CRANE.min) / 3) * i));
     for (const r of m.rigs) { r.g.position.x = r.s * c.out * 0.85; r.f.position.y = -Math.max(0, c.out - 0.5) * 2 * 0.62 + Math.max(0, c.legs.find((g) => g.s === r.s).press - (CRANE.leg.down - 1)); }
     c.hook.position.copy(c.hp); c.hook.position.y += 0.2; cable(c.ropeMesh, t, c.hook.position);
     c.shade.visible = active && c.on; if (c.shade.visible) { const g = gap(c.hp, DOWN, hooked ? [hooked.body.handle] : [], 14); c.shade.position.set(c.hp.x, c.hp.y - g + 0.03, c.hp.z); }
