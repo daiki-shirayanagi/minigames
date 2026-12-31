@@ -6,7 +6,7 @@
   import { askAtHome } from '../pwa.svelte.js';
   import { countPlay } from '../stats.js';
   import { COURSES } from './driving/courses.js';
-  import { VEHICLES, createGarage } from './driving/vehicles.js';
+  import { VEHICLES, KINGPIN, trailerPhys, createGarage } from './driving/vehicles.js';
   import { createCargo, G_FIXED, G_BODY } from './driving/cargo.js';
   import { yawQ } from './driving/kit.js';
 
@@ -34,6 +34,7 @@
   let tasks = $state(null);        // 倉庫: { rack: [済, 全部], yard: [済, 全部] }
   let guide = $state('');          // ツメ・クレーンの計器
   let alarm = $state(false);
+  let tow = $state({ on: false, near: false }); // 荷台をつないでいるか / つなげる位置にいるか
   let crane = $state({ on: false, out: 0, hooked: false, near: false, safe: true });
   // ペダルの踏みこみ量 0〜1 と、ハンドルの切れ具合 -1（右いっぱい）〜1（左いっぱい）
   let pedals = $state({ gas: 0, brake: 0 });
@@ -88,7 +89,8 @@
       } catch {}
     };
     const cargo = course.cargo ? createCargo({ scene, world, say, beep: tick }) : null;
-    const place = course.build({ scene, world, fixed, garage, cargo, say, hit: () => hits++, vehicle: () => car.id });
+    const trailers = []; // 荷台（切り離してあるものも全部）
+    const place = course.build({ scene, world, fixed, garage, cargo, trailers, say, hit: () => hits++, vehicle: () => car.id });
     const sky = place.sky ?? 0x6ec3ff, fog = place.fog ?? [80, 260];
     scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky === 0x6ec3ff ? 0x8fd2ff : 0xb5def5, ...fog);
     camera.far = place.far ?? 600;
@@ -157,28 +159,24 @@
       return { body, ctrl, connY, phys: P, model };
     }
     const models = {}, units = {};
+    const shade = (g) => { if (place.shadows) g.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = o.receiveShadow = true; }); };
     const modelOf = (id) => {
       if (models[id]) return models[id];
-      const m = models[id] = garage.build(id); scene.add(m.root); if (m.trailer) scene.add(m.trailer.root); addMirrors(m);
-      if (place.shadows) for (const g of [m.root, m.trailer?.root]) g?.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = o.receiveShadow = true; });
+      const m = models[id] = garage.build(id); scene.add(m.root); addMirrors(m); shade(m.root);
       return m;
     };
     function spawn(id, at) {
       remove(id);
       const def = VEHICLES[id], m = modelOf(id), u = { id, def, spec: def.spec, ...makeBody(def.phys, at, m), x: at.x, y: at.y, z: at.z, th: at.th, v: 0, prevV: 0, steer: 0, turned: 0, lean: 0, pedal: 0, gear: def.gears.includes('P') ? 'P' : 'N', pbrake: !def.bike, winker: '', curbT: 0 };
-      if (m.trailer) {
-        const k = def.trailer, o = -0.6, t = u.trailer = makeBody(k, { x: at.x + Math.sin(at.th) * o, y: at.y, z: at.z + Math.cos(at.th) * o, th: at.th }, m.trailer);
-        u.pin = world.createImpulseJoint(RAPIER.JointData.spherical({ x: 0, y: 1.1, z: o }, { x: 0, y: 1.1, z: 0 }), u.body, t.body, true); u.pin.setContactsEnabled(false);
-      }
       units[id] = u; m.root.visible = true;
       if (def.fork) cargo?.initFork(u); if (def.crane) cargo?.initCrane(u);
       return u;
     }
     function remove(id) {
       const u = units[id]; if (!u) return;
-      if (u.pin) world.removeImpulseJoint(u.pin, false);
+      if (u.trailer) uncouple(u);
       if (u.fork) cargo.removeFork(u); if (u.crane) cargo.removeCrane(u);
-      for (const p of [u.trailer, u]) if (p) { world.removeVehicleController(p.ctrl); world.removeRigidBody(p.body); }
+      world.removeVehicleController(u.ctrl); world.removeRigidBody(u.body);
       u.model.root.visible = false; delete units[id];
     }
 
@@ -200,6 +198,52 @@
       crane = { on: !!u.crane?.on, out: u.crane?.out || 0, hooked: false, near: false, safe: true }; guide = ''; levers = [0, 0, 0, 0];
       setView(u.crane?.on && view === 0 ? 1 : view);
     }
+    // ---------- 荷台の連結・切り離し ----------
+    const tq = new Q(), upright = (p) => new V3(0, 1, 0).applyQuaternion(tq.copy(p.body.rotation())).y;
+    function setTrailers() { // 荷台を全部はじめの位置に置く
+      for (const k of trailers) { world.removeVehicleController(k.ctrl); world.removeRigidBody(k.body); scene.remove(k.model.root); k.model.root.traverse((o) => o.geometry?.dispose()); }
+      trailers.length = 0;
+      for (const d of place.trailers || []) {
+        const m = garage.buildTrailer(d), k = { ...makeBody(trailerPhys(d.len), { ...d, y: d.y - 0.06 }, m), name: d.name, len: d.len, by: null };
+        k.body.setBodyType(RAPIER.RigidBodyType.Fixed, true); scene.add(m.root); shade(m.root); trailers.push(k);
+      }
+    }
+    const hitch = () => { const i = place.trailers?.findIndex((d) => d.coupled); if (i >= 0 && units.tractor) couple(units.tractor, trailers[i]); };
+    const planar = (body, z = 0) => { const p = new V3(0, 0, z).applyQuaternion(tq.copy(body.rotation())).add(body.translation()), f = new V3(0, 0, 1).applyQuaternion(tq); return { x: p.x, z: p.z, th: Math.atan2(f.x, f.z) }; };
+    // いちばん近い荷台のキングピンまでのずれ（トラクターから見て back: 後ろへ, left: 左へ）
+    function pinSight(u) {
+      const c = planar(u.body, KINGPIN); let best = null;
+      for (const k of trailers) {
+        const p = planar(k.body), dx = p.x - c.x, dz = p.z - c.z, s = Math.sin(c.th), n = Math.cos(c.th), d = Math.hypot(dx, dz);
+        if (!k.by && d < 9 && (!best || d < best.d)) best = { k, d, back: -(dx * s + dz * n), left: dx * n - dz * s, ang: Math.atan2(Math.sin(p.th - c.th), Math.cos(p.th - c.th)) };
+      }
+      if (best) best.ok = best.d < 0.32 && Math.abs(best.ang) < 1.2;
+      return best;
+    }
+    function couple(u, k) {
+      const D = RAPIER.RigidBodyType.Dynamic, a = planar(u.body, KINGPIN), b = planar(k.body), t = u.body.translation();
+      u.body.setBodyType(D, true); k.body.setBodyType(D, true); u.anchored = false; u.still = 0;
+      u.body.setTranslation({ x: t.x + b.x - a.x, y: t.y, z: t.z + b.z - a.z }, true); // ジョーがピンをくわえる位置へ
+      u.pin = world.createImpulseJoint(RAPIER.JointData.spherical({ x: 0, y: 1.1, z: KINGPIN }, { x: 0, y: 1.1, z: 0 }), u.body, k.body, true); u.pin.setContactsEnabled(false);
+      u.trailer = k; k.by = u;
+    }
+    function uncouple(u) {
+      const k = u.trailer; world.removeImpulseJoint(u.pin, true); u.pin = u.trailer = k.by = null;
+      cargo.lash(k, false); k.body.setLinvel({ x: 0, y: 0, z: 0 }, true); k.body.setAngvel({ x: 0, y: 0, z: 0 }, true); k.body.setBodyType(RAPIER.RigidBodyType.Fixed, true); // 補助脚で立つ
+    }
+    function toggleTow() {
+      const u = car; if (!u.def.tow) return;
+      if (Math.abs(u.v) > 0.15) return say('止まってから操作してください');
+      if (u.trailer) {
+        if (!pbrake) return say('パーキングブレーキを ON にしてから切り離してください');
+        const n = u.trailer.name; uncouple(u); tick(420); return say(`${n}の荷台を切り離しました。補助脚で立っています。前へ出られます`, 3200);
+      }
+      const s = pinSight(u); if (!s) return say('切り離してある荷台の前へ、まっすぐ後退してください');
+      if (!s.ok) return say('キングピンに届いていません。案内を見ながら後退してください');
+      couple(u, s.k); tick(760); say(`${s.k.name}の荷台を連結しました。補助脚を上げて出発できます`, 3200);
+    }
+    // 荷台に乗っている、ほかの車
+    const onDeck = (k) => Object.values(units).find((o) => { if (o === k.by) return false; const p = new V3().copy(o.body.translation()).sub(k.body.translation()).applyQuaternion(tq.copy(k.body.rotation()).invert()), D = k.phys.deck; return p.y > 0.9 && Math.abs(p.x) < 1.8 && p.z > D.z0 - 1.6 && p.z < D.z1 + 1; });
     function setVehicle(id) {
       if (id === car.id && units[id]) return;
       if (persistent) {
@@ -209,7 +253,7 @@
     }
     function respawn() { // はじめの位置に戻す（倉庫は荷物も全部）
       const id = car.id;
-      if (persistent) { cargo.clear(); Object.keys(units).forEach(remove); for (const [k, at] of Object.entries(place.spawns)) spawn(k, at); }
+      if (persistent) { cargo.clear(); Object.keys(units).forEach(remove); setTrailers(); for (const [k, at] of Object.entries(place.spawns)) spawn(k, at); hitch(); }
       place.reset(); hits = 0;
       if (persistent) board(units[id]); else board(spawn(id, place.start));
       groups();
@@ -220,10 +264,12 @@
       const { id, x, z, th } = car, half = new RAPIER.Cuboid(1.3, 0.8, id === 'forklift' ? 1.7 : 4); remove(id);
       let at = place.spawns[id];
       search: for (const d of [0, 3, 5, 8, 12]) for (let i = 0; i < (d ? 8 : 1); i++) {
-        const p = { x: x + Math.sin(th + i * Math.PI / 4) * d, y: 0.1, z: z + Math.cos(th + i * Math.PI / 4) * d, th };
-        if (!world.intersectionWithShape({ x: p.x, y: 1.2, z: p.z }, yawQ(th), half)) { at = p; break search; }
+        const p = { x: x + Math.sin(th + i * Math.PI / 4) * d, z: z + Math.cos(th + i * Math.PI / 4) * d, th }; p.y = place.floorAt(p.x, p.z);
+        if (!world.intersectionWithShape({ x: p.x, y: p.y + 1.2, z: p.z }, yawQ(th), half)) { at = p; break search; }
       }
-      board(spawn(id, at)); groups(); hits++; say('横転したので車を起こしました。荷物はそのままです', 3500);
+      board(spawn(id, at)); groups(); hits++;
+      for (const k of trailers) if (!k.by && upright(k) < 0.9) { const p = k.body.translation(), f = new V3(0, 0, 1).applyQuaternion(bq.copy(k.body.rotation())); k.body.setTranslation({ x: p.x, y: place.start.ground, z: p.z }, true); k.body.setRotation(yawQ(Math.atan2(f.x, f.z)), true); }
+      say('横転したので車を起こしました。荷物はそのままです', 3500);
     }
     function recover() { const at = place.recover(car.x, car.z, car.th); board(spawn(car.id, at)); }
 
@@ -241,6 +287,7 @@
     }
     function togglePbrake() {
       if (car.def.bike) return;
+      if (pbrake && car.trailer) { const on = onDeck(car.trailer); if (on) return say(`${VEHICLES[on.id].name}が荷台に乗っています。先に降ろしてください`); }
       if (car.crane?.on) return say('クレーンを格納してから走行してください');
       pbrake = car.pbrake = !pbrake; tick(pbrake ? 500 : 380);
     }
@@ -256,7 +303,7 @@
       const me = u === car, w = u.winker, on = !!w && Math.floor(t / 420) % 2 === 0;
       if (me && on !== lastBlink) { lastBlink = on; blink = on; if (w) tick(on ? 1700 : 1150); }
       const set = (arr, lit, c) => arr.forEach((l) => l.material.color.set(lit ? c : l.userData.off));
-      for (const L of [u.model.L, u.model.trailer?.L]) if (L) {
+      for (const L of [u.model.L, u.trailer?.model.L]) if (L) {
         set(L.wl, on && (w === 'L' || w === 'H'), 0xffa21a); set(L.wr, on && (w === 'R' || w === 'H'), 0xffa21a);
         set(L.brake, me && u.pedal > 0, 0xff2a2a); set(L.rev, me && u.gear === 'R', 0xffffff);
       }
@@ -274,12 +321,12 @@
       }
       lastTh = th;
     }
-    if (persistent) { for (const [id, at] of Object.entries(place.spawns)) spawn(id, at); place.load(); board(units[vehicleId]); }
+    if (persistent) { for (const [id, at] of Object.entries(place.spawns)) spawn(id, at); setTrailers(); hitch(); place.load(); board(units[vehicleId]); }
     else board(spawn(vehicleId, place.start));
     groups();
     setView(0);
     root.__shift = shift; root.__pbrake = togglePbrake; root.__winker = setWinker; root.__crane = toggleCrane; root.__hook = () => car.crane && cargo.toggleHook(car);
-    root.__setVehicle = setVehicle; root.__setView = setView; root.__respawn = respawn; root.__recover = recover; root.__safe = toggleSafe;
+    root.__setVehicle = setVehicle; root.__setView = setView; root.__respawn = respawn; root.__recover = recover; root.__safe = toggleSafe; root.__tow = toggleTow;
 
     // ---------- 入力 ----------
     const keys = new Set();
@@ -290,7 +337,7 @@
       if (e.code === 'KeyV') setView(view + 1);
       if (e.code === 'KeyT') respawn();
       if (e.code === 'KeyY' && place.recover) recover();
-      if (e.code === 'KeyC') toggleCrane();
+      if (e.code === 'KeyC') { toggleCrane(); toggleTow(); }
       if (e.code === 'KeyB') root.__hook();
       if (['KeyP', 'KeyR', 'KeyN', 'KeyD', 'KeyF'].includes(e.code) && !car.crane?.on) shift(e.code[3]);
       if (e.code === 'KeyG') togglePbrake();
@@ -367,6 +414,10 @@
         if (accel > 0) force = vd < vmax ? dir * sp.acc * accel * Math.max(0.12, 1 - vd / vmax) : 0;
         else if (!pedal && vd < (u.def.fork ? 0.5 : 1.6) && !u.def.bike) force = dir * (u.def.fork ? 0.5 : 0.9); // クリープ
       }
+      if (u.def.fork && dir) { // 坂: 積んだ重さに負けないトルクを出し、下りは最高速で抑える（fwd は speedOf が更新済み）
+        const up = fwd.y * dir; if (accel && up > 0.02) force += dir * 9.81 * up * 1.25;
+        if (v * dir > (dir > 0 ? sp.max : sp.rev) + 0.1) { force = -dir * 3; all = true; }
+      }
       if (!accel && Math.abs(v) > 0.3) { force -= Math.sign(v) * (u.def.fork ? 1.4 : dir ? 0.7 : 0.25); all = true; } // エンジンブレーキ・転がり抵抗
       if (pedal) {
         if (Math.abs(v) > 0.4) { force = -Math.sign(v) * sp.brake * pedal; all = true; }
@@ -425,7 +476,7 @@
       place.step(DT, u);
       // ひっくり返ったら起こす。コースから大きく落ちたら道に戻す
       const r = u.body.rotation(), upY = new V3(0, 1, 0).applyQuaternion(bq.set(r.x, r.y, r.z, r.w)).y;
-      if (upY < 0.3) { u.flip = (u.flip || 0) + 1; if (u.flip > 90) { if (place.recover) recover(); else if (persistent) stand(); else board(spawn(u.id, { x: t.x, y: 0.1, z: t.z, th: u.th })); } }
+      if (upY < 0.3 || (u.trailer && upright(u.trailer) < 0.3)) { u.flip = (u.flip || 0) + 1; if (u.flip > 90) { if (place.recover) recover(); else if (persistent) stand(); else board(spawn(u.id, { x: t.x, y: 0.1, z: t.z, th: u.th })); } }
       else u.flip = 0;
       if (place.lost?.(t.x, t.y, t.z)) { recover(); say('道に戻しました'); }
     }
@@ -453,12 +504,12 @@
       drawWheels(u);
       if (m.sw && me) m.sw.rotation.z = -turned * u.def.lock * Math.PI / 180;
       if (m.bar) m.bar.rotation.y = u.steer * 0.8;
-      if (u.trailer) { const a = u.trailer.body.translation(), b = u.trailer.body.rotation(); m.trailer.root.position.set(a.x, a.y, a.z); m.trailer.root.quaternion.set(b.x, b.y, b.z, b.w); drawWheels(u.trailer); }
       if (u.fork) cargo.drawFork(u, me ? lv : []); if (u.crane) cargo.drawCrane(u, me);
     }
     function sync(t) {
       for (const u of Object.values(units)) drawUnit(u, t);
-      cargo?.sync(); place.sync(t, view, car);
+      for (const k of trailers) { const a = k.body.translation(), g = k.model; g.root.position.set(a.x, a.y, a.z); g.root.quaternion.copy(k.body.rotation()); g.legs.position.y += ((k.by ? 0.42 : 0) - g.legs.position.y) * 0.08; drawWheels(k); }
+      cargo?.sync(); place.sync(t, view, car, camera.position);
       const m = car.model, sp = car.spec;
       if (view === 0) {
         // 運転席: 車体にくっついたカメラ（段差で揺れる）
@@ -469,7 +520,7 @@
         camera.quaternion.copy(camQ.copy(bq).multiply(lq.setFromEuler(lookE)));
         camera.fov = camera.aspect < 1 ? 82 : 68; // 縦画面は横が狭いので、広く写す
       } else {
-        const dist = sp.dist * look.dist * (view === 2 ? 3.2 : 1);
+        const dist = (car.def.tow && !car.trailer ? 12 : sp.dist) * look.dist * (view === 2 ? 3.2 : 1);
         aim.set(car.x, car.y + (view === 2 ? 0 : 1.4), car.z);
         if (view === 3) aim.set(car.x + Math.sin(car.th) * 1.4, car.y + 0.4 + car.fork.lift * 0.8, car.z + Math.cos(car.th) * 1.4);
         else if (car.crane?.on) { aim.lerp(car.crane.hp, 0.5); if (view === 1) aim.y = Math.max(aim.y, 1.6); }
@@ -501,6 +552,11 @@
         const n = { on: c.on, out: c.out, safe: c.safe, hooked: !!h, near: !!h || (c.on && !!cargo.hookTarget(car)) };
         if (Object.keys(n).some((k) => n[k] !== crane[k])) crane = n;
         guide = c.on ? `ブーム ${c.len.toFixed(1)}m ${Math.round(c.luff * 57.3)}° ・ 半径 ${cargo.radius(c).toFixed(1)}m ・ 荷重 ${h ? (h.mass / 1000).toFixed(1) : '0.0'} / 定格 ${cargo.rated(c).toFixed(1)}t ・ 傾き ${(c.lean * 57.3).toFixed(1)}°` : '';
+      } else if (car.def.tow) {
+        const s = !car.trailer && pinSight(car), n = { on: !!car.trailer, near: !!s?.ok }; if (n.on !== tow.on || n.near !== tow.near) tow = n;
+        const dock = car.trailer && place.dockSight(car.trailer), cm = (x) => `${Math.abs(Math.round(x * 100))}cm`;
+        guide = s ? `${s.k.name}の荷台 ・ ${s.ok ? '連結できます' : `${s.back > 0 ? '後ろへ' : '前へ'}${Math.abs(s.back).toFixed(1)}m ・ ${Math.abs(s.left) < 0.12 ? '左右OK' : `${s.left > 0 ? '左へ' : '右へ'}${cm(s.left)}`}`}`
+          : dock ? `バース${dock.n} ・ ${dock.on ? '接車しました。渡し板が出ています' : dock.ready ? '接車OK。パーキングブレーキを ON に' : `あと${dock.gap.toFixed(1)}m ・ ${Math.abs(dock.side) < 0.3 ? '左右OK' : `${dock.side > 0 ? '左へ' : '右へ'}${cm(dock.side)}`}`}` : car.trailer ? `${car.trailer.name}の荷台を連結中` : '荷台なし';
       } else guide = '';
     }
     const resize = () => {
@@ -512,6 +568,7 @@
     resize(); addEventListener('resize', resize);
     const step = () => {
       for (const u of Object.values(units)) { if (u === car) drive(u, DT); else park(u, DT); if (u.crane) cargo.stepCrane(u, u === car ? lv : [], DT); }
+      for (const k of trailers) if (!k.by) wheels(k, DT, 0, 0, false);
       world.timestep = DT; world.step(); afterStep();
     };
     let last = performance.now(), raf, held = false;
@@ -527,7 +584,7 @@
     };
     raf = requestAnimationFrame(loopFn);
     // 動作確認用: 描画とは別に物理だけを進められる
-    root.__dbg = { get car() { return car; }, units, place, cargo, world, hold: (h) => (held = h), step, hud, info: () => renderer.info.render,
+    root.__dbg = { get car() { return car; }, units, trailers, pinSight, place, cargo, world, hold: (h) => (held = h), step, hud, info: () => renderer.info.render,
       input: (o) => { if ('turned' in o) { turned = o.turned; gripped = true; } if ('gas' in o) pedals.gas = o.gas; if ('brake' in o) pedals.brake = o.brake; if (o.levers) levers = o.levers; } };
     return () => {
       cancelAnimationFrame(raf); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', clearKeys); removeEventListener('resize', resize);
@@ -706,6 +763,7 @@
       {/if}
     </div>
     <div class="rightcol">
+    {#if V.tow}<button class="act" class:near={tow.near} {...tap(() => root.__tow())}>🔗 {tow.on ? '荷台を切り離す' : '荷台を連結'}</button>{/if}
     {#if V.crane && !crane.on}<button class="act" {...tap(() => root.__crane())}>🏗️ クレーン操作</button>{/if}
     {#if leverSet.length}
       <div class="levers" class:big={crane.on}>
