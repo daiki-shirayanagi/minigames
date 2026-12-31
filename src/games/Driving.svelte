@@ -329,14 +329,26 @@
     for (const [x, z] of [[-78, -30], [-20, -30], [-78, 30], [-25, 33], [8, -36], [48, -30], [30, 3], [50, 36], [-30, 7], [65, -20], [65, 30]]) {
       box(0.25, 9, 0.25, 0x666b73, x, 4.5, z, scene); obstacles.push({ x, z, r: 0.15 }); box(1.4, 0.3, 0.5, 0xfff3b0, x, 9, z, scene);
     }
-    // 信号機（交差点の四隅）
-    const lamps = [];
-    for (const [x, z, axis] of [[-16.5, 11.5, 'x'], [-7.5, 20.5, 'x'], [-7.5, 11.5, 'z'], [-16.5, 20.5, 'z']]) {
-      box(0.2, 4.5, 0.2, 0x333333, x, 2.25, z, scene); obstacles.push({ x, z, r: 0.12 });
-      box(0.5, 1.2, 0.5, 0x222222, x, 4.5, z, scene);
-      const mk = (c, dy) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: c })); l.position.set(x, 4.5 + dy, z); scene.add(l); return l; };
-      lamps.push({ g: mk(0x33ff66, 0.35), r: mk(0xff3b3b, -0.35), axis });
-    }
+    // 信号機（日本式の横型3灯）: 渡った先の横断歩道の向こう、左側に柱を立て、車線の上へ腕を伸ばす。
+    // 運転者から見て左から青・黄・赤。灯器はローカル +z が手前（運転者側）
+    const lamps = [], POLE = flat(0xa3a8ae), HEAD = flat(0xc3c7cb);
+    const LENS = [[0x00e0a4, 0x0d3b33], [0xffb81c, 0x40310d], [0xff2b2b, 0x401212]]; // [点灯, 消灯]
+    const lensGeo = new THREE.CircleGeometry(0.21, 20);
+    const hoodGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.32, 14, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2);
+    const HOOD = flat(0x8d9298, { side: THREE.DoubleSide });
+    const signal = (x, z, ry, axis) => {
+      const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; scene.add(grp);
+      box(0.2, 4.9, 0.2, POLE, 0, 2.45, 0, grp); obstacles.push({ x, z, r: 0.12 });
+      box(3.6, 0.1, 0.1, POLE, 1.75, 4.3, 0, grp); box(3.3, 0.07, 0.07, POLE, 1.6, 4.65, 0, grp).rotation.z = -0.1;
+      box(1.85, 0.62, 0.22, HEAD, 2.75, 4.15, 0.16, grp);
+      lamps.push({ axis, mats: LENS.map(([, off], i) => {
+        const m = new THREE.MeshBasicMaterial({ color: off }), l = new THREE.Mesh(lensGeo, m), hood = new THREE.Mesh(hoodGeo, HOOD);
+        l.position.set(2.75 + (i - 1) * 0.58, 4.15, 0.28); hood.position.set(l.position.x, 4.15, 0.42);
+        grp.add(l, hood); return m;
+      }) });
+    };
+    signal(-2.8, 11.5, -Math.PI / 2, 'x'); signal(-17.2, 20.5, Math.PI / 2, 'x'); // 東行き・西行き（西は縦列駐車の手前）
+    signal(-7.5, 25.2, Math.PI, 'z'); signal(-16.5, 6.8, 0, 'z'); // 南行き・北行き
     // 一時停止の標識（赤い逆三角）
     const stopSign = (x, z) => {
       box(0.12, 2.6, 0.12, 0x888888, x, 1.3, z, scene); obstacles.push({ x, z, r: 0.08 });
@@ -559,7 +571,19 @@
     const WHITE = 0xf2f3f5, GREEN = 0x1f9d5b, INTERIOR = 0x2b2d33;
     function mkLamps() { return { wl: [], wr: [], brake: [], rev: [] }; }
 
+    // 鏡: 後ろ向きのカメラを鏡の位置に置き、写した絵を左右反転して貼る（描くのは運転席視点のときだけ）
+    const MIRROR_OFF = flat(0x9fb7cc);
+    const mirrorAt = (list, w, h, x, y, z, parent, { yaw = 0, pitch = 0, fov }) => {
+      const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+      const mesh = new THREE.Mesh(geo, MIRROR_OFF); mesh.position.set(x, y, z); mesh.rotation.y = Math.PI; parent.add(mesh);
+      const cam = new THREE.PerspectiveCamera(fov, w / h, 0.03, 300);
+      cam.position.set(x, y, z - 0.01); cam.rotation.set(pitch, yaw, 0, 'YXZ'); parent.add(cam);
+      list.push({ mesh, cam, w, h });
+    };
+
     function buildCar() {
+      const mirrors = [];
       const root = new THREE.Group(), body = new THREE.Group(), cockpit = new THREE.Group(), hide = [], wheels = [], L = mkLamps();
       root.add(body, cockpit);
       const arch = (c) => { const p = []; for (let i = 0; i <= 6; i++) { const a = Math.PI - (i * Math.PI) / 6; p.push([c + 0.42 * Math.cos(a), 0.34 + 0.42 * Math.sin(a)]); } return p; };
@@ -589,8 +613,8 @@
         beam([s * 0.74, 0.97, -1.6], [s * 0.69, 1.46, -1.0], 0.08, WHITE, body, 0.22);
         // ドアミラー
         beam([s * 0.78, 0.98, 0.82], [s * 0.93, 1.02, 0.86], 0.05, WHITE, body);
-        box(0.2, 0.14, 0.09, WHITE, s * 0.99, 1.04, 0.86, body);
-        box(0.17, 0.11, 0.01, 0x9fb7cc, s * 0.99, 1.04, 0.81, body);
+        box(0.24, 0.16, 0.09, WHITE, s * 1.01, 1.05, 0.86, body);
+        mirrorAt(mirrors, 0.215, 0.135, s * 1.01, 1.05, 0.812, body, { yaw: -s * 0.24, pitch: -0.04, fov: 26 });
       }
       // 前
       box(1.0, 0.16, 0.05, 0x24262c, 0, 0.57, 2.27, body);
@@ -629,9 +653,10 @@
       box(1.4, 0.36, 0.5, 0x3a3e48, 0, 0.55, -1.3, cockpit);                // 後席
       box(1.4, 0.03, 1.4, new THREE.MeshBasicMaterial({ color: 0x8f8b84 }), 0, 1.44, -0.45, cockpit);               // 天井
       box(1.36, 0.08, 0.1, WHITE, 0, 1.42, 0.13, cockpit);
-      beam([0, 1.42, 0.2], [0, 1.34, 0.26], 0.03, 0x222222, cockpit);
-      box(0.28, 0.08, 0.03, 0x222222, 0, 1.31, 0.26, cockpit);              // ルームミラー
-      box(0.26, 0.06, 0.01, 0x9fb7cc, 0, 1.31, 0.245, cockpit);
+      const room = new THREE.Group(); cockpit.add(room);                    // ルームミラー
+      beam([0, 1.42, 0.2], [0, 1.34, 0.26], 0.03, 0x222222, room);
+      box(0.3, 0.09, 0.03, 0x222222, 0, 1.31, 0.26, room);
+      mirrorAt(mirrors, 0.28, 0.07, 0, 1.31, 0.244, room, { pitch: -0.05, fov: 15 });
       // ハンドル
       const tilt = new THREE.Group(); tilt.position.set(-0.37, 0.9, 0.14); tilt.rotation.x = 0.55;
       const sw = new THREE.Group(); tilt.add(sw);
@@ -641,10 +666,11 @@
       beam([-0.37, 0.88, 0.2], [-0.37, 0.82, 0.45], 0.06, 0x1d1f24, cockpit);
       cockpit.add(tilt);
       root.userData.eye = EYE;
-      return { root, body, cockpit, hide, wheels, sw, L };
+      return { root, body, cockpit, hide, wheels, sw, L, mirrors, room };
     }
 
     function buildTruck() {
+      const mirrors = [];
       const root = new THREE.Group(), body = new THREE.Group(), cockpit = new THREE.Group(), hide = [], wheels = [], L = mkLamps();
       root.add(body, cockpit);
       const CAB = 0xf2f3f5;
@@ -661,7 +687,8 @@
         beam([s * 1.12, 1.78, 1.9], [s * 1.12, 2.86, 1.9], 0.1, CAB, body, 0.14);
         // 大きなミラー
         beam([s * 1.12, 2.35, 3.42], [s * 1.42, 2.4, 3.62], 0.04, 0x30333a, body);
-        box(0.1, 0.48, 0.26, 0x24262c, s * 1.45, 2.22, 3.62, body); box(0.01, 0.44, 0.22, 0x9fb7cc, s * 1.45, 2.22, 3.55, body);
+        box(0.28, 0.48, 0.1, 0x24262c, s * 1.47, 2.22, 3.62, body);
+        mirrorAt(mirrors, 0.25, 0.45, s * 1.47, 2.22, 3.565, body, { yaw: -s * 0.14, pitch: -0.1, fov: 42 });
         box(0.5, 0.06, 0.25, 0x5a5e66, s * 0.8, 0.7, 2.0, body);             // ステップ
       }
       // 前面
@@ -705,10 +732,11 @@
       for (const a of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) { const sp = box(0.22, 0.035, 0.02, 0x2a2c31, Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0, sw); sp.rotation.z = a; }
       beam([-0.6, 2.1, 3.02], [-0.6, 1.85, 3.3], 0.07, 0x1d1f24, cockpit);
       cockpit.add(tilt);
-      return { root, body, cockpit, hide, wheels, sw, L };
+      return { root, body, cockpit, hide, wheels, sw, L, mirrors };
     }
 
     function buildBike() {
+      const mirrors = [];
       const root = new THREE.Group(), lean = new THREE.Group(), body = new THREE.Group(), cockpit = new THREE.Group(), hide = [], wheels = [], L = mkLamps();
       root.add(lean); lean.add(body, cockpit);
       const FR = 0x2a2c31, CH = 0xb8bcc4, TANK = 0xf2f3f5;
@@ -750,7 +778,8 @@
       for (const s of [1, -1]) {
         cyl(0.03, 0.12, 0x1b1c20, 'x', s * 0.33, 0.17, -0.07, hb, 6);
         beam([s * 0.2, 0.17, -0.07], [s * 0.3, 0.38, -0.1], 0.02, 0x1b1c20, hb);
-        box(0.13, 0.08, 0.02, 0x1b1c20, s * 0.3, 0.41, -0.1, hb); box(0.11, 0.06, 0.01, 0x9fb7cc, s * 0.3, 0.41, -0.112, hb);
+        box(0.13, 0.08, 0.02, 0x1b1c20, s * 0.3, 0.41, -0.1, hb); 
+        mirrorAt(mirrors, 0.12, 0.07, s * 0.3, 0.41, -0.112, hb, { yaw: -s * 0.12, fov: 24 });
         L[s > 0 ? 'wl' : 'wr'].push(lamp(0x8a5a1a, 0.08, 0.05, 0.06, s * 0.2, -0.05, 0.12, hb));
       }
       cyl(0.11, 0.1, 0x24262c, 'z', 0, -0.05, 0.16, hb, 12);
@@ -770,7 +799,7 @@
         beam([s * 0.2, 1.02, 0.02], [s * 0.2, 0.52, -0.12], 0.11, 0x2a2c35, rider);
         box(0.1, 0.09, 0.24, 0x1b1c20, s * 0.2, 0.47, -0.08, rider);
       }
-      return { root, lean, body, cockpit, hide, wheels, sw: null, bar: steer, L };
+      return { root, lean, body, cockpit, hide, wheels, sw: null, bar: steer, L, mirrors };
     }
 
     models.car = buildCar(); models.truck = buildTruck(); models.bike = buildBike();
@@ -778,6 +807,28 @@
       const p = buildCar(); p.cockpit.visible = false; p.root.position.set(x, ROAD_Y, z); p.root.rotation.y = Math.PI / 2; scene.add(p.root);
     }
     Object.values(models).forEach((m) => { m.root.visible = false; scene.add(m.root); });
+    const mirrorTargets = [];
+    for (const m of Object.values(models)) for (const k of m.mirrors) {
+      const px = 384 / Math.max(k.w, k.h);
+      k.rt = new THREE.WebGLRenderTarget(Math.round(k.w * px), Math.round(k.h * px), { samples: 4 }); mirrorTargets.push(k.rt);
+      k.live = new THREE.MeshBasicMaterial({ map: k.rt.texture, fog: false });
+    }
+    // 重くならないよう、画面に入っている鏡だけを1フレームに1枚ずつ順番に描く
+    const frustum = new THREE.Frustum(), vp = new M4();
+    let mirrorTurn = 0;
+    function renderMirrors({ mirrors: list, cockpit }) {
+      for (const k of list) k.mesh.material = view === 0 && k.drawn ? k.live : MIRROR_OFF;
+      if (view !== 0) return;
+      scene.updateMatrixWorld(); camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      const seen = list.filter((k) => frustum.intersectsObject(k.mesh));
+      if (!seen.length) return;
+      const k = seen[mirrorTurn++ % seen.length];
+      cockpit.visible = false; // 座席で後ろが隠れないよう、車内は鏡に写さない
+      renderer.setRenderTarget(k.rt); renderer.render(scene, k.cam); renderer.setRenderTarget(null);
+      cockpit.visible = true;
+      k.drawn = true; k.mesh.material = k.live;
+    }
 
     // =====================================================================
     // 物理（Rapier）: 地面・縁石・坂道・障害物は固定コライダー、コーンは動く剛体、
@@ -1068,8 +1119,8 @@
       for (const l of lamps) {
         const go = l.axis === 'x' ? ph < 10 : ph >= 12 && ph < 22;
         const yellow = l.axis === 'x' ? ph >= 10 && ph < 12 : ph >= 22;
-        l.g.material.color.set(go ? 0x33ff66 : 0x1d3324);
-        l.r.material.color.set(go ? 0x3a1414 : yellow ? 0xffc21a : 0xff3b3b);
+        const lit = go ? 0 : yellow ? 1 : 2;
+        l.mats.forEach((m, i) => m.color.set(LENS[i][i === lit ? 0 : 1]));
       }
       // 踏切: 30秒ごとに 警報 → 遮断機が下りる
       const xp = (t / 1000) % 30, warn = xp > 20, blink = warn && Math.floor(t / 400) % 2;
@@ -1106,6 +1157,7 @@
       const w = root.clientWidth, h = root.clientHeight;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
+      models.car.room.position.x = w < h ? -0.2 : 0; // 縦画面では端で切れるので、ルームミラーを運転席側へ寄せる
     };
     resize(); addEventListener('resize', resize);
     let last = performance.now(), raf;
@@ -1115,12 +1167,12 @@
       let n = 0;
       while (acc >= DT && n < 5) { drive(DT); world.timestep = DT; world.step(); afterStep(); acc -= DT; n++; }
       if (n === 5) acc = 0;
-      sync(t); renderer.render(scene, camera);
+      sync(t); renderMirrors(models[car.id]); renderer.render(scene, camera);
     };
     raf = requestAnimationFrame(loopFn);
     return () => {
       cancelAnimationFrame(raf); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('resize', resize);
-      renderer.dispose(); world.free();
+      mirrorTargets.forEach((x) => x.dispose()); renderer.dispose(); world.free();
     };
   }
 
