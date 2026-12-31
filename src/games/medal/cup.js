@@ -4,6 +4,7 @@ import { C } from './physics.js';
 
 // 買う枚数が増えるほど大きいカップになる。pour: 実際に落として見せる枚数（多い時は間引き、枚数の表示で補う） / rate: 1秒に落とす枚数
 export const CUPS = [
+  { rb: 0.85, rt: 1.1, h: 1.9, pour: 20, rate: 14 },
   { rb: 1.25, rt: 1.6, h: 3.1, pour: 100, rate: 36 },
   { rb: 1.5, rt: 1.92, h: 3.5, pour: 165, rate: 50 },
   { rb: 1.65, rt: 2.12, h: 3.8, pour: 220, rate: 60 },

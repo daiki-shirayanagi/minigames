@@ -2,7 +2,7 @@
   // 子供向けの台の画面（カエル、ピエロ、カラスで共通）。大きなボタン1つで遊ぶ。漢字は少なくする
   import { onMount } from 'svelte';
   import CoinShop from '../medal/CoinShop.svelte';
-  import { ITEMS, EARN_YEN } from '../medal/shop.js';
+  import Broke from '../medal/Broke.svelte';
   import { loadPhysics } from '../medal/rapier.js';
   import { ODDS } from './kids/bonus.js';
   import { MAX_ODDS, LOAD } from './kids/frog.js';
@@ -18,7 +18,7 @@
 
   let canvas, wrap, api = $state.raw(null), guide, gauge = $state();
   let error = $state(''), shop = $state(null), down = $state(false);
-  let s = $state.raw({ medals: 0, yen: 0, next: 30, loaded: 0, calm: true });
+  let s = $state.raw({ medals: 0, yen: 0, loaded: 0, calm: true });
   let say = $state(T.first), pop = $state.raw(null), popKey = $state(0), banner = $state.raw(null);
   let popT, bannerT, idleT;
   let idle = $state(false); // メダルが動き終わって、もう出てこない
@@ -30,7 +30,7 @@
       if (t.n) { pop = t.add && pop ? pop + t.n : t.n; popKey++; clearTimeout(popT); popT = setTimeout(() => (pop = null), 1300); }
       if (t.big) show(t.big, '', 1900);
     },
-    earn({ yen }) { show(`+${yen}円`, '30分遊んだごほうび', 2000); },
+    earn({ yen }) { show(`+${yen}円`, 'きょうのおこづかい', 2000); },
     bought({ n }) { show(`+${n.toLocaleString()}枚`, '', 1600); },
   };
   onMount(() => {
@@ -85,18 +85,14 @@
     {#if broke}
       <div class="cover">
         <h2>メダルがなくなった</h2>
-        {#if s.yen >= ITEMS[0].yen}
-          <button class="btn" onclick={() => api.openShop()}>コインを買って復活</button><p>所持金 {s.yen.toLocaleString()}円</p>
-        {:else}
-          <p><b>あと{s.next}分で{EARN_YEN}円もらえます</b><br /><small>この画面を開いている間に時間が進みます</small></p><p>所持金 {s.yen}円</p>
-        {/if}
+        <Broke yen={s.yen} open={() => api.openShop()} />
       </div>
     {/if}
-    {#if shop}<CoinShop phase={shop} yen={s.yen} nextMin={s.next} buy={(i) => api.buy(i)} close={() => api.closeShop()} skip={() => api.skipShop()} />{/if}
+    {#if shop}<CoinShop phase={shop} yen={s.yen} buy={(i) => api.buy(i)} close={() => api.closeShop()} skip={() => api.skipShop()} />{/if}
   </div>
 
   <div class="controls {kind}">
-    <button class="btn buy" disabled={!api || !!shop} onclick={() => api.openShop()} aria-label="コインを買う。所持金 {s.yen}円"><span>コインを買う</span><b>{s.yen.toLocaleString()}円</b></button>
+    <button class="btn buy" disabled={!api || !!shop} onclick={() => api.openShop()}><b>コイン</b><span>を足す</span></button>
     {#if kind === 'frog'}<button class="btn put" disabled={!api || !!shop || s.medals < 1 || s.full} onclick={() => api.machine.insert()} aria-label="メダルを入れる。いま {s.loaded}枚"><span>メダルを入れる</span><b aria-hidden="true">{#each { length: LOAD } as _, i}<i class:on={i < s.loaded}></i>{/each}</b></button>{/if}
     <button class="btn go" class:down disabled={!api || !!shop || (kind !== 'frog' && s.medals < 1)} onpointerdown={press} onpointerup={release} onpointercancel={cancel} onlostpointercapture={cancel} oncontextmenu={(e) => e.preventDefault()}>{s.charging ? T.hold : T.button}</button>
   </div>
@@ -121,7 +117,7 @@
         <p>数字は{ODDS.join('、')}のどれか。ハズレはない。</p>
         <p>台のメダルが、手前のまんなかの「ゲット」の口に落ちたら、もらえる。はしの×の口に落ちた分は、もらえない。</p>
       {/if}
-      <p class="note">※1回にメダルを1枚つかう<br />※本物のゲーム機を参考にして作ったもので、当たりやすさは このゲームで決めたもの<br />※メダルとお金は、ゲームセンターのどの台でも共通</p>
+      <p class="note">※1回にメダルを1枚つかう<br />※本物のゲーム機を参考にして作ったもので、当たりやすさは このゲームで決めたもの<br />※メダルとおこづかいは、ゲームセンターのどの台でも共通</p>
     </div>
     <button class="btn" onclick={() => guide.close()}>とじる</button>
   </dialog>
