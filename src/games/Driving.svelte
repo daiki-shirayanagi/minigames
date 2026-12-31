@@ -329,14 +329,26 @@
     for (const [x, z] of [[-78, -30], [-20, -30], [-78, 30], [-25, 33], [8, -36], [48, -30], [30, 3], [50, 36], [-30, 7], [65, -20], [65, 30]]) {
       box(0.25, 9, 0.25, 0x666b73, x, 4.5, z, scene); obstacles.push({ x, z, r: 0.15 }); box(1.4, 0.3, 0.5, 0xfff3b0, x, 9, z, scene);
     }
-    // 信号機（交差点の四隅）
-    const lamps = [];
-    for (const [x, z, axis] of [[-16.5, 11.5, 'x'], [-7.5, 20.5, 'x'], [-7.5, 11.5, 'z'], [-16.5, 20.5, 'z']]) {
-      box(0.2, 4.5, 0.2, 0x333333, x, 2.25, z, scene); obstacles.push({ x, z, r: 0.12 });
-      box(0.5, 1.2, 0.5, 0x222222, x, 4.5, z, scene);
-      const mk = (c, dy) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshBasicMaterial({ color: c })); l.position.set(x, 4.5 + dy, z); scene.add(l); return l; };
-      lamps.push({ g: mk(0x33ff66, 0.35), r: mk(0xff3b3b, -0.35), axis });
-    }
+    // 信号機（日本式の横型3灯）: 渡った先の横断歩道の向こう、左側に柱を立て、車線の上へ腕を伸ばす。
+    // 運転者から見て左から青・黄・赤。灯器はローカル +z が手前（運転者側）
+    const lamps = [], POLE = flat(0xa3a8ae), HEAD = flat(0xc3c7cb);
+    const LENS = [[0x00e0a4, 0x0d3b33], [0xffb81c, 0x40310d], [0xff2b2b, 0x401212]]; // [点灯, 消灯]
+    const lensGeo = new THREE.CircleGeometry(0.21, 20);
+    const hoodGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.32, 14, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2);
+    const HOOD = flat(0x8d9298, { side: THREE.DoubleSide });
+    const signal = (x, z, ry, axis) => {
+      const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = ry; scene.add(grp);
+      box(0.2, 4.9, 0.2, POLE, 0, 2.45, 0, grp); obstacles.push({ x, z, r: 0.12 });
+      box(3.6, 0.1, 0.1, POLE, 1.75, 4.3, 0, grp); box(3.3, 0.07, 0.07, POLE, 1.6, 4.65, 0, grp).rotation.z = -0.1;
+      box(1.85, 0.62, 0.22, HEAD, 2.75, 4.15, 0.16, grp);
+      lamps.push({ axis, mats: LENS.map(([, off], i) => {
+        const m = new THREE.MeshBasicMaterial({ color: off }), l = new THREE.Mesh(lensGeo, m), hood = new THREE.Mesh(hoodGeo, HOOD);
+        l.position.set(2.75 + (i - 1) * 0.58, 4.15, 0.28); hood.position.set(l.position.x, 4.15, 0.42);
+        grp.add(l, hood); return m;
+      }) });
+    };
+    signal(-2.8, 11.5, -Math.PI / 2, 'x'); signal(-17.2, 20.5, Math.PI / 2, 'x'); // 東行き・西行き（西は縦列駐車の手前）
+    signal(-7.5, 25.2, Math.PI, 'z'); signal(-16.5, 6.8, 0, 'z'); // 南行き・北行き
     // 一時停止の標識（赤い逆三角）
     const stopSign = (x, z) => {
       box(0.12, 2.6, 0.12, 0x888888, x, 1.3, z, scene); obstacles.push({ x, z, r: 0.08 });
@@ -1068,8 +1080,8 @@
       for (const l of lamps) {
         const go = l.axis === 'x' ? ph < 10 : ph >= 12 && ph < 22;
         const yellow = l.axis === 'x' ? ph >= 10 && ph < 12 : ph >= 22;
-        l.g.material.color.set(go ? 0x33ff66 : 0x1d3324);
-        l.r.material.color.set(go ? 0x3a1414 : yellow ? 0xffc21a : 0xff3b3b);
+        const lit = go ? 0 : yellow ? 1 : 2;
+        l.mats.forEach((m, i) => m.color.set(LENS[i][i === lit ? 0 : 1]));
       }
       // 踏切: 30秒ごとに 警報 → 遮断機が下りる
       const xp = (t / 1000) % 30, warn = xp > 20, blink = warn && Math.floor(t / 400) % 2;
