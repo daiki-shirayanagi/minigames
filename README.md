@@ -19,6 +19,10 @@ npm run build    # dist/ に出力
 5. 遊ぶ前のホーム画面（タイトルやメニュー）があるゲームは、`home: true` を付けて、`askAtHome(() => ホーム画面にいるか)`（`src/pwa.svelte.js`）を呼ぶ。アップデートの確認がそこに出る。ないゲームは、始まる前に自動で出る
 6. push（Service Worker はビルド時に自動生成・自動更新）
 
+## ドライブシミュレーターのコース・車両の追加
+- コース: `src/games/driving/` に場所を作る関数を書き、`courses.js` の `COURSES` に1件足す（見本は `school.js` `mountain.js` `warehouse.js`）
+- 車両: `src/games/driving/vehicles.js` の `VEHICLES` に諸元、`builders` にモデルを足し、コースの `vehicles` に id を書く
+
 ## デザインシステム
 `src/ds.css` に色・文字・余白・角丸のトークンと共通部品（`.btn` `.pill` `.cart` `.topbar`）。
 ショーケースは公開サイトの `#/design`（ランチャー下部のリンク）で見られる。
