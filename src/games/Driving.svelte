@@ -448,7 +448,7 @@
         camera.position.copy(eye);
         lookE.set(look.pitch, Math.PI + look.yaw, 0);
         camera.quaternion.copy(camQ.copy(bq).multiply(lq.setFromEuler(lookE)));
-        camera.fov = 68;
+        camera.fov = camera.aspect < 1 ? 82 : 68; // 縦画面は横が狭いので、広く写す
       } else {
         const dist = sp.dist * look.dist * (view === 2 ? 3.2 : 1);
         aim.set(car.x, car.y + (view === 2 ? 0 : 1.4), car.z);

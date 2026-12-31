@@ -14,7 +14,7 @@ export const KINGPIN = -0.6; // トラクターの後輪の真上
 export const VEHICLES = {
   car: {
     name: '乗用車', icon: '🚗', gears: ['P', 'R', 'N', 'D'], lock: 900,
-    spec: { max: 17, acc: 6.5, brake: 9, steer: 0.74, fall: 14, eye: [-0.37, 1.2, -0.5], dist: 9 },
+    spec: { max: 17, acc: 6.5, brake: 9, steer: 0.74, fall: 14, eye: [-0.37, 1.22, -0.5], dist: 9 },
     phys: { mass: 1100, shapes: [{ h: [0.85, 0.33, 2.2], p: [0, 0.85, 0] }], com: [0, 0.45, 0], radius: 0.33, rest: 0.3, stiff: 32, steerIdx: [0, 1], driveIdx: [0, 1] },
   },
   bike: {
@@ -30,7 +30,7 @@ export const VEHICLES = {
   },
   suv: {
     name: '四駆', icon: '🚙', gears: ['P', 'R', 'N', 'D'], lock: 900,
-    spec: { max: 27, acc: 6.2, brake: 9, steer: 0.72, fall: 15, eye: [-0.37, 1.56, -0.5], dist: 9, rough: 0.35 },
+    spec: { max: 27, acc: 6.2, brake: 9, steer: 0.72, fall: 15, eye: [-0.37, 1.6, -0.5], dist: 9, rough: 0.35 },
     phys: { mass: 1300, shapes: [{ h: [0.85, 0.45, 2.0], p: [0, 1.2, 0] }], com: [0, 0.45, 0], radius: 0.39, rest: 0.34, stiff: 30, grip: 2.6, steerIdx: [0, 1], driveIdx: [0, 1, 2, 3] },
   },
   dirt: {
@@ -118,11 +118,11 @@ export function createGarage() {
   // 乗用車の車内（右ハンドル）。dy / dz で車体に合わせてずらす
   function cabin(parent, mirrors, { dy = 0, dz = 0, roof = true, rear = true, trim = WHITE } = {}) {
     const cockpit = new THREE.Group(); cockpit.position.set(0, dy, dz); parent.add(cockpit);
-    const EYE = [-0.37, 1.2, -0.5];
+    const EYE = [-0.37, 1.22, -0.5];
     cockpit.add(ext([[1.0, 0.95], [0.52, 0.98], [0.4, 0.88], [0.46, 0.62], [1.0, 0.62]], 1.56, INTERIOR, 0.02));
-    box(0.52, 0.06, 0.24, 0x1d1f24, -0.37, 1.1, 0.5, cockpit);           // メーターフード
-    box(0.5, 0.14, 0.04, 0x1d1f24, -0.37, 1.02, 0.52, cockpit);
-    meter(0.4, 0.17, [-0.37, 1.0, 0.43], EYE, cockpit);
+    box(0.46, 0.03, 0.2, 0x1d1f24, -0.37, 1.005, 0.51, cockpit);           // メーターフード
+    box(0.44, 0.12, 0.04, 0x1d1f24, -0.37, 0.94, 0.5, cockpit);
+    meter(0.33, 0.14, [-0.37, 0.92, 0.36], EYE, cockpit);
     box(0.28, 0.16, 0.02, 0x10151d, 0.05, 0.9, 0.46, cockpit);            // ナビ画面
     box(0.26, 0.34, 0.62, INTERIOR, 0, 0.6, 0.12, cockpit);               // センターコンソール
     box(0.05, 0.12, 0.05, 0xb8bcc4, 0, 0.82, -0.05, cockpit);             // シフトレバー
@@ -142,15 +142,15 @@ export function createGarage() {
     if (roof) box(1.36, 0.08, 0.1, trim, 0, 1.42, 0.13, cockpit);
     const room = new THREE.Group(); cockpit.add(room);                    // ルームミラー
     if (roof) beam([0, 1.42, 0.2], [0, 1.34, 0.26], 0.03, 0x222222, room);
-    box(0.3, 0.09, 0.03, 0x222222, 0, 1.31, 0.26, room);
-    mirrorAt(mirrors, 0.28, 0.07, 0, 1.31, 0.244, room, { pitch: -0.05, fov: 15 });
+    box(0.3, 0.09, 0.03, 0x222222, 0, 1.34, 0.26, room);
+    mirrorAt(mirrors, 0.28, 0.07, 0, 1.34, 0.244, room, { pitch: -0.05, fov: 15 });
     // ハンドル
-    const tilt = new THREE.Group(); tilt.position.set(-0.37, 0.9, 0.14); tilt.rotation.x = 0.55;
+    const tilt = new THREE.Group(); tilt.position.set(-0.37, 0.76, 0.12); tilt.rotation.x = 0.55;
     const sw = new THREE.Group(); tilt.add(sw);
     sw.add(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.024, 6, 20), flat(0x16171b)));
     box(0.1, 0.08, 0.05, 0x2a2c31, 0, -0.02, 0, sw);
     box(0.17, 0.035, 0.02, 0x2a2c31, 0.1, 0, 0, sw); box(0.17, 0.035, 0.02, 0x2a2c31, -0.1, 0, 0, sw); box(0.035, 0.17, 0.02, 0x2a2c31, 0, -0.1, 0, sw);
-    beam([-0.37, 0.88, 0.2], [-0.37, 0.82, 0.45], 0.06, 0x1d1f24, cockpit);
+    beam([-0.37, 0.74, 0.18], [-0.37, 0.7, 0.45], 0.06, 0x1d1f24, cockpit);
     cockpit.add(tilt);
     return { sw, room };
   }
