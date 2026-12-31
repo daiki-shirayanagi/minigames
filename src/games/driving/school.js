@@ -77,7 +77,7 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
   const stB = street(-85, 16, 57, 16, 3.5);    // 東西の幹線
   const stC = street(-85, -14, -12, -14, 3.5); // 西の東西道路 → 一時停止で幹線へ
   const stD = street(22, -41, 22, 16, 3.5, { draw: false }); // 坂道のある南北道路
-  const stE = street(22, -14, 57, -14, 3.5);   // 踏切のある東西道路
+  const stE = street(22, 4, 57, 4, 3.5);   // 踏切のある東西道路
   // --- 急制動の直線（外周の東側）
   const brakeLane = rect(70.5, -45, 77.5, 49);
   const bkN = rect(48, -45, 77.5, -37), bkS = rect(48, 41, 77.5, 49);
@@ -149,16 +149,17 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
   box(7, 0.04, 22, ASPH, 22, ROAD_Y - 0.02, 5, scene);
   {
     const sh = new THREE.Shape([[-6, 0], [-16, 2], [-24, 2], [-34, 0]].map(([a, b]) => new THREE.Vector2(a, b)));
-    const ramp = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 7, bevelEnabled: false }), ASPH);
-    ramp.rotation.y = -Math.PI / 2; ramp.position.set(RAMP.x1, ROAD_Y, 0);
+    const ramp = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 7.6, bevelEnabled: false }), ASPH);
+    ramp.rotation.y = -Math.PI / 2; ramp.position.set(RAMP.x1 + 0.3, ROAD_Y, 0); // 縁石が載る分だけ道より広い
     scene.add(ramp);
   }
 
   // ---- 白線・縁石 ----
-  const lines = []; // [x,y,z,ang,len,w,color]
+  const lines = []; // [x,y,z,ang,len,w,color,pitch]
+  const lean = (q, yaw, pitch) => q.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
   const seg = (x1, z1, x2, z2, w = 0.15, color = 0xffffff) => {
-    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2, h = heightAt(mx, mz);
-    lines.push([mx, ROAD_Y + 0.015 + h + (h ? 0.1 : 0), mz, Math.atan2(x2 - x1, z2 - z1), Math.hypot(x2 - x1, z2 - z1), w, color]);
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2, h1 = heightAt(x1, z1), h2 = heightAt(x2, z2), len = Math.hypot(x2 - x1, z2 - z1);
+    lines.push([mx, ROAD_Y + 0.015 + (h1 + h2) / 2, mz, Math.atan2(x2 - x1, z2 - z1), Math.hypot(len, h2 - h1), w, color, Math.atan2(h1 - h2, len)]);
   };
   // 中央の破線（交差点の中は引かない）
   for (const cl of centerLines) {
@@ -181,8 +182,9 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
       if (sdf(x + nx * 0.3, z + nz * 0.3) <= 0.05 || sdf(x - nx * 0.3, z - nz * 0.3) > 0) continue;
-      curbs.push([x + nx * 0.15, z + nz * 0.15, ang, len / n, heightAt(x - nx * 0.3, z - nz * 0.3)]);
-      if (Math.abs(heightAt(x - nx, z - nz)) < 1e-6) seg(x - nx * 0.45 - (bx - ax) / n * 0.45, z - nz * 0.45 - (bz - az) / n * 0.45, x - nx * 0.45 + (bx - ax) / n * 0.45, z - nz * 0.45 + (bz - az) / n * 0.45, 0.12);
+      const hAt = (k) => heightAt(ax + (bx - ax) * k / n - nx * 0.3, az + (bz - az) * k / n - nz * 0.3), h1 = hAt(i), h2 = hAt(i + 1); // 坂では前後の高さに合わせて傾ける
+      curbs.push([x + nx * 0.15, z + nz * 0.15, ang, Math.hypot(len / n, h2 - h1), (h1 + h2) / 2, Math.atan2(h1 - h2, len / n)]);
+      seg(x - nx * 0.45 - (bx - ax) / n * 0.45, z - nz * 0.45 - (bz - az) / n * 0.45, x - nx * 0.45 + (bx - ax) / n * 0.45, z - nz * 0.45 + (bz - az) / n * 0.45, 0.12);
     }
   };
   for (const s of shapes) {
@@ -204,7 +206,7 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
     const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, CURB_H, 1), flat(0xffffff), curbs.length);
     const m = new M4(), q = new Q(), col = new THREE.Color();
     curbs.forEach((c, i) => {
-      q.setFromAxisAngle(Y, c[2]); m.compose(new V3(c[0], ROAD_Y + CURB_H / 2 + c[4], c[1]), q, new V3(1, 1, c[3] * 0.98)); im.setMatrixAt(i, m);
+      lean(q, c[2], c[5]); m.compose(new V3(c[0], ROAD_Y + CURB_H / 2 + c[4], c[1]), q, new V3(1, 1, c[3] * 0.98)); im.setMatrixAt(i, m);
       im.setColorAt(i, col.setHex(i % 2 ? 0xd9d6cc : 0xbdb9ae));
     });
     scene.add(im);
@@ -218,9 +220,9 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
   zebraX(-19, 12.5, 19.5); zebraX(-5, 12.5, 19.5); zebraZ(9, -15.5, -8.5); zebraZ(23, -15.5, -8.5);
   stopX(-21.3, 12.5, 16); stopX(-2.7, 16, 19.5); stopZ(6.7, -12, -8.5); stopZ(25.3, -15.5, -12);
   // 一時停止（道路C→幹線A、道路D→幹線B、S字/クランクの出口、方向転換）
-  stopX(-17, -17.5, -14); stopZ(11.5, 22, 25.5); stopX(52.5, -17.5, -14);
+  stopX(-17, -17.5, -14); stopZ(11.5, 22, 25.5); stopX(52.5, 0.5, 4);
   // 踏切の停止線と線路
-  stopX(34, -17.5, -14); stopX(46, -14, -10.5);
+  stopX(34, 0.5, 4); stopX(46, 4, 7.5);
   // 縦列駐車の枠
   seg(-34, 19.6, -34, 22.6, 0.12); seg(-24, 19.6, -24, 22.6, 0.12);
   // 急制動: 制動開始のライン と 停止目標
@@ -232,7 +234,7 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
     for (const l of lines) (byColor.get(l[6]) || byColor.set(l[6], []).get(l[6])).push(l);
     for (const [c, list] of byColor) {
       const im = new THREE.InstancedMesh(geo, flat(c), list.length), m = new M4(), q = new Q();
-      list.forEach((l, i) => { q.setFromAxisAngle(Y, l[3]); m.compose(new V3(l[0], l[1], l[2]), q, new V3(l[5], 1, l[4])); im.setMatrixAt(i, m); });
+      list.forEach((l, i) => { lean(q, l[3], l[7]); m.compose(new V3(l[0], l[1], l[2]), q, new V3(l[5], 1, l[4])); im.setMatrixAt(i, m); });
       scene.add(im);
     }
   }
@@ -263,7 +265,7 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
     scene.add(im);
   }
   // 外灯（植え込みの中）
-  for (const [x, z] of [[-78, -30], [-20, -30], [-78, 30], [-25, 33], [8, -36], [48, -30], [30, 3], [50, 36], [-30, 7], [65, -20], [65, 30]]) {
+  for (const [x, z] of [[-78, -30], [-20, -30], [-78, 30], [-25, 33], [8, -36], [48, -30], [30, -6], [50, 36], [-30, 7], [65, -20], [65, 30]]) {
     box(0.25, 9, 0.25, 0x666b73, x, 4.5, z, scene); obstacles.push({ x, z, r: 0.15 }); box(1.4, 0.3, 0.5, 0xfff3b0, x, 9, z, scene);
   }
   // 信号機（日本式の横型3灯）: 渡った先の横断歩道の向こう、左側に柱を立て、車線の上へ腕を伸ばす。
@@ -287,13 +289,22 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
   signal(-2.8, 11.5, -Math.PI / 2, 'x'); signal(-17.2, 20.5, Math.PI / 2, 'x'); // 東行き・西行き（西は縦列駐車の手前）
   signal(-7.5, 25.2, Math.PI, 'z'); signal(-16.5, 6.8, 0, 'z'); // 南行き・北行き
   // 一時停止の標識（赤い逆三角）
-  const stopSign = (x, z) => {
-    box(0.12, 2.6, 0.12, 0x888888, x, 1.3, z, scene); obstacles.push({ x, z, r: 0.08 });
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.08, 3), flat(0xe0322f));
-    t.rotation.set(Math.PI / 2, 0, Math.PI / 2); t.position.set(x, 2.8, z); scene.add(t);
-    const t2 = t.clone(); t2.rotation.y = Math.PI / 2; scene.add(t2);
+  const stopFace = (front) => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 224; const g = c.getContext('2d');
+    g.lineJoin = 'round';
+    const tri = (m, w, color) => { g.beginPath(); g.moveTo(m * 1.7, m); g.lineTo(256 - m * 1.7, m); g.lineTo(128, 224 - m * 1.9); g.closePath(); g.lineWidth = w; g.strokeStyle = g.fillStyle = color; g.fill(); g.stroke(); };
+    tri(16, 22, front ? '#ffffff' : '#9aa0a8');
+    if (front) { tri(25, 16, '#d7202a'); g.fillStyle = '#fff'; g.font = 'bold 50px sans-serif'; g.textAlign = 'center'; g.fillText('止まれ', 128, 84); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5 });
   };
-  stopSign(-17.8, -18.5); stopSign(26.5, 11); stopSign(53, -18.5);
+  const STOP = [stopFace(true), stopFace(false)];
+  const stopSign = (x, z, yaw) => { // yaw: 標識の正面の向き（近づいてくる車のほう）
+    const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = yaw; scene.add(grp); obstacles.push({ x, z, r: 0.08 });
+    box(0.09, 2.95, 0.09, 0xb4b9c0, 0, 1.475, 0, grp);
+    STOP.forEach((mat, i) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.05), mat); p.position.set(0, 2.4, i ? 0.05 : 0.07); p.rotation.y = i ? Math.PI : 0; grp.add(p); });
+  };
+  stopSign(-17.8, -18.5, -Math.PI / 2); stopSign(26.5, 11, Math.PI); stopSign(53, -0.5, -Math.PI / 2);
   // 踏切（遮断機と警報灯）
   const gates = [], xingLamps = [];
   const gate = (px, pz, dz) => {
@@ -308,7 +319,7 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
     scene.add(pivot);
     gates.push({ pivot, dz, ob: { x: px, z: pz + dz * 2, hx: 0.2, hz: 2 } });
   };
-  gate(35.5, -18, 1); gate(44.5, -10, -1);
+  gate(35.5, 0, 1); gate(44.5, 8, -1);
   // 縦列駐車のポール
   for (const x of [-34, -24]) { box(0.2, 1.2, 0.2, 0xff7a2f, x, 0.6, 22.5, scene); obstacles.push({ x, z: 22.5, r: 0.15 }); }
 
@@ -322,7 +333,7 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
     labels.push(sp);
   };
   label('S字', -77, -18); label('クランク', -77, 21); label('縦列駐車', -29, 25.5);
-  label('方向転換', 6, -28, Math.PI / 2); label('坂道', 15, -20, Math.PI / 2); label('踏切', 31, -20.5);
+  label('方向転換', 6, -28, Math.PI / 2); label('坂道', 15, -20, Math.PI / 2); label('踏切', 31, -2.5);
   label('車庫入れ', -5, 34, Math.PI / 2); label('急制動', 66, -6, Math.PI / 2); label('発着点', -94, -36);
   label('信号交差点', -24, 9);
 
@@ -398,7 +409,7 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
     ['縦列駐車', (x, z) => x > -40 && x < -18 && z > 12.5 && z < 23],
     ['方向転換', (x, z) => inGroup([turnPocket.g], x, z)],
     ['坂道', (x, z) => x > 18 && x < 26 && z > -35 && z < -5],
-    ['踏切', (x, z) => x > 33 && x < 47 && z > -18 && z < -10],
+    ['踏切', (x, z) => x > 33 && x < 47 && z > 0 && z < 8],
     ['車庫入れ', (x, z) => inGroup(garageG, x, z)],
     ['急制動', (x, z) => inGroup([brakeLane.g, bkN.g, bkS.g], x, z)],
     ['発着点', (x, z) => inGroup([startArea.g], x, z)],
@@ -410,12 +421,12 @@ export function buildSchool({ scene, world, fixed, garage, hit }) {
   world.createCollider(C.cuboid(400, 0.5, 400).setTranslation(0, ROAD_Y - 0.5, 0).setFriction(1), fixed);
   const curbSet = new Set();
   for (const c of curbs) {
-    const col = world.createCollider(C.cuboid(0.15, CURB_H / 2, (c[3] * 0.98) / 2).setTranslation(c[0], ROAD_Y + CURB_H / 2 + c[4], c[1]).setRotation(yawQ(c[2])), fixed);
+    const col = world.createCollider(C.cuboid(0.15, CURB_H / 2, (c[3] * 0.98) / 2).setTranslation(c[0], ROAD_Y + CURB_H / 2 + c[4], c[1]).setRotation(lean(new Q(), c[2], c[5])), fixed);
     curbSet.add(col.handle);
   }
   {
     const v = [];
-    for (const x of [RAMP.x0, RAMP.x1]) for (const [z, y] of [[-6, 0], [-16, 2], [-24, 2], [-34, 0]]) v.push(x, ROAD_Y + y, z);
+    for (const x of [RAMP.x0 - 0.3, RAMP.x1 + 0.3]) for (const [z, y] of [[-6, 0], [-16, 2], [-24, 2], [-34, 0]]) v.push(x, ROAD_Y + y, z);
     world.createCollider(C.convexHull(new Float32Array(v)).setFriction(1.2), fixed);
   }
   for (const o of obstacles) {
