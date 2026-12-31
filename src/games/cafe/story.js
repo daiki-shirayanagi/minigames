@@ -48,6 +48,7 @@ const served = (shop, max) => ({ shop, max, label: `${kindOf(shop)}でお客さ�
 const item = (shop, k, name, max) => ({ shop, max, label: `${name}を出す`, unit: '', n: (W) => (W.shops[shop]?.servedBy[k] || 0) - (W.base[shop]?.by[k] || 0) });
 const own = (shop, id, name) => ({ shop, max: 1, buy: id, label: name, unit: '', n: (W) => Math.min(1, W.shops[shop]?.own[id] || 0) });
 const love = (shop, max, what = 'ぴったりの品を渡す（♥3つ）') => ({ shop, max, label: `${kindOf(shop)}で、${what}`, unit: '人', n: (W) => cnt(W, shop, 'love') });
+const special = (max) => ({ ...item('flower', 'custom', '', max), label: '花屋で、特注の花束を渡す', unit: '件' });
 const FRESH = 'みずみずしい花を渡す';
 const days = (max, label) => ({ max, label, unit: '日', n: (W) => W.day - W.base.day + (W.phase === 'result' || W.phase === 'night' ? 1 : 0) });
 const kindOf = (id) => SHOP_OF[id].kind || SHOP_OF[id].name;
@@ -55,42 +56,43 @@ const cnt = (W, shop, k) => (W.shops[shop]?.[k] || 0) - (W.base[shop]?.[k] || 0)
 
 // goal: 目標の部品 / pay: 朝の通りで払う（払うとその場で場面が流れる） / night: 達成した夜の場面 / open: 開く店 / dawn: 次の朝の場面
 // flag: 立てる印 / manage: 任せられるようになる店 / next: 章が終わり、次の章のはじめの場面 / fair: ひだまり市で営業する店
+// お客さんの人数の目標は、店に慣れるはじめのうちだけ。そのあとは設備と新しいメニューを目標にする（人数で日数をのばすと、買う物がなくなってもお金が貯まり続ける）
 export const BEATS = [
   // 第1章
   { ch: 1, title: '一杯ずつ淹れる', goal: [served('cafe', 15)], night: ['c1_first'] },
-  { ch: 1, title: '日だまりの常連さん', goal: [served('cafe', 45)], night: ['c1_sota'], flag: 'sota' },
-  { ch: 1, title: '運んでくれる人', goal: [own('cafe', 'hall', 'ソウタを迎える'), served('cafe', 75)], night: ['c1_milk'], open: 'milk', dawn: ['c1_roof'] },
-  { ch: 1, title: '牛乳のある店', goal: [own('cafe', 'espresso', 'エスプレッソマシンを入れる'), item('cafe', 'latte', 'カプチーノ', 20)], night: ['c1_nagi'], flag: 'nagi' },
-  { ch: 1, title: 'コーヒーを任せる', goal: [own('cafe', 'machine', 'コーヒーマシンを入れる'), own('cafe', 'dripStaff', 'ナギを迎える'), served('cafe', 100)], night: ['c1_end'], manage: 'cafe', next: ['c2_koharu'], nextFlag: 'koharu' },
+  { ch: 1, title: '日だまりの常連さん', goal: [served('cafe', 30)], night: ['c1_sota'], flag: 'sota' },
+  { ch: 1, title: '運んでくれる人', goal: [own('cafe', 'hall', 'ソウタを迎える'), served('cafe', 25)], night: ['c1_milk'], open: 'milk', dawn: ['c1_roof'] },
+  { ch: 1, title: '牛乳のある店', goal: [own('cafe', 'espresso', 'エスプレッソマシンを入れる'), item('cafe', 'latte', 'カプチーノ', 12)], night: ['c1_nagi'], flag: 'nagi' },
+  { ch: 1, title: 'コーヒーを任せる', goal: [own('cafe', 'machine', 'コーヒーマシンを入れる'), own('cafe', 'dripStaff', 'ナギを迎える')], night: ['c1_end'], manage: 'cafe', next: ['c2_koharu'], nextFlag: 'koharu' },
   // 第2章
-  { ch: 2, title: '焼きすぎたケーキ', goal: [own('cafe', 'cake', 'ケーキを始める'), item('cafe', 'cake', 'ケーキ', 12)], night: ['c2_kiln'] },
+  { ch: 2, title: '焼きすぎたケーキ', goal: [own('cafe', 'cake', 'ケーキを始める'), item('cafe', 'cake', 'ケーキ', 8)], night: ['c2_kiln'] },
   { ch: 2, title: '古い窯に火を入れる', pay: 30000, payText: 'パン屋の鍵を受け取る', night: ['c2_open'], open: 'bakery', dawn: ['c2_roof'] },
-  { ch: 2, title: '売れ残りのパン', goal: [served('bakery', 40)], night: ['c2_left'] },
-  { ch: 2, title: '朝のトースト', goal: [own('cafe', 'toast', 'カフェでトーストを始める'), item('cafe', 'toast', 'トースト', 12)], night: ['c2_toast'] },
-  { ch: 2, title: '焼きたてを待つ列', goal: [own('bakery', 'anpan', 'あんパンを始める'), own('bakery', 'croi', 'クロワッサンを始める'), served('bakery', 130)], night: ['c2_yao'], open: 'grocer', dawn: ['c2_yaoroof'] },
-  { ch: 2, title: '4軒ぶんのトレー', goal: [own('cafe', 'sand', 'カフェでサンドイッチを始める'), item('cafe', 'sand', 'サンドイッチ', 10)], night: ['c2_sand'] },
-  { ch: 2, title: '看板の名前', goal: [own('bakery', 'mixer', 'ミキサーを入れる'), own('bakery', 'staff', 'コハルに接客を頼む'), served('bakery', 140)], night: ['c2_end'], manage: 'bakery', next: ['c3_pot'] },
+  { ch: 2, title: '売れ残りのパン', goal: [served('bakery', 30)], night: ['c2_left'] },
+  { ch: 2, title: '朝のトースト', goal: [own('cafe', 'toast', 'カフェでトーストを始める'), item('cafe', 'toast', 'トースト', 8)], night: ['c2_toast'] },
+  { ch: 2, title: '焼きたてを待つ列', goal: [own('bakery', 'anpan', 'あんパンを始める'), own('bakery', 'croi', 'クロワッサンを始める'), item('bakery', 'croi', 'クロワッサン', 10)], night: ['c2_yao'], open: 'grocer', dawn: ['c2_yaoroof'] },
+  { ch: 2, title: '4軒ぶんのトレー', goal: [own('cafe', 'sand', 'カフェでサンドイッチを始める'), item('cafe', 'sand', 'サンドイッチ', 8)], night: ['c2_sand'] },
+  { ch: 2, title: '看板の名前', goal: [own('bakery', 'mixer', 'ミキサーを入れる'), own('bakery', 'oven', '窯を増やす'), own('bakery', 'staff', 'コハルに接客を頼む')], night: ['c2_end'], manage: 'bakery', next: ['c3_pot'] },
   // 第3章
   { ch: 3, title: '日だまりの鉢植え', pay: 100000, payText: '花屋の鍵を受け取る', night: ['c3_open'], open: 'flower', dawn: ['c3_roof'] },
-  { ch: 3, title: '話を聞いて束ねる', goal: [served('flower', 55)], night: ['c3_kaicho'] },
-  { ch: 3, title: 'ぴったりの花束', goal: [own('flower', 'carn', 'カーネーションを仕入れる'), love('flower', 45, FRESH)], night: ['c3_clock'], open: 'clock', dawn: ['c3_clockroof'] },
-  { ch: 3, title: '屋根の妖精を見張る', goal: [own('flower', 'lily', 'ユリを仕入れる'), served('flower', 110)], night: ['c3_plan', 'c3_watch'] },
-  { ch: 3, title: '5軒の店先', goal: [own('flower', 'wrap', 'ラッピング台を入れる'), own('flower', 'staff', 'ミドリに接客を頼む'), love('flower', 40, FRESH)], night: ['c3_end'], manage: 'flower', next: ['c4_rain'] },
+  { ch: 3, title: '話を聞いて束ねる', goal: [served('flower', 30)], night: ['c3_kaicho'] },
+  { ch: 3, title: 'ぴったりの花束', goal: [own('flower', 'carn', 'カーネーションを仕入れる'), love('flower', 20, FRESH)], night: ['c3_clock'], open: 'clock', dawn: ['c3_clockroof'] },
+  { ch: 3, title: '屋根の妖精を見張る', goal: [own('flower', 'lily', 'ユリを仕入れる'), special(4)], night: ['c3_plan', 'c3_watch'] },
+  { ch: 3, title: '5軒の店先', goal: [own('flower', 'wrap', 'ラッピング台を入れる'), own('flower', 'staff', 'ミドリに接客を頼む')], night: ['c3_end'], manage: 'flower', next: ['c4_rain'] },
   // 第4章
   { ch: 4, title: '雨もりの通り', goal: [days(3, '雨の日も、店を開ける')], night: ['c4_bike'], open: 'bike', dawn: ['c4_bikeroof'] },
   { ch: 4, title: '閉まった洋食屋', pay: 200000, payText: '洋食屋を手伝う準備をする', night: ['c4_open'], open: 'grill', dawn: ['c4_roof'] },
-  { ch: 4, title: 'ゴロウの手の代わり', goal: [served('grill', 45)], night: ['c4_busy'] },
-  { ch: 4, title: 'ひとりで抱えこむ', goal: [own('grill', 'omu', 'オムライスを始める'), own('grill', 'napo', 'ナポリタンを始める'), served('grill', 120)], night: ['c4_busy2'], fall: true, dawn: ['c4_fall', 'c4_rest'] },
-  { ch: 4, title: '雨やどりの通り', goal: [own('grill', 'seat3', 'カウンター席を増やす'), served('grill', 70)], night: ['c4_shelter'] },
-  { ch: 4, title: '親父の代からの鍋', goal: [own('grill', 'stew', 'ビーフシチューを始める'), own('grill', 'staff', 'ゴロウに火の番を頼む'), item('grill', 'stew', 'シチュー', 40)], night: ['c4_end'], manage: 'grill', next: ['c5_summer'] },
+  { ch: 4, title: 'ゴロウの手の代わり', goal: [served('grill', 25)], night: ['c4_busy'] },
+  { ch: 4, title: 'ひとりで抱えこむ', goal: [own('grill', 'omu', 'オムライスを始める'), own('grill', 'napo', 'ナポリタンを始める'), item('grill', 'napo', 'ナポリタン', 15)], night: ['c4_busy2'], fall: true, dawn: ['c4_fall', 'c4_rest'] },
+  { ch: 4, title: '雨やどりの通り', goal: [own('grill', 'seat3', 'カウンター席を増やす'), own('grill', 'washer', '食器洗い機を入れる')], night: ['c4_shelter'] },
+  { ch: 4, title: '親父の代からの鍋', goal: [own('grill', 'stew', 'ビーフシチューを始める'), own('grill', 'staff', 'ゴロウに火の番を頼む'), item('grill', 'stew', 'シチュー', 15)], night: ['c4_end'], manage: 'grill', next: ['c5_summer'] },
   // 第5章
   { ch: 5, title: '夏の通り', goal: [days(2, '好きな店で働く')], night: ['c5_photo'], open: 'photo', dawn: ['c5_photoroof'] },
   { ch: 5, title: '黒い布の本屋', pay: 400000, payText: '本屋の「準備営業」を手伝う', night: ['c5_open'], start: 'book' },
-  { ch: 5, title: '話を聞いて選ぶ', goal: [served('book', 55)], night: ['c5_sun'] },
-  { ch: 5, title: 'ぴったりの1冊', goal: [own('book', 'shelf', '本棚を増やす'), love('book', 70)], night: ['c5_sota'] },
-  { ch: 5, title: 'ソウタのやりたいこと', goal: [own('book', 'pop', '手書きのPOPを置く'), own('book', 'staff', 'ソウタに聞き役を頼む'), served('book', 190)], night: ['c5_eve'], open: 'book', manage: 'book', frost: true, dawn: ['c5_end'], next: ['c6_start'] },
+  { ch: 5, title: '話を聞いて選ぶ', goal: [served('book', 30)], night: ['c5_sun'] },
+  { ch: 5, title: 'ぴったりの1冊', goal: [own('book', 'shelf', '本棚を増やす'), love('book', 25)], night: ['c5_sota'] },
+  { ch: 5, title: 'ソウタのやりたいこと', goal: [own('book', 'pop', '手書きのPOPを置く'), own('book', 'staff', 'ソウタに聞き役を頼む')], night: ['c5_eve'], open: 'book', manage: 'book', frost: true, dawn: ['c5_end'], next: ['c6_start'] },
   // 第6章
-  { ch: 6, title: '本のとなりで、おかわりを', goal: [item('cafe', 'refill', 'カフェでおかわり', 20)], night: ['c6_bath'], open: 'bath', dark: true, dawn: ['c6_dark', 'c6_truth'] },
+  { ch: 6, title: '本のとなりで、おかわりを', goal: [item('cafe', 'refill', 'カフェでおかわり', 10)], night: ['c6_bath'], open: 'bath', dark: true, dawn: ['c6_dark', 'c6_truth'] },
   { ch: 6, title: '屋根を残すために', pay: 600000, payText: '12軒ぶんの会費をおさめる', night: ['c6_letter'] },
   { ch: 6, title: '残った2枚のガラス', goal: [days(3, '夜にそなえて、いつもどおり店を開ける')], night: ['c6_glass'], open: 'glass', dawn: ['c6_full'] },
   ...[['cafe', 'c6_f1'], ['bakery', 'c6_f2'], ['flower', 'c6_f3'], ['grill', 'c6_f4'], ['book', 'c6_f5']].map(([id, s], i) => ({
