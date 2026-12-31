@@ -2,14 +2,14 @@
   // オーロラ氷山の画面。onback でゲームセンターの入口へ戻る
   import { onMount } from 'svelte';
   import CoinShop from '../medal/CoinShop.svelte';
-  import { ITEMS, EARN_YEN } from '../medal/shop.js';
+  import Broke from '../medal/Broke.svelte';
   import { MAX_BET, TORCHES, GEMS, GEM_PAY, BALLS, RUSH_DOUBLE, RUSH_MAX } from './iceberg/rules.js';
 
   let { onback } = $props();
 
   let canvas, wrap, api = $state.raw(null), guide;
   let error = $state('');
-  let s = $state.raw({ medals: 0, best: 0, held: [], yellow: 0, green: 0, gems: 0, stage: null, rush: null, yen: 0, next: 30 });
+  let s = $state.raw({ medals: 0, best: 0, held: [], yellow: 0, green: 0, gems: 0, stage: null, rush: null, yen: 0 });
   let bet = $state(5);
   let holding = false;
   let shop = $state(null);
@@ -55,7 +55,7 @@
     hold({ balls }) { say = balls === BALLS - 1 ? 'HOLDが満タン！ 次のUPで4球チャレンジ' : `HOLD！ 今${balls}球`; },
     rushEnd({ n, win }) { show(`${win.toLocaleString()}枚`, `オーロララッシュ ${n}連`, 3300); },
     consolation() { show('トーチ全点灯', 'HOLDが残らなかったお返し', 2200); },
-    earn({ yen }) { show(`+${yen}円`, '30分遊んだごほうび', 2000); },
+    earn({ yen }) { show(`+${yen}円`, 'きょうのおこづかい', 2000); },
     bought({ n }) { show(`+${n.toLocaleString()}枚`, '', 1600); },
   };
   function show(title, sub, ms) { banner = { title, sub }; clearTimeout(bannerT); bannerT = setTimeout(() => (banner = null), ms); }
@@ -135,18 +135,14 @@
     {#if broke}
       <div class="cover">
         <h2>メダルがなくなった</h2>
-        {#if s.yen >= ITEMS[0].yen}
-          <button class="btn" onclick={() => api.openShop()}>コインを買って復活</button><p>所持金 {s.yen.toLocaleString()}円</p>
-        {:else}
-          <p><b>あと{s.next}分で{EARN_YEN}円もらえます</b><br /><small>この画面を開いている間に時間が進みます</small></p><p>所持金 {s.yen}円</p>
-        {/if}
+        <Broke yen={s.yen} open={() => api.openShop()} />
       </div>
     {/if}
-    {#if shop}<CoinShop phase={shop} yen={s.yen} nextMin={s.next} buy={(i) => api.buy(i)} close={() => api.closeShop()} skip={() => api.skipShop()} />{/if}
+    {#if shop}<CoinShop phase={shop} yen={s.yen} buy={(i) => api.buy(i)} close={() => api.closeShop()} skip={() => api.skipShop()} />{/if}
   </div>
 
   <div class="controls">
-    <button class="btn buy" disabled={!api || !!s.stage || !!shop} onclick={() => api.openShop()} aria-label="コインを買う。所持金 {s.yen}円"><span>コインを買う</span><b>{s.yen.toLocaleString()}円</b></button>
+    <button class="btn buy" disabled={!api || !!s.stage || !!shop} onclick={() => api.openShop()}><b>コイン</b><span>を足す</span></button>
     <div class="bet" role="group" aria-label="BET">
       <button aria-label="BETを減らす" disabled={!!shop} onpointerdown={() => step(-1)} onpointerup={stepEnd} onpointerleave={stepEnd} onpointercancel={stepEnd} onkeydown={stepKey(-1)}>−</button>
       <span>BET<b>{bet}</b></span>
@@ -168,7 +164,7 @@
       <p>頂上に登ったボールは、最後に2段目へもどる。HOLDに入れば、また次に使える。</p>
       <h3>トーチとダイヤ</h3>
       <p>きいろ{TORCHES}本：次の3段目は、必ず×3以上。<br />みどり{TORCHES}本：次のダイヤボーナスが2倍。<br />ダイヤ{GEMS}個：集めた時の平均BETの{GEM_PAY}倍がもらえる。</p>
-      <p class="note">※「発射」を押し続けると、続けて打てる<br />※UPの演出中に「早送り」を押すと、すぐ次へ進む<br />※HOLDのボールは、打った時のBETを覚えている<br />※メダルとお金は、ゲームセンターのどの台でも共通。途中でやめても、HOLD、トーチ、ダイヤは残る</p>
+      <p class="note">※「発射」を押し続けると、続けて打てる<br />※UPの演出中に「早送り」を押すと、すぐ次へ進む<br />※HOLDのボールは、打った時のBETを覚えている<br />※メダルとおこづかいは、ゲームセンターのどの台でも共通。途中でやめても、HOLD、トーチ、ダイヤは残る</p>
     </div>
     <button class="btn" onclick={() => guide.close()}>閉じる</button>
   </dialog>

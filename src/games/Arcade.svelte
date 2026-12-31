@@ -43,7 +43,7 @@
     <div class="topbar">
       <a class="btn btn--icon" href="#/" aria-label="一覧へ戻る">←</a>
       <ShareButton {game} />
-      <div class="score"><span class="pill">🪙 <b>{purse.medals.toLocaleString()}</b></span><span class="pill"><b>{purse.yen.toLocaleString()}</b>円</span></div>
+      <div class="score"><span class="pill">🪙 <b>{purse.medals.toLocaleString()}</b></span><span class="pill allowance">おこづかい <b>{purse.yen.toLocaleString()}円</b></span></div>
     </div>
     <main class="hall">
       <h1><span>MEDAL</span> <span>ARCADE</span></h1>
@@ -71,7 +71,7 @@
 <style>
   .arcade { display: flex; flex-direction: column; gap: var(--s-3); height: calc(100dvh - var(--safe-t) - var(--safe-b) - var(--s-4) - var(--s-5)); }
   .score { display: flex; gap: var(--s-2); }
-  .score .pill { min-height: 44px; }
+  .score .pill { min-height: 44px; white-space: nowrap; }
   .hall {
     flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4) var(--s-3); overflow-y: auto;
     width: min(100%, 720px); margin: 0 auto; border-radius: var(--r-md); box-shadow: var(--lift);

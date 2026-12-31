@@ -1,4 +1,4 @@
-// どのゲーム機にも共通の土台: メダルの出し入れ、コイン購入、遊んだ時間のお金、音、毎フレームの進行、保存。
+// どのゲーム機にも共通の土台: メダルの出し入れ、コインの交換、1日1回のおこづかい、音、毎フレームの進行、保存。
 //
 //   createCabinet(canvas, ui, key, make)
 //     key   台の続きを保存する localStorage のキー
@@ -9,8 +9,7 @@
 //             save()         保存する値
 //             busy()         true の間は、コイン購入を開かない
 import { createAudio } from '../medal/audio.js';
-import { medals, best, addMedals, spendMedals, money, playFor, buyMedals } from './wallet.js';
-import { EARN_YEN } from '../medal/shop.js';
+import { medals, best, addMedals, spendMedals, money, daily, buyMedals } from './wallet.js';
 
 export function createCabinet(canvas, ui, key, make) {
   let audio = null, raf = 0, dead = false, last = performance.now(), time = 0, secs = 0, slow = 0, frames = 0;
@@ -68,7 +67,7 @@ export function createCabinet(canvas, ui, key, make) {
     const real = Math.max(0, (now - last) / 1000), dt = Math.min(0.05, real);
     last = now;
     secs += Math.min(1, real);
-    if (secs >= 1) { const got = playFor(secs); secs = 0; if (got) { audio?.bonus(false); cab.event('earn', { yen: EARN_YEN }); } cab.emit(); }
+    if (secs >= 1) { secs = 0; const got = daily(); if (got) { audio?.bonus(false); cab.event('earn', { yen: got }); } cab.emit(); }
     if (shop?.active) { M.paused?.(); shop.frame(dt); return; }
     step(dt);
     M.stage.render();

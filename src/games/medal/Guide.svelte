@@ -2,7 +2,7 @@
   // 📖 で開く遊び方の説明。数字と当たりの一覧は、できるだけルールの値から作る
   import { JEWELS, PUSH_COINS, PUSH_CHAIN, TOWER, GUARD_SEC, DICE_REFUND, WIDE_SEC, lotteryFor } from './jewels.js';
   import { CHAPTERS, LAST, FACES, DICE_MAX } from './story.js';
-  import { EARN_YEN, EARN_SEC } from './shop.js';
+  import { DAILY_YEN } from './shop.js';
   import { PRIZES } from './prize/prizes.js';
 
   let { machine } = $props();
@@ -67,10 +67,10 @@
     <h3>こんな時は</h3>
     <dl class="help">
       <dt>ジュエルがなくなった</dt><dd>チャッカーをねらおう。すごろくのマスで、ジュエルと BP が手に入る。</dd>
-      <dt>メダルが足りない</dt><dd>「コインを買う」で増やせる。お金はゲームの中だけのもので、{EARN_SEC / 60}分遊ぶごとに{EARN_YEN}円もらえる。</dd>
+      <dt>メダルが足りない</dt><dd>「コインを足す」で、おこづかいをコインに交換できる。おこづかいはゲームの中だけのもので、本物のお金はかからない。1日1回、遊びに来ると{DAILY_YEN}円もらえる。</dd>
       <dt>メダルがたまった</dt><dd>「台をかえる」から「←」でゲームセンターに戻り、「景品交換所」へ。メダル{PRIZES[0].price.toLocaleString()}枚から景品と交換でき、もらった景品は「家の棚」に飾れる。</dd>
     </dl>
-    <p class="note">※メダルとお金は、ゲームセンターのどの台でも共通。盤面、JP、タワー枚数、カギ、すごろくは台ごとに自動で保存<br />※投入した枚数と獲得した枚数に合わせて、ルーレットやさいころなどの当たりやすさは変わる</p>
+    <p class="note">※メダルとおこづかいは、ゲームセンターのどの台でも共通。盤面、JP、タワー枚数、カギ、すごろくは台ごとに自動で保存<br />※投入した枚数と獲得した枚数に合わせて、ルーレットやさいころなどの当たりやすさは変わる</p>
   {:else if tab === 1}
     <h3>スモールジュエル</h3>
     {@render jewels(small)}

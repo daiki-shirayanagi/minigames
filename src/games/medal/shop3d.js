@@ -16,7 +16,7 @@ const clamp = (v) => Math.max(0, Math.min(1, v));
 const smooth = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
 const damp = (dt, k) => 1 - Math.exp(-dt * k);
 
-// お札と500円玉の絵。実物に似せない、ゲームの中だけのお金
+// お札と硬貨の絵。実物に似せない、ゲームの中だけのお金
 function billTex(yen) {
   const [a, b, ink] = yen === 5000 ? ['#e6d3f5', '#b48ad8', '#4b1f7a'] : ['#d3efe9', '#7fc5bd', '#0b5560'];
   return canvasTex(512, (g, w, h) => {
@@ -30,12 +30,12 @@ function billTex(yen) {
     g.font = '700 22px Georgia, serif'; g.fillText('MEDAL PUSHER', 42, 48);
   }, { h: 240 });
 }
-const coin500Tex = () => canvasTex(256, (g, s) => {
+const coinTex = (yen, light, dark, ink) => canvasTex(256, (g, s) => {
   const c = s / 2, grd = g.createRadialGradient(c * 0.8, c * 0.7, 10, c, c, c);
-  grd.addColorStop(0, '#fffdf0'); grd.addColorStop(1, '#c9b06a');
+  grd.addColorStop(0, light); grd.addColorStop(1, dark);
   g.fillStyle = grd; g.fillRect(0, 0, s, s);
-  g.strokeStyle = '#8a7434'; g.lineWidth = 7; g.beginPath(); g.arc(c, c, s * 0.43, 0, 7); g.stroke();
-  g.fillStyle = '#6d5a22'; g.font = '900 100px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('500', c, c + 6);
+  g.strokeStyle = ink; g.lineWidth = 7; g.beginPath(); g.arc(c, c, s * 0.43, 0, 7); g.stroke();
+  g.fillStyle = ink; g.font = '900 100px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(yen, c, c + 6);
 });
 
 // ctx: { RAPIER, renderer, M, coinGeo, environment, main: { scene, camera, pose(), render() }, audio(), burst(), onPhase(phase), onArrive() }
@@ -135,13 +135,14 @@ export function createShop(ctx) {
     return m;
   };
   const money = { 1000: makeBill(1000), 5000: makeBill(5000) };
-  {
-    const geo = new THREE.CylinderGeometry(0.52, 0.52, 0.1, 40); geo.rotateZ(Math.PI / 2);
-    const face = moneyMat({ map: coin500Tex(), metalness: 0.6, roughness: 0.35 });
-    money[500] = new THREE.Mesh(geo, [moneyMat({ color: '#d9c27a', metalness: 0.8, roughness: 0.3 }), face, face]);
-    money[500].castShadow = true; money[500].visible = false; scene.add(money[500]);
+  for (const [yen, r, light, dark, ink] of [[100, 0.44, '#ffffff', '#aab2bf', '#4c5566'], [500, 0.52, '#fffdf0', '#c9b06a', '#6d5a22']]) {
+    const geo = new THREE.CylinderGeometry(r, r, 0.1, 40); geo.rotateZ(Math.PI / 2);
+    const face = moneyMat({ map: coinTex(yen, light, dark, ink), metalness: 0.6, roughness: 0.35 });
+    const m = money[yen] = new THREE.Mesh(geo, [moneyMat({ color: dark, metalness: 0.8, roughness: 0.3 }), face, face]);
+    m.castShadow = true; m.visible = false; scene.add(m);
   }
-  const payment = (yen) => (yen === 500 || yen === 5000 ? [yen] : Array(yen / 1000).fill(1000));
+  const isCoin = (yen) => yen < 1000;
+  const payment = (yen) => (isCoin(yen) || yen === 5000 ? [yen] : Array(yen / 1000).fill(1000));
 
   // ---------- カップ ----------
   const plastic = new THREE.MeshStandardMaterial({ color: '#2fd0ff', emissive: '#0b6a86', transparent: true, opacity: 0.3, roughness: 0.08, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
@@ -222,7 +223,7 @@ export function createShop(ctx) {
 
   function updatePay(dt) {
     if (!queue.list.length) { if (t > 0.45) startCup(); return; }
-    const yen = queue.list[0], m = money[yen], coin = yen === 500;
+    const yen = queue.list[0], m = money[yen], coin = isCoin(yen);
     // 手元から入口へ運び、すっと吸い込ませる。2枚目からは早く
     const fast = queue.done ? 0.62 : 1, carry = 0.75 * fast, wait = carry + 0.18 * fast, end = wait + 0.6 * fast;
     if (!m.visible) { m.visible = true; beat = 0; }
@@ -234,7 +235,7 @@ export function createShop(ctx) {
     lights[coin ? 'coin' : 'bill'].emissiveIntensity = 1.6 + Math.sin(t * 16) * 1.2;
     if (t >= end) {
       m.visible = false; queue.list.shift(); queue.done += yen; t = 0;
-      show(`¥${queue.done.toLocaleString()}`); ctx.audio()?.lotteryHit(); navigator.vibrate?.(15);
+      show(`${queue.done.toLocaleString()}円`); ctx.audio()?.lotteryHit(); navigator.vibrate?.(15);
       lights.coin.emissiveIntensity = lights.bill.emissiveIntensity = 0.6;
     }
   }
@@ -329,8 +330,8 @@ export function createShop(ctx) {
     play(i) {
       item = i;
       const list = payment(ITEMS[i].yen);
-      queue = { list, done: 0, coin: list[0] === 500 };
-      show('¥0');
+      queue = { list, done: 0, coin: isCoin(list[0]) };
+      show('0円');
       go('pay');
     },
     // 片づけて台の画面に戻す。途中で呼ばれてもよい

@@ -13,7 +13,7 @@
   import { setLastMachine } from './medal/save.js';
   import CoinShop from './medal/CoinShop.svelte';
   import Guide from './medal/Guide.svelte';
-  import { ITEMS, EARN_YEN } from './medal/shop.js';
+  import Broke from './medal/Broke.svelte';
 
   // onback: ゲームセンターの入口へ戻る
   let { game, onback } = $props();
@@ -45,7 +45,7 @@
   const read = (d) => { release(); api?.setReading(true); d.showModal(); };
   const readEnd = () => { mapOpen = false; api?.setReading(false); };
   let bannerTimer, bumpTimer;
-  let yen = $state(0), nextMin = $state(30); // 持っているお金と、次にもらえるまでの分
+  let yen = $state(0);                 // おこづかいの残り
   let shop = $state(null);             // コイン購入の進み具合（menu / pay / cup / pour / lift / fade / walk）
 
   const ui = {
@@ -55,7 +55,7 @@
     jackpot(j) { jackpot = j; if (j) banner = null; },
     trip(t) { trip = t; if (t) banner = null; },
     lottery(l) { lottery = l; if (l) banner = null; },
-    purse(p) { yen = p.yen; nextMin = p.next; },
+    purse(p) { yen = p.yen; },
     shop(phase) { shop = phase; if (phase) banner = null; },
     bump() { bumping = true; clearTimeout(bumpTimer); bumpTimer = setTimeout(() => (bumping = false), 120); },
     banner(title, kind, sub = '') {
@@ -203,21 +203,15 @@
       <div class="cover">
         <h2>メダルがなくなった</h2>
         <p>今回の払い出し {won} 枚 ／ 最高 {best} 枚</p>
-        {#if yen >= ITEMS[0].yen}
-          <button class="btn" onclick={() => api?.openShop()}>コインを買って復活</button>
-          <p>所持金 {yen.toLocaleString()}円</p>
-        {:else}
-          <p><b>あと{nextMin}分で{EARN_YEN}円もらえます</b><br /><small>この画面を開いている間に時間が進みます</small></p>
-          <p>所持金 {yen}円</p>
-        {/if}
+        <Broke {yen} open={() => api?.openShop()} />
       </div>
     {/if}
-    {#if shop}<CoinShop phase={shop} {yen} {nextMin} buy={(i) => api?.buy(i)} close={() => api?.closeShop()} skip={() => api?.skipShop()} />{/if}
+    {#if shop}<CoinShop phase={shop} {yen} buy={(i) => api?.buy(i)} close={() => api?.closeShop()} skip={() => api?.skipShop()} />{/if}
   </div>
 
   <div class="controls">
-    <button class="btn buy" disabled={loading || !!error || !!trip || !!shop} onclick={() => { release(); api?.openShop(); }} aria-label="コインを買う。所持金 {yen}円">
-      <span>コインを買う</span><b>{yen.toLocaleString()}円</b>
+    <button class="btn buy" disabled={loading || !!error || !!trip || !!shop} onclick={() => { release(); api?.openShop(); }}>
+      <b>コイン</b><span>を足す</span>
     </button>
     <button
       class="btn drop" class:holding

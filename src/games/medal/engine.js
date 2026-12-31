@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { loadPhysics } from './rapier.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { ITEMS, newPurse, earn, nextMinutes } from './shop.js';
+import { ITEMS, newPurse, claimDaily } from './shop.js';
 import { createShop } from './shop3d.js';
 import { createJackpot } from './jackpot.js';
 import { mergeStatic } from './merge.js';
@@ -464,7 +464,7 @@ export async function createGame(canvas, ui, machineId) {
   let hold = false, holdT = 0, simTime = 0;
   const progress = newProgress(saved, machine);
   const luck = () => luckOf(progress.meter); // 当たりやすさの補正（-1〜1）
-  // お金と、買ったコイン。どちらも全台共通。carry は支払い済みでまだ手持ちに足していない枚数（途中で閉じても失わない）
+  // おこづかいと、交換したコイン。どちらも全台共通。carry は支払い済みでまだ手持ちに足していない枚数（途中で閉じても失わない）
   const purse = newPurse(readPurse());
   let shop = null, carry = 0, carryRate = 0, arrived = false;
   function readPurse() { try { return JSON.parse(store.get(PURSE_KEY)); } catch { return null; } }
@@ -488,10 +488,9 @@ export async function createGame(canvas, ui, machineId) {
     guard: Math.ceil(progress.guard), // 横穴が塞がっている残りの秒数
     dice, wide: Math.ceil(wide),
   });
-  let purseKey = '';
+  let purseYen = -1, dayT = 1; // 始まってすぐは画面が重く、知らせを見逃すので少し待つ
   function emitPurse() {
-    const next = nextMinutes(purse), k = `${purse.yen}|${next}`;
-    if (k !== purseKey) { purseKey = k; ui.purse({ yen: purse.yen, next }); }
+    if (purse.yen !== purseYen) { purseYen = purse.yen; ui.purse({ yen: purse.yen }); }
   }
   const pan = (x) => Math.max(-1, Math.min(1, x / 7));
 
@@ -973,9 +972,13 @@ export async function createGame(canvas, ui, machineId) {
     raf = requestAnimationFrame(frame);
     // 初回は now が準備中の時刻になり、差が負になることがある
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
-    // お金は、画面を開いている実際の時間でたまる（隠れている間は数えない）
-    const got = earn(purse, Math.max(0, Math.min(1, (now - last) / 1000)));
-    if (got) { audio?.bonus(false); ui.banner(`+${got}円`, 'small', '30分遊んだごほうび'); save(); }
+    // 今日のおこづかい。開いたまま日付が変わった時ももらえるよう、時々確かめる
+    dayT -= dt;
+    if (dayT <= 0) {
+      dayT = 5;
+      const got = claimDaily(purse);
+      if (got) { audio?.bonus(false); ui.banner(`+${got}円`, 'small', 'きょうのおこづかい'); save(); }
+    }
     emitPurse();
     last = now;
     if (shop?.active) { shop.frame(dt); return; } // 購入中は台の時間を止める
