@@ -13,10 +13,10 @@
   let area = $state('発着点');
   let view = $state(0); // 0 運転席 / 1 少し高い所 / 2 真上
   let gear = $state('P');          // P / R / N / D（バイクは N / D）
-  let pbrake = $state(true);       // サイドブレーキ
+  let pbrake = $state(true);       // パーキングブレーキ
   let winker = $state('');         // '' / 'L' / 'R' / 'H'(ハザード)
   let blink = $state(false);
-  let toast = $state('ブレーキを踏みながら D に入れ、サイドブレーキを OFF にして発進');
+  let toast = $state('ブレーキを踏みながら D に入れ、パーキングブレーキを OFF にして発進');
   let toastTimer;
   const say = (msg, ms = 2200) => { toast = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => (toast = ''), ms); };
   setTimeout(() => { if (toast.startsWith('ブレーキを踏みながら')) toast = ''; }, 7000);
@@ -531,7 +531,7 @@
       parent.add(steerG);
       return { steerG, pivot, front: !!o.front };
     }
-    // メーター（速度・ギア・ウィンカー・サイドブレーキ）: 全車で共有するテクスチャ
+    // メーター（速度・ギア・ウィンカー・パーキングブレーキ）: 全車で共有するテクスチャ
     const meterCanvas = document.createElement('canvas'); meterCanvas.width = 256; meterCanvas.height = 112;
     const meterTex = new THREE.CanvasTexture(meterCanvas); meterTex.colorSpace = THREE.SRGBColorSpace;
     const meterMat = new THREE.MeshBasicMaterial({ map: meterTex });
@@ -553,10 +553,10 @@
       gears.forEach((n, i) => { g.fillStyle = n === st.gear ? '#ffd23f' : '#4a5160'; g.fillText(n, 160 + i * 22, 70); });
       // ウィンカー
       g.fillStyle = '#2bff6a';
-      const arrow = (x, dir) => { g.beginPath(); g.moveTo(x, 22); g.lineTo(x + 14 * dir, 12); g.lineTo(x + 14 * dir, 32); g.closePath(); g.fill(); };
+      const arrow = (x, dir) => { g.beginPath(); g.moveTo(x, 22); g.lineTo(x - 14 * dir, 12); g.lineTo(x - 14 * dir, 32); g.closePath(); g.fill(); };
       if (st.blink && (st.winker === 'L' || st.winker === 'H')) arrow(150, -1);
       if (st.blink && (st.winker === 'R' || st.winker === 'H')) arrow(226, 1);
-      // サイドブレーキ
+      // パーキングブレーキ
       if (st.pbrake) { g.strokeStyle = '#ff3b3b'; g.lineWidth = 2.5; g.beginPath(); g.arc(193, 96, 11, 0, 7); g.stroke(); g.fillStyle = '#ff3b3b'; g.font = 'bold 13px sans-serif'; g.fillText('P', 193, 101); }
       meterTex.needsUpdate = true;
     }
@@ -918,7 +918,7 @@
     }
     function respawn() { Object.assign(car, START); car.steer = 0; turned = 0; spawnVehicle(car.id, START); gear = car.id === 'bike' ? 'N' : 'P'; pbrake = car.id !== 'bike'; winker = ''; }
 
-    // ---------- ギア・サイドブレーキ・ウィンカー ----------
+    // ---------- ギア・パーキングブレーキ・ウィンカー ----------
     const brakeHeld = () => keys.has('ArrowDown') || keys.has('Space') || pedals.brake > 0;
     function shift(g) {
       if (g === gear) return;
@@ -1033,11 +1033,11 @@
       }
       if (gear === 'P') { force = 0; hold = HOLD; }
       if (pbrake) {
-        // サイドブレーキ: 後輪を止める。引いたまま走ると強い抵抗
+        // パーキングブレーキ: 後輪を止める。引いたまま走ると強い抵抗
         if (Math.abs(v) > 0.4) { force -= Math.sign(v) * P.mass * 4; allWheels = true; }
         else { force *= 0.1; hold = Math.max(hold, HOLD); }
       }
-      if (pbrake && accel && dir && !toast) say('サイドブレーキが ON のままです');
+      if (pbrake && accel && dir && !toast) say('パーキングブレーキが ON のままです');
       if (gear === 'N' && accel && !toast) say('ギアがニュートラルです');
       if (gear === 'P' && accel && !toast) say('ギアがパーキングです');
       if (onGrass) force -= Math.sign(v) * P.mass * 2.5 * Math.min(1, Math.abs(v));
@@ -1216,6 +1216,22 @@
     },
     () => (gripped = false),
   );
+  // ウィンカーレバー: 国産車と同じく、上で左・下で右。1回のスワイプで1段だけ動く（出ているときに逆へ動かすと消える）
+  const NOTCH = 18;
+  let lever = null;
+  const leverPos = $derived(winker === 'L' ? -1 : winker === 'R' ? 1 : 0);
+  const stalk = drag(
+    (e) => (lever = { y: e.clientY, done: false }),
+    (e) => {
+      const dy = e.clientY - lever.y;
+      if (lever.done || Math.abs(dy) < NOTCH) return;
+      lever.done = true;
+      const dir = Math.sign(dy);
+      if (dir === leverPos) return;
+      root.__winker(leverPos ? winker : dir < 0 ? 'L' : 'R'); // 同じ向きをもう一度渡すと消える
+    },
+    () => { if (!lever.done) say('レバーを上にスワイプで左、下にスワイプで右ウィンカー'); },
+  );
   // ボタンは pointerdown で即反応させる（片手でブレーキを押したまま別の指で押しても click は来ないため）
   const tap = (fn) => ({
     onpointerdown: (e) => { e.preventDefault(); fn(); },
@@ -1257,12 +1273,30 @@
   </div>
 
   <div class="controls">
-    <div class="side left">
-      <div class="signals">
-        <button class="sig" class:on={winker === 'L'} {...tap(() => root.__winker('L'))} aria-label="左ウィンカー">◀</button>
-        <button class="sig haz" class:on={winker === 'H'} {...tap(() => root.__winker('H'))} aria-label="ハザード">△</button>
-        <button class="sig" class:on={winker === 'R'} {...tap(() => root.__winker('R'))} aria-label="右ウィンカー">▶</button>
+    <div class="left">
+      <div class="gears">
+        {#each vehicleId === 'bike' ? ['N', 'D'] : ['P', 'R', 'N', 'D'] as g}
+          <button class="gbtn" class:on={gear === g} {...tap(() => root.__shift(g))}>{g}</button>
+        {/each}
       </div>
+      <div class="switches">
+        {#if vehicleId !== 'bike'}
+          <button class="pbk" class:on={pbrake} {...tap(() => root.__pbrake())} role="switch" aria-checked={pbrake} aria-label="パーキングブレーキ"><span>パーキング<br />ブレーキ</span><b>{pbrake ? 'ON' : 'OFF'}</b></button>
+        {/if}
+        <button class="haz" class:on={winker === 'H'} {...tap(() => root.__winker('H'))} aria-label="ハザード" aria-pressed={winker === 'H'}>△</button>
+      </div>
+      <div class="pads">
+        <button class="pad brake" class:on={pedals.brake} style="--p:{pedals.brake}" {...B} aria-label="ブレーキ"><span>ブレーキ</span></button>
+        <button class="pad gas" class:on={pedals.gas} style="--p:{pedals.gas}" {...Gp} aria-label="アクセル"><span>アクセル</span></button>
+      </div>
+    </div>
+    <div class="right">
+      <div class="stalk" {...stalk} role="slider" tabindex="0" aria-label="ウィンカーレバー（上で左、下で右）" aria-orientation="vertical"
+        aria-valuemin="-1" aria-valuemax="1" aria-valuenow={leverPos} aria-valuetext={['左', '消灯', '右'][leverPos + 1]}>
+        <i class:on={winker === 'L'} class:lit={blink && winker === 'L'}>◀</i>
+        <i class:on={winker === 'R'} class:lit={blink && winker === 'R'}>▶</i>
+      </div>
+      <div class="arm" style="transform:rotate({leverPos * 15}deg)" aria-hidden="true"></div>
       <div class="wheel" class:on={gripped} {...steering} role="slider" tabindex="0" aria-label="ハンドル（回して操作）"
         aria-valuemin={-LOCK[vehicleId]} aria-valuemax={LOCK[vehicleId]} aria-valuenow={Math.round(wheelDeg)}>
         <svg viewBox="-50 -50 100 100" style="transform:rotate({wheelDeg}deg)" aria-hidden="true">
@@ -1279,24 +1313,8 @@
         </svg>
       </div>
     </div>
-    <div class="side right">
-      <div class="shifter">
-        {#if vehicleId !== 'bike'}
-          <button class="pbk" class:on={pbrake} {...tap(() => root.__pbrake())} role="switch" aria-checked={pbrake} aria-label="サイドブレーキ">サイドブレーキ<b>{pbrake ? 'ON' : 'OFF'}</b></button>
-        {/if}
-        <div class="gears">
-          {#each vehicleId === 'bike' ? ['N', 'D'] : ['P', 'R', 'N', 'D'] as g}
-            <button class="gbtn" class:on={gear === g} {...tap(() => root.__shift(g))}>{g}</button>
-          {/each}
-        </div>
-      </div>
-      <div class="pads">
-        <button class="pad tall brake" class:on={pedals.brake} style="--p:{pedals.brake}" {...B} aria-label="ブレーキ"><span>ブレーキ</span></button>
-        <button class="pad tall gas" class:on={pedals.gas} style="--p:{pedals.gas}" {...Gp} aria-label="アクセル"><span>アクセル</span></button>
-      </div>
-    </div>
   </div>
-  <p class="hint">ハンドルは回す、ペダルは上下のスワイプで加減 ・ 画面をスワイプで視点移動 ・ キー: ←→ ハンドル / ↑ アクセル / ↓ ブレーキ / P R N D ギア / G サイド / Q E ウィンカー / H ハザード / V 視点 / 1-3 車種 / T 発着点</p>
+  <p class="hint">ハンドルは回す、ペダルは上下のスワイプで加減 ・ 画面をスワイプで視点移動 ・ キー: ←→ ハンドル / ↑ アクセル / ↓ ブレーキ / P R N D ギア / G パーキングブレーキ / Q E ウィンカー / H ハザード / V 視点 / 1-3 車種 / T 発着点</p>
 </div>
 
 <style>
@@ -1342,27 +1360,42 @@
     font-size: 13px; font-weight: 700; text-align: center; max-width: 100%;
   }
 
-  /* ---- 下部: 左=ウィンカーとハンドル / 右=ギア・サイドブレーキとペダル ---- */
+  /* ---- 下部: 左=シフト・スイッチ・ペダル / 右=ハンドルとウィンカーレバー ---- */
   .controls {
+    --wheel: 156px; --stalk: 50px;
     position: absolute; left: calc(var(--safe-l) + 12px); right: calc(var(--safe-r) + 12px); bottom: calc(var(--safe-b) + 22px);
     display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none;
   }
-  .side { display: flex; gap: 10px; align-items: flex-end; pointer-events: none; }
-  .side > * { pointer-events: auto; }
-  .side.left { flex-direction: column; align-items: flex-start; }
-  .pads { display: flex; gap: 10px; align-items: flex-end; }
+  .left { display: grid; grid-template: 'gear sw' auto 'gear pads' auto / auto auto; gap: 8px; align-items: end; justify-content: start; }
+  .left button, .stalk, .wheel { pointer-events: auto; }
+  .switches { grid-area: sw; display: flex; gap: 8px; }
+  .pads { grid-area: pads; display: flex; gap: 10px; }
   .pad {
-    width: 80px; border: 0; border-radius: var(--r-md); font: 900 26px/1 var(--font); color: #fff;
-    background: rgba(15, 13, 43, .6); box-shadow: 0 0 0 3px rgba(255, 255, 255, .35) inset; cursor: pointer;
+    position: relative; overflow: hidden; width: 80px; height: 140px; padding: 0; white-space: nowrap; border: 0; border-radius: var(--r-md);
+    font: 900 15px/1 var(--font); color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .35) inset; cursor: pointer;
   }
-  .pad.tall { position: relative; overflow: hidden; height: 140px; font-size: 15px; }
   /* 踏みこみ量を下からの高さで見せる */
-  .pad.tall::before {
+  .pad::before {
     content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, .45);
     transform: scaleY(var(--p)); transform-origin: bottom;
   }
-  .pad.tall span { position: relative; }
-  .wheel { width: 156px; height: 156px; border-radius: 50%; background: rgba(15, 13, 43, .4); cursor: grab; touch-action: none; }
+  .pad span { position: relative; }
+  .right { position: relative; flex: none; width: calc(var(--wheel) + var(--stalk)); height: var(--wheel); }
+  /* ウィンカーレバー: ハンドルの裏から右へ伸びる。触れる範囲はハンドルの右側全体 */
+  .stalk {
+    position: absolute; right: 0; top: 0; bottom: 0; width: calc(var(--stalk) + 26px); padding: 10px 13px; border-radius: var(--r-md);
+    display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end;
+    background: linear-gradient(90deg, transparent, rgba(15, 13, 43, .5) 45%); cursor: ns-resize; touch-action: none;
+  }
+  .stalk i { font: 900 18px/1 var(--font); color: #a9b0c0; }
+  .stalk i.on { color: #2f8a4d; }
+  .stalk i.lit { color: #2bff6a; }
+  .arm {
+    position: absolute; left: calc(var(--wheel) / 2); top: calc(50% - 7px); width: calc(var(--wheel) / 2 + var(--stalk) - 6px); height: 14px;
+    border-radius: 4px 7px 7px 4px; transform-origin: 0 50%; transition: transform .12s ease-out; pointer-events: none;
+    background: linear-gradient(90deg, #3a3e4a 78%, #14161c 78%); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .55);
+  }
+  .wheel { position: absolute; left: 0; top: 0; width: var(--wheel); height: var(--wheel); border-radius: 50%; background: rgba(15, 13, 43, .4); cursor: grab; touch-action: none; }
   .wheel.on { cursor: grabbing; background: rgba(15, 13, 43, .55); }
   .wheel svg { display: block; width: 100%; height: 100%; pointer-events: none; }
   .wheel path, .wheel circle { fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -1373,25 +1406,23 @@
   .gas { background: rgba(40, 170, 100, .78); }
   .brake { background: rgba(220, 70, 90, .78); }
   .pad.on { box-shadow: 0 0 0 3px #fff inset; }
-  .signals { display: flex; gap: 8px; }
-  .sig {
-    width: 50px; height: 40px; border: 0; border-radius: var(--r-sm); cursor: pointer; font: 900 16px/1 var(--font);
-    background: rgba(15, 13, 43, .6); color: #c9a85a; box-shadow: 0 0 0 2px rgba(255, 200, 80, .35) inset;
+  .haz {
+    width: 48px; height: 44px; border: 0; border-radius: var(--r-sm); cursor: pointer; font: 900 18px/1 var(--font);
+    background: rgba(15, 13, 43, .7); color: #ff7a7a; box-shadow: 0 0 0 2px rgba(255, 122, 122, .4) inset;
   }
-  .sig.haz { color: #ff7a7a; width: 42px; }
-  .sig.on { background: #ffb020; color: #1a1200; }
-  .shifter { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
-  .gears { display: flex; flex-direction: column; background: rgba(15, 13, 43, .7); border-radius: var(--r-sm); padding: 4px; gap: 3px; }
+  .haz.on { background: #ffb020; color: #1a1200; }
+  .gears { grid-area: gear; display: flex; flex-direction: column; background: rgba(15, 13, 43, .7); border-radius: var(--r-sm); padding: 4px; gap: 3px; }
   .gbtn {
-    width: 52px; height: 34px; border: 0; border-radius: 8px; cursor: pointer; background: transparent; color: #8b93a5;
+    width: 52px; height: 44px; border: 0; border-radius: 8px; cursor: pointer; background: transparent; color: #8b93a5;
     font: 900 18px/1 var(--font);
   }
   .gbtn.on { background: #ffd23f; color: #0f0d2b; }
   .pbk {
-    width: 60px; border: 0; border-radius: var(--r-sm); cursor: pointer; padding: 6px 4px;
-    background: rgba(15, 13, 43, .7); color: #cfd6e4; font: 700 10px/1.2 var(--font);
+    height: 44px; border: 0; border-radius: var(--r-sm); cursor: pointer; padding: 0 10px; white-space: nowrap;
+    display: flex; gap: 8px; align-items: center; justify-content: center;
+    background: rgba(15, 13, 43, .7); color: #cfd6e4; font: 700 10px/1.25 var(--font);
   }
-  .pbk b { display: block; margin-top: 3px; font-size: 12px; color: #8b93a5; }
+  .pbk b { font-size: 12px; min-width: 25px; color: #8b93a5; }
   .pbk.on { background: #d8344a; color: #fff; }
   .pbk.on b { color: #fff; }
   .hint {
@@ -1401,21 +1432,20 @@
   /* タッチ端末ではキーボードの説明を出さない */
   @media (pointer: coarse) { .hint { display: none; } }
 
-  /* 縦持ち: 右側はギアを横並びにしてペダルの上へ */
+  /* 縦持ち: 幅が足りないので、ペダルをシフトの下に置く */
   @media (max-aspect-ratio: 1/1) {
-    .side.right { flex-direction: column; align-items: flex-end; }
-    .shifter { flex-direction: column; align-items: flex-end; gap: 6px; }
-    .gears { flex-direction: row; }
-    .gbtn { width: 38px; height: 38px; }
-    .pbk { width: auto; white-space: nowrap; padding: 8px 10px; display: flex; gap: 6px; align-items: center; }
-    .pbk b { margin-top: 0; }
-    .pad { width: 74px; }
-    .pad.tall { height: 140px; }
-    .controls { bottom: calc(var(--safe-b) + 16px); }
+    .controls { --stalk: 46px; bottom: calc(var(--safe-b) + 16px); }
+    .left { grid-template: 'gear sw' auto 'pads pads' auto / auto 1fr; }
+    .switches { flex-direction: column-reverse; align-items: flex-start; width: 0; } /* 幅はペダルに合わせ、はみ出す分はハンドルの上の空きへ */
+    .pads { gap: 8px; }
+    .pad { width: 72px; }
   }
-  @media (max-width: 380px) {
-    .sig { width: 44px; } .sig.haz { width: 38px; }
-    .wheel { width: 138px; height: 138px; }
-    .pad { width: 68px; } .pad.tall { font-size: 13px; } .gbtn { width: 34px; }
+  @media (max-aspect-ratio: 1/1) and (max-width: 385px) {
+    .controls { --wheel: 134px; --stalk: 42px; }
+    .pad { width: 68px; font-size: 13px; }
+  }
+  @media (max-aspect-ratio: 1/1) and (max-width: 345px) {
+    .controls { --wheel: 118px; --stalk: 38px; }
+    .pad { width: 62px; font-size: 12px; }
   }
 </style>
