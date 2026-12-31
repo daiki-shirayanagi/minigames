@@ -144,7 +144,7 @@ const D = {
     { id: 'plate5', icon: '🍽️', cat: '道具', name: '台とお皿を増やす', cost: 42000, after: [], desc: '台に5枚まで置ける。お皿も2枚増える' },
     { id: 'washer', icon: '🫧', cat: '自動化', name: '食器洗い機', cost: 58000, after: [], desc: '流しに下げたお皿を、自動で洗ってくれる' },
     { id: 'garnish', icon: '🥦', cat: '自動化', name: '野菜の盛りつけ', cost: 73000, after: [], desc: 'お皿のハンバーグに、切った野菜を自動でそえてくれる' },
-    { id: 'seat4', icon: '🪑', cat: 'お店', name: 'テーブル席', cost: 150000, after: ['seat3'], desc: '4人まで座れる' },
+    { id: 'seat4', icon: '🪑', cat: 'お店', name: 'テーブル席', cost: 90000, after: ['seat3'], desc: '4人まで座れる' },
     { id: 'waiter', icon: '🤵', cat: '自動化', name: 'ホールスタッフ', cost: 95000, after: [], desc: 'できた料理をお客さんへ運び、食べ終わったお皿を流しへ下げてくれる' },
     { id: 'waiter2', icon: '🍽️', cat: '自動化', name: 'ホールスタッフ Lv2', cost: 88000, after: ['waiter'], desc: 'きれいなお皿を、空いた台へ自動で並べてくれる' },
     { id: 'staff', icon: '', look: 'goro', cat: 'スタッフ', name: 'ゴロウの火の番', cost: 106000, after: ['thick'], desc: '返す・炒める・まぜると、火を弱める・止めるのを、ゴロウがやってくれる' },
