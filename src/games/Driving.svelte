@@ -16,7 +16,7 @@
   let pbrake = $state(true);       // サイドブレーキ
   let winker = $state('');         // '' / 'L' / 'R' / 'H'(ハザード)
   let blink = $state(false);
-  let toast = $state('ブレーキを踏みながら D に入れ、サイドブレーキを下ろして発進');
+  let toast = $state('ブレーキを踏みながら D に入れ、サイドブレーキを OFF にして発進');
   let toastTimer;
   const say = (msg, ms = 2200) => { toast = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => (toast = ''), ms); };
   setTimeout(() => { if (toast.startsWith('ブレーキを踏みながら')) toast = ''; }, 7000);
@@ -24,7 +24,7 @@
   // ペダルの踏みこみ量 0〜1 と、ハンドルの切れ具合 -1（右いっぱい）〜1（左いっぱい）
   let pedals = $state({ gas: 0, brake: 0 });
   let turned = 0, gripped = $state(false), wheelDeg = $state(0);
-  const LOCK = { car: 150, truck: 180, bike: 70 }; // いっぱいまで切ったときの角度（度）
+  const LOCK = { car: 900, truck: 900, bike: 70 }; // いっぱいまで切ったときの角度（度）。車は左右2回転半ずつ
   const VIEWS = ['運転席', '後方（高め）', '真上'];
   const VEHICLES = [
     { id: 'car', name: '乗用車', icon: '🚗' },
@@ -986,7 +986,7 @@
         if (Math.abs(v) > 0.4) { force -= Math.sign(v) * P.mass * 4; allWheels = true; }
         else { force *= 0.1; hold = Math.max(hold, HOLD); }
       }
-      if (pbrake && accel && dir && !toast) say('サイドブレーキが引かれたままです');
+      if (pbrake && accel && dir && !toast) say('サイドブレーキが ON のままです');
       if (gear === 'N' && accel && !toast) say('ギアがニュートラルです');
       if (gear === 'P' && accel && !toast) say('ギアがパーキングです');
       if (onGrass) force -= Math.sign(v) * P.mass * 2.5 * Math.min(1, Math.abs(v));
@@ -1000,7 +1000,7 @@
         if (kSteer) turned += (kSteer - turned) * Math.min(1, dt * 5);
         else {
           const back = 0.8 + 2.4 * Math.min(1, Math.abs(v) / 6);
-          turned -= Math.sign(turned) * Math.min(Math.abs(turned), (Math.abs(turned) + 0.08) * back * dt);
+          turned -= Math.sign(turned) * Math.min(Math.abs(turned), Math.min(1, (Math.abs(turned) + 0.08) * back) * dt);
         }
       }
       const tgt = (turned * sp.steer) / (1 + Math.abs(v) / sp.fall);
@@ -1158,7 +1158,7 @@
       if (grip.rim) {
         turn = Math.atan2(grip.x * y - grip.y * x, grip.x * x + grip.y * y);
         turn *= Math.min(1, Math.hypot(x, y) / (R * 0.4)); // 中心の近くを通っても急に回らない
-      } else turn = (x - grip.x) / (R * 0.6);
+      } else turn = (x - grip.x) / (R * 1.6) * LOCK[vehicleId] * Math.PI / 180; // ハンドルの幅ほどでいっぱいまで
       grip.x = x; grip.y = y;
       turned = Math.max(-1, Math.min(1, turned - (turn * 180 / Math.PI) / LOCK[vehicleId]));
     },
@@ -1230,7 +1230,7 @@
     <div class="side right">
       <div class="shifter">
         {#if vehicleId !== 'bike'}
-          <button class="pbk" class:on={pbrake} {...tap(() => root.__pbrake())} aria-label="サイドブレーキ">サイドブレーキ<b>{pbrake ? '引く' : '解除'}</b></button>
+          <button class="pbk" class:on={pbrake} {...tap(() => root.__pbrake())} role="switch" aria-checked={pbrake} aria-label="サイドブレーキ">サイドブレーキ<b>{pbrake ? 'ON' : 'OFF'}</b></button>
         {/if}
         <div class="gears">
           {#each vehicleId === 'bike' ? ['N', 'D'] : ['P', 'R', 'N', 'D'] as g}
@@ -1340,8 +1340,8 @@
     background: rgba(15, 13, 43, .7); color: #cfd6e4; font: 700 10px/1.2 var(--font);
   }
   .pbk b { display: block; margin-top: 3px; font-size: 12px; color: #8b93a5; }
-  .pbk.on { box-shadow: 0 0 0 2px #ff5a5a inset; }
-  .pbk.on b { color: #ff5a5a; }
+  .pbk.on { background: #d8344a; color: #fff; }
+  .pbk.on b { color: #fff; }
   .hint {
     position: absolute; bottom: calc(var(--safe-b) + 3px); left: 0; right: 0; text-align: center; margin: 0;
     font-size: 10px; color: rgba(15, 13, 43, .7); pointer-events: none;
