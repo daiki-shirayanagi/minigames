@@ -52,6 +52,7 @@
     const h = holes[i];
     if (over || !h.kind || h.hit) return;
     h.hit = true;
+    navigator.vibrate?.(h.kind === '🐹' ? 30 : 400); // もぐらは短く、爆弾は長く
     if (h.kind === '🐹') score++;
     else if (--lives <= 0) { h.kind = '💥'; return end(); }
     else h.kind = '💥';
