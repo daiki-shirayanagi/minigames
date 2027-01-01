@@ -9,6 +9,7 @@
   import { VEHICLES, KINGPIN, trailerPhys, createGarage } from './driving/vehicles.js';
   import { createCargo, G_FIXED, G_BODY } from './driving/cargo.js';
   import { yawQ } from './driving/kit.js';
+  import { createGyro, gyroSupported } from './driving/gyro.js';
 
   let { game } = $props();
 
@@ -46,6 +47,20 @@
   const FORK_LEVERS = [{ name: 'リフト', up: '下げ', down: '上げ' }, { name: 'ティルト', up: '前傾', down: '後傾' }, { name: 'シフト', up: '右', down: '左' }];
   const CRANE_LEVERS = [{ name: '伸縮', up: '伸', down: '縮' }, { name: 'ウインチ', up: '巻下', down: '巻上' }, { name: '起伏', up: '伏', down: '起' }, { name: '旋回', up: '左', down: '右' }];
   const leverSet = $derived(V.fork ? FORK_LEVERS : crane.on ? CRANE_LEVERS : []);
+
+  // ジャイロ視点: 端末を向けた方を見る。コースを替えても続く
+  const gyro = createGyro(), canGyro = gyroSupported();
+  let gyroOn = $state(false), gyroBusy = false;
+  async function toggleGyro() {
+    if (gyroOn) { gyroOn = false; gyro.stop(); root?.__center(); return say('ジャイロ視点を OFF にしました'); }
+    if (gyroBusy) return;
+    gyroBusy = true; const res = await gyro.start(); gyroBusy = false;
+    if (res === 'off') return;
+    if (res === 'denied') return say('センサーの使用が許可されませんでした。アプリやブラウザを開き直すと、もう一度選べます', 4500);
+    if (res === 'none') return say('この端末では傾きセンサーを使えません', 3500);
+    gyroOn = true; root?.__center(); say('端末を向けた方が見えます。ずれたら「正面」を押してください', 4500);
+  }
+  $effect(() => () => gyro.stop());
 
   let ac;
   function start(id) {
@@ -189,10 +204,15 @@
       say(c.safe ? '過負荷防止装置を ON にしました' : '過負荷防止装置を OFF にしました。無理をすると車ごと横転します', 3000);
     }
     function setView(v) {
-      view = v % (car.def.fork ? 4 : 3); Object.assign(look, { yaw: 0 }, VIEW_DEF[view]);
-      if (view === 0 && car.def.fork) look.pitch = -0.12;
+      view = v % (car.def.fork ? 4 : 3); look.dist = VIEW_DEF[view].dist; center();
       place.setView(view);
     }
+    function center() { // 正面を向く（ジャイロは、今の端末の向きを正面にする）
+      look.yaw = VIEW_DEF[view].yaw || 0; look.pitch = view === 0 && car.def.fork ? -0.12 : VIEW_DEF[view].pitch; gyro.center();
+    }
+    // スワイプとジャイロを合わせた視点。上下は視点ごとの範囲におさめる（車の外からの視点では、上を向くとカメラが下がる）
+    const gyroPitch = () => (view === 0 ? gyro.pitch : -gyro.pitch);
+    const clampPitch = (p) => Math.min(view === 0 ? 1.0 : view === 2 ? 1.57 : 1.35, Math.max(view === 0 ? -1.2 : view === 2 ? 1.1 : 0.04, p));
     function board(u) { // 乗り込む
       car = u; if (u.def.fork && u.anchored) { u.anchored = false; u.still = 0; u.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); } vehicleId = u.id; turned = u.turned; gear = u.gear; pbrake = u.pbrake; winker = u.winker; lastTh = null;
       crane = { on: !!u.crane?.on, out: u.crane?.out || 0, hooked: false, near: false, safe: true }; guide = ''; levers = [0, 0, 0, 0];
@@ -326,7 +346,7 @@
     groups();
     setView(0);
     root.__shift = shift; root.__pbrake = togglePbrake; root.__winker = setWinker; root.__crane = toggleCrane; root.__hook = () => car.crane && cargo.toggleHook(car);
-    root.__setVehicle = setVehicle; root.__setView = setView; root.__respawn = respawn; root.__recover = recover; root.__safe = toggleSafe; root.__tow = toggleTow;
+    root.__setVehicle = setVehicle; root.__setView = setView; root.__respawn = respawn; root.__recover = recover; root.__safe = toggleSafe; root.__tow = toggleTow; root.__center = center;
 
     // ---------- 入力 ----------
     const keys = new Set();
@@ -358,8 +378,7 @@
       p[0] = e.clientX; p[1] = e.clientY;
       if (pinch) { look.dist = Math.min(6, Math.max(0.35, look.dist * pinch / Math.max(20, span()))); return; }
       look.yaw -= dx * 0.006;
-      const lo = view === 0 ? -1.2 : view === 2 ? 1.1 : 0.04, hi = view === 0 ? 1.0 : view === 2 ? 1.57 : 1.35;
-      look.pitch = Math.min(hi, Math.max(lo, look.pitch + (view === 0 ? -dy : dy) * 0.005));
+      const g = gyroPitch(); look.pitch = clampPitch(clampPitch(look.pitch + g) + (view === 0 ? -dy : dy) * 0.005) - g;
     };
     const up = (e) => ptr.delete(e.pointerId);
     canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
@@ -510,13 +529,13 @@
       for (const u of Object.values(units)) drawUnit(u, t);
       for (const k of trailers) { const a = k.body.translation(), g = k.model; g.root.position.set(a.x, a.y, a.z); g.root.quaternion.copy(k.body.rotation()); g.legs.position.y += ((k.by ? 0.42 : 0) - g.legs.position.y) * 0.08; drawWheels(k); }
       cargo?.sync(); place.sync(t, view, car, camera.position);
-      const m = car.model, sp = car.spec;
+      const m = car.model, sp = car.spec, yaw = look.yaw + gyro.yaw, pitch = clampPitch(look.pitch + gyroPitch());
       if (view === 0) {
         // 運転席: 車体にくっついたカメラ（段差で揺れる）
         bq.copy(m.root.quaternion);
         eye.set(...sp.eye).applyQuaternion(bq).add(m.root.position);
         camera.position.copy(eye);
-        lookE.set(look.pitch, Math.PI + look.yaw, 0);
+        lookE.set(pitch, Math.PI + yaw, 0);
         camera.quaternion.copy(camQ.copy(bq).multiply(lq.setFromEuler(lookE)));
         camera.fov = camera.aspect < 1 ? 82 : 68; // 縦画面は横が狭いので、広く写す
       } else {
@@ -524,7 +543,7 @@
         aim.set(car.x, car.y + (view === 2 ? 0 : 1.4), car.z);
         if (view === 3) aim.set(car.x + Math.sin(car.th) * 1.4, car.y + 0.4 + car.fork.lift * 0.8, car.z + Math.cos(car.th) * 1.4);
         else if (car.crane?.on) { aim.lerp(car.crane.hp, 0.5); if (view === 1) aim.y = Math.max(aim.y, 1.6); }
-        const ang = car.th + Math.PI + look.yaw, cpp = Math.cos(look.pitch), sp2 = Math.sin(look.pitch), k = view === 2 && car.crane?.on ? 0.55 : view === 2 && car.fork ? 1.2 : 1;
+        const ang = car.th + Math.PI + yaw, cpp = Math.cos(pitch), sp2 = Math.sin(pitch), k = view === 2 && car.crane?.on ? 0.55 : view === 2 && car.fork ? 1.2 : 1;
         camera.position.set(aim.x + Math.sin(ang) * dist * k * cpp, aim.y + dist * k * sp2, aim.z + Math.cos(ang) * dist * k * cpp);
         const floor = place.pts ? car.y - 6 : 0.3; if (camera.position.y < floor) camera.position.y = floor;
         camera.lookAt(aim);
@@ -574,7 +593,7 @@
     let last = performance.now(), raf, held = false;
     const loopFn = (t) => {
       raf = requestAnimationFrame(loopFn);
-      acc += Math.min(0.1, (t - last) / 1000); last = t;
+      const dt = Math.min(0.1, Math.max(0, (t - last) / 1000)); acc += dt; last = t; gyro.update(dt);
       if (held) acc = 0;
       let n = 0;
       while (acc >= DT && n < 5) { step(); acc -= DT; n++; }
@@ -584,7 +603,7 @@
     };
     raf = requestAnimationFrame(loopFn);
     // 動作確認用: 描画とは別に物理だけを進められる
-    root.__dbg = { get car() { return car; }, units, trailers, pinSight, place, cargo, world, hold: (h) => (held = h), step, hud, info: () => renderer.info.render,
+    root.__dbg = { get car() { return car; }, units, trailers, pinSight, place, cargo, world, hold: (h) => (held = h), step, hud, info: () => renderer.info.render, camera,
       input: (o) => { if ('turned' in o) { turned = o.turned; gripped = true; } if ('gas' in o) pedals.gas = o.gas; if ('brake' in o) pedals.brake = o.brake; if (o.levers) levers = o.levers; } };
     return () => {
       cancelAnimationFrame(raf); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', clearKeys); removeEventListener('resize', resize);
@@ -679,7 +698,7 @@
   });
   // 長押しでの文字選択・メニュー（とそのバイブ）を出さない
   function noLongPress(node) {
-    const ts = (e) => { if (!e.target.closest('a, .back')) e.preventDefault(); }; // 打ち消すと click が来ないので、← は除く
+    const ts = (e) => { if (!e.target.closest('a, .back, .gyro')) e.preventDefault(); }; // 打ち消すと click が来ないので、← とジャイロ（iPhone の許可に click が要る）は除く
     const cm = (e) => e.preventDefault();
     node.addEventListener('touchstart', ts, { passive: false });
     node.addEventListener('contextmenu', cm);
@@ -723,7 +742,13 @@
       <span class="pill area">📍<b>{area}</b></span>
     </div>
     <div class="row end">
-      <button class="btn view" {...tap(() => root.__setView((view + 1) % viewCount))}>👁 {VIEWS[view]}</button>
+      <div class="looks">
+        <button class="btn view" {...tap(() => root.__setView((view + 1) % viewCount))}>👁 {VIEWS[view]}</button>
+        {#if canGyro}
+          <button class="vbtn gyro" class:on={gyroOn} onclick={toggleGyro} aria-label="ジャイロ視点" aria-pressed={gyroOn}><span>📱</span><small>ジャイロ</small></button>
+          {#if gyroOn}<button class="vbtn" {...tap(() => root.__center())} aria-label="今の向きを正面にする"><span>🎯</span><small>正面</small></button>{/if}
+        {/if}
+      </div>
       {#each course.vehicles as v}
         <button class="vbtn" class:on={vehicleId === v} {...tap(() => root.__setVehicle(v))} aria-label={VEHICLES[v].name}>
           <span>{VEHICLES[v].icon}</span><small>{VEHICLES[v].short || VEHICLES[v].name}</small>
@@ -832,7 +857,8 @@
   }
   .pill b { color: #fff; font-size: 16px; min-width: 2ch; text-align: right; }
   .area b { text-align: left; }
-  .view { min-height: 44px; padding: 0 14px; font-size: 13px; white-space: nowrap; margin-right: auto; }
+  .view { min-height: 44px; padding: 0 14px; font-size: 13px; white-space: nowrap; }
+  .looks { display: flex; gap: 6px; align-items: center; margin-right: auto; }
   .vbtn {
     width: 54px; height: 48px; border: 0; border-radius: var(--r-sm); cursor: pointer;
     background: rgba(15, 13, 43, .65); color: #fff; font: 700 9.5px/1.1 var(--font); padding: 0 2px;
