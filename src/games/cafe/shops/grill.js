@@ -513,6 +513,7 @@ function give(S, c, k, q, emit) {
 }
 function checkout(S, c, emit) {
   for (const x of c.want) C.count(S, x);
+  for (const x of new Set(c.want)) C.count(S, 'p:' + x); // 目標「ハンバーグを出す 20人」に数える
   C.pay(S, c, emit, c.want.reduce((a, x) => a + MENU[x].price, 0), c.q / c.want.length);
 }
 export const orderOf = (c) => ({ all: c.want, left: left(c), coming: c.coming });

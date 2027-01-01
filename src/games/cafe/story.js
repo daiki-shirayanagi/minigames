@@ -48,6 +48,8 @@ const served = (shop, max) => ({ shop, max, label: `${kindOf(shop)}でお客さ�
 const item = (shop, k, name, max) => ({ shop, max, label: `${name}を出す`, unit: '', n: (W) => (W.shops[shop]?.servedBy[k] || 0) - (W.base[shop]?.by[k] || 0) });
 const own = (shop, id, name) => ({ shop, max: 1, buy: id, label: name, unit: '', n: (W) => Math.min(1, W.shops[shop]?.own[id] || 0) });
 const love = (shop, max, what = 'ぴったりの品を渡す（♥3つ）') => ({ shop, max, label: `${kindOf(shop)}で、${what}`, unit: '人', n: (W) => cnt(W, shop, 'love') });
+// 洋食屋の料理を、何人に出したか（同じ料理を2皿たのんだ人も1人）。dish は、朝の「今日のおすすめ」で目標の料理に印をつけるため
+const dish = (k, max) => ({ ...item('grill', 'p:' + k, DEFS.grill.menu[k].name, max), unit: '人', dish: k });
 const special = (max) => ({ ...item('flower', 'custom', '', max), label: '花屋で、特注の花束を渡す', unit: '件' });
 const FRESH = 'みずみずしい花を渡す';
 const days = (max, label) => ({ max, label, unit: '日', n: (W) => W.day - W.base.day + (W.phase === 'result' || W.phase === 'night' ? 1 : 0) });
@@ -81,10 +83,10 @@ export const BEATS = [
   // 第4章
   { ch: 4, title: '雨もりの通り', goal: [days(3, '雨の日も、店を開ける')], night: ['c4_bike'], open: 'bike', dawn: ['c4_bikeroof'] },
   { ch: 4, title: '閉まった洋食屋', pay: 200000, payText: '洋食屋を手伝う準備をする', night: ['c4_open'], open: 'grill', dawn: ['c4_roof'] },
-  { ch: 4, title: 'ゴロウの手の代わり', goal: [served('grill', 25)], night: ['c4_busy'] },
-  { ch: 4, title: 'ひとりで抱えこむ', goal: [own('grill', 'omu', 'オムライスを始める'), own('grill', 'napo', 'ナポリタンを始める'), item('grill', 'napo', 'ナポリタン', 15)], night: ['c4_busy2'], fall: true, dawn: ['c4_fall', 'c4_rest'] },
+  { ch: 4, title: 'ゴロウの手の代わり', goal: [dish('hamb', 20)], night: ['c4_busy'] },
+  { ch: 4, title: 'ひとりで抱えこむ', goal: [own('grill', 'omu', 'オムライスを始める'), own('grill', 'napo', 'ナポリタンを始める'), dish('napo', 15)], night: ['c4_busy2'], fall: true, dawn: ['c4_fall', 'c4_rest'] },
   { ch: 4, title: '雨やどりの通り', goal: [own('grill', 'seat3', 'カウンター席を増やす'), own('grill', 'washer', '食器洗い機を入れる')], night: ['c4_shelter'] },
-  { ch: 4, title: '親父の代からの鍋', goal: [own('grill', 'stew', 'ビーフシチューを始める'), own('grill', 'staff', 'ゴロウに火の番を頼む'), item('grill', 'stew', 'シチュー', 15)], night: ['c4_end'], manage: 'grill', next: ['c5_summer'] },
+  { ch: 4, title: '親父の代からの鍋', goal: [own('grill', 'stew', 'ビーフシチューを始める'), own('grill', 'staff', 'ゴロウに火の番を頼む'), dish('stew', 15)], night: ['c4_end'], manage: 'grill', next: ['c5_summer'] },
   // 第5章
   { ch: 5, title: '夏の通り', goal: [days(2, '好きな店で働く')], night: ['c5_photo'], open: 'photo', dawn: ['c5_photoroof'] },
   { ch: 5, title: '黒い布の本屋', pay: 400000, payText: '本屋の「準備営業」を手伝う', night: ['c5_open'], start: 'book' },
@@ -144,6 +146,7 @@ export function load(store = storage()) {
     if (!W || W.v !== 1 || !W.shops?.cafe) return null;
     for (const S of Object.values(W.shops)) if (S) Mem.fix(S, W.day); // fixState が mem を足す前に
     Cafe.fixState(W.shops.cafe);
+    if (W.shops.grill) for (const k of Object.keys(DEFS.grill.menu)) for (const by of [W.shops.grill.servedBy, W.base.grill?.by]) if (by?.[k] && by['p:' + k] == null) by['p:' + k] = by[k]; // 料理ごとの人数を数える前のデータ。皿の数を引きつぐ
     for (const id of Object.keys(DEFS)) {
       const back = (W.shops[id] && DEFS[id].fix?.(W.shops[id])) || 0; // なくした設備のお金を返す
       if (back) { W.coins += back; if (W.cur) W.shops[W.cur].coins += back; }
@@ -159,7 +162,7 @@ export const erase = (store = storage()) => { try { store.removeItem(SAVE_KEY); 
 export function goalOf(W) {
   const b = beatOf(W);
   if (!b) return null;
-  const parts = (b.goal || []).map((g) => { const n = Math.max(0, Math.min(g.max, g.n(W))); return { label: g.label, n, max: g.max, unit: g.unit, shop: g.shop, buy: g.buy, ok: n >= g.max }; });
+  const parts = (b.goal || []).map((g) => { const n = Math.max(0, Math.min(g.max, g.n(W))); return { label: g.label, n, max: g.max, unit: g.unit, shop: g.shop, buy: g.buy, dish: g.dish, ok: n >= g.max }; });
   // いま働くとよい店: まだの目標の店
   const left = parts.find((p) => !p.ok && p.shop) || parts.find((p) => p.shop);
   return { ...b, parts, shop: b.fair || left?.shop || null, done: b.pay ? false : parts.every((p) => p.ok) };

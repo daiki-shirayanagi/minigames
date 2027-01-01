@@ -20,7 +20,7 @@
   import PracticeFoot from './PracticeFoot.svelte';
   import { tell } from './practice.js';
 
-  let { S, day, goal, ui, stop = false } = $props();
+  let { S, day, goal, ui, stop = false, dishes = [] } = $props();
   const { audio, say } = ui;
   const D = DEFS[S.id], yen = (n) => '¥' + Math.floor(n).toLocaleString('ja-JP');
   let how = $state(!S.seenHow), card = $state(null), hint = $state(null);
@@ -279,7 +279,7 @@
         <h2>今日のおすすめは？</h2>
         <p>選んだ料理の注文が増える。<br />材料を多めに仕込もう</p>
         <div class="osl">{#each D.specials(S) as x (x.k)}
-          <button onclick={() => pick(x.k)}>{@render oi(x.k, 46)}<span><b>{nameOf(x.k)}</b><small>{x.use}</small></span><em>注文の約{x.part}割{#if x.again}<small>前回と同じ</small>{/if}</em></button>
+          <button onclick={() => pick(x.k)}>{@render oi(x.k, 46)}<span><b>{nameOf(x.k)}{#if dishes.includes(x.k)}<i>目標</i>{/if}</b><small>{x.use}</small></span><em>注文の約{x.part}割{#if x.again}<small>前回と同じ</small>{/if}</em></button>
         {/each}</div>
         {#if S.prev}<p class="osp">前の営業日は{S.prev.served}人<br />残り: {S.prev.left.map(([n, v]) => n + v).join('、')}</p>{/if}
       </div>
