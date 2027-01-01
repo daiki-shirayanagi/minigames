@@ -5,7 +5,7 @@
   const loot = $derived(show.phase === 'loot');
 </script>
 
-<div class="show" class:loot role="status" aria-label={loot ? `財宝 ${show.n} 枚` : falling ? '黄金の滝' : 'カギがそろった'}>
+<div class="show" class:loot role="status" aria-label={loot ? `財宝 ${show.fell} 枚` : falling ? '黄金の滝' : 'カギがそろった'}>
   {#if show.phase !== 'back' && show.phase !== 'join'}<div class="edge"></div>{/if}
   {#if loot}<div class="flash"></div>{/if}
   {#if show.phase === 'keys'}
@@ -15,10 +15,9 @@
   {:else if loot}
     <div class="text" aria-hidden="true"><strong>財宝 獲得!!</strong></div>
   {/if}
-  {#if falling && show.fell}
-    <div class="count" aria-hidden="true"><b>{show.fell}<em>枚</em></b></div>
-  {:else if loot}
-    <div class="count" aria-hidden="true"><b class:full={show.done}>+{show.count}<em>枚</em></b></div>
+  <!-- 滝で台から落ちたメダルの数。扉が開いた後は、合計として大きく見せる -->
+  {#if show.fell && (falling || loot || show.phase === 'door')}
+    <div class="count" aria-hidden="true"><b class:full={loot}>{show.fell}<em>枚</em></b></div>
   {/if}
 </div>
 

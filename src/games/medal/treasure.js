@@ -1,6 +1,6 @@
 // カギが全部そろった時の演出（見た目の側）。台の動きは cascade.js、文字は TreasureShow.svelte。
 //   集まったカギが台の上で1本の大きなカギになって回る → 台がせり上がって傾き、滝になる → 滝が左右に割れて、奥の扉が開く → 財宝があふれる
-// 財宝の枚数は払い出しそのもの。まだ渡していない枚数は owed で、途中で閉じても失わないよう engine.js が保存する。
+// もらえるのは、滝で台から落ちたメダルとジュエルだけ。扉からあふれる財宝は見た目だけで、枚数は増やさない。
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { C, rampPose } from './physics.js';
@@ -10,11 +10,12 @@ import { PAL, canvasTex, gatePath, gemGeometry, gemMaterial, planarUV, star } fr
 import { mergeStatic } from './merge.js';
 
 const DOOR = { half: 2.15, h: 2.45, sill: -2.86 };    // 扉の大きさと、台の上面から見た敷居の高さ
+const LOOT = 3.4; // 財宝があふれる秒数
 const FLY = 150, HEAP = 260, GEMS = ['ruby', 'sapphire', 'topaz', 'green', 'purple'], GEM_N = 9;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v) => Math.max(0, Math.min(1, v));
 
-// ctx: { scene, camera, sim, M, coinGeo, burst(), audio(), keys: カギの本数, jackpot, pay(枚数), show(状態), onEnd() }
+// ctx: { scene, camera, sim, M, coinGeo, burst(), audio(), keys: カギの本数, jackpot, show(状態), onEnd() }
 export function createTreasure(ctx) {
   const { scene, camera, sim, M, burst, jackpot } = ctx, cas = sim.cascade;
   const W = C.halfW, E = C.stageEdge, len = E - DECK_Z0;
@@ -198,9 +199,9 @@ export function createTreasure(ctx) {
   scene.add(deck, base);
 
   // ---------- 進行 ----------
-  let owed = 0, n = 0, count = 0, lootT = 0, T = 0, near = 0, veil = 0, flow = 0, fell = 0, clock = 0, pourT = 0, told = '', hit = false;
+  let lootT = 0, near = 0, veil = 0, flow = 0, fell = 0, clock = 0, pourT = 0, told = '', hit = false;
   const tell = () => {
-    const s = cas.phase && { phase: cas.phase, n, count, fell: cas.fell, done: !owed }, k = JSON.stringify(s);
+    const s = cas.phase && { phase: cas.phase, fell: cas.fell }, k = JSON.stringify(s);
     if (k !== told) { told = k; ctx.show(s || null); }
   };
   function hide() { for (const o of [deck, base, big, fly, ...small, ...flyGems]) o.visible = false; for (const o of items) o.on = false; }
@@ -244,7 +245,7 @@ export function createTreasure(ctx) {
     } else if (phase === 'fall') { a?.boom(); jackpot.quake(0.5); a?.drumroll(1.4); }
     else if (phase === 'door') { a?.rumble(SHOW.door); a?.shimmer(); }
     else if (phase === 'loot') {
-      lootT = 0; count = 0; T = Math.max(2.6, Math.min(5.5, 2.2 + n / 130));
+      lootT = 0;
       a?.boom(); a?.jackpotHit(true); jackpot.quake(0.5); navigator.vibrate?.([80, 40, 80, 40, 200]);
       for (const c of ['#ffd23f', '#fff4c0', '#ff8a3a', '#6fd8ff']) burst(0, 1.6, E + 0.3, 55, c, 9, 4);
       jackpot.ring(0, 1.6, E + 0.3, '#ffe28a', 12, 0.9);
@@ -291,13 +292,11 @@ export function createTreasure(ctx) {
 
     if (phase === 'loot') {
       lootT += dt;
-      const want = Math.min(n, Math.ceil(n * clamp(lootT / (T - 1)))), k = want - count;
-      if (k > 0) { count = want; owed = n - count; ctx.pay(k); }
-      if (lootT < T - 0.8) {
+      if (lootT < LOOT - 0.8) {
         spout(dt, 75); jackpot.quake(0.07);
         if ((pourT -= dt) <= 0) { pourT = 0.4; ctx.audio()?.pour(0.5); }
       }
-      if (lootT > T + 0.9) cas.loot = false;
+      if (lootT > LOOT + 0.9) cas.loot = false;
     }
     fly.visible = phase === 'loot' || phase === 'back'; for (const g of flyGems) g.visible = fly.visible;
     if (fly.visible) updateFly(dt);
@@ -312,8 +311,6 @@ export function createTreasure(ctx) {
 
   const eye = new THREE.Vector3(), at = new THREE.Vector3(), aim = new THREE.Vector3(0, 1.5, E);
   return {
-    get owed() { return owed; }, // まだ渡していない財宝の枚数
-    start(count) { if (!cas.start()) return false; n = owed = count; return true; },
     enter, update,
     // 扉が開く時は、正面の低い所まで寄る。カメラを決めた後に呼ぶ
     pose(target) {
