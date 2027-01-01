@@ -21,7 +21,7 @@
   const big = [
     { kind: 'ruby', name: 'ルビー', what: 'RED JP チャンス', text: '落としたルビーが、そのまま右の円盤へ。JP の穴に止まれば、大きな💰が降りてきて、RED JP を全部獲得！', prizes: prizes('ruby') },
     { kind: 'sapphire', name: 'サファイア', what: 'BLUE JP 確定', text: '落とすだけで、流れ星と一緒に BLUE JP の枚数が全部降ってくる！' },
-    { kind: 'topaz', name: 'トパーズ', what: 'タワーチャンス', text: `落としたトパーズが、そのまま右の円盤へ。止まった穴の枚数だけ、タワー枚数がアップ！ タワーの穴に止まれば、たまった枚数のメダルタワーが出現。`, note: `タワー枚数は${TOWER.start}枚から。タワーが出ると${TOWER.start}枚に戻る`, prizes: prizes('topaz') },
+    { kind: 'topaz', name: 'トパーズ', what: 'タワーチャンス', text: `落としたトパーズが、そのまま右の円盤へ。止まった穴の枚数だけ、タワー枚数がアップ！ タワーの穴に止まれば、たまった枚数のメダルタワーが出現。`, note: `タワー枚数は${TOWER.start}枚から。タワーか、カギの財宝が出ると${TOWER.start}枚に戻る`, prizes: prizes('topaz') },
   ];
   const squares = [
     ['数字', '', 'メダル払い出し', '書いてある枚数'],
@@ -75,12 +75,12 @@
     <h3>スモールジュエル</h3>
     {@render jewels(small)}
     <h3>🗝️カギ</h3>
-    <p>カギを{machine.keys}本集めると宝の扉がひらいて、メダルタワーが出現！ 画面の上の TOWER の枚数が、そのままタワーになる。</p>
+    <p>カギを{machine.keys}本集めると、メイン台がせり上がって傾き、のっているメダルとジュエルが滝のように落ちる！ さらに滝の奥の秘密の扉がひらいて、画面の上の TOWER と同じ枚数の財宝を獲得。</p>
     <dl class="help">
       <dt>集め方</dt><dd>ピンクのジュエルを落として、ルーレットで🗝️に止まると1本。</dd>
       <dt>見かた</dt><dd>画面の上の「🗝️0/{machine.keys}」が、集めた本数と必要な本数。</dd>
     </dl>
-    <p class="note">※扉がひらくと、カギは0本に戻る<br />※必要な本数は台によって違い、集めたカギは台ごとに残る</p>
+    <p class="note">※扉がひらくと、カギは0本、TOWER は{TOWER.start}枚に戻る<br />※必要な本数は台によって違い、集めたカギは台ごとに残る</p>
     <h3>ビッグジュエル</h3>
     {@render jewels(big)}
     <p class="note">※RED JP と BLUE JP は、メダルを入れるほど増える<br />※画面の上の TOWER が、今のタワー枚数<br />※当たったメダルは、台の上から降ってくる</p>

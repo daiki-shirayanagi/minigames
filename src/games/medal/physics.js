@@ -7,6 +7,7 @@
 //   ・ステージ前縁から落ちたコインがペイアウト。
 
 import { JEWELS, lotteryFor } from './jewels.js';
+import { createCascade } from './cascade.js';
 
 // どの台にも共通の寸法。選んだ台の違いは useMachine で上書きする
 const BASE = {
@@ -332,7 +333,7 @@ export function createSim(RAPIER, hooks = {}) {
 
   // ---------- 公開操作 ----------
   sim.canDrop = () => {
-    if (sim.dispenseCooldown > 0) return false;
+    if (sim.dispenseCooldown > 0 || sim.cascade.active) return false; // 台がせり上がっている間は、投入口を閉じる
     // 吐き出し位置にコインが残っていたらダブり不可
     for (const c of sim.coins) {
       if (!c.locked) continue;
@@ -413,12 +414,13 @@ export function createSim(RAPIER, hooks = {}) {
   }
 
   // ---------- ボーナスプッシャー ----------
-  const B = C.bonus;
+  const B = C.bonus, bonusParts = []; // bonusParts: 左の台がよける時に一緒に動かす物
   {
     // 台の板（縁は丸い）と、台の胴、前後の壁
     const pts = [];
     for (const [x, z] of bonusOutline()) for (const y of [-0.3, 0]) pts.push(x, y, z);
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, B.y, B.z));
+    bonusParts.push(body);
     info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
     // 縁の手前の上り坂。へこんだ曲面になるので、細かく分けて並べる
     const ramp = bonusRamp();
@@ -427,10 +429,11 @@ export function createSim(RAPIER, hooks = {}) {
       for (const { a, b } of [ramp[i - 1], ramp[i]]) hull.push(a[0], 0, a[1], b[0], B.rampH, b[1], a[0], -0.3, a[1], b[0], -0.3, b[1]);
       info.set(world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(hull)).setFriction(0.3).setRestitution(0.1), body).handle, 'floor');
     }
-    addStatic('wall', (-6.3 - B.back) / 2, B.y / 2, B.halfZ, (-6.3 + B.back) / 2, B.y / 2 - 0.05, B.z); // 横穴に入ったメダルが通れるように、見た目より細い
+    const part = (...a) => bonusParts.push(addStatic('wall', ...a).parent());
+    part((-6.3 - B.back) / 2, B.y / 2, B.halfZ, (-6.3 + B.back) / 2, B.y / 2 - 0.05, B.z); // 横穴に入ったメダルが通れるように、見た目より細い
     // 奥の壁。押し台はここを通り抜けて出てくる（上に乗った物は、戻る時に壁で止まって台に残る）
-    addStatic('wall', 0.1, 1.2, B.halfZ, B.back - 0.1, B.y + 1.2, B.z);
-    for (const s of [-1, 1]) addStatic('wall', (-5.0 - B.back) / 2, 0.8, 0.05, (-5.0 + B.back) / 2, B.y + 0.8, B.z + s * (B.halfZ + 0.05));
+    part(0.1, 1.2, B.halfZ, B.back - 0.1, B.y + 1.2, B.z);
+    for (const s of [-1, 1]) part((-5.0 - B.back) / 2, 0.8, 0.05, (-5.0 + B.back) / 2, B.y + 0.8, B.z + s * (B.halfZ + 0.05));
   }
   const drum = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, B.y, B.z));
   {
@@ -452,7 +455,7 @@ export function createSim(RAPIER, hooks = {}) {
       if (sim.pushing) { sim.pushQueue--; hooks.push?.(); }
     }
     sim.bonusX = sim.pushing ? B.push * (0.5 - Math.cos((bonusT / B.T) * Math.PI * 2) / 2) : 0;
-    drum.setNextKinematicTranslation({ x: sim.bonusX, y: B.y, z: B.z });
+    drum.setNextKinematicTranslation({ x: sim.bonusX - sim.part, y: B.y, z: B.z });
   }
   // 足す物は、押し台が届く奥の半分に落とす
   const bonusDropX = () => B.back + rnd(0.7, 2.2);
@@ -474,7 +477,7 @@ export function createSim(RAPIER, hooks = {}) {
   };
   // プッシュ中でなければ、縁の手前で止める（後から来たジュエルやメダルに押されて落ちないように）
   function holdOnBonus(b, p) {
-    const u = (p.z - B.z) / B.halfZ, over = p.x - (B.edge - B.bulge * u * u - 0.3), v = b.body.linvel();
+    const u = (p.z - B.z) / B.halfZ, over = p.x + sim.part - (B.edge - B.bulge * u * u - 0.3), v = b.body.linvel();
     if (over > 0 && over < 0.35 && v.x > -0.3) b.body.setLinvel({ x: -0.3, y: v.y, z: v.z }, true);
   }
   function leaveBonus(b) {
@@ -664,7 +667,7 @@ export function createSim(RAPIER, hooks = {}) {
 
   // ---------- 盤面の保存と復元 ----------
   // メダルとジュエルの位置と向きを 1/1000 の整数で並べる。床下のタワーは含めない（出ている途中なら、engine.js が出し直す）
-  const pose = (b) => { const p = b.translation(), q = b.rotation(); return [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1000)); };
+  const pose = (b) => { const p = sim.cascade.home(b.translation()), q = b.rotation(); return [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map((v) => Math.round(v * 1000)); };
   sim.snapshot = () => ({
     t: +(sim.t % 1e5).toFixed(3),
     ramp: [C.rampH, C.bonus.rampH],
@@ -814,8 +817,10 @@ export function createSim(RAPIER, hooks = {}) {
   }
   sim.towerBusy = () => sim.tower.phase === 'open' || sim.tower.phase === 'rise';
 
+  const cascade = createCascade(RAPIER, sim, { info, bonusParts, hooks });
+
   // 描画用: 直前の刻みとの間を補った値（端末の画面更新と物理の刻みがずれてもカクつかない）
-  const SMOOTH = ['chuckX', 'pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY', 'plug'], prev = {};
+  const SMOOTH = ['chuckX', 'pusherZ', 'barAngle', 'discAngle', 'bonusX', 'elevY', 'plug', 'lift', 'tilt', 'part'], prev = {};
   sim.smooth = (k) => {
     let d = sim[k] - (prev[k] ?? sim[k]);
     if (k === 'discAngle' && d < -1) d += Math.PI * 2; // 一周して 0 に戻った時
@@ -824,7 +829,8 @@ export function createSim(RAPIER, hooks = {}) {
 
   // プッシャーとバーを sim.t の位置へ動かす。jump: 途中の物を押さずに、その場所へ置く
   function moveMachine(jump = false) {
-    const pz = C.pusherC + C.pusherA * Math.sin((sim.t / C.pusherT) * Math.PI * 2);
+    const turn = (sim.t / C.pusherT) * Math.PI * 2, pz = C.pusherC + C.pusherA * Math.sin(turn);
+    sim.pusherSpeed = cascade.held ? 0 : Math.abs(Math.cos(turn));
     sim.pusherZ = pz;
     const pp = { x: 0, y: C.pusherTop / 2, z: pz - 3.0 };
     if (jump) pusher.setTranslation(pp, true);
@@ -852,6 +858,7 @@ export function createSim(RAPIER, hooks = {}) {
     for (const k of SMOOTH) prev[k] = sim[k];
     sim.t += dt;
     sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
+    cascade.update(dt);
     moveMachine();
     sim.chuckHalf += (C.chucker.half * (sim.chuckWide ? C.chucker.wide : 1) - sim.chuckHalf) * Math.min(1, dt * 5);
     updateTower(dt);
@@ -861,7 +868,7 @@ export function createSim(RAPIER, hooks = {}) {
 
     updateGush(dt);
     // ボーナスコイン投入
-    if (sim.bonusQueue.length) {
+    if (sim.bonusQueue.length && !cascade.active) {
       sim.bonusTimer -= dt;
       if (sim.bonusTimer <= 0) {
         if (spawnBonusCoin()) sim.bonusTimer = sim.bonusQueue.shift();
@@ -883,7 +890,7 @@ export function createSim(RAPIER, hooks = {}) {
       let sp;
       if (v1 && v2) sp = Math.hypot(v1.x - v2.x, v1.y - v2.y, v1.z - v2.z);
       else { const v = v1 || v2; sp = v ? Math.hypot(v.x, v.y, v.z) : 0; }
-      if (k1 === 'pusher' || k2 === 'pusher') sp = Math.max(sp, 0.9 * Math.abs(Math.cos((sim.t / C.pusherT) * Math.PI * 2)));
+      if (k1 === 'pusher' || k2 === 'pusher') sp = Math.max(sp, 0.9 * sim.pusherSpeed);
       if (sp < 1.2) return;
       const p = (v1 ? b1 : b2).translation();
       n++;
@@ -909,11 +916,12 @@ export function createSim(RAPIER, hooks = {}) {
           c.body.applyImpulse({ x: (p.x > 0 ? -1 : 1) * rnd(0.08, 0.16), y: 0.06, z: 0 }, true);
         }
       }
-      if (p.y < -1.3 && p.z > C.stageEdge) {
+      if (p.y < -1.3 && p.z > C.stageEdge - (cascade.active ? 0.3 : 0)) { // 滝は、せり上がった台の前の壁ぞいにも落ちる
         sim.stats.payouts++;
+        if (cascade.active) cascade.fell++;
         hooks.payout?.(c, p);
         removeCoin(c);
-      } else if (p.z < C.stageEdge && Math.abs(p.x) > W - C.hole.bite - 0.6 && Math.abs(p.x) < W + 1.5 && (p.y < -0.6 || (Math.abs(p.x) > W + 0.4 && p.y < C.hole.h))) {
+      } else if (p.z < C.stageEdge - (cascade.active ? 0.3 : 0) && Math.abs(p.x) > W - C.hole.bite - 0.6 && Math.abs(p.x) < W + 1.5 && (p.y < -0.6 || (Math.abs(p.x) > W + 0.4 && p.y < C.hole.h))) {
         sim.stats.lost++;
         hooks.lost?.(p);
         removeCoin(c);
