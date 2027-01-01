@@ -679,7 +679,7 @@
   });
   // 長押しでの文字選択・メニュー（とそのバイブ）を出さない
   function noLongPress(node) {
-    const ts = (e) => { if (!e.target.closest('a')) e.preventDefault(); };
+    const ts = (e) => { if (!e.target.closest('a, .back')) e.preventDefault(); }; // 打ち消すと click が来ないので、← は除く
     const cm = (e) => e.preventDefault();
     node.addEventListener('touchstart', ts, { passive: false });
     node.addEventListener('contextmenu', cm);
