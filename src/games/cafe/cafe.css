@@ -408,3 +408,11 @@
 .cafe .ah { margin: 8px 2px 0; font-size: 14px; }
 .cafe .rmem { width: 100%; box-sizing: border-box; background: #ffe9c0; border-radius: 12px; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
 @media (max-height: 520px) { .cafe .mtext { min-height: 0; padding-bottom: calc(var(--safe-b) + 8px); gap: 2px; } .cafe .mtext h2 { font-size: 17px; } .cafe .mtext p, .cafe .mtext .mq { font-size: 12px; } }
+/* 洋食屋: 今日のおすすめ（黒板） */
+.cafe .mini .lo.osu { background: #2f4a3c; }
+.cafe .osusume { background: #2f4a3c; color: #fdf6e3; border: 7px solid #9a6a3c; padding: 16px 12px; max-height: 92dvh; overflow-y: auto; }
+.cafe .osusume > * { flex: none; } .cafe .osusume p { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.5; } .cafe .osusume .osp { font-size: 12px; opacity: .85; }
+.cafe .osl { align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
+.cafe .osl button { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 10px; border: 2px dashed #fdf6e366; border-radius: 12px; background: #ffffff14; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cafe .osl button:active { background: #ffffff33; } .cafe .osl span { flex: 1; min-width: 0; display: flex; flex-direction: column; } .cafe .osl b { font-size: 15px; } .cafe .osl small { font-size: 11px; font-weight: 700; opacity: .85; }
+.cafe .osl em { font-style: normal; font-weight: 800; font-size: 12px; color: #ffd76a; display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }

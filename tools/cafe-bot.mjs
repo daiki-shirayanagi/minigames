@@ -1,5 +1,5 @@
 // ひだまりカフェ: 物語を最初から最後まで自動で遊び、日数とお金のバランスを見る
-// node tools/cafe-bot.mjs [1回の操作にかかる秒数] [sp=特注で満点を取る割合] [-v 毎日の表も出す]
+// node tools/cafe-bot.mjs [1回の操作にかかる秒数] [sp=特注で満点を取る割合] [osu=洋食屋のおすすめ（hamb・omu・napo・stew。書かなければ、前の営業日と違う料理）] [-v 毎日の表も出す]
 // ゲームのヒントと同じ advise() に従って操作し、目標の物を先に、あとは安い物から買う
 import * as W0 from '../src/games/cafe/story.js';
 import * as G from '../src/games/cafe/engine.js';
@@ -51,7 +51,9 @@ function cafeDay(S, W) {
     cool = REACT;
   }
 }
+const OSU = process.argv.find((x) => x.startsWith('osu='))?.slice(4);
 function miniDay(D, S) {
+  if (D.askSpecial?.(S)) { const l = D.specials(S), o = l.filter((x) => !x.again); D.pickSpecial(S, (l.find((x) => x.k === OSU) || o[Math.floor(Math.random() * o.length)]).k); }
   let cool = 0, hold = null, think = D.id === 'book' ? 2.5 : 0; // 言葉を読む時間
   for (let n = 0; S.phase === 'open' && n < 20000; n++) {
     C.tick(D, S, dt);
