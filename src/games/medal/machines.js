@@ -8,7 +8,7 @@
 //   stage   はじめて遊ぶ時に置いておくメダル、小ジュエル、タワーの数
 //   weights 小ジュエルの色の出やすさ。省いた色は jewels.js の値
 //   purples 左右の台を合わせて、紫のジュエルを同時に何個まで置くか。省くと1個
-//   keys    宝の扉がひらくまでのカギの数
+//   keys    黄金の滝が起きるまでのカギの数
 //   red / blue  ジャックポット。start から始まり、メダル1枚ごとに rate ずつ max まで増える
 //   pal     theme.js の PAL を上書きする色
 
@@ -50,7 +50,7 @@ export const MACHINES = [
   },
   {
     id: 'moon', name: '月の塔の台', sign: 'MOON TOWER',
-    lead: '月の屋根がメダルを両端へ流す。カギ5本で宝の扉がひらき、紫のジュエルも多い。',
+    lead: '月の屋根がメダルを両端へ流す。カギ5本で黄金の滝が起き、紫のジュエルも多い。',
     pins: [
       ...Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (0.5 + (i - 4) * 0.088); return [+(Math.cos(a) * 2.4).toFixed(3), +(4.6 + Math.sin(a) * 2.4).toFixed(3)]; }),
       ...mirror([[1.05, 4.5], [3.4, 4.6], [2.2, 3.5]]), [0, 3.4],

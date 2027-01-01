@@ -331,7 +331,7 @@ export function createJackpot(ctx) {
     get busy() { return !!now; },
     get owed() { return owed + (sim.gush?.left ?? 0); }, // まだ台に出していない枚数
     get slow() { return slowT > 0 && !calm ? 0.22 : 1; }, // 台の時間の速さ
-    // カギがそろった時の演出（treasure.js）と共用する、揺れ、輪、光の柱、暗さ（0〜1）
+    // カギがそろった時の演出（falls.js）と共用する、揺れ、輪、光の柱、暗さ（0〜1）
     quake, ring, jet,
     set veil(v) { veil = v; },
     get kind() { return now?.kind ?? (showering ? 'sapphire' : null); },

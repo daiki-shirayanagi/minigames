@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { ITEMS, newPurse, earn, nextMinutes } from './shop.js';
 import { createShop } from './shop3d.js';
 import { createJackpot } from './jackpot.js';
-import { createTreasure } from './treasure.js';
+import { createFalls } from './falls.js';
 import { mergeStatic } from './merge.js';
 import { countIn, countOut, countBoard, luckOf, payRate } from './balance.js';
 import { createSim, useMachine, C, plugX, bonusOutline, bonusRamp, drumOutline, rampPose, floorPieces, towerShaftDepth, towerMax } from './physics.js';
@@ -571,7 +571,7 @@ export async function createGame(canvas, ui, machineId) {
       }
     },
     // カギがそろった時の、メイン台の場面の替わり目
-    cascade(phase) { treasure.enter(phase); },
+    cascade(phase) { falls.enter(phase); },
     towerLayer(i) { audio?.towerLayer(i); },
   };
   // ---------- ジュエルの抽選（ビッグジュエルを先に、落ちた順に1つずつ） ----------
@@ -717,7 +717,7 @@ export async function createGame(canvas, ui, machineId) {
     sim.cascade.paused = reading;
     if (fallWant && !reading && !sim.cascade.active && !lot && !show && !jackpot.busy && !sim.gush && !sim.towerBusy() && !sim.pushing && !sim.pushQueue && !sim.balls.some((b) => b.exiting)
       && sim.cascade.start()) fallWant--;
-    treasure.update(dt);
+    falls.update(dt);
     if (sim.cascade.active) lastPayoutT = simTime;
   }
   let pushWant = 0, show = null; // 残りの回数 / 進行中の1回
@@ -842,9 +842,9 @@ export async function createGame(canvas, ui, machineId) {
     show: (s) => ui.jackpot(s),
     shower: (n) => sim.queueBonus(n, 0.05),
   });
-  const treasure = createTreasure({
-    scene, camera, sim, M, coinGeo, burst, audio: () => audio, keys: machine.keys, jackpot,
-    show: (s) => ui.treasure?.(s), onEnd: save,
+  const falls = createFalls({
+    scene, camera, sim, M, burst, audio: () => audio, keys: machine.keys, jackpot,
+    show: (s) => ui.falls?.(s), onEnd: save,
   });
   if (!sim.restore(saved?.board)) {
     const { coins, jewels, tower } = machine.stage;
@@ -1162,7 +1162,7 @@ export async function createGame(canvas, ui, machineId) {
     // 開始直後と、左右の仕掛けが動いている間は引いて全体を見せる
     const wantWide = tt < 3 || !!show || sim.cascade.active || (supply.jewels > 0 && !full) || supply.coins > 0 || !!lot?.table?.holes || sim.spins.some((b) => b.phase === 'fly');
     zoom = Math.max(0, Math.min(1, zoom + (wantWide ? dt : -dt) * 1.4));
-    if (views.near) { applyCamera(); treasure.pose(camTarget); jackpot.pose(camTarget); }
+    if (views.near) { applyCamera(); falls.pose(camTarget); jackpot.pose(camTarget); }
 
     updateParticles(dt);
     renderer.render(scene, camera);
@@ -1205,7 +1205,7 @@ export async function createGame(canvas, ui, machineId) {
       dice: (n = 1) => { ensureAudio(); addDice(n); },
       push: () => { ensureAudio(); pushWant++; },
       // カギがそろった時の滝。台のメダルとジュエルが実際に落ちる
-      treasure: () => { ensureAudio(); fallWant++; },
+      falls: () => { ensureAudio(); fallWant++; },
       tower: (n = TOWER.first) => { ensureAudio(); addTower(n); },
       bonus: (n) => { ensureAudio(); sim.queueBonus(n); },
       credits: (n) => { state.credits += n; emit(); },
