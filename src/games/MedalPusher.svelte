@@ -6,7 +6,7 @@
   import { CHAPTERS, LAST, DICE_MAX, squareLabel } from './medal/story.js';
   import RoadMap from './medal/RoadMap.svelte';
   import JackpotShow from './medal/JackpotShow.svelte';
-  import TreasureShow from './medal/TreasureShow.svelte';
+  import FallsShow from './medal/FallsShow.svelte';
   import PushShow from './medal/PushShow.svelte';
   import Caravan from './medal/Caravan.svelte';
   import MachineSelect from './medal/MachineSelect.svelte';
@@ -40,7 +40,7 @@
   let trip = $state.raw(null);         // すごろくの物語とミニゲーム（Caravan.svelte が進める）
   let push = $state.raw(null);         // ボーナスプッシュの演出
   let jackpot = $state.raw(null);      // ビッグジュエルの落下とジャックポットの演出
-  let treasure = $state.raw(null);     // カギがそろった時の滝と財宝の演出
+  let falls = $state.raw(null);     // カギがそろった時の滝の演出
   let guard = $state(0);               // 横穴が塞がっている残りの秒数
   let bookDialog, mapDialog = $state();
   let mapOpen = $state(false);
@@ -55,7 +55,7 @@
     roll(r) { roll = r; },
     push(p) { push = p; if (p) banner = null; },
     jackpot(j) { jackpot = j; if (j) banner = null; },
-    treasure(t) { if (t && !treasure) banner = null; treasure = t; },
+    falls(f) { if (f && !falls) banner = null; falls = f; },
     trip(t) { trip = t; if (t) banner = null; },
     lottery(l) { lottery = l; if (l) banner = null; },
     purse(p) { yen = p.yen; nextMin = p.next; },
@@ -80,7 +80,7 @@
       dead = true; stop = () => {};
       ro?.disconnect(); api?.dispose(); api = null;
       clearTimeout(bannerTimer);
-      trip = push = jackpot = treasure = roll = lottery = banner = shop = null; holding = false;
+      trip = push = jackpot = falls = roll = lottery = banner = shop = null; holding = false;
     };
     import('./medal/engine.js')
       .then(({ createGame }) => createGame(canvas, { ...ui, cancelled: () => dead }, id))
@@ -183,7 +183,7 @@
       </div>
     {/if}
     {#if jackpot}{#key jackpot.type + jackpot.kind}<JackpotShow show={jackpot} />{/key}{/if}
-    {#if treasure}<TreasureShow show={treasure} />{/if}
+    {#if falls}<FallsShow show={falls} />{/if}
     {#if push}<PushShow show={push} />{/if}
     {#if trip}{#key trip}<Caravan {trip} {credits} />{/key}{/if}
     {#if lottery}

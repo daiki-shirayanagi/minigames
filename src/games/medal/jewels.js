@@ -3,7 +3,7 @@
 // 効果を変えたら、遊び方の説明（Guide.svelte）も直す。
 //
 //   小ジュエル: 落とすと色ごとの抽選
-//     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギが全部そろうと、メイン台のメダルとジュエルが滝になって落ち、奥の扉からタワー枚数ぶんの財宝が出る（カギの本数は台ごと）
+//     ピンク   … ルーレット（メダル / カギ / ジュエル / プッシュ）。カギが全部そろうと、メイン台のメダルとジュエルが滝になって落ちる（カギの本数は台ごと）
 //     イエロー … 左右の横穴がしばらく塞がる
 //     グリーン … WIDE_SEC 秒の間、チャッカーの幅が広がる
 //     パープル … ボーナスプッシュ（獲得したメダルを左の台の奥に落としてから、押し台が出て押す）
@@ -61,7 +61,7 @@ const TOPAZ = [
 const RED_HOLES = [[0, 1, 3, 1, 1], [0, 1, 3, 2, 1], [0, 1, 0, 2, 3]], TOPAZ_HOLES = [2, 0, 1, 0, 1];
 const holesFor = (sets, luck) => sets[luck < -0.4 ? 0 : luck > 0.4 ? 2 : 1];
 
-// メダルタワーの枚数。start: 初期枚数。トパーズで増え、タワーか財宝が出ると戻る / first: はじめて遊ぶ時に置いておくタワー
+// メダルタワーの枚数。start: 初期枚数。トパーズで増え、タワーが出ると戻る / first: はじめて遊ぶ時に置いておくタワー
 export const TOWER = { start: 30, max: 9999, first: 144 };
 
 // weights: 台ごとの色の出やすさ（machines.js）
@@ -95,7 +95,7 @@ export function loadPending(saved) {
     lots: Array.isArray(w?.lots) ? w.lots.filter((k) => Object.hasOwn(JEWELS, k)) : [],
     coins: int(w?.coins, 0, 5000), push: int(w?.push, 0, 100), 
     // これから出すタワーの枚数の列。前の版では本数だけを保存していた
-    falls: Array.isArray(w?.falls) ? w.falls.filter((n) => n > 0 && int(n, 0, TOWER.max)) : [], // カギがそろって、まだ渡していない財宝の枚数
+    falls: Array.isArray(w?.falls) ? w.falls.length : int(w?.falls, 0, 20), // カギがそろって、まだ滝が終わっていない回数。前の版では財宝の枚数の列だった
     towers: Array.isArray(w?.towers) ? w.towers.filter((n) => int(n, 0, TOWER.max)) : Array(int(w?.tower, 0, 100)).fill(TOWER.first),
     // 進行中だったボーナスプッシュ（盤面に落とし終えたメダルを二重に出さないため、残りの枚数から続ける）
     show: ['show', 'drop', 'push', 'result'].includes(s?.phase)
@@ -126,7 +126,7 @@ export const drawLottery = (lot, rng = Math.random) => pick(tilt(lot.list, lot.l
 // たまった枚数のタワーを出し、初期枚数に戻す
 function popTower(p, out) { out.tower = p.tower; out.sub = `たまった ${p.tower} 枚のタワーが出現`; p.tower = TOWER.start; }
 
-// 結果を p に反映し、払い出す内容を返す（tower はタワーの枚数、treasure は財宝の枚数）: { coins, push, dice, wide, tower, treasure, title, sub, big, supply, jackpot }（すごろくは story.js の settleTrip）
+// 結果を p に反映し、払い出す内容を返す（tower はタワーの枚数、falls はカギがそろって起きる滝）: { coins, push, dice, wide, tower, falls, title, sub, big, supply, jackpot }（すごろくは story.js の settleTrip）
 export function resolve(p, kind, cell, m) {
   const out = outcome();
   const medals = (n) => { out.coins = n; out.title ||= `+${n} 枚`; };
@@ -152,8 +152,8 @@ export function resolve(p, kind, cell, m) {
   if (cell.key) {
     p.keys++;
     out.title = `カギ ${p.keys} / ${m.keys}`;
-    // 知らせは演出（treasure.js）が兼ねる
-    if (p.keys >= m.keys) { p.keys = 0; out.big = true; out.treasure = p.tower; p.tower = TOWER.start; }
+    // 知らせは演出（falls.js）が兼ねる
+    if (p.keys >= m.keys) { p.keys = 0; out.big = true; out.falls = true; }
     return out;
   }
   if (cell.jp) {

@@ -1,11 +1,10 @@
-// カギが全部そろった時の、メイン台の動き（物理の側）。見た目は treasure.js、進め方は engine.js。
+// カギが全部そろった時の、メイン台の動き（物理の側）。見た目は falls.js、進め方は engine.js。
 //
 //   keys   カギが集まる。押し台を早回しで一番前まで出して、そこで止める
 //   part   左のボーナスプッシャーが、上に載せた物ごと左へよけて、道をあける
 //   rise   メイン台（押し台より手前）が、ボーナスプッシャーの高さまでせり上がる
 //   fall   手前に傾き、載っているメダルとジュエルが滝になって落ちる。全部が本物で、落ちた分はいつもの払い出しになる
-//   door   滝の奥の扉が開く
-//   loot   財宝が出る。engine.js が loot を false にするまで続く
+//   total  落ちた枚数の合計を見せる。残りもここで落ちきる
 //   back   台が水平に戻って下りる
 //   join   ボーナスプッシャーが戻り、押し台がまた動きだす
 //
@@ -14,7 +13,7 @@ import { C, rampPose } from './physics.js';
 
 export const LIFT = 3.2, TILT = 0.56, PART = 1.1;      // せり上がる高さ / 傾き（ラジアン） / 左の台がよける幅
 export const DECK_Z0 = 1.5;                            // せり上がる部分の奥の端。押し台がいちばん前に出た位置で、タワーの昇降口もここから
-export const SHOW = { keys: 3.2, part: 0.9, rise: 2.4, door: 1.9, back: 2.6, join: 0.9 }; // 各場面の秒数
+export const SHOW = { keys: 3.2, part: 0.9, rise: 2.4, total: 2.6, back: 2.6, join: 0.9 }; // 各場面の秒数
 const FALL = { tip: 2.8, min: 4, max: 10 };            // 傾ききるまで / 滝のいちばん短い、長い秒数
 const SPEED = 2.4;                                     // 台の上を滑る速さの上限。滝が長く続くよう、ゆっくりにする。速すぎると受け皿を飛びこえる
 const clamp = (v) => Math.max(0, Math.min(1, v));
@@ -50,9 +49,8 @@ export function createCascade(RAPIER, sim, { info, bonusParts, hooks }) {
   });
 
   const cas = sim.cascade = {
-    phase: null, t: 0, tip: 0, door: 0,
+    phase: null, t: 0, tip: 0,
     held: false,     // 押し台を一番前で止めている
-    loot: false,     // 財宝がまだ出ている
     paused: false,
     fell: 0, left: 0, all: 0, // 滝で落ちたメダルの数 / 台の上に残っている物の数 / 傾ける前の数
     get active() { return !!cas.phase; },
@@ -72,7 +70,7 @@ export function createCascade(RAPIER, sim, { info, bonusParts, hooks }) {
   };
   cas.start = () => {
     if (cas.phase) return false;
-    Object.assign(cas, { tip: 0, door: 0, held: false, loot: true, fell: 0, left: 0 });
+    Object.assign(cas, { tip: 0, held: false, fell: 0, left: 0 });
     go('keys');
     return true;
   };
@@ -133,11 +131,9 @@ export function createCascade(RAPIER, sim, { info, bonusParts, hooks }) {
       // はじめはゆっくり傾け、最後にもう少し傾けて残りを落とす
       cas.tip = ease((t - 0.3) / FALL.tip) + ease((t - 5) / 2) * 0.2;
       slide(dt);
-      if (t > FALL.min && (cas.left <= cas.all * 0.15 || t > FALL.max)) go('door');
-    } else if (phase === 'door') { cas.door = ease((t - 0.5) / (SHOW.door - 0.5)); slide(dt); if (k === 1) go('loot'); }
-    else if (phase === 'loot') { slide(dt); if (!cas.loot) { cas.from = cas.tip; slippery(false); go('back'); } }
+      if (t > FALL.min && (cas.left <= cas.all * 0.15 || t > FALL.max)) go('total');
+    } else if (phase === 'total') { slide(dt); if (k === 1) { cas.from = cas.tip; slippery(false); go('back'); } }
     else if (phase === 'back') {
-      cas.door = 1 - ease(k * 2.5);
       cas.tip = cas.from * (1 - ease(k * 2)); sim.lift = LIFT * (1 - ease(k * 1.6 - 0.6));
       if (k === 1) { enable(false); go('join'); }
     } else if (phase === 'join') {
