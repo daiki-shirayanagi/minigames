@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { ITEMS, newPurse, earn, nextMinutes } from './shop.js';
 import { createShop } from './shop3d.js';
 import { createJackpot } from './jackpot.js';
+import { createTreasure } from './treasure.js';
 import { mergeStatic } from './merge.js';
 import { countIn, countOut, countBoard, luckOf, payRate } from './balance.js';
 import { createSim, useMachine, C, plugX, bonusOutline, bonusRamp, drumOutline, rampPose, floorPieces, towerShaftDepth, towerMax } from './physics.js';
@@ -240,11 +241,14 @@ export async function createGame(canvas, ui, machineId) {
   });
   // ---------- 左: ボーナスプッシャー ----------
   const BP = C.bonus;
-  const drum = new THREE.Group();
+  // bonusG: 左の台ぜんぶ。カギがそろった時に左へよける
+  const bonusG = new THREE.Group(), drum = new THREE.Group(), drumClip = new THREE.Plane(new THREE.Vector3(1, 0, 0), -(BP.back + 0.02));
+  scene.add(bonusG);
   {
+    const put = (geo, mat, x, y, z, o) => add(geo, mat, x, y, z, { parent: bonusG, ...o });
     const w = -5.3 - BP.back, cx = (-5.3 + BP.back) / 2, d = BP.halfZ * 2;
-    planarFront(add(rbox(w, BP.y + 3.2, d + 0.2, 0.25), M.lattice, cx, (BP.y - 3.5) / 2 - 0.1, BP.z, { shadow: true }), 1.2);
-    const top = add(slab(bonusOutline(48), 0.3), [M.carpet, M.trim], 0, BP.y, BP.z, { shadow: true, receive: true });
+    planarFront(put(rbox(w, BP.y + 3.2, d + 0.2, 0.25), M.lattice, cx, (BP.y - 3.5) / 2 - 0.1, BP.z, { shadow: true }), 1.2);
+    const top = put(slab(bonusOutline(48), 0.3), [M.carpet, M.trim], 0, BP.y, BP.z, { shadow: true, receive: true });
     planarUV(top, 1.5);
     // 縁の手前の上り坂と、縁に沿った金の棒
     {
@@ -258,7 +262,7 @@ export async function createGame(canvas, ui, machineId) {
       g.computeVertexNormals();
       // 坂の始まりが台の床と重なってちらつかないよう、手前に描く
       const rampMat = Object.assign(M.carpet.clone(), { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 });
-      planarUV(add(g, rampMat, 0, BP.y, BP.z, { receive: true }), 1.5);
+      planarUV(put(g, rampMat, 0, BP.y, BP.z, { receive: true }), 1.5);
       // 坂の前面と、左右の端の三角の面
       const front = new THREE.BufferGeometry(), fp = [];
       for (const { b } of line) fp.push(b[0], BP.rampH, b[1], b[0], -0.01, b[1]);
@@ -272,31 +276,31 @@ export async function createGame(canvas, ui, machineId) {
       front.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((fp.length / 3) * 2), 2));
       front.setIndex(fi);
       front.computeVertexNormals();
-      add(front, M.trim, 0, BP.y, BP.z);
+      put(front, M.trim, 0, BP.y, BP.z);
       const lip = new THREE.CatmullRomCurve3(line.map(({ b }) => new THREE.Vector3(b[0], BP.rampH - 0.035, b[1])));
-      add(new THREE.TubeGeometry(lip, 64, 0.05, 10), M.trim, 0, BP.y, BP.z, { shadow: true });
+      put(new THREE.TubeGeometry(lip, 64, 0.05, 10), M.trim, 0, BP.y, BP.z, { shadow: true });
     }
     // 前後の低いガラスと金の手すり
     for (const s of [-1, 1]) {
       const z = BP.z + s * (BP.halfZ + 0.05), rw = -5.0 - BP.back;
-      add(box(rw, 1.2, 0.05), M.glass, (-5.0 + BP.back) / 2, BP.y + 0.6, z);
-      add(bar(rw + 0.1, 0.1, 0.1), M.trim, (-5.0 + BP.back) / 2, BP.y + 1.2, z);
-      add(bar(0.1, 1.2, 0.1), M.trim, -5.0, BP.y + 0.6, z);
+      put(box(rw, 1.2, 0.05), M.glass, (-5.0 + BP.back) / 2, BP.y + 0.6, z);
+      put(bar(rw + 0.1, 0.1, 0.1), M.trim, (-5.0 + BP.back) / 2, BP.y + 1.2, z);
+      put(bar(0.1, 1.2, 0.1), M.trim, -5.0, BP.y + 0.6, z);
     }
     // 奥の壁と、押し台が出てくる口
-    add(rbox(0.3, BP.wallH + 0.3, d + 0.2, 0.08), M.lattice, BP.back - 0.16, BP.y + BP.wallH / 2 - 0.1, BP.z, { shadow: true, receive: true });
-    add(bar(0.14, 0.14, d + 0.2), M.trim, BP.back - 0.12, BP.y + BP.wallH + 0.05, BP.z);
-    add(box(0.04, BP.drumH + 0.08, d - 0.1), M.dark, BP.back, BP.y + BP.drumH / 2 + 0.04, BP.z);
+    put(rbox(0.3, BP.wallH + 0.3, d + 0.2, 0.08), M.lattice, BP.back - 0.16, BP.y + BP.wallH / 2 - 0.1, BP.z, { shadow: true, receive: true });
+    put(bar(0.14, 0.14, d + 0.2), M.trim, BP.back - 0.12, BP.y + BP.wallH + 0.05, BP.z);
+    put(box(0.04, BP.drumH + 0.08, d - 0.1), M.dark, BP.back, BP.y + BP.drumH / 2 + 0.04, BP.z);
     // 押し台。壁より奥にある部分は描かない
     drum.position.set(0, BP.y, BP.z);
-    scene.add(drum);
-    const clippingPlanes = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -(BP.back + 0.02))];
+    bonusG.add(drum);
+    const clippingPlanes = [drumClip];
     const clip = (m) => Object.assign(m.clone(), { clippingPlanes, clipShadows: true });
-    const block = add(slab(drumOutline(48), BP.drumH - 0.02), [clip(M.pusher), clip(new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.4, roughness: 0.35 }))], 0, BP.drumH, 0, { parent: drum, shadow: true, receive: true });
+    const block = put(slab(drumOutline(48), BP.drumH - 0.02), [clip(M.pusher), clip(new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.4, roughness: 0.35 }))], 0, BP.drumH, 0, { parent: drum, shadow: true, receive: true });
     planarUV(block, 1.2);
     const rim = drumOutline().slice(1, -1).map(([x, z]) => new THREE.Vector3(x, BP.drumH, z));
-    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), 64, 0.08, 12), clip(M.trim), 0, 0, 0, { parent: drum });
-    const sign = add(new RoundedBoxGeometry(w + 0.1, 1.0, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.3, roughness: 0.4 }), cx, BP.y - 0.75, BP.z + BP.halfZ + 0.16);
+    put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), 64, 0.08, 12), clip(M.trim), 0, 0, 0, { parent: drum });
+    const sign = put(new RoundedBoxGeometry(w + 0.1, 1.0, 0.12, 3, 0.05), new THREE.MeshStandardMaterial({ color: PAL.sign, metalness: 0.3, roughness: 0.4 }), cx, BP.y - 0.75, BP.z + BP.halfZ + 0.16);
     const txt = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: signTex('BONUS PUSHER', 1024, 256, 120), transparent: true, depthWrite: false }));
     txt.position.z = 0.08; sign.add(txt);
   }
@@ -409,7 +413,8 @@ export async function createGame(canvas, ui, machineId) {
 
   // 動かない部品をまとめる
   for (const g of [lamp, drum, discG, barPivot]) mergeStatic(g);
-  mergeStatic(scene, [...plugs.map((f) => f.m), lamp, drum, discG, barPivot, chuck.group, elevator, pusher, pusherNeon, ...hatches.map((h) => h.m), ...doors.map((d) => d.hinge), ...orbs.map((o) => o.orb)]);
+  mergeStatic(bonusG, [drum]);
+  mergeStatic(scene, [bonusG, ...plugs.map((f) => f.m), lamp, discG, barPivot, chuck.group, elevator, pusher, pusherNeon, ...hatches.map((h) => h.m), ...doors.map((d) => d.hinge), ...orbs.map((o) => o.orb)]);
 
   // ---------- パーティクル ----------
   const PN = 1100;
@@ -478,6 +483,7 @@ export async function createGame(canvas, ui, machineId) {
         lots: lot?.kind ? [lot.kind, ...lotQueue] : [...lotQueue],
         coins: sim.bonusQueue.length + jackpot.owed, push: pushWant, towers: sim.towerBusy() ? [sim.tower.layout.coins.length, ...towerWant] : [...towerWant],
         show: show && { phase: show.phase, chain: show.chain, left: show.left, win: show.win },
+        falls: treasure.owed ? [treasure.owed, ...fallWant] : [...fallWant],
         supply, wide, dice: Math.min(DICE_MAX, dice + (lot?.roll || heldRoll ? 1 : 0)), // 振っている途中の1回は、次に開いた時に振り直す
       },
     });
@@ -564,6 +570,8 @@ export async function createGame(canvas, ui, machineId) {
         navigator.vibrate?.([60, 40, 60, 40, 120]);
       }
     },
+    // カギがそろった時の、メイン台の場面の替わり目
+    cascade(phase) { treasure.enter(phase); },
     towerLayer(i) { audio?.towerLayer(i); },
   };
   // ---------- ジュエルの抽選（ビッグジュエルを先に、落ちた順に1つずつ） ----------
@@ -678,7 +686,7 @@ export async function createGame(canvas, ui, machineId) {
     else if (sim.bonusQueue.length || jackpot.owed || towerWant.length || sim.towerBusy() || sim.balls.some((b) => b.exiting)) rewardT = Math.max(rewardT, 1);
   }
   function updateSupply(dt) {
-    if (lot?.trip || show || jackpot.busy) return; // すごろくの画面で左の台が隠れている間や、プッシュやジャックポットの演出の間は待ち、増えるところを見せる
+    if (lot?.trip || show || jackpot.busy || falling()) return; // すごろくの画面で左の台が隠れている間や、プッシュやジャックポットの演出の間は待ち、増えるところを見せる
     supplyT -= dt; coinT -= dt; bigT -= dt;
     if (supply.jewels && supplyT <= 0) {
       const small = sim.balls.filter((b) => !b.big), upper = small.filter((b) => b.upper).length;
@@ -702,12 +710,22 @@ export async function createGame(canvas, ui, machineId) {
   }
   // ---------- ボーナスプッシュ: 獲得メダルの演出 → 台の奥へ落とす → 押しながら連チャン抽選 ----------
   let reading = false; // 全体マップや遊び方を開いている間は、その裏で演出や抽選を始めない
+  // カギがそろうと、台が空くのを待ってから滝を始める。待っている間と滝の間は、ほかの演出と抽選を始めない
+  const fallWant = [];
+  const falling = () => fallWant.length > 0 || sim.cascade.active;
+  function updateFalls(dt) {
+    sim.cascade.paused = reading;
+    if (fallWant.length && !reading && !sim.cascade.active && !lot && !show && !jackpot.busy && !sim.gush && !sim.towerBusy() && !sim.pushing && !sim.pushQueue && !sim.balls.some((b) => b.exiting)
+      && treasure.start(fallWant[0])) fallWant.shift();
+    treasure.update(dt);
+    if (sim.cascade.active) lastPayoutT = simTime;
+  }
   let pushWant = 0, show = null; // 残りの回数 / 進行中の1回
   const showPush = () => ui.push(show && { phase: show.phase, n: PUSH_COINS, left: show.left, chain: show.chain, again: show.chain > 1, win: show.win });
   const pushPhase = (phase, t) => { show.phase = phase; show.t = t; showPush(); };
   function updatePush(dt) {
     if (!show) {
-      if (!pushWant || lot || heldRoll || bigNext() || lotWait > 0 || rewarding() || reading) return;
+      if (!pushWant || lot || heldRoll || bigNext() || lotWait > 0 || rewarding() || reading || falling()) return;
       pushWant--;
       show = { chain: 1, left: PUSH_COINS, win: false, rang: false };
       audio?.jewelOut(true);
@@ -742,15 +760,16 @@ export async function createGame(canvas, ui, machineId) {
   // ---------- 横穴: 黄色のジュエルを落とすと、しばらくフタが閉まる ----------
   function updateGuard(dt) {
     const sec = Math.ceil(progress.guard);
-    if (sec && !lot?.trip && !show && !reading) progress.guard = Math.max(0, progress.guard - dt); // 台が画面に隠れている間は減らさない
+    if (sec && !lot?.trip && !show && !reading && !sim.cascade.active) progress.guard = Math.max(0, progress.guard - dt); // 台が画面に隠れている間は減らさない
     if (Math.ceil(progress.guard) !== sec) emit();
     const shut = progress.guard > 0;
-    if (shut !== sim.holeShut) { sim.holeShut = shut; audio?.door(); }
+    const plug = shut || sim.cascade.active; // 滝の間は、台の床を平らにしておく
+    if (plug !== sim.holeShut) { sim.holeShut = plug; audio?.door(); }
     holeRim.emissive.set(shut ? '#25e0d0' : '#ff3b30');
   }
   function updateLottery(dt) {
     if (lotWait > 0) lotWait -= dt;
-    const free = lotWait <= 0 && !show && !reading && !jackpot.busy;
+    const free = lotWait <= 0 && !show && !reading && !jackpot.busy && !falling();
     if (free && bigNext() && (!lot || (lot.roll && !lot.trip))) {
       // ごほうびが降っている間も待たない
       if (lot) heldRoll = lot;
@@ -793,6 +812,7 @@ export async function createGame(canvas, ui, machineId) {
       save();
       return;
     }
+    if (r.treasure) { fallWant.push(r.treasure); save(); return; }
     if (r.coins || r.tower || r.push || r.dice || r.wide || r.supply.jewels) audio?.bonus(r.big); else if (r.title) audio?.key(!!cell?.key);
     if (r.big) {
       bigT = Math.max(bigT, 2.4); // ビッグジュエルの知らせで、クリアの知らせがすぐ消えないように
@@ -809,7 +829,7 @@ export async function createGame(canvas, ui, machineId) {
   }
   // 待っているタワーを、出せるようになったら出す
   function updateTowerWant() {
-    if (towerWant.length && sim.towerReady() && sim.startTower(towerWant[0])) towerWant.shift();
+    if (towerWant.length && !falling() && sim.towerReady() && sim.startTower(towerWant[0])) towerWant.shift();
   }
   // 1本に積みきれない枚数は、何本かに分けて続けて出す
   function addTower(n) { for (; n > 0; n -= towerMax()) towerWant.push(Math.min(n, towerMax())); }
@@ -821,6 +841,15 @@ export async function createGame(canvas, ui, machineId) {
     lights: [[skyLight, 'intensity'], [sun, 'intensity'], [scene, 'environmentIntensity'], [scene, 'backgroundIntensity']], glow: stageLight,
     show: (s) => ui.jackpot(s),
     shower: (n) => sim.queueBonus(n, 0.05),
+  });
+  const treasure = createTreasure({
+    scene, camera, sim, M, coinGeo, burst, audio: () => audio, keys: machine.keys, jackpot,
+    show: (s) => ui.treasure?.(s), onEnd: save,
+    pay(n) {
+      state.credits += n; state.won += n; countOut(progress.meter, n);
+      if (state.credits > state.best) { state.best = state.credits; store.set(BEST_KEY, state.best); }
+      audio?.payout(Math.floor(rnd(0, 12)), rnd(-0.4, 0.4)); ui.bump?.(); emit();
+    },
   });
   if (!sim.restore(saved?.board)) {
     const { coins, jewels, tower } = machine.stage;
@@ -838,6 +867,7 @@ export async function createGame(canvas, ui, machineId) {
   if (pending.coins) sim.queueBonus(pending.coins, pending.coins > 60 ? 0.06 : 0.09);
   pushWant = pending.push;
   pending.towers.forEach(addTower);
+  fallWant.push(...pending.falls);
   addSupply(pending.supply);
   if (pending.show) { show = pending.show; if (show.phase === 'push') sim.queuePush(1); pushPhase(show.phase, show.phase !== 'show' ? 0 : show.chain > 1 ? 1.7 : 3); }
   addEventListener('pagehide', save);
@@ -1010,13 +1040,14 @@ export async function createGame(canvas, ui, machineId) {
     updateLottery(dt);
     updateGuard(dt);
     // チャッカーが広がる時間は、台が画面に隠れている間は減らさない
-    if (wide > 0 && !lot?.trip && !show && !reading) {
+    if (wide > 0 && !lot?.trip && !show && !reading && !sim.cascade.active) {
       const was = Math.ceil(wide);
       wide = Math.max(0, wide - dt);
       if (Math.ceil(wide) !== was) emit();
     }
     sim.chuckWide = wide > 0;
     updateTowerWant();
+    updateFalls(dt);
 
     jackpot.update(dt, reading);
     if (jackpot.owed) lastPayoutT = simTime;
@@ -1045,7 +1076,7 @@ export async function createGame(canvas, ui, machineId) {
     if (comboT > 0) comboT -= dt;
 
     // ゲームオーバー判定: クレジット0、抽選や演出が残っていない、しばらく払い出しなし（ステージのジュエルは残っていてよい）
-    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !jackpot.busy && !lot && !heldRoll && !lotQueue.length && !pushWant && !show && !dice && !towerWant.length && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
+    if (!state.over && state.credits <= 0 && !sim.bonusQueue.length && !jackpot.busy && !lot && !heldRoll && !lotQueue.length && !pushWant && !show && !dice && !towerWant.length && !falling() && !sim.towerBusy() && !supply.jewels && !supply.coins && !supply.bigs.length &&
         !sim.balls.some((b) => b.exiting) &&
         sim.coins.every((c) => !c.locked) && simTime - lastPayoutT > 8) {
       state.over = true; emit();
@@ -1091,7 +1122,9 @@ export async function createGame(canvas, ui, machineId) {
     const pz = sim.smooth('pusherZ'), discA = sim.smooth('discAngle');
     pusher.position.z = pz - 3;
     pusherNeon.position.z = pz - 0.02;
+    const part = sim.smooth('part');
     drum.position.x = sim.smooth('bonusX');
+    bonusG.position.x = -part; drumClip.constant = part - (BP.back + 0.02);
     discG.rotation.y = discA;
     // 出てくる時だけ扉を開ける
     doorOpen += ((sim.balls.some((b) => b.exiting) ? 1 : 0) - doorOpen) * Math.min(1, dt * 7);
@@ -1100,7 +1133,7 @@ export async function createGame(canvas, ui, machineId) {
     for (const { s, m } of plugs) m.position.x = plugX(s, sim.smooth('plug')) + s * 0.02;
     elevator.position.y = sim.smooth('elevY') - 0.1;
     for (const { sx, m } of hatches) m.position.x = C.towerX + sx * (hh / 2 + sim.hatchOpen * hh * 1.05);
-    audio?.motor(Math.abs(Math.cos((sim.t / C.pusherT) * Math.PI * 2)));
+    audio?.motor(sim.pusherSpeed);
 
     // チャッカー: 広がっている間は水色に光り、メダルが通ると明るくなる
     chuckT = Math.max(0, chuckT - dt);
@@ -1132,9 +1165,9 @@ export async function createGame(canvas, ui, machineId) {
     fascia.material.emissive.setRGB(strobe * 0.3, strobe * 0.1, strobe * 0.25);
 
     // 開始直後と、左右の仕掛けが動いている間は引いて全体を見せる
-    const wantWide = tt < 3 || !!show || (supply.jewels > 0 && !full) || supply.coins > 0 || !!lot?.table?.holes || sim.spins.some((b) => b.phase === 'fly');
+    const wantWide = tt < 3 || !!show || sim.cascade.active || (supply.jewels > 0 && !full) || supply.coins > 0 || !!lot?.table?.holes || sim.spins.some((b) => b.phase === 'fly');
     zoom = Math.max(0, Math.min(1, zoom + (wantWide ? dt : -dt) * 1.4));
-    if (views.near) { applyCamera(); jackpot.pose(camTarget); }
+    if (views.near) { applyCamera(); treasure.pose(camTarget); jackpot.pose(camTarget); }
 
     updateParticles(dt);
     renderer.render(scene, camera);
@@ -1176,6 +1209,8 @@ export async function createGame(canvas, ui, machineId) {
       goto: (chapter, pos) => { Object.assign(progress, { chapter, pos, seen: pos > 0 }); emit(); },
       dice: (n = 1) => { ensureAudio(); addDice(n); },
       push: () => { ensureAudio(); pushWant++; },
+      // カギがそろった時の滝と財宝。n 枚を実際に払い出す
+      treasure: (n = progress.tower) => { ensureAudio(); fallWant.push(n); },
       tower: (n = TOWER.first) => { ensureAudio(); addTower(n); },
       bonus: (n) => { ensureAudio(); sim.queueBonus(n); },
       credits: (n) => { state.credits += n; emit(); },

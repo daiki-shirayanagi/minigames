@@ -154,7 +154,7 @@ export function createJackpot(ctx) {
 
   // ---------- 進行 ----------
   let now = null;       // 進行中の演出 { type: 'drop' | 'red' | 'blue', kind, t, n, half, count }
-  let dim = 0, power = 0, shake = 0, slowT = 0, low = 0, clock = 0, owed = 0, showering = false;
+  let dim = 0, power = 0, shake = 0, slowT = 0, low = 0, clock = 0, owed = 0, showering = false, veil = 0;
   const calls = new Set();
   const tint = new THREE.Color('#ffffff'), home = new THREE.Color(ctx.glow.color), base = ctx.glow.intensity;
   const lights = ctx.lights.map(([o, k]) => [o, k, o[k]]);
@@ -331,6 +331,9 @@ export function createJackpot(ctx) {
     get busy() { return !!now; },
     get owed() { return owed + (sim.gush?.left ?? 0); }, // まだ台に出していない枚数
     get slow() { return slowT > 0 && !calm ? 0.22 : 1; }, // 台の時間の速さ
+    // カギがそろった時の演出（treasure.js）と共用する、揺れ、輪、光の柱、暗さ（0〜1）
+    quake, ring, jet,
+    set veil(v) { veil = v; },
     get kind() { return now?.kind ?? (showering ? 'sapphire' : null); },
     // ビッグジュエルが台から落ちた
     drop(kind, x) {
@@ -353,9 +356,10 @@ export function createJackpot(ctx) {
       }
       if (!now) { const k = Math.exp(-dt * 4); dim *= k; power *= k; low *= k; }
       // 流れ星が降る間は、うっすら青い光を残す
-      const p = Math.max(power, showering ? 0.35 : 0);
+      const p = Math.max(power, showering ? 0.35 : 0, veil * 0.55), dark = Math.max(dim, veil * 0.4);
+      if (!now && veil > 0.01) { tint.set(LOOK.topaz.light); rays.material.color.set(LOOK.topaz.ray); }
       rays.visible = p > 0.01; rays.material.opacity = p * 0.6; rays.rotation.z = clock * (calm ? 0.05 : 0.22);
-      for (const [o, k, v] of lights) o[k] = v * (1 - dim * 0.8);
+      for (const [o, k, v] of lights) o[k] = v * (1 - dark * 0.8);
       ctx.glow.color.copy(home).lerp(tint, p); ctx.glow.intensity = base * (1 + p * 5);
       updateParts(dt);
     },
