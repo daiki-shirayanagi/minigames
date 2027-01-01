@@ -33,7 +33,7 @@ const mains = (S) => ['hamb', 'omu', 'napo', 'stew'].filter((k) => k === 'hamb' 
 const nPan = (S) => 2 + lv(S, 'pan');
 const nSlot = (S) => (has(S, 'plate5') ? 5 : 4);
 const nPlate = (S) => (has(S, 'plate5') ? 9 : 7);
-const maxOf = (S, k) => (k === 'veg' ? MAX.veg + 12 * (has(S, 'omu') + has(S, 'napo')) : (k === 'patty' || k === 'egg') && has(S, 'fridge') ? 24 : MAX[k]);
+const maxOf = (S, k) => (k === 'veg' ? MAX.veg + 12 * (has(S, 'omu') + has(S, 'napo')) : (k === 'patty' || k === 'egg') && has(S, 'fridge') ? 24 : MAX[k]) + (EXTRA[special(S)?.k]?.[k] || 0);
 const room = (S, k) => S.st.stock[k] + MAKE[k] <= maxOf(S, k);
 const idx = (id, p) => (id?.startsWith(p + ':') ? +id.slice(p.length + 1) : -1);
 const newPan = (k = null) => ({ k, c: 0, f: false, a: false, h: 0, hi: true, off: false, cool: 0 }); // c 火の通り / a 具を足した / f 返した / h 弱火にしなかった分 / off 火を止めた / cool 止めてからの秒数
@@ -51,6 +51,15 @@ const ready = (p) => p.k && p.c >= 1 && p.c < T.burn && (p.f || !COOK[p.k].flip)
 const boiled = (S) => S.st.boil.on && S.st.boil.t >= T.boil, over = (S) => S.st.boil.t - T.boil, soggy = (S) => boiled(S) && over(S) >= T.soft; // ゆであがった / そこからの秒数 / のびた
 const riceOK = (S) => has(S, 'omu') && (!!S.practice || !C.isPrep(S)); // ライスを炒めるのは、開店してから
 const prepOK = (S) => !!S.practice || C.isPrep(S); // タネとシチューを仕込める時間か
+
+// ---------- 今日のおすすめ ----------
+// 朝、看板に書く料理を1つ選ぶ。その日は、その料理の注文が増える。同じ料理が続くと、増え方は小さい。S.spec: { day 選んだ日, k 料理, again 前の営業日と同じか }
+const HOT = { now: 3, again: 1.5, napo: 0.5 }; // おすすめの料理の選ばれやすさ（ほかの料理は 1）。ナポリタンは1皿ずつゆでるので、増えすぎると回らない
+const EXTRA = { hamb: { patty: 8 }, omu: { egg: 6 } }; // おすすめの料理の材料は、多めに仕入れて置いておける
+export const special = (S) => (!S.practice && S.spec?.day === S.days ? S.spec : null);
+const pull = (S, k, sp = special(S)) => (sp?.k === k ? Math.max(1.3, (sp.again ? HOT.again : HOT.now) * (HOT[k] || 1)) : 1);
+const share = (S, k, sp = special(S)) => pull(S, k, sp) / mains(S).reduce((a, m) => a + pull(S, m, sp), 0); // 注文のうち、この料理になる割合
+const USES = { hamb: 'タネと野菜を多めに', omu: '卵液と野菜を多めに', napo: '野菜を多めに', stew: `1日${MAKE.stew}皿まで` };
 
 // 仕込みの台を出しておくか。出している間は、流しをしまう
 const NEED = { hamb: ['patty', 'veg'], omu: ['veg', 'egg'], napo: ['veg'], stew: ['veg'] };
@@ -117,6 +126,7 @@ function wash(S, dt, sec, emit) { const k = S.st.sink; if ((k.p += dt / sec) >= 
 
 // 仕込みのやり方。use: 使う料理（どれも出していない店では、のせない）
 const PREP_HOW = [
+  { icon: '📋', name: '今日のおすすめ', use: [], how: '朝、看板に書く料理を1つ選ぶ。その日は、その料理の注文が増えるので、使う材料を多めに仕込む。前の営業日と同じ料理だと、増え方は小さい。残った材料は、つぎの日には使えない' },
   { icon: '🥕', name: '切った野菜', use: ['hamb', 'omu', 'napo', 'stew'], how: '玉ねぎとにんじんは、2回タップで皮をむき、包丁をまな板の上で持って切る。ブロッコリーは、4回タップで小さく分ける。どれも12人分できる' },
   { icon: '🥩', name: 'タネ', use: ['hamb'], how: 'へらを肉用の台の上で持ってこねる。「形を作る！」が出たら手を止め、1つずつタップして4つ作る。こねすぎると、かたくなってチップが減る' },
   { icon: '🥚', name: '卵液', use: ['omu'], how: 'ボウルを3回タップして卵を割る。泡立て器を上で持っていると混ざって、6皿分できる' },
@@ -129,7 +139,7 @@ const D = {
   // 「やり方」は、仕込み（prepHow）、メニュー別の作り方（first と SHOP の how）、盛りつけと片付け（how）の順に出す
   prepHow: {
     text: '開店は11時。その前に、材料をそろえておく。足りなくなった料理は、その日は売り切れ。全部そろったら、すぐ開店時刻になる。半分以上そろえば、「もう開店する」で時間を進めることもできる',
-    list: (S) => PREP_HOW.filter((x) => x.use.some((k) => mains(S).includes(k))).map((x) => ({ ...x, use: x.use.filter((k) => mains(S).includes(k)).map((k) => MENU[k].name).join('・') })),
+    list: (S) => PREP_HOW.filter((x) => (x.use.length ? 0 : mains(S).length > 1) || x.use.some((k) => mains(S).includes(k))).map((x) => ({ ...x, use: x.use.filter((k) => mains(S).includes(k)).map((k) => MENU[k].name).join('・') })),
   },
   how: ['焼けたら、つまみをタップで火を止められる。こげないかわりに冷めていき、冷めた料理は出せない', 'お皿を台に置き、焼けた料理をこげる前に盛りつけて、お客さんへドラッグ', '食べ終わったお皿は、タップで流しへ下げる。下げるまで、その席に次の人は座れない', 'スポンジを流しの上で持っていると、お皿が洗える。お皿の数には限りがある'],
   first: { id: 'hamb', icon: '🥩', cat: 'メニュー', name: 'ハンバーグ', how: ['タネをフライパンへ。「返す！」が出たら、フライパンをタップ', '返したら、つまみをタップして弱火に。強火のままだと、かたくなってチップが減る', '焼けたらお皿へ。切った野菜をそえる'] },
@@ -179,6 +189,11 @@ const D = {
     }
     return back;
   },
+  // 今日のおすすめを、これから選ぶか（料理が2つ以上の店で、開店前だけ）/ 選べる料理 / 決める
+  askSpecial: (S) => !S.practice && C.isPrep(S) && !special(S) && mains(S).length > 1,
+  specials: (S) => mains(S).map((k) => { const sp = { k, again: S.spec?.k === k }; return { k, again: sp.again, part: Math.round(share(S, k, sp) * 10), use: USES[k] }; }),
+  pickSpecial(S, k) { S.spec = { day: S.days, k, again: S.spec?.k === k }; },
+  onClose(S) { const K = S.st.stock; S.prev = { served: S.dayStats.served, left: [['タネ', K.patty], ...(has(S, 'omu') ? [['卵液', K.egg]] : []), ['野菜', K.veg], ...(has(S, 'stew') ? [['シチュー', S.st.pot.n]] : [])] }; }, // つぎの朝、仕込む量を考える手がかり
   late: true, // 注文は、お客さんが来たときに決める（そのとき残っている料理だけ）
   ready: (S) => onSale(S).length > 0, // 出せる料理ができるまで、開店を待つ
   // 早めに開けられるか。1: 材料がどれも半分以上あり、やりかけの物がなく、シチューも煮始めている / 2: もう仕込む物がなく、シチューもできあがった
@@ -193,7 +208,7 @@ const D = {
   gap: (S) => 26 / (1 + 0.09 * C.level(D, S) + Math.min(0.6, S.served / 350)) / (1 + 0.3 * lv(S, 'sample')),
   patience: (S, c) => 90 + 16 * (c.want.length - 1),
   want(S) {
-    const w = [], one = () => { const m = onSale(S, w); if (m.length) w.push(m[Math.floor(Math.random() * m.length)]); };
+    const w = [], one = () => { const m = onSale(S, w); if (!m.length) return; let r = Math.random() * m.reduce((a, k) => a + pull(S, k), 0); w.push(m.find((k) => (r -= pull(S, k)) < 0) || m.at(-1)); };
     one(); if (S.served > 8 && Math.random() < 0.28) one();
     return { want: w, q: 0 };
   },
@@ -469,8 +484,8 @@ const D = {
     if (washing && (!prep || S.practice)) return washing;
     // 仕込み: 出す料理の数から、要る分を見積もる。まず1回分ずつ、つぎに残り
     if (prepOK(S)) {
-      const q = st.pot, stew = on('stew'), next = potNext(S), each = Math.ceil(34 * (1 + 0.3 * lv(S, 'sample')) / m.length);
-      const goal = { patty: on('hamb') ? each : 0, egg: on('omu') ? each : 0, veg: (on('hamb') ? Math.min(each, maxOf(S, 'patty')) : 0) + (on('napo') ? each : 0) + (on('omu') ? each / 3 : 0) + (stew && !q.n && !q.t && q.step < 2 ? T.stewVeg : 0) };
+      const q = st.pot, stew = on('stew'), next = potNext(S), each = (k) => Math.ceil(34 * (1 + 0.3 * lv(S, 'sample')) * share(S, k));
+      const goal = { patty: on('hamb') ? each('hamb') : 0, egg: on('omu') ? each('omu') : 0, veg: (on('hamb') ? Math.min(each('hamb'), maxOf(S, 'patty')) : 0) + (on('napo') ? each('napo') : 0) + (on('omu') ? each('omu') / 3 : 0) + (stew && !q.n && !q.t && q.step < 2 ? T.stewVeg : 0) };
       const low = (k, n) => !S.practice && K[k] < Math.min(goal[k], n) && cook(k);
       if (stew && next && next !== 'veg' && !q.s) return { from: next, to: 'pot' };
       if (stew && next === 'veg' && !q.s && K.veg >= T.stewVeg) return { from: 'veg', to: 'pot' };

@@ -4,7 +4,7 @@
   import * as C from './shops/core.js';
   import { DEFS, SHOP_OF } from './story.js';
   import { orderOf as bakeOrder, MENU as BM } from './shops/bakery.js';
-  import { orderOf as grillOrder, MENU as GM } from './shops/grill.js';
+  import { orderOf as grillOrder, special as todays, MENU as GM } from './shops/grill.js';
   import { orderOf as flowerOrder, MENU as FM, orderIcon, event as flowerEvent, recipes } from './shops/flower.js';
   import { SCENES } from './shops/custom.js';
   import { tidyBubbles } from './bubbles.js';
@@ -30,7 +30,9 @@
   let root, stageEl = $state(), canvas = $state(), scene = $state.raw(null), frame = $state(0);
   let now = 0, lastAct = 0, sndAt = 0;
   let opening = $state(false); // 開店の看板を裏返している間。時計もお客さんも止めておく
-  const running = $derived(!stop && !how && !card && !special && !book && !opening && S.phase === 'open');
+  const asking = $derived(!stop && !how && !!D.askSpecial?.(S)); // 洋食屋: 今日のおすすめを選ぶ間。時計は止まる
+  const spec = $derived(S.id === 'grill' ? todays(S) : null);
+  const running = $derived(!stop && !how && !card && !special && !book && !opening && !asking && S.phase === 'open');
   const canBuy = $derived(C.shopList(D, S).some((x) => S.coins >= x.price));
   const orderOf = { bakery: bakeOrder, grill: grillOrder, flower: flowerOrder }[S.id];
   const KEYS = S.id === 'bakery' ? Object.fromEntries(Object.keys(BM).map((k) => [k, 'bread:' + k])) : S.id === 'grill' ? Object.fromEntries(Object.keys(GM).map((k) => ['g_' + k, 'dish:' + k])) : S.id === 'flower' ? Object.fromEntries(Object.keys(FM).map((k) => ['fl_' + k, orderIcon(k)])) : {};
@@ -107,6 +109,7 @@
     if (e === 'close') { ui.end(); }
     audio.play({ staffServe: 'give', angry0: 'no', stale: 'no' }[e] || e);
   }
+  function pick(k) { D.pickSpecial(S, k); audio.unlock(); audio.play('set'); lastAct = now; ui.save(); }
   function closeHow() { how = false; S.seenHow = true; audio.unlock(); lastAct = now; ui.save(); }
 
   onMount(() => {
@@ -176,6 +179,7 @@
         {#if C.canOpen(D, S)}<button class="btn openbtn" onpointerdown={(e) => e.stopPropagation()} onclick={() => { C.openNow(D, S); lastAct = now; }}>もう開店する</button>{/if}
         {#if opening}<div class="osign" role="status"><div class="rope"></div><div class="plate"><b class="cl">CLOSED<small>仕込み中</small></b><b class="op">OPEN<small>いらっしゃいませ</small></b></div></div>{/if}
         {#if ev}<div class="lo ev" class:pre={C.isPrep(S)}>🎏 {ev.name}<small>{ev.say}がよく売れる日</small></div>{/if}
+        {#if spec}<div class="lo ev osu">📋 本日のおすすめ<small>{nameOf(spec.k)}</small></div>{/if}
         {#if (S.id === 'bakery' || S.id === 'flower') && S.next.length && !C.lastOrder(S)}
           <div class="fore"><b>このあと</b>{#each S.next.slice(0, 3) as n, i (i)}<span>{#if n.sp}<b class="spn">📝</b>{/if}{#each n.want as k}{@render oi(k, 22)}{/each}</span>{/each}</div>
         {/if}
@@ -266,6 +270,18 @@
         <p class="think">💡 {D.think}</p>
         <button class="btn go" onclick={closeHow}>{S.practice ? '練習する' : '営業する'}</button>
         {#if !S.practice}<button class="btn ghost" onclick={() => ui.startPractice()}>🔰 練習してみる</button>{/if}
+      </div>
+    </div>
+  {/if}
+  {#if asking}
+    <div class="ov" role="dialog" aria-label="今日のおすすめを選ぶ">
+      <div class="card osusume">
+        <h2>今日のおすすめは？</h2>
+        <p>選んだ料理の注文が増える。<br />材料を多めに仕込もう</p>
+        <div class="osl">{#each D.specials(S) as x (x.k)}
+          <button onclick={() => pick(x.k)}>{@render oi(x.k, 46)}<span><b>{nameOf(x.k)}</b><small>{x.use}</small></span><em>注文の約{x.part}割{#if x.again}<small>前回と同じ</small>{/if}</em></button>
+        {/each}</div>
+        {#if S.prev}<p class="osp">前の営業日は{S.prev.served}人<br />残り: {S.prev.left.map(([n, v]) => n + v).join('、')}</p>{/if}
       </div>
     </div>
   {/if}
