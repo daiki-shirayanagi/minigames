@@ -100,8 +100,8 @@
       if (S.id !== 'grill') { say('開店！ いらっしゃいませ'); return; }
       drags = []; opening = true; signT = setTimeout(() => { opening = false; lastAct = now; }, 2100); return;
     }
-    if (e === 'allout') { say('全部売り切れ。今日は早めに閉店'); audio.play('no'); return; }
-    if (e === 'soldout') { say(`${x}は、本日売り切れ`); audio.play('no'); return; }
+    if (e === 'allout') { say(x.noVeg ? '切った野菜がなくなった。今日は早めに閉店' : '全部売り切れ。今日は早めに閉店'); audio.play('no'); return; }
+    if (e === 'soldout') { say(`${x.noVeg ? '切った野菜がなくなった。' : ''}${x.names}は、本日売り切れ`); audio.play('no'); return; }
     if (e === 'swap') { say(x); audio.play('no'); return; }
     if (e === 'angry') addFx(x, '帰っちゃった…', 'bad');
     if (e === 'close') { ui.end(); }
@@ -171,7 +171,7 @@
     <div class="stage" bind:this={stageEl} role="application" aria-label={D.name} onpointerdown={stageDown}>
       <canvas bind:this={canvas}></canvas>
       {#if scene && frame >= 0}
-        {#if S.st.all && S.phase === 'open'}<div class="lo">全品売り切れ・まもなく閉店</div>{:else if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
+        {#if S.st.all && S.phase === 'open'}<div class="lo">{S.st.all === 'veg' ? '野菜切れ' : '全品売り切れ'}・まもなく閉店</div>{:else if C.lastOrder(S) && S.phase === 'open'}<div class="lo">ラストオーダー</div>{/if}
         {#if C.isPrep(S)}<div class="lo prep">仕込み時間<small>開店まで あと{C.prepLeft(S)}分</small></div>{/if}
         {#if C.canOpen(D, S)}<button class="btn openbtn" onpointerdown={(e) => e.stopPropagation()} onclick={() => { C.openNow(D, S); lastAct = now; }}>もう開店する</button>{/if}
         {#if opening}<div class="osign" role="status"><div class="rope"></div><div class="plate"><b class="cl">CLOSED<small>仕込み中</small></b><b class="op">OPEN<small>いらっしゃいませ</small></b></div></div>{/if}
