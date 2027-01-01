@@ -24,6 +24,10 @@ const BASE = {
 
   pusherTop: 0.32,
   pusherC: 0.6, pusherA: 0.9, pusherT: 4.0,   // 前面 z = C + A*sin(...)。引っ込んでも奥の壁からコイン1枚分残る
+  // 台のメダルが増えると、押し台の上まで山が乗り、押し台だけがその下ですべって何も進まなくなる。
+  // そこで、多い時は前へ出る間だけ上面をすべりにくくして、上の山ごと前へ運ぶ。戻る時はすべるので、山は奥の壁で止まって前へ落ちる
+  // from: 効き始める枚数 / full: 最大になる枚数 / min, max: 上面の摩擦
+  grip: { from: 350, full: 650, min: 0.1, max: 1.5 },
 
   slotX: 0, slotY: 10.35,          // コイン吐き出し位置
   pivotY: 10.5, barOff: 0.8, barLen: 2.2, barSwing: 0.5, barPeriod: 2.7,
@@ -245,11 +249,16 @@ export function createSim(RAPIER, hooks = {}) {
 
   // プッシャー
   const pusher = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, C.pusherTop / 2, 0));
-  {
-    const col = world.createCollider(
-      RAPIER.ColliderDesc.cuboid(W - 0.08, C.pusherTop / 2, 3.0).setFriction(0.1).setRestitution(0.1)
-        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min), pusher);
-    info.set(col.handle, 'pusher');
+  const pusherCol = world.createCollider(
+    RAPIER.ColliderDesc.cuboid(W - 0.08, C.pusherTop / 2, 3.0).setFriction(C.grip.min).setRestitution(0.1)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min), pusher);
+  info.set(pusherCol.handle, 'pusher');
+  function updateGrip() {
+    const { from, full, min, max } = C.grip, u = Math.min(1, (sim.coins.length - from) / (full - from));
+    const on = u > 0 && Math.cos((sim.t / C.pusherT) * Math.PI * 2) > 0; // 前へ出ている間
+    // メダルの側の摩擦（0.3）より大きくできるよう、効いている間は大きい方をとる
+    pusherCol.setFrictionCombineRule(on ? RAPIER.CoefficientCombineRule.Max : RAPIER.CoefficientCombineRule.Min);
+    pusherCol.setFriction(on ? min + (max - min) * u : min);
   }
 
   // 昇降口: エレベーター台と、穴をふさぐ左右2枚のハッチ（閉じると床と面一、開くと床下に引っ込む）
@@ -697,6 +706,8 @@ export function createSim(RAPIER, hooks = {}) {
       if (v[7] === 1) toUpper(b);
       if (v[7] === 2) { b.exiting = true; b.col.setCollisionGroups(EXIT_GROUPS); }
     }
+    // 並べた物は、1歩進めるまで isFree に見えない。そのままだと、待っていたごほうびのメダルが重なって出て、盤面が吹き飛ぶ
+    world.step();
     return true;
   };
 
@@ -853,6 +864,7 @@ export function createSim(RAPIER, hooks = {}) {
     sim.t += dt;
     sim.dispenseCooldown = Math.max(0, sim.dispenseCooldown - dt);
     moveMachine();
+    updateGrip();
     sim.chuckHalf += (C.chucker.half * (sim.chuckWide ? C.chucker.wide : 1) - sim.chuckHalf) * Math.min(1, dt * 5);
     updateTower(dt);
     updateBonus(dt);
