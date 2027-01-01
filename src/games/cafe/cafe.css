@@ -414,5 +414,6 @@
 .cafe .osusume > * { flex: none; } .cafe .osusume p { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.5; } .cafe .osusume .osp { font-size: 12px; opacity: .85; }
 .cafe .osl { align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
 .cafe .osl button { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 10px; border: 2px dashed #fdf6e366; border-radius: 12px; background: #ffffff14; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cafe .osl b i { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #e5484d; color: #fff; font-style: normal; font-size: 11px; }
 .cafe .osl button:active { background: #ffffff33; } .cafe .osl span { flex: 1; min-width: 0; display: flex; flex-direction: column; } .cafe .osl b { font-size: 15px; } .cafe .osl small { font-size: 11px; font-weight: 700; opacity: .85; }
 .cafe .osl em { font-style: normal; font-weight: 800; font-size: 12px; color: #ffd76a; display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }

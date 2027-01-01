@@ -155,7 +155,7 @@
     {/key}
   {:else if inShop && S}
     {#key W.cur + W.phase.replace('result', 'open')}
-      {#if W.phase === 'finale' || W.cur === 'cafe'}<CafeShop {S} day={W.day} goal={line} {ui} {stop} />{:else}<MiniShop {S} day={W.day} goal={line} {ui} {stop} />{/if}
+      {#if W.phase === 'finale' || W.cur === 'cafe'}<CafeShop {S} day={W.day} goal={line} {ui} {stop} />{:else}<MiniShop {S} day={W.day} goal={line} {ui} {stop} dishes={(goal?.parts || []).filter((p) => p.dish && !p.ok && p.shop === W.cur).map((p) => p.dish)} />{/if}
     {/key}
   {:else}
     <Street {V} onpick={walkIn} bind:sc={street} />
