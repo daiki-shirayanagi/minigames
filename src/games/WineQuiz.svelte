@@ -13,8 +13,8 @@
   const MAX_PLAYERS = 8;
   // per: 1皿あたりの問題数
   const MENUS = [
-    { id: 'full', label: 'フルコース', note: 'やさしい順に5皿', dishes: [0, 1, 2, 3, 4], per: 3 },
-    { id: 'long', label: 'たっぷりフルコース', note: 'やさしい順に5皿', dishes: [0, 1, 2, 3, 4], per: 5 },
+    { id: 'full', label: 'フルコース', note: `やさしい順に${COURSES.length}皿`, dishes: COURSES.map((_, i) => i), per: 3 },
+    { id: 'long', label: 'たっぷりフルコース', note: `やさしい順に${COURSES.length}皿`, dishes: COURSES.map((_, i) => i), per: 5 },
     ...COURSES.map((c, i) => ({ id: c.id, label: c.dish, note: c.title, dishes: [i], per: 10 })),
   ];
 
@@ -139,7 +139,7 @@
       <Picture color="#a31535" fill={0.55} size={112} />
       <div>
         <h1>{game.title}</h1>
-        <p class="dim">1台を囲んで、せーので答えよう。飲みながら、ワインに詳しくなるクイズ。</p>
+        <p class="dim">1台を囲んで、せーので答えよう。飲みながら、味のちがいがわかるようになるクイズ。</p>
       </div>
     </header>
 
@@ -177,7 +177,7 @@
     </section>
 
     <div class="actions"><button class="btn wide" class:sub={run} onclick={start}>{run ? '新しくはじめる' : 'はじめる'}</button></div>
-    <p class="dim small center">お酒は20歳になってから。飲まない人も一緒に遊べます。お水もお忘れなく。</p>
+    <p class="dim small center">お酒は20歳になってから。飲まない人も一緒に遊べます。</p>
 
   {:else if phase === 'ask' || phase === 'point' || phase === 'answer'}
     <section class="qbox">
@@ -188,11 +188,7 @@
         </div>
         <Picture color={course.wine} bubbles={course.bubbles} fill={(dishNo - (phase === 'answer' ? 0 : 1)) / inDish.length} size={64} />
       </div>
-      {#if q.pic}
-        <div class="pic">
-          {#if q.pic === 'aged'}<Picture color="#9c4a24" rim="#d08a4a" fill={0.5} size={120} />{:else}<Picture kind={q.pic} size={140} />{/if}
-        </div>
-      {/if}
+      {#if q.glass}<div class="pic"><Picture {...q.glass} fill={0.5} size={120} /></div>{/if}
       <h2 class="q">{q.q}</h2>
       <ol class="choices">
         {#each run.qs[run.i].order as o, n (o)}
@@ -211,6 +207,18 @@
       <section class="explain" role="status">
         {#if solo}<b class="judge">{run.right.length ? `正解！ +${pt}点` : 'おしい！'}</b>{/if}
         <p>{q.e}</p>
+        {#if q.t}
+          <div class="tastes">
+            {#each Object.entries(q.t) as [name, v] (name)}
+              <dl><dt>{name}</dt>
+                {#each ['酸味', '渋み', '重さ'] as axis, a}
+                  <dd><span>{axis}</span><span class="bar" role="img" aria-label="5段階の{v[a]}">{#each [1, 2, 3, 4, 5] as k}<i class:on={k <= v[a]}></i>{/each}</span></dd>
+                {/each}
+              </dl>
+            {/each}
+          </div>
+          <p class="dim small">味の目安（5段階）</p>
+        {/if}
       </section>
       {#if !solo}
         <section>
@@ -254,7 +262,7 @@
       <ul class="points">{#each course.points as t}<li>{t}</li>{/each}</ul>
     </section>
     <section class="talk">
-      <h3>{solo ? '味わってみよう' : 'みんなで味わう'}</h3>
+      <h3>{solo ? '飲んでたしかめる' : 'みんなで飲みくらべ'}</h3>
       <p>{talk}</p>
       <button class="link" onclick={() => run.talk++}>別のお題にする</button>
     </section>
@@ -263,7 +271,6 @@
       <button class="btn wide" onclick={nextDish}>
         {run.i + 1 >= run.qs.length ? '結果発表' : `次は「${COURSES[QUESTIONS[run.qs[run.i + 1].id].lv].dish}」へ`}
       </button>
-      <p class="dim small center">次へ進む前に、お水をひと口。</p>
     </div>
 
   {:else}
@@ -359,6 +366,14 @@
   li:has(> .gone) { display: none; }
 
   .explain { padding: 0 var(--s-1); font-size: 1.0625rem; line-height: 1.7; }
+  .tastes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin: var(--s-3) 0 var(--s-1); }
+  .tastes dl { margin: 0; padding: var(--s-3); background: var(--surface); border-radius: var(--r-sm); }
+  .tastes dt { font-size: var(--fs-sm); font-weight: 900; line-height: 1.4; margin-bottom: var(--s-1); }
+  .tastes dd { margin: 0; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--text-dim); }
+  .tastes dd > span:first-child { flex: none; }
+  .bar { flex: 1; display: flex; gap: 3px; }
+  .bar i { flex: 1; height: 8px; border-radius: 4px; background: var(--line); }
+  .bar i.on { background: var(--accent); }
   .judge { display: block; font-size: var(--fs-lg); color: var(--accent); }
   .who { font-size: var(--fs-md); font-weight: 900; margin-bottom: var(--s-2); }
   .players { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
