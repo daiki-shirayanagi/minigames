@@ -60,13 +60,11 @@
     {#if open}
       <section class="explain" role="status">
         <h2>解説</h2>
-        <p>{q.e}</p>
-        {#if q.src}
-          <figure>
-            <blockquote cite={q.src.url}>{q.src.quote}</blockquote>
-            <figcaption>引用：<a href={q.src.url} target="_blank" rel="noopener">{q.src.shop}「{q.src.title}」</a></figcaption>
-          </figure>
-        {/if}
+        <figure>
+          <blockquote cite={q.src.url}>{q.src.quote}</blockquote>
+          <figcaption>引用：<a href={q.src.url} target="_blank" rel="noopener">{q.src.shop}「{q.src.title}」</a></figcaption>
+        </figure>
+        <p class="note"><b>補足</b> {q.e}</p>
       </section>
     {:else}
       <button class="btn wide" onclick={() => (open = true)}>答えを見る</button>
@@ -125,10 +123,9 @@
 
   .explain { font-size: 1.0625rem; line-height: 1.75; }
   .explain h2 { font-size: var(--fs-md); font-weight: 900; color: var(--accent); }
-  figure { margin: var(--s-4) 0 0; padding: var(--s-4); background: var(--surface); border-radius: var(--r-sm); }
+  figure { margin: var(--s-2) 0 var(--s-4); padding: var(--s-4); background: var(--surface); border-left: 4px solid var(--accent); border-radius: 4px var(--r-sm) var(--r-sm) 4px; }
+  .note b { color: var(--accent); font-size: var(--fs-sm); }
   blockquote { margin: 0; }
-  blockquote::before { content: '「'; }
-  blockquote::after { content: '」'; }
   figcaption { margin-top: var(--s-2); color: var(--text-dim); font-size: var(--fs-sm); }
   .nav { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
   .nav .btn:disabled { opacity: .4; cursor: default; }
