@@ -3,6 +3,7 @@
   import { tick } from 'svelte';
   import { askAtHome } from '../pwa.svelte.js';
   import ShareButton from '../ShareButton.svelte';
+  import Visual from './wine/Visual.svelte';
   import { GENRES, QUESTIONS } from './wine/questions.js';
 
   let { game } = $props();
@@ -60,6 +61,7 @@
     {#if open}
       <section class="explain" role="status">
         <h2>解説</h2>
+        <Visual id={q.id} />
         <figure>
           <blockquote cite={q.src.url}>{q.src.quote}</blockquote>
           <figcaption>引用：<a href={q.src.url} target="_blank" rel="noopener">{q.src.shop}「{q.src.title}」</a></figcaption>
